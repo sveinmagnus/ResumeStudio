@@ -1,4 +1,4 @@
-import { useId, useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react'
+import { useCallback, useId, useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react'
 import { Plus } from 'lucide-react'
 
 /**
@@ -45,6 +45,13 @@ interface AutocompleteProps {
   suggestExtra?: (query: string) => Promise<string[]>
   /** Row sublabel for extra suggestions (default 'Skill library'). */
   suggestLabel?: string
+  /**
+   * The field holds a CURRENT VALUE (`initialQuery` is its label) rather than
+   * being a blank search box: focusing selects the text and lists every option
+   * until the user types, a pick shows the picked label, and leaving without a
+   * pick puts the current value back. Remount (`key`) when the value changes.
+   */
+  selectOnFocus?: boolean
 }
 
 /**
@@ -73,8 +80,17 @@ export function Autocomplete({
   initialQuery = '',
   suggestExtra,
   suggestLabel = 'Skill library',
+  selectOnFocus = false,
 }: AutocompleteProps) {
   const [query, setQuery] = useState(initialQuery)
+  // In selectOnFocus mode the shown text is the current value, not a search,
+  // until the user types something of their own.
+  const [typed, setTyped] = useState(!selectOnFocus)
+  const restore = useCallback(() => {
+    if (!selectOnFocus) return
+    setQuery(initialQuery)
+    setTyped(false)
+  }, [selectOnFocus, initialQuery])
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const [extras, setExtras] = useState<string[]>([])
@@ -100,14 +116,14 @@ export function Autocomplete({
   useEffect(() => {
     if (!open) return
     const handler = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
+      if (!wrapRef.current?.contains(e.target as Node)) { setOpen(false); restore() }
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  }, [open, restore])
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = typed ? query.trim().toLowerCase() : ''
     if (!q) return options.slice(0, maxResults)
     // Rank: exact label match first, then label prefix, then label substring,
     // then sublabel matches. Stable secondary sort by label A→Z.
@@ -124,7 +140,7 @@ export function Autocomplete({
       .filter((x) => x.score >= 0)
       .sort((a, b) => a.score - b.score || a.o.label.localeCompare(b.o.label))
     return scored.slice(0, maxResults).map((x) => x.o)
-  }, [query, options, maxResults])
+  }, [query, typed, options, maxResults])
 
   const exactMatch = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -142,6 +158,10 @@ export function Autocomplete({
   const pickResult = (id: string) => {
     onPick(id)
     if (clearOnPick) setQuery('')
+    else if (selectOnFocus) {
+      setQuery(options.find((o) => o.id === id)?.label ?? query)
+      setTyped(false)
+    }
     setOpen(false)
   }
 
@@ -182,6 +202,7 @@ export function Autocomplete({
       }
     } else if (e.key === 'Escape') {
       setOpen(false)
+      restore()
     }
   }
 
@@ -206,8 +227,11 @@ export function Autocomplete({
                 : canAddNew ? `${listId}-add` : undefined
               : undefined
           }
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0) }}
-          onFocus={() => setOpen(true)}
+          onChange={(e) => { setQuery(e.target.value); setTyped(true); setOpen(true); setHighlight(0) }}
+          onFocus={(e) => {
+            setOpen(true)
+            if (selectOnFocus) { e.currentTarget.select(); setTyped(false) }
+          }}
           onKeyDown={onKey}
         />
         {canAddNew && (

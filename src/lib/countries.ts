@@ -7,7 +7,8 @@
  * Pure module — no React, no DOM.
  */
 
-import { bcp47 } from './locales'
+import type { LocalizedString } from '../types'
+import { bcp47, LOCALE_CODES } from './locales'
 
 const CODES = (
   'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
@@ -38,4 +39,69 @@ export function countryOptions(locale: string): CountryOption[] {
 /** Whether `v` is one of the tabled codes (case-insensitive). */
 export function isCountryCode(v: string | null | undefined): boolean {
   return !!v && CODES.includes(v.trim().toUpperCase())
+}
+
+/** Lower-cased country name → code, in every offered locale plus English. Built once. */
+let nameIndex: Array<[string, string]> | null = null
+
+function countryNameIndex(): Array<[string, string]> {
+  if (nameIndex) return nameIndex
+  const seen = new Map<string, string>()
+  for (const locale of [...LOCALE_CODES, 'en']) {
+    let names: Intl.DisplayNames
+    try { names = new Intl.DisplayNames([bcp47(locale)], { type: 'region' }) } catch { continue }
+    for (const code of CODES) {
+      const n = names.of(code)
+      if (n && n !== code && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), code)
+    }
+  }
+  // Longest first, so "Papua New Guinea" wins over "Guinea".
+  nameIndex = [...seen.entries()].sort((a, b) => b[0].length - a[0].length)
+  return nameIndex
+}
+
+const LETTER = /\p{L}/u
+
+/**
+ * The country a free-text place names ("Oslo, Norway", "Bergen, Norge"), or
+ * null. Whole-word matches only, so "Oman" does not fire inside "Romania".
+ */
+export function countryFromText(text: string | null | undefined): string | null {
+  const t = (text ?? '').toLowerCase()
+  if (!t.trim()) return null
+  for (const [name, code] of countryNameIndex()) {
+    let at = t.indexOf(name)
+    while (at >= 0) {
+      const before = at === 0 ? '' : t[at - 1]
+      const after = t[at + name.length] ?? ''
+      if (!LETTER.test(before) && !LETTER.test(after)) return code
+      at = t.indexOf(name, at + 1)
+    }
+  }
+  return null
+}
+
+/**
+ * The consultant's home country, read from the header's Place of residence in
+ * any language column. Null when no column names a country (a bare city).
+ * This is what a project with no country of its own is taken to mean.
+ */
+export function homeCountryCode(placeOfResidence: LocalizedString | null | undefined): string | null {
+  for (const v of Object.values(placeOfResidence ?? {})) {
+    const code = countryFromText(v)
+    if (code) return code
+  }
+  return null
+}
+
+/**
+ * Projects with no country of their own take the home country — applied on
+ * the export copies (like view anonymization), never written back, so a change
+ * of residence moves every unset project with it.
+ */
+export function withHomeCountry<T extends { location_country_code: string | null }>(
+  projects: readonly T[], home: string | null,
+): T[] {
+  if (!home) return [...projects]
+  return projects.map((p) => (p.location_country_code ? p : { ...p, location_country_code: home }))
 }

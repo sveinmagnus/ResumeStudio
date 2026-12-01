@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { datePattern, datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../src/lib/localeDate'
-import { countryOptions, isCountryCode } from '../src/lib/countries'
+import { countryOptions, isCountryCode, countryFromText, homeCountryCode, withHomeCountry } from '../src/lib/countries'
 
 describe('localeDate', () => {
   it('writes a Norwegian date day-first, whatever the browser locale', () => {
@@ -59,5 +59,35 @@ describe('countries', () => {
     expect(isCountryCode('NO')).toBe(true)
     expect(isCountryCode('Norway')).toBe(false)
     expect(isCountryCode(null)).toBe(false)
+  })
+})
+
+describe('the home country', () => {
+  it('finds the country a place names, in any offered language', () => {
+    expect(countryFromText('Oslo, Norway')).toBe('NO')
+    expect(countryFromText('Bergen, Norge')).toBe('NO')
+    expect(countryFromText('Göteborg, Sverige')).toBe('SE')
+    expect(countryFromText('Port Moresby, Papua New Guinea')).toBe('PG')
+  })
+
+  it('matches whole words only, and gives up on a bare city', () => {
+    expect(countryFromText('Romania')).toBe('RO')
+    expect(countryFromText('Oslo')).toBeNull()
+    expect(countryFromText('')).toBeNull()
+  })
+
+  it('reads the residence from whichever language column names a country', () => {
+    expect(homeCountryCode({ no: 'Oslo', en: 'Oslo, Norway' })).toBe('NO')
+    expect(homeCountryCode({ no: 'Oslo' })).toBeNull()
+    expect(homeCountryCode(undefined)).toBeNull()
+  })
+
+  it('fills only the projects with no country of their own, on copies', () => {
+    const own = { id: 'a', location_country_code: 'SE' }
+    const unset = { id: 'b', location_country_code: null }
+    const out = withHomeCountry([own, unset], 'NO')
+    expect(out.map((p) => p.location_country_code)).toEqual(['SE', 'NO'])
+    expect(unset.location_country_code).toBeNull()
+    expect(withHomeCountry([unset], null)[0].location_country_code).toBeNull()
   })
 })

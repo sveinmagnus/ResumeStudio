@@ -167,3 +167,38 @@ describe('<ProjectsEditor>', () => {
     expect(useStore.getState().data.industries.find((i) => i.id === 'i1')!.name.en).toBe('Banking')
   })
 })
+
+describe('<ProjectsEditor> country picker', () => {
+  beforeEach(() => resetStore())
+
+  it('shows the home country for an unset project and stores a searched pick', async () => {
+    const p = seedExpandedProject()
+    useStore.setState((st) => ({
+      data: { ...st.data, resume: { ...(st.data.resume ?? {}), place_of_residence: { en: 'Oslo, Norway' } } as never },
+    }))
+    render(<ProjectsEditor />)
+    const input = screen.getByRole('combobox', { name: 'Country' })
+    expect(input).toHaveValue('Norway (home)')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Swed')
+    await userEvent.click(await screen.findByText('Sweden'))
+    expect(useStore.getState().data.projects.find((x) => x.id === p.id)?.location_country_code).toBe('SE')
+  })
+
+  it('picking the home entry clears the project back to the default', async () => {
+    const p = seedExpandedProject()
+    useStore.setState((st) => ({
+      data: {
+        ...st.data,
+        resume: { ...(st.data.resume ?? {}), place_of_residence: { en: 'Oslo, Norway' } } as never,
+        projects: st.data.projects.map((x) => ({ ...x, location_country_code: 'SE' })),
+      },
+    }))
+    render(<ProjectsEditor />)
+    const input = screen.getByRole('combobox', { name: 'Country' })
+    expect(input).toHaveValue('Sweden')
+    await userEvent.click(input)
+    await userEvent.click(await screen.findByText('Norway (home)'))
+    expect(useStore.getState().data.projects.find((x) => x.id === p.id)?.location_country_code).toBeNull()
+  })
+})

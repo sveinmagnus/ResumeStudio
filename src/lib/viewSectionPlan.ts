@@ -33,6 +33,7 @@ import { SECTIONS } from './sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from './sectionSort'
 import { lookup } from './lookup'
+import { homeCountryCode, withHomeCountry } from './countries'
 
 // ─── Which sections can appear in a view ─────────────────────────────────────
 
@@ -121,11 +122,12 @@ export function reorderViewSections(sections: ViewSection[], key: string, dir: '
  */
 export function promotedProjectItems(store: ResumeStore, view: ResumeView): unknown[] {
   const excluded = new Set(view.excluded_item_ids)
-  const items = store.projects.filter(
-    (p) => !p.disabled && !excluded.has(p.id) && p.starred,
+  const items = withHomeCountry(
+    store.projects.filter((p) => !p.disabled && !excluded.has(p.id) && p.starred),
+    homeCountryCode(store.resume?.place_of_residence),
   )
   // These derive from the RAW store, bypassing applyView, so the view-wide
-  // anonymization has to be applied here too.
+  // anonymization and the home-country default have to be applied here too.
   return view.force_anonymized ? items.map((p) => ({ ...p, use_anonymized: true })) : items
 }
 

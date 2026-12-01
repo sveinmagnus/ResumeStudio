@@ -2793,3 +2793,33 @@ describe('applyView — a profile with no competency bundle', () => {
     expect(applyView(s, makeView({})).key_competencies).toEqual([])
   })
 })
+
+describe('the project country defaults to the home country in every export', () => {
+  const store = () => {
+    const s = emptyStore()
+    s.resume = makeResume({ place_of_residence: { en: 'Oslo, Norway' } })
+    s.projects = [
+      makeProject({ id: 'home', location_country_code: null, starred: true }),
+      makeProject({ id: 'abroad', location_country_code: 'SE', starred: true }),
+    ]
+    return s
+  }
+
+  it('fills an unset project from Place of residence, on the copy only', () => {
+    const s = store()
+    const out = applyView(s, makeView({ sections: buildViewSections() }))
+    expect(out.projects.map((p) => p.location_country_code)).toEqual(['NO', 'SE'])
+    expect(s.projects[0].location_country_code).toBeNull()
+  })
+
+  it('does the same for promoted projects, which bypass applyView', () => {
+    const items = promotedProjectItems(store(), makeView({ sections: buildViewSections() })) as Array<{ location_country_code: string | null }>
+    expect(items.map((p) => p.location_country_code)).toEqual(['NO', 'SE'])
+  })
+
+  it('leaves an unset project unset when the residence names no country', () => {
+    const s = store()
+    s.resume = makeResume({ place_of_residence: { en: 'Oslo' } })
+    expect(applyView(s, makeView({ sections: buildViewSections() })).projects[0].location_country_code).toBeNull()
+  })
+})

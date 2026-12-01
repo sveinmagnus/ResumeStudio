@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useSortedItems } from '../../store/useSortedItems'
 import { suggestSkillNames } from '../../lib/skillTaxonomy'
@@ -26,7 +26,7 @@ import {
 } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
 import { richToPlain } from '../../lib/richText'
-import { countryOptions, isCountryCode } from '../../lib/countries'
+import { countryOptions, homeCountryCode } from '../../lib/countries'
 import { DebriefModal } from './DebriefModal'
 import type { Project, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
@@ -89,6 +89,7 @@ export function ProjectsEditor() {
                 onChange={(v) => updateItem('projects', p.id, { percent_allocated: v ? parseInt(v) : null })} />
               <TextField label="Team size" value={p.team_size?.toString() || ''} type="number"
                 onChange={(v) => updateItem('projects', p.id, { team_size: v ? parseInt(v) : null })} />
+              <CountryField value={p.location_country_code} onChange={(v) => updateItem('projects', p.id, { location_country_code: v })} />
             </FieldRow>
           </div>
 
@@ -120,16 +121,7 @@ export function ProjectsEditor() {
 
           <div className="sub-block">
             <div className="sub-head">Reference</div>
-            {/* The country reaches an export only when a view switches on its
-                "Location" group — for work done abroad or for a foreign
-                client. Blank means "not stated", so the common home-country
-                case needs nothing filled in. */}
-            <div className="pj-ref-row">
-              <div className="pj-ref-url">
-                <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} />
-              </div>
-              <CountryField value={p.location_country_code} onChange={(v) => updateItem('projects', p.id, { location_country_code: v })} />
-            </div>
+            <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} />
           </div>
 
           {/* The debrief interview — most valuable right after the engagement
@@ -681,26 +673,41 @@ function ProjectSkillChip({ ps, onRemove }: { ps: ProjectSkill; onRemove: () => 
 }
 
 /**
- * A short country picker. A native select: typing a letter already jumps
- * through it, and a combobox for one optional field would be overkill. A
- * legacy free-text value that is not a known code stays selectable, so opening
- * the card never rewrites it.
+ * The country the engagement took place in, as a searchable picker. Unset means
+ * "from home": it shows, and exports as, the country named in the header's
+ * Place of residence, so most projects need nothing picked at all. Only a
+ * view with the Location option on prints it.
  */
 function CountryField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  const id = useId()
   const primaryLocale = useStore((st) => st.primaryLocale)
+  const residence = useStore((st) => st.data.resume?.place_of_residence)
   const options = useMemo(() => countryOptions(primaryLocale), [primaryLocale])
+  const home = homeCountryCode(residence)
+  const nameOf = (code: string) => options.find((o) => o.code === code.toUpperCase())?.name ?? code
   const current = (value ?? '').trim()
-  const known = isCountryCode(current)
+  const homeLabel = home ? `${nameOf(home)} (home)` : ''
+  const shown = current ? nameOf(current) : homeLabel
+  const picks = [
+    ...(home ? [{ id: '', label: homeLabel, sublabel: 'From Place of residence' }] : []),
+    ...options.map((o) => ({ id: o.code, label: o.name })),
+  ]
   return (
     <div className="pf-wrap pj-country">
-      <label className="pf-label" htmlFor={id}>Country</label>
-      <select id={id} className="pf-input" value={known ? current.toUpperCase() : current}
-        onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">— not stated —</option>
-        {!known && current && <option value={current}>{current}</option>}
-        {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
-      </select>
+      <span className="pf-label" aria-hidden="true">Country</span>
+      <Autocomplete
+        key={`${current}|${homeLabel}`}
+        options={picks}
+        onPick={(id) => onChange(id || null)}
+        initialQuery={shown}
+        selectOnFocus
+        clearOnPick={false}
+        maxResults={300}
+        ariaLabel="Country"
+        placeholder="Search a country…"
+      />
+      {!current && !home && (
+        <span className="pj-country-home">Add a country to Place of residence to set a home default.</span>
+      )}
     </div>
   )
 }
@@ -730,9 +737,8 @@ function PaneStyles() {
       .pill-search .ac-input { min-width: 0; }
       /* The popover may outgrow the short search box it hangs from. */
       .pill-search .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(24rem, 80vw); }
-      .pj-ref-row { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-start; }
-      .pj-ref-url { flex: 1 1 20rem; min-width: 0; }
-      .pj-country { flex: 0 0 auto; width: 15rem; max-width: 100%; }
+      .pj-country .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(22rem, 80vw); }
+      .pj-country-home { display: block; margin-top: 3px; font-size: 11px; color: var(--ink-faint); }
     `}</style>
   )
 }
