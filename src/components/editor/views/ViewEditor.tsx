@@ -14,6 +14,7 @@ import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
 } from '../../../lib/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE, normalizeFullLayout } from '../../../lib/viewStyle'
+import { summaryLayoutLabel } from '../../../lib/itemLayout'
 import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/appPrefs'
 import { skillCategoryList } from '../../../lib/skillCategorize'
 import { withHeaderDefaults, withFooterDefaults } from '../../../lib/viewHeader'
@@ -76,7 +77,8 @@ function sectionConfigChips(vs: ViewSection): string[] {
   const chips: string[] = []
   if (vs.detail === 'summary') {
     // 'Tabulated' belongs to the mode button, so it never doubles as a chip.
-    if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? s.summary_layout)
+    if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? summaryLayoutLabel(s.summary_layout))
+    if (s.hidden_slots?.length) chips.push(`Hidden: ${s.hidden_slots.join(', ')}`)
     if (s.short_desc_line === 'inline') chips.push('Short desc inline')
     else if (s.short_desc_line === 'off') chips.push('No short desc')
     if (s.bold_slots) chips.push(s.bold_slots.length ? `Bold: ${s.bold_slots.join(', ')}` : 'No bold')
@@ -697,6 +699,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                           hasStyle={hasStyle}
                           sort={vs.sort ?? 'custom'}
                           onSortChange={(m) => setSectionSort(vs.key, m)}
+                          viewSummaryLayout={viewStyle.summary_layout}
                         />
                       )}
 

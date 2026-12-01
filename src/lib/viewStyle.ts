@@ -16,7 +16,7 @@
 
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
-  SummaryLayout, FullLayout, DateFormat, LocalizedString, BulletStyle,
+  SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
 } from '../types'
 import {
   fontById, resolveFontId, CATALOG_DEFAULT_FONTS,
@@ -276,7 +276,9 @@ export interface ResolvedSectionStyle extends ViewStyle {
   /** Plain-summary short-description placement (resolved: section → 'below'; 'off' hides it). */
   short_desc_line: 'inline' | 'below' | 'off'
   /** Summary slots drawn bold (resolved: section → title only). */
-  bold_slots: ReadonlySet<'title' | 'org' | 'date'>
+  bold_slots: ReadonlySet<SummarySlot>
+  /** Summary slots left out of the line (resolved: section → none). */
+  hidden_slots: ReadonlySet<SummarySlot>
   /** Joiner between a project's roles (sanitised; '{and}' = localized list). */
   role_separator: string
   /** Show the section icon before its heading (resolved: section → view → false). */
@@ -298,17 +300,24 @@ export function normalizeShortDescLine(v: unknown): 'inline' | 'below' | 'off' {
   return typeof v === 'string' && SHORT_DESC_LINES.has(v) ? v as 'inline' | 'below' | 'off' : 'below'
 }
 
-const BOLD_SLOTS = ['title', 'org', 'date'] as const
-const TITLE_ONLY: ReadonlySet<'title' | 'org' | 'date'> = new Set(['title'])
+const SUMMARY_SLOTS: readonly SummarySlot[] = ['title', 'role', 'org', 'date']
+const TITLE_ONLY: ReadonlySet<SummarySlot> = new Set<SummarySlot>(['title'])
+const NO_SLOTS: ReadonlySet<SummarySlot> = new Set<SummarySlot>()
 
 /**
  * The summary slots to set in bold. Absent (or not an array) → the title only;
  * an array keeps just the three known slot names, so an empty array — or one
  * holding nothing valid — means nothing bold.
  */
-export function normalizeBoldSlots(v: unknown): ReadonlySet<'title' | 'org' | 'date'> {
+export function normalizeBoldSlots(v: unknown): ReadonlySet<SummarySlot> {
   if (!Array.isArray(v)) return TITLE_ONLY
-  return new Set(BOLD_SLOTS.filter((k) => v.includes(k)))
+  return new Set(SUMMARY_SLOTS.filter((k) => v.includes(k)))
+}
+
+/** The summary slots to leave out: only known slot names; absent → none. */
+export function normalizeHiddenSlots(v: unknown): ReadonlySet<SummarySlot> {
+  if (!Array.isArray(v)) return NO_SLOTS
+  return new Set(SUMMARY_SLOTS.filter((k) => v.includes(k)))
 }
 
 /** The sentinel meaning "a natural list in the export locale". */
@@ -534,6 +543,7 @@ export function resolveSectionStyle(
     date_format: section?.date_format ?? view.date_format ?? 'month-year',
     short_desc_line: normalizeShortDescLine(section?.short_desc_line),
     bold_slots: normalizeBoldSlots(section?.bold_slots),
+    hidden_slots: normalizeHiddenSlots(section?.hidden_slots),
     role_separator: normalizeRoleSeparator(section?.role_separator),
     show_icon: section?.show_icon ?? view.section_icons ?? false,
     kq_show_tagline: section?.kq_show_tagline,

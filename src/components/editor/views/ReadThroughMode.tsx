@@ -139,7 +139,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 if (s.detail === 'summary' && !desc.alwaysFull) {
                   const sum = desc.summary?.(item as AnyItem, cctx)
                   if (!sum) return null
-                  const segments = summarySegments(sum, resolved.summary_layout)
+                  const segments = summarySegments(sum, resolved.summary_layout, resolved.hidden_slots)
                   const short = resolve((item as AnyItem).short_description as LocalizedString | undefined, locale)
                   return (
                     <FlagTarget key={id} flagged={flagged} onFlag={flag} label={label}>

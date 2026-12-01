@@ -205,7 +205,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       if (s.detail === 'summary' && !desc.alwaysFull) {
         const sum = desc.summary?.(item, cctx)
         if (sum) {
-          const segments = summarySegments(sum, resolved.summary_layout)
+          const segments = summarySegments(sum, resolved.summary_layout, resolved.hidden_slots)
           const short = resolve(item.short_description as LocalizedString | undefined, locale).trim()
           const placement = short ? resolved.short_desc_line : 'off'
           const below = placement === 'below'

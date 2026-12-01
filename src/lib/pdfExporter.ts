@@ -307,10 +307,11 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
  * between rows, so the rules line up across the full width like the preview's.
  */
 function tabulatedSummary(
-  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, divider: DividerSpec,
+  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
+  divider: DividerSpec,
   bold: ReadonlySet<Slot>,
 ): PdfNode | null {
-  const partCols = summaryColumns(summaries, layout)
+  const partCols = summaryColumns(summaries, layout, hidden)
   if (!partCols.length) return null
   const cols = tabulatedColumns(partCols)
   const flexes = (c: SummaryPartKey | 'sep'): boolean => c === 'title' || c === 'role' || c === 'org'
@@ -365,7 +366,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout,
+      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
         ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' }, ctx.resolved.bold_slots)
       : null
     if (!table) return []
@@ -381,7 +382,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = summarySegments(s, ctx.resolved.summary_layout)
+        const segments = summarySegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
         const short = L((it as Record<string, unknown>).short_description as LocalizedString | undefined, ctx.locale).trim()
         const placement = short ? ctx.resolved.short_desc_line : 'off'
         const below = placement === 'below'

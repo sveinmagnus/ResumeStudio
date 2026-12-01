@@ -236,6 +236,25 @@ describe('export visual parity — every style control reaches every target', ()
       .toEqual([...PAGED])
   })
 
+  it('bolds the role on its own, and hides any part, in the targets that can', async () => {
+    expect(await movedSection('projects', 'summary', {}, { bold_slots: ['title', 'role'] })).toEqual([...PAGED])
+    expect(await movedSection('projects', 'summary', {}, { hidden_slots: ['role'] })).toEqual([...ALL])
+    expect(await movedSection('projects', 'summary', {}, { summary_layout: 'date-role-title-org' })).toEqual([...ALL])
+  })
+
+  it('bolds only the client when Org is bold — not the project name or the role', async () => {
+    const store = populatedStore()
+    store.projects[0].roles = [{ id: 'r1', role_id: 'x1', name: { en: 'Architect' }, sort_order: 0, disabled: false } as never]
+    const view = makeView({
+      style: { ...DEFAULT_VIEW_STYLE },
+      sections: [{ key: 'projects', detail: 'summary', sort_order: 0, style: { bold_slots: ['org'] } }],
+    }) as ResumeView
+    const html = buildViewHtml(store, view, 'en')
+    expect(html).toContain('<strong class="ve-meta-inline">Acme</strong>')
+    expect(html).not.toContain('<strong>Payments</strong>')
+    expect(html).not.toMatch(/<strong[^>]*>Architect/)
+  })
+
   it('joins a project’s roles with the chosen separator in every target', async () => {
     expect(await movedSection('projects', 'summary', {}, { role_separator: '{and}' })).toEqual([...ALL])
     expect(await movedSection('projects', 'full', {}, { role_separator: ' / ' })).toEqual([...ALL])

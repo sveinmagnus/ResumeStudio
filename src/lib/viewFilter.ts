@@ -289,8 +289,9 @@ function renderTagsHtml(names: string[], label: string, style: ResolvedSectionSt
 function renderSummaryInline(
   s: SummaryView, layout: SummaryLayout, short = '', shortLine: 'inline' | 'below' | 'off' = 'below',
   bold: ReadonlySet<Slot> = TITLE_BOLD,
+  hidden: ReadonlySet<Slot> = new Set<Slot>(),
 ): string {
-  const segments = summarySegments(s, layout)
+  const segments = summarySegments(s, layout, hidden)
   const shortEsc = shortLine !== 'off' && short.trim() ? escapeHtml(short.trim()) : ''
   if (!segments.length && !shortEsc) return ''
   let html = segments
@@ -324,7 +325,7 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
     .map((it) => desc.summary!(it as AnyItem, cctx))
     .filter((s): s is SummaryView => !!s)
   if (!summaries.length) return ''
-  const partCols = summaryColumns(summaries, ctx.style.summary_layout)
+  const partCols = summaryColumns(summaries, ctx.style.summary_layout, ctx.style.hidden_slots)
   if (!partCols.length) return ''
   const cols = tabulatedColumns(partCols)
   // Text columns (title/role/org) flex and wrap so no row runs past the page
@@ -371,7 +372,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
     const short = resolve((item as AnyItem).short_description as LocalizedString | undefined, ctx.locale)
-    return renderSummaryInline(s, ctx.style.summary_layout, short, ctx.style.short_desc_line, ctx.style.bold_slots)
+    return renderSummaryInline(s, ctx.style.summary_layout, short, ctx.style.short_desc_line, ctx.style.bold_slots, ctx.style.hidden_slots)
   }
 
   const v = desc.full?.(item as AnyItem, cctx)

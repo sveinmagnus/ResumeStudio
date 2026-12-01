@@ -5,7 +5,7 @@ import {
   resolveSectionStyle, sectionHeadingText,
   normalizeFullLayout, kqVisibility, bulletGlyph, DEFAULT_SUMMARY_LAYOUT,
   dividerSpec, flattenOnWhite, tagChipHex,
-  normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator,
+  normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator, normalizeHiddenSlots,
 } from '../src/lib/viewStyle'
 import { PARA_GAP_LINES } from '../src/lib/richText'
 import type { ViewStyle } from '../src/types'
@@ -635,5 +635,17 @@ describe('render-boundary normalisers for the summary/role controls', () => {
     expect(normalizeRoleSeparator('   ')).toBe(', ')
     expect(normalizeRoleSeparator('x'.repeat(40))).toHaveLength(12)
     expect(normalizeRoleSeparator(42)).toBe(', ')
+  })
+})
+
+describe('normalizeHiddenSlots', () => {
+  it('keeps only known slot names and reads absent as none hidden', () => {
+    expect([...normalizeHiddenSlots(undefined)]).toEqual([])
+    expect([...normalizeHiddenSlots(['date', 'role', 'constructor'])]).toEqual(['role', 'date'])
+    expect([...normalizeHiddenSlots('role')]).toEqual([])
+  })
+
+  it('lets bold carry the role slot too', () => {
+    expect([...normalizeBoldSlots(['role'])]).toEqual(['role'])
   })
 })

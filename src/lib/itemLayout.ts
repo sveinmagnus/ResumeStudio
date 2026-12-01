@@ -16,35 +16,81 @@
  * Pure module — no React, no DOM, no markup.
  */
 
-import type { FullLayout, SummaryLayout } from '../types'
+import type { FullLayout, SummaryLayout, SummarySlot } from '../types'
 import type { SummaryPartKey, SummaryView } from './sectionCatalog'
 import { lookup } from './lookup'
 
-/** The three ordered groups a summary line is built from. */
-export type Slot = 'title' | 'org' | 'date'
+/**
+ * The ordered groups a summary line is built from. `role` is its own slot:
+ * a project line carries a name, the role held, the client and a date, and
+ * folding the role into the org slot meant it could neither be placed nor
+ * set in bold on its own.
+ */
+export type Slot = SummarySlot
 
-const LAYOUT_SLOTS: Record<SummaryLayout, Slot[]> = {
-  'title-org-date': ['title', 'org', 'date'],
-  'title-date-org': ['title', 'date', 'org'],
-  'org-title-date': ['org', 'title', 'date'],
-  'org-date-title': ['org', 'date', 'title'],
-  'date-title-org': ['date', 'title', 'org'],
-  'date-org-title': ['date', 'org', 'title'],
-}
+const SLOTS: readonly Slot[] = ['title', 'role', 'org', 'date']
+const NONE_HIDDEN: ReadonlySet<Slot> = new Set<Slot>()
+const DEFAULT_SLOTS: Slot[] = ['title', 'role', 'org', 'date']
 
 /** Which slot each part belongs to. */
 export const SLOT_OF: Record<SummaryPartKey, Slot> = {
-  title: 'title', role: 'org', org: 'org', start: 'date', end: 'date', date: 'date',
+  title: 'title', role: 'role', org: 'org', start: 'date', end: 'date', date: 'date',
 }
 
 /** Per-slot column order for tabulation (each key becomes its own column). */
 export const SLOT_KEYS: Record<Slot, SummaryPartKey[]> = {
-  title: ['title'], org: ['role', 'org'], date: ['start', 'end', 'date'],
+  title: ['title'], role: ['role'], org: ['org'], date: ['start', 'end', 'date'],
 }
 
-/** The slot order a layout asks for, tolerating an out-of-enum stored value. */
-export function slotsFor(layout: SummaryLayout): Slot[] {
-  return lookup(LAYOUT_SLOTS, layout, LAYOUT_SLOTS['title-org-date'])
+/**
+ * The slot order a layout asks for, always all four slots.
+ *
+ * A stored layout is untrusted (it arrives in imported views), so it is
+ * parsed, not looked up: each token must be a known slot, none repeated, and
+ * the count three or four. A three-slot layout predates the role slot and puts
+ * the role directly before the org, which is where it sat when it was part of
+ * the org slot, so saved views render exactly as before. Anything else falls
+ * back to the default order.
+ */
+export function slotsFor(layout: SummaryLayout | string | null | undefined): Slot[] {
+  const parts = typeof layout === 'string' ? layout.split('-') : []
+  const valid = parts.every((p): p is Slot => (SLOTS as readonly string[]).includes(p))
+    && new Set(parts).size === parts.length
+  if (!valid) return DEFAULT_SLOTS
+  if (parts.length === 4) return parts as Slot[]
+  if (parts.length === 3 && !parts.includes('role')) {
+    const out = [...parts] as Slot[]
+    out.splice(out.indexOf('org'), 0, 'role')
+    return out
+  }
+  return DEFAULT_SLOTS
+}
+
+/** Every four-slot order, for the editor's layout picker. */
+export function fourSlotLayouts(): SummaryLayout[] {
+  const out: SummaryLayout[] = []
+  const walk = (rest: Slot[], acc: Slot[]) => {
+    if (!rest.length) { out.push(acc.join('-') as SummaryLayout); return }
+    for (const s of rest) walk(rest.filter((x) => x !== s), [...acc, s])
+  }
+  walk([...SLOTS], [])
+  return out
+}
+
+/** A layout as the picker writes it: "Date → Title → Role → Org". */
+export function summaryLayoutLabel(layout: SummaryLayout): string {
+  const name: Record<Slot, string> = { title: 'Title', role: 'Role', org: 'Org', date: 'Date' }
+  const parts = layout.split('-')
+  return parts.map((p) => lookup(name, p as Slot, p)).join(' → ')
+}
+
+/**
+ * Sections whose summary carries a separate role part (by render key), so
+ * the editor offers them the four-slot orders and a Role bold choice.
+ */
+const ROLE_SECTIONS = new Set(['projects', 'spoken_languages'])
+export function hasRoleSlot(renderKey: string): boolean {
+  return ROLE_SECTIONS.has(renderKey)
 }
 
 /**
@@ -61,8 +107,11 @@ export interface SummarySegment { slot: Slot; text: string; joiner: string }
  * under a date-first layout, and should read "Norwegian — Native" rather than
  * "· Native".
  */
-export function summarySegments(v: SummaryView, layout: SummaryLayout): SummarySegment[] {
+export function summarySegments(
+  v: SummaryView, layout: SummaryLayout, hidden: ReadonlySet<Slot> = NONE_HIDDEN,
+): SummarySegment[] {
   const groups = slotsFor(layout)
+    .filter((slot) => !hidden.has(slot))
     .map((slot) => ({
       slot,
       // Within a slot, distinct parts are joined with a middot — EXCEPT the
@@ -81,11 +130,16 @@ export function summarySegments(v: SummaryView, layout: SummaryLayout): SummaryS
 }
 
 /** The tabulation columns for a set of summaries: every part key present, in slot order. */
-export function summaryColumns(summaries: SummaryView[], layout: SummaryLayout): SummaryPartKey[] {
+export function summaryColumns(
+  summaries: SummaryView[], layout: SummaryLayout, hidden: ReadonlySet<Slot> = NONE_HIDDEN,
+): SummaryPartKey[] {
   const present = new Set<SummaryPartKey>()
   for (const s of summaries) for (const p of s.parts) if (p.value) present.add(p.key)
   const cols: SummaryPartKey[] = []
-  for (const slot of slotsFor(layout)) for (const k of SLOT_KEYS[slot]) if (present.has(k)) cols.push(k)
+  for (const slot of slotsFor(layout)) {
+    if (hidden.has(slot)) continue
+    for (const k of SLOT_KEYS[slot]) if (present.has(k)) cols.push(k)
+  }
   return cols
 }
 

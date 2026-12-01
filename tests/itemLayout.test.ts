@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   slotsFor, summarySegments, summaryColumns, tabulatedColumns, fullItemLayout,
+  fourSlotLayouts, summaryLayoutLabel,
 } from '../src/lib/itemLayout'
 import type { SummaryPart, SummaryView } from '../src/lib/sectionCatalog'
 import type { FullLayout, SummaryLayout } from '../src/types'
@@ -23,18 +24,37 @@ const line = (v: SummaryView, layout: SummaryLayout): string =>
   summarySegments(v, layout).map((s) => s.joiner + s.text).join('')
 
 describe('slotsFor', () => {
-  it('gives each layout its own slot order', () => {
-    expect(slotsFor('title-org-date')).toEqual(['title', 'org', 'date'])
-    expect(slotsFor('title-date-org')).toEqual(['title', 'date', 'org'])
-    expect(slotsFor('org-title-date')).toEqual(['org', 'title', 'date'])
-    expect(slotsFor('org-date-title')).toEqual(['org', 'date', 'title'])
-    expect(slotsFor('date-title-org')).toEqual(['date', 'title', 'org'])
-    expect(slotsFor('date-org-title')).toEqual(['date', 'org', 'title'])
+  it('gives each three-slot layout its order, with the role directly before the org', () => {
+    // Where the role sat when it was part of the org slot, so a saved view
+    // renders exactly as it did before the role became a slot of its own.
+    expect(slotsFor('title-org-date')).toEqual(['title', 'role', 'org', 'date'])
+    expect(slotsFor('title-date-org')).toEqual(['title', 'date', 'role', 'org'])
+    expect(slotsFor('org-title-date')).toEqual(['role', 'org', 'title', 'date'])
+    expect(slotsFor('org-date-title')).toEqual(['role', 'org', 'date', 'title'])
+    expect(slotsFor('date-title-org')).toEqual(['date', 'title', 'role', 'org'])
+    expect(slotsFor('date-org-title')).toEqual(['date', 'role', 'org', 'title'])
+  })
+
+  it('takes a four-slot layout as written', () => {
+    expect(slotsFor('date-org-title-role')).toEqual(['date', 'org', 'title', 'role'])
   })
 
   it('falls back to the default order for a value outside the enum', () => {
     // Stored view JSON is untrusted input; an unknown layout must still render.
-    expect(slotsFor('sideways' as SummaryLayout)).toEqual(['title', 'org', 'date'])
+    const def = ['title', 'role', 'org', 'date']
+    expect(slotsFor('sideways' as SummaryLayout)).toEqual(def)
+    expect(slotsFor('title-title-org-date' as SummaryLayout)).toEqual(def)
+    expect(slotsFor('toString' as SummaryLayout)).toEqual(def)
+    expect(slotsFor('title-role-date' as SummaryLayout)).toEqual(def)
+    expect(slotsFor(undefined)).toEqual(def)
+  })
+
+  it('offers all 24 four-slot orders, each one a real permutation', () => {
+    const all = fourSlotLayouts()
+    expect(all).toHaveLength(24)
+    expect(new Set(all).size).toBe(24)
+    for (const l of all) expect(slotsFor(l).join('-')).toBe(l)
+    expect(summaryLayoutLabel('date-title-role-org')).toBe('Date \u2192 Title \u2192 Role \u2192 Org')
   })
 })
 
@@ -47,11 +67,21 @@ describe('summarySegments', () => {
     { key: 'end', value: '2023' },
   ])
 
-  it('groups the parts into title, org and date, in the layout order', () => {
+  it('groups the parts into title, role, org and date, in the layout order', () => {
     expect(summarySegments(full, 'title-org-date').map((s) => s.slot))
-      .toEqual(['title', 'org', 'date'])
+      .toEqual(['title', 'role', 'org', 'date'])
     expect(summarySegments(full, 'date-org-title').map((s) => s.slot))
-      .toEqual(['date', 'org', 'title'])
+      .toEqual(['date', 'role', 'org', 'title'])
+    expect(summarySegments(full, 'org-role-date-title').map((s) => s.slot))
+      .toEqual(['org', 'role', 'date', 'title'])
+  })
+
+  it('leaves out the slots a view hides', () => {
+    expect(line(full, 'title-org-date' as SummaryLayout))
+      .toBe('Payments platform \u2014 Tech lead \u00b7 Acme \u00b7 2021 \u2013 2023')
+    expect(summarySegments(full, 'title-org-date', new Set(['role', 'date'])).map((s) => s.text))
+      .toEqual(['Payments platform', 'Acme'])
+    expect(summaryColumns([full], 'title-org-date', new Set(['title']))).toEqual(['role', 'org', 'start', 'end'])
   })
 
   it('reads the same facts in whichever order the layout asks for', () => {
@@ -61,10 +91,11 @@ describe('summarySegments', () => {
     expect(line(full, 'date-org-title')).toBe('2021 – 2023 · Tech lead · Acme · Payments platform')
   })
 
-  it('joins a date range with a dash and everything else with a middot', () => {
-    const [org, date] = summarySegments(full, 'org-date-title')
-    expect(org.text).toBe('Tech lead · Acme')
-    expect(date.text).toBe('2021 – 2023')
+  it('joins a date range with a dash and slots with a middot', () => {
+    const [role, org, date] = summarySegments(full, 'org-date-title')
+    expect(role.text).toBe('Tech lead')
+    expect(org.joiner + org.text).toBe(' \u00b7 Acme')
+    expect(date.text).toBe('2021 \u2013 2023')
   })
 
   it('leaves the first segment without a joiner', () => {
@@ -74,21 +105,21 @@ describe('summarySegments', () => {
 
   it('uses the em-dash lead-in only for the segment that follows a leading title', () => {
     expect(summarySegments(full, 'title-org-date').map((s) => s.joiner))
-      .toEqual(['', ' — ', ' · '])
+      .toEqual(['', ' \u2014 ', ' \u00b7 ', ' \u00b7 '])
   })
 
   it('honours the descriptor separator when the title leads', () => {
     const colon = view(full.parts, ':')
     expect(summarySegments(colon, 'title-org-date').map((s) => s.joiner))
-      .toEqual(['', ': ', ' · '])
+      .toEqual(['', ': ', ' \u00b7 ', ' \u00b7 '])
     // The separator is a title lead-in, not a general joiner.
     expect(summarySegments(colon, 'org-title-date').map((s) => s.joiner))
-      .toEqual(['', ' · ', ' · '])
+      .toEqual(['', ' \u00b7 ', ' \u00b7 ', ' \u00b7 '])
   })
 
   it('keeps the middot when the configured layout puts something before the title', () => {
     expect(summarySegments(full, 'date-title-org').map((s) => s.joiner))
-      .toEqual(['', ' · ', ' · '])
+      .toEqual(['', ' \u00b7 ', ' \u00b7 ', ' \u00b7 '])
   })
 
   it('leads with the title anyway when the layout\'s earlier slots are empty', () => {

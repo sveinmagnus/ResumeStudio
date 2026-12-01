@@ -688,6 +688,16 @@ export type SummaryLayout =
   | 'title-org-date' | 'title-date-org'
   | 'org-title-date' | 'org-date-title'
   | 'date-title-org' | 'date-org-title'
+  /**
+   * A four-slot order, for sections whose items carry a separate ROLE part
+   * (projects: name / role / client / date). Any order of the four slot
+   * names; validated by `itemLayout.slotsFor`, which falls back on junk.
+   * A three-slot value places the role directly before the org.
+   */
+  | `${SummarySlot}-${SummarySlot}-${SummarySlot}-${SummarySlot}`
+
+/** The groups a summary line is built from. */
+export type SummarySlot = 'title' | 'role' | 'org' | 'date'
 
 /**
  * Layout of a `full`-detail item's title vs. its details line (HTML preview).
@@ -877,7 +887,13 @@ export interface SectionStyle {
    * nothing bold. Untrusted-import surface — filtered against the three slot
    * names at the render boundary (`viewStyle.normalizeBoldSlots`).
    */
-  bold_slots?: Array<'title' | 'org' | 'date'>
+  bold_slots?: Array<'title' | 'role' | 'org' | 'date'>
+  /**
+   * Summary slots left OUT of the line (and of the tabulated grid). Absent or
+   * empty: every slot shows. Untrusted-import surface, filtered against the
+   * slot names at the render boundary (`viewStyle.normalizeHiddenSlots`).
+   */
+  hidden_slots?: Array<'title' | 'role' | 'org' | 'date'>
   /**
    * How a project's several roles are joined. Absent → ', '. The token
    * `'{and}'` means a natural list in the EXPORT locale ("A, B og C" /

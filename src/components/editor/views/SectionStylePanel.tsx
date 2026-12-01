@@ -5,6 +5,8 @@ import { extrasFor } from '../../../lib/sectionExtras'
 import { renderKeyFor } from '../../../lib/viewSectionPlan'
 import { ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
 import { DualField } from '../../ui/DualField'
+import { SummaryPartsEditor } from './SummaryPartsEditor'
+import { hasRoleSlot } from '../../../lib/itemLayout'
 
 // Item-layout option lists, shared with the view-wide controls. "Org" is the
 // item's organisation/role descriptor; "Date" its date or start–end range.
@@ -45,12 +47,6 @@ export const BULLET_STYLE_OPTIONS: Array<[BulletStyle, string]> = [
 // "Tag style" override is meaningful (see lib/sectionCatalog.ts: projects,
 // key_qualifications and the Skills Showcase set `tags`).
 const TAG_SECTIONS = new Set(['projects', 'key_qualifications', 'technology_categories'])
-
-// The summary slots a view can set in bold, in the order the checkboxes show.
-const BOLD_SLOT_OPTIONS: Array<['title' | 'org' | 'date', string]> = [
-  ['title', 'Title'], ['org', 'Org'], ['date', 'Date'],
-]
-const DEFAULT_BOLD: Array<'title' | 'org' | 'date'> = ['title']
 
 // How a project's roles are joined. 'custom' reveals a free-text field; any
 // stored value that is not a preset reads as custom.
@@ -118,9 +114,11 @@ interface SectionStylePanelProps {
   /** This view's item sort for the section (default 'custom'). */
   sort: SortMode
   onSortChange: (mode: SortMode) => void
+  /** The view-wide summary layout, which this section follows until reordered. */
+  viewSummaryLayout?: SummaryLayout
 }
 
-export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange }: SectionStylePanelProps) {
+export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange, viewSummaryLayout }: SectionStylePanelProps) {
   const s: SectionStyle = style ?? {}
   const showTag = TAG_SECTIONS.has(sectionKey)
   const isSummary = detail === 'summary'
@@ -132,13 +130,6 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
   // section (promoted_projects) offers the same groups as the one it renders as.
   const extraGroups = extrasFor(renderKeyFor(sectionKey))
   const hasRoles = renderKeyFor(sectionKey) === 'projects'
-  const bold = s.bold_slots ?? DEFAULT_BOLD
-  const toggleBold = (slot: 'title' | 'org' | 'date', wanted: boolean) => {
-    const next = BOLD_SLOT_OPTIONS.map(([k]) => k)
-      .filter((k) => (k === slot ? wanted : bold.includes(k)))
-    // Title-only is the default, so it is stored as absent.
-    onChange({ bold_slots: next.length === 1 && next[0] === 'title' ? undefined : next })
-  }
   const roleSepPreset = s.role_separator === undefined ? ', '
     : ROLE_SEPARATOR_PRESETS.some(([v]) => v === s.role_separator) ? s.role_separator : 'custom'
   const enabledExtras = new Set(s.extras ?? [])
@@ -310,38 +301,16 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
               <option value="spacious">Spacious</option>
             </select>
           </div>
-          {isSummary && (
-            <fieldset className="rv-bold">
-              <legend>Bold</legend>
-              {BOLD_SLOT_OPTIONS.map(([k, label]) => (
-                <label className="rv-toggle" key={k}>
-                  <input
-                    type="checkbox"
-                    checked={bold.includes(k)}
-                    onChange={(e) => toggleBold(k, e.target.checked)}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
           {/* Item layout — its options depend on the section's detail level:
               summary sections reorder the Title/Org/Date slots; full sections
               choose where the date/details block sits. */}
           {isSummary ? (
-            <div className="rv-sel">
-              <span>Item layout</span>
-              <select
-                aria-label="Section summary layout"
-                value={s.summary_layout ?? ''}
-                onChange={(e) => onChange({ summary_layout: (e.target.value || undefined) as SummaryLayout | undefined })}
-              >
-                <option value="">— view default —</option>
-                {SUMMARY_LAYOUT_OPTIONS.map(([v, label]) => (
-                  <option key={v} value={v}>{label}</option>
-                ))}
-              </select>
-            </div>
+            <SummaryPartsEditor
+              style={s}
+              withRole={hasRoleSlot(renderKeyFor(sectionKey))}
+              inheritedLayout={viewSummaryLayout}
+              onChange={onChange}
+            />
           ) : (
             <div className="rv-sel">
               <span>Item layout</span>
