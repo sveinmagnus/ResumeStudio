@@ -13,6 +13,7 @@ import {
   hasRichFormatting, stripRichFormatting,
 } from '../../lib/richText'
 import { useTranslationAssist } from './useTranslationAssist'
+import { UpdateTranslationButton } from './DualField'
 
 interface RichFieldProps {
   label: string
@@ -56,9 +57,9 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
 
   // The Copy/Draft state machine — shared with DualField.
   const {
-    busyLocale, draftedLocale, error,
+    busyLocale, draftedLocale, error, editedLocale,
     copyBetween, draftBetween, clearAnnotations,
-  } = useTranslationAssist(value, set, textOf)
+  } = useTranslationAssist(value, set, textOf, { rich: true })
 
   const commit = (locale: string, html: string) => {
     set(locale, html)
@@ -71,7 +72,19 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
   // Assist (Copy + Draft) on whichever column is EMPTY, sourcing from the other
   // — bidirectional, mirroring DualField.
   const renderAssist = (target: string, source: string) => {
-    if (!textOf(source) || textOf(target)) return null
+    if (!textOf(source)) return null
+    if (textOf(target)) {
+      return (
+        <UpdateTranslationButton
+          sourceName={LOCALE_LABELS[source]?.name || source}
+          stale={editedLocale === source}
+          busy={busyLocale === target}
+          available={translationAvailable && canDraftBetween(source, target)}
+          onClick={() => void draftBetween(source, target)}
+          cls="rf"
+        />
+      )
+    }
     const sourceName = LOCALE_LABELS[source]?.name || source
     const canDraft = translationAvailable && canDraftBetween(source, target)
     const busy = busyLocale === target
@@ -170,6 +183,7 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
         .rf-assist-btn:hover:not(:disabled) { border-color: var(--secondary-ink); color: var(--secondary-ink-text); }
         .rf-assist-btn:disabled { opacity: .4; cursor: default; }
         .rf-draft-btn:hover:not(:disabled) { background: var(--secondary-tint); }
+        .rf-update-btn.is-stale { color: var(--secondary-ink-text); border-color: var(--secondary-ink); background: var(--secondary-tint); }
         .rf-spin { animation: rf-spin 1s linear infinite; }
         @keyframes rf-spin { to { transform: rotate(360deg); } }
         .rf-note { font-size: 11px; margin-top: 1px; }

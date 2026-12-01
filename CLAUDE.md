@@ -44,7 +44,8 @@ The full catalog with per-feature design detail is in
   endpoint) drafts a one-line short description from a long one: per-column in
   `DualField`, or the whole section via "Bulk summarize" (confirmation-gated) in
   the section bar (`lib/summarizeBatch.ts`). Drafts are always review-required.
-  Hidden entirely when nothing is configured. **Both paths send the item's
+  The one-click buttons are hidden when nothing is configured; the larger
+  assists still offer copy-prompt / paste-reply (§15). **Both paths send the item's
   HEADING with the text** (`summaryContext()`, derived from `cvFields`'
   `prose: false` identity fields) — a model shown only a description has no way
   to know the customer and job title are already printed above the line, so it
@@ -351,7 +352,10 @@ src/
 │   │   undoHistory (the pure burst-undo rule), download (blob → file),
 │   │   coerce (defensive JSON narrowing), settingsBus, uuid (the one id generator —
 │   │   crypto.randomUUID with a non-secure-context fallback; no `uuid` package),
-│   │   lookup (getBy/hasKey — the ONLY safe read of a map keyed by DATA; see §2)
+│   │   lookup (getBy/hasKey — the ONLY safe read of a map keyed by DATA; see §2),
+│   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
+│   │     a native type=date follows the browser, not the CV; stored ISO),
+│   │   countries (ISO codes + Intl names for the project country picker)
 │   │ — editor-only vocabularies (never exported): courseCategories (the ONE
 │   │   category vocabulary, shared by courses/certs/presentations/publications),
 │   │   employmentTypes,
@@ -1197,13 +1201,24 @@ whole CV and make comparative judgements about it.
   pre-ticked by `llmAssist.looksHighEnd()` but the user always decides; the
   suggestion stops re-firing once they express an opinion.
 - **Two enforcement points.** Client: `AdvancedAssistCard` (+ `useAdvancedAssist`)
-  renders *nothing* when the flag is off — the ONE place the client checks, so
-  twelve features can't each get it wrong. Server: `POST /api/llm/complete` with
+  withholds the **Run** button when the flag is off — the ONE place the client
+  checks, so twelve features can't each get it wrong. The card still renders, in
+  "use your own AI" mode (`ExternalAssistContext`): `AssistRun` then offers only
+  copy-prompt / paste-reply, so the prompt can go to a stronger model elsewhere
+  and the reply comes back through the same validator a model reply uses.
+  Server: `POST /api/llm/complete` with
   `advanced: true` **403s** unless the flag is set, and only then grants the
   bigger budget (240 k prompt chars / 16 k output tokens / 180 s vs 60 k / 4 k /
   45 s). The server half is what a stale tab can't bypass.
-- Hidden, never disabled — same rule as the rest of the AI surface. A disabled
-  control advertises a feature while refusing it, with the fix three screens away.
+- Never a disabled Run button — a disabled control advertises a feature while
+  refusing it, with the fix three screens away. Without a high-end model the
+  Run button is absent and the copy/paste path is the working alternative.
+- **Every `AssistRun` without its own manual steps (`hasManualPath={false}`)
+  gets the built-in copy-prompt / paste-reply path** (`ExternalRun`). The
+  prompt is the one Run would send, built at click time; a pasted reply goes
+  to `onResult` or into the advisor store as a finished run, so every
+  downstream validator and review step is shared. Add an assist through
+  `AssistRun` and it has the external path for free.
 
 ### The shared vocabulary (build new advisors on these, don't fork them)
 

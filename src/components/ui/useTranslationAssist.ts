@@ -19,6 +19,7 @@
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { glossaryFor } from '../../lib/glossary'
+import { richTranslationUnits } from '../../lib/richText'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../types'
 
@@ -31,6 +32,12 @@ export interface TranslationAssist {
   summarizedLocale: string | null
   /** The most recent failure, scoped to the locale it happened in. */
   error: { locale: string; msg: string } | null
+  /**
+   * The column the user last typed in during this session, or null. The
+   * OTHER column is then the one whose translation is out of date, so the
+   * fields make its "Update" button the prominent one.
+   */
+  editedLocale: string | null
   /** Fill `to` from `from` verbatim (no network). */
   copyBetween: (from: string, to: string) => void
   /** Draft a translation of `from` into `to`. */
@@ -39,9 +46,18 @@ export interface TranslationAssist {
   summarizeInto: (locale: string, source: string, context?: string[]) => Promise<void>
   /**
    * Clear a locale's draft/summary/error annotations — call when the user
-   * edits that column, since they've now taken ownership of the text.
+   * edits that column, since they've now taken ownership of the text. Also
+   * records it as the column last edited.
    */
   clearAnnotations: (locale: string) => void
+}
+
+export interface TranslationAssistOptions {
+  /**
+   * The value is rich HTML: translate it block by block and rebuild the
+   * paragraphs and lists, instead of sending the flattened plain text.
+   */
+  rich?: boolean
 }
 
 export function useTranslationAssist(
@@ -57,13 +73,16 @@ export function useTranslationAssist(
    * Copy still moves the RAW value, so a rich column keeps its formatting.
    */
   textOf: (locale: string) => string,
+  options: TranslationAssistOptions = {},
 ): TranslationAssist {
   const [busyLocale, setBusyLocale] = useState<string | null>(null)
   const [draftedLocale, setDraftedLocale] = useState<string | null>(null)
   const [summarizedLocale, setSummarizedLocale] = useState<string | null>(null)
   const [error, setError] = useState<{ locale: string; msg: string } | null>(null)
+  const [editedLocale, setEditedLocale] = useState<string | null>(null)
 
   const clearAnnotations = (locale: string) => {
+    setEditedLocale(locale)
     if (draftedLocale === locale) setDraftedLocale(null)
     if (summarizedLocale === locale) setSummarizedLocale(null)
     setError((e) => (e?.locale === locale ? null : e))
@@ -74,6 +93,8 @@ export function useTranslationAssist(
     // The RAW value, so rich formatting survives the copy.
     set(to, value[from] || '')
     clearAnnotations(to)
+    // A copy is not the user writing in `to`, so it marks nothing out of date.
+    setEditedLocale(null)
   }
 
   /** Shared round-trip: mark busy, run, annotate on success, report on failure. */
@@ -105,7 +126,18 @@ export function useTranslationAssist(
     // decision the user should have to make per field. A few lines at most, so
     // it costs nothing and works on a small local model.
     const glossary = glossaryFor(useStore.getState().data, from, to, source)
-    return run(to, () => api.translate(source, from, to, glossary), setDraftedLocale, 'Translation failed')
+    const translateRich = async (): Promise<string> => {
+      const { units, rebuild } = richTranslationUnits(value[from] || '')
+      // Sequential, not parallel: a local model serves one request at a time,
+      // and a burst of them only queues and times out.
+      const out: string[] = []
+      for (const unit of units) out.push(await api.translate(unit, from, to, glossary))
+      return rebuild(out)
+    }
+    const call = options.rich
+      ? translateRich
+      : () => api.translate(source, from, to, glossary)
+    return run(to, call, (l) => { setDraftedLocale(l); setEditedLocale(null) }, 'Translation failed')
   }
 
   const summarizeInto = (locale: string, source: string, context: string[] = []) => {
@@ -114,7 +146,7 @@ export function useTranslationAssist(
   }
 
   return {
-    busyLocale, draftedLocale, summarizedLocale, error,
+    busyLocale, draftedLocale, summarizedLocale, error, editedLocale,
     copyBetween, draftBetween, summarizeInto, clearAnnotations,
   }
 }

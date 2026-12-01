@@ -242,6 +242,8 @@ input.pf-input { width: 100%; }
   border-radius: var(--r-sm); font-size: 13px; font-weight: 500; white-space: nowrap;
 }
 .pf-ongoing:hover { border-color: var(--accent); color: var(--accent); }
+.pf-error { display: block; font-size: 11px; color: var(--err-ink); }
+.pf-input[aria-invalid=true] { border-color: var(--err-ink); }
 
 /* ── Shared editor chrome ─────────────────────────────────────────────── */
 /*

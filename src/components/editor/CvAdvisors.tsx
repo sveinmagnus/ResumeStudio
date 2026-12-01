@@ -340,51 +340,28 @@ export function CvAdvisors() {
               other, the one project that undersells itself.
             </span>
           </p>
-          <ul className="cva-locked-list">
-            <li>
-              <strong>Review my whole CV</strong> — what a careful reader would hold
-              against it: thin entries, unevidenced claims, repeated phrasing, gaps.
-            </li>
-            <li>
-              <strong>Make the writing consistent</strong> — works out the voice your
-              CV mostly uses and proposes moving the outliers to it. Same facts,
-              better prose.
-            </li>
-            <li>
-              <strong>Find buried achievements</strong> — results hidden in your long
-              descriptions, quoted back so you can promote them to highlights.
-            </li>
-            <li>
-              <strong>Do my two languages say the same thing?</strong> — compares the
-              language columns for MEANING, not just for which fields are filled
-              (needs a second language on screen).
-            </li>
-            <li>
-              <strong>Can I answer this posting?</strong> — pulls every requirement
-              out of a job ad and checks each one against your CV.
-            </li>
-          </ul>
           <p className="cva-sub">
             {status.configured
               ? <>Your configured model (<strong>{backendName(status)}</strong>) isn&rsquo;t marked
                 as high-end. These passes judge the entire document, and a small model
-                answers them confidently and wrongly — so they stay hidden until you
-                say the model can handle it.</>
-              : <>They need an AI model configured, and marked as high-end — a frontier
-                hosted model, or a large local one.</>}
+                answers them confidently and wrongly — so each advisor below hands you
+                its prompt to run in a stronger AI of your own, and takes the reply back.</>
+              : <>No AI model is configured. Each advisor below hands you its prompt to run
+                in an AI of your own and takes the reply back — or set up a high-end model
+                (a frontier hosted one, or a large local one) to run them here.</>}
           </p>
           <button className="cva-setup" onClick={() => openSettings('ai')}>
             <Settings size={13} /> {status.configured ? 'Review the AI settings' : 'Set up a model'}
           </button>
         </div>
       )}
-      {enabled && <CvReview />}
-      {enabled && <VoicePass />}
-      {enabled && <SemanticDrift />}
-      {enabled && <AchievementMining />}
+      <CvReview />
+      <VoicePass />
+      <SemanticDrift />
+      <AchievementMining />
       {/* Applying to something specific rather than tending the CV — last,
           because it needs a posting pasted in and the others don't. */}
-      {enabled && <JobFitPanel />}
+      <JobFitPanel />
 
       <style>{`
         .cva-wrap { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
@@ -404,13 +381,6 @@ export function CvAdvisors() {
         }
         .cva-locked-lede svg { flex-shrink: 0; margin-top: 2px; color: var(--secondary-ink); }
         .cva-locked .cva-sub { margin: 0; }
-        /* The five advisors, named as they're named on their own cards, so the
-           locked state teaches the same vocabulary the unlocked one uses. */
-        .cva-locked-list {
-          margin: 0 0 0 21px; padding: 0; display: flex; flex-direction: column; gap: 5px;
-          font-size: 12.5px; line-height: 1.5; color: var(--ink-soft);
-        }
-        .cva-locked-list strong { color: var(--ink); }
         .cva-setup {
           display: inline-flex; align-items: center; gap: 6px;
           padding: 7px 12px; border-radius: var(--r-sm); cursor: pointer;

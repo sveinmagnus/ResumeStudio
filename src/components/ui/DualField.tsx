@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import { Copy, Languages, Loader2, Sparkles } from 'lucide-react'
+import { Copy, Languages, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../types'
 import { LOCALE_LABELS, bcp47 } from '../../lib/locales'
@@ -74,6 +74,12 @@ interface DualFieldProps {
    * gets the general rule, just not the specific words.
    */
   summarizeItem?: { section: string; item: object }
+  /**
+   * A row in a list of like fields (a project's highlights): the label is for
+   * screen readers only and the field sits tight against its neighbours. The
+   * per-column assist buttons stay — they are why a list row is a DualField.
+   */
+  compact?: boolean
 }
 
 /**
@@ -89,7 +95,7 @@ interface DualFieldProps {
  *     backend is configured (see useTranslationAvailable).
  */
 export function DualField({
-  label, value, onChange, multiline, rows = 3, placeholder, summarizeFrom, summarizeItem,
+  label, value, onChange, multiline, rows = 3, placeholder, summarizeFrom, summarizeItem, compact,
 }: DualFieldProps) {
   const primary = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
@@ -121,7 +127,7 @@ export function DualField({
 
   // The Copy/Draft/Summarize state machine — shared with RichField.
   const {
-    busyLocale, draftedLocale, summarizedLocale, error,
+    busyLocale, draftedLocale, summarizedLocale, error, editedLocale,
     copyBetween, draftBetween, summarizeInto, clearAnnotations,
   } = useTranslationAssist(value, set, textOf)
 
@@ -191,7 +197,21 @@ export function DualField({
   // summary from this column's own long-description source. Nothing shows when
   // the column is already filled.
   const renderAssist = (target: string, source: string | null) => {
-    if (textOf(target)) return null
+    if (textOf(target)) {
+      // Both columns hold text: on a multi-line (main text) field, offer to
+      // re-translate this one from the other after the other was edited.
+      if (!multiline || !source || !textOf(source)) return null
+      return (
+        <UpdateTranslationButton
+          sourceName={LOCALE_LABELS[source]?.name || source}
+          stale={editedLocale === source}
+          busy={busyLocale === target}
+          available={translationAvailable && canDraftBetween(source, target)}
+          onClick={() => void draftBetween(source, target)}
+          cls="df"
+        />
+      )
+    }
     const canCopyDraft = source != null && !!textOf(source)
     const sourceName = source ? (LOCALE_LABELS[source]?.name || source) : ''
     const canDraft = canCopyDraft && translationAvailable && canDraftBetween(source!, target)
@@ -251,8 +271,8 @@ export function DualField({
   )
 
   return (
-    <div className="df-wrap">
-      <label className="df-label" htmlFor={`${fieldId}-primary`}>{label}</label>
+    <div className={`df-wrap${compact ? ' df-compact' : ''}`}>
+      <label className={compact ? 'sr-only' : 'df-label'} htmlFor={`${fieldId}-primary`}>{label}</label>
       <div className={`df-grid ${secondary ? 'df-dual' : 'df-single'}`}>
         <div className="df-col">
           <div className="df-col-head">{renderAssist(primary, secondary ?? null)}</div>
@@ -270,6 +290,7 @@ export function DualField({
 
       <style>{`
         .df-wrap { margin-bottom: 18px; animation: fadeIn .3s ease; container-type: inline-size; }
+        .df-wrap.df-compact { margin-bottom: 0; animation: none; }
         .df-label {
           display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em;
           text-transform: uppercase; color: var(--ink-faint); margin-bottom: 7px;
@@ -312,6 +333,7 @@ export function DualField({
         .df-assist-btn:hover:not(:disabled) { border-color: var(--secondary-ink); color: var(--secondary-ink-text); }
         .df-assist-btn:disabled { opacity: .4; cursor: default; }
         .df-draft-btn:hover:not(:disabled) { background: var(--secondary-tint); }
+        .df-update-btn.is-stale { color: var(--secondary-ink-text); border-color: var(--secondary-ink); background: var(--secondary-tint); }
         .df-summ-btn:hover:not(:disabled) { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
         .df-spin { animation: df-spin 1s linear infinite; }
         @keyframes df-spin { to { transform: rotate(360deg); } }
@@ -334,6 +356,38 @@ export function DualField({
         .df-note-draft { color: var(--secondary-ink-text); }
         .df-note-error { color: var(--err-ink); }
       `}</style>
+    </div>
+  )
+}
+
+/**
+ * "Update translation": re-draft a FILLED column from the other one, for when
+ * the user rewrote one language and the other now says something older. It
+ * replaces text, so it is quiet (icon only) until this session saw the other
+ * column edited — then it is labelled and tinted as the thing to do next.
+ * Undoable like any edit; the result carries the usual review-required note.
+ */
+export function UpdateTranslationButton({ sourceName, stale, busy, available, onClick, cls }: {
+  sourceName: string; stale: boolean; busy: boolean; available: boolean
+  onClick: () => void
+  /** The owning field's class prefix ('df' / 'rf'), for its button styling. */
+  cls: string
+}) {
+  if (!available) return null
+  const title = `Re-translate from ${sourceName}, replacing this text (review required; Ctrl+Z undoes)`
+  return (
+    <div className={`${cls}-actions`}>
+      <button
+        type="button"
+        className={`${cls}-assist-btn ${cls}-update-btn${stale ? ' is-stale' : ''}`}
+        onClick={onClick}
+        disabled={busy}
+        title={title}
+        aria-label={stale ? undefined : `Update translation from ${sourceName}`}
+      >
+        {busy ? <Loader2 size={12} className={`${cls}-spin`} /> : <RefreshCw size={12} />}
+        {busy ? 'Updating…' : stale ? 'Update translation' : null}
+      </button>
     </div>
   )
 }

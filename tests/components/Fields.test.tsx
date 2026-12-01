@@ -1,11 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { TextField, DateField } from '../../src/components/ui/Fields'
+import { TextField, DateField, LocaleDateField } from '../../src/components/ui/Fields'
+import { useStore } from '../../src/store/useStore'
+import { resetStore } from '../helpers/store-reset'
 import type { YearMonth } from '../../src/types'
 
 describe('<TextField>', () => {
@@ -98,5 +100,42 @@ describe('<DateField>', () => {
     render(<Wrap5 />)
     await userEvent.click(screen.getByRole('button', { name: /increase year/i }))
     expect(latest).toEqual({ year: new Date().getFullYear(), month: null })
+  })
+})
+
+describe('<LocaleDateField>', () => {
+  beforeEach(() => resetStore())
+
+  function Wrap({ onIso }: { onIso: (v: string) => void }) {
+    const [v, setV] = useState('1980-12-31')
+    return <LocaleDateField label="Date of birth" value={v} onChange={(x) => { setV(x); onIso(x) }} />
+  }
+
+  it('shows and reads the date in the PRIMARY locale’s order', async () => {
+    useStore.setState({ primaryLocale: 'no' })
+    const onIso = vi.fn()
+    render(<Wrap onIso={onIso} />)
+    const input = screen.getByLabelText('Date of birth')
+    expect(input).toHaveValue('31.12.1980')
+    expect(input).toHaveAttribute('placeholder', 'DD.MM.YYYY')
+    await userEvent.clear(input)
+    await userEvent.type(input, '01.02.1979')
+    await userEvent.tab()
+    expect(onIso).toHaveBeenLastCalledWith('1979-02-01')
+    expect(input).toHaveValue('01.02.1979')
+  })
+
+  it('keeps an unreadable entry on screen with an error instead of dropping it', async () => {
+    useStore.setState({ primaryLocale: 'no' })
+    const onIso = vi.fn()
+    render(<Wrap onIso={onIso} />)
+    const input = screen.getByLabelText('Date of birth')
+    await userEvent.clear(input)
+    await userEvent.type(input, '31.02.1980')
+    await userEvent.tab()
+    expect(onIso).not.toHaveBeenCalled()
+    expect(input).toHaveValue('31.02.1980')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent(/DD\.MM\.YYYY/)
   })
 })

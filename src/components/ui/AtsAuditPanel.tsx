@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ScanSearch, Check, PackageOpen, CircleX, Quote, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { AssistRun } from './AssistRun'
-import { useAdvancedAssist } from './AdvancedAssistCard'
+import { useAdvancedAssist, ExternalAssistContext } from './AdvancedAssistCard'
 import { CollapsibleSection } from './CollapsibleSection'
 import { selectRun, useAdvisors } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
@@ -157,7 +157,7 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
           </ul>
           </CollapsibleSection>
 
-          {gaps.length > 0 && advanced && (
+          {gaps.length > 0 && (
             <div className="ats-second">
               <div className="ats-second-head">
                 <Sparkles size={13} /> Second pass — synonyms, the other language, and where a truthful mention would fit
@@ -168,6 +168,7 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
                 model about the {gaps.length} term(s) above that weren&rsquo;t found —
                 and it will never suggest claiming something your CV doesn&rsquo;t show.
               </p>
+              <ExternalAssistContext.Provider value={!advanced}>
               <AssistRun
                 buildPrompt={() => buildAtsPrompt(coverage, viewTextOut, posting, locale)}
                 advisor={ref}
@@ -178,6 +179,7 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
                 wholeCv
                 hasManualPath={false}
               />
+              </ExternalAssistContext.Provider>
             </div>
           )}
 

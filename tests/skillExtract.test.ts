@@ -374,3 +374,32 @@ describe('resolveSuggestions — the flag on the offered rows', () => {
     expect(out.novel[0].alreadyLinked).toBe(false)
   })
 })
+
+describe('the "likely used" half — extrapolated, never pre-ticked', () => {
+  it('gives the model the role, customer and industry to reason from', () => {
+    const p = buildSkillExtractPrompt(proj({
+      customer: { en: 'Big Bank' }, description: { en: 'Payments' },
+      roles: [{ id: 'r', role_id: 'x', name: { en: 'Cloud architect' }, sort_order: 0, disabled: false }],
+      industries: [{ id: 'i', industry_id: 'y', name: { en: 'Banking' }, sort_order: 0 }],
+    }), 'en')
+    expect(p).toContain('Role(s): Cloud architect')
+    expect(p).toContain('Customer: Big Bank')
+    expect(p).toContain('Industry: Banking')
+    expect(p).toMatch(/"likely"/)
+  })
+
+  it('accepts a reply carrying only the likely list, and an old one without it', () => {
+    expect(validateSkillExtract({ skills: [], likely: ['Terraform'] }).likely).toEqual(['Terraform'])
+    expect(validateSkillExtract({ skills: ['Go'] }).likely).toEqual([])
+    expect(() => validateSkillExtract({ skills: [], likely: [] })).toThrow()
+  })
+
+  it('keeps inferred skills apart, drops ones evidenced or linked, and resolves registry hits', () => {
+    const tf = { id: 'sk-tf', name: { en: 'Terraform' } } as never
+    const go = { id: 'sk-go', name: { en: 'Go' } } as never
+    const project = proj({ skills: [{ id: 'ps', skill_id: 'sk-go', name: { en: 'Go' } } as never] })
+    const r = resolveSuggestions(['Kotlin'], project, [tf, go], 'en', ['Kotlin', 'terraform', 'Go', 'Helm'])
+    expect(r.novel.map((s) => s.label)).toEqual(['Kotlin'])
+    expect(r.inferred.map((s) => [s.label, s.skillId])).toEqual([['Terraform', 'sk-tf'], ['Helm', null]])
+  })
+})

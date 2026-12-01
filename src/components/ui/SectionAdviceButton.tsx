@@ -21,7 +21,7 @@ import { Lightbulb, X } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useDialog } from './useDialog'
 import { AssistRun } from './AssistRun'
-import { useAdvancedAssist } from './AdvancedAssistCard'
+import { useAdvancedAssist, ExternalAssistContext } from './AdvancedAssistCard'
 import { AssistFindingsPanel } from './AssistFindingsPanel'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import { useAdvisors, REVEAL_FRESH_MS } from '../../store/useAdvisors'
@@ -37,7 +37,9 @@ export function SectionAdviceButton({ section }: { section: string }) {
   const clearReveal = useAdvisors((s) => s.clearReveal)
   const [open, setOpen] = useState(false)
 
-  const canShow = enabled && hasAdvisableContent(data, section)
+  // Shown without a high-end model too: the modal then offers the prompt for
+  // a stronger AI elsewhere instead of a Run button (ExternalAssistContext).
+  const canShow = hasAdvisableContent(data, section)
 
   // The toast's "Show me" can only navigate; the results here live behind this
   // button's modal, so landing on the section alone showed nothing. A pending
@@ -63,7 +65,11 @@ export function SectionAdviceButton({ section }: { section: string }) {
       >
         <Lightbulb size={13} /> What&rsquo;s missing?
       </button>
-      {open && <SectionAdviceModal section={section} onClose={() => setOpen(false)} />}
+      {open && (
+        <ExternalAssistContext.Provider value={!enabled}>
+          <SectionAdviceModal section={section} onClose={() => setOpen(false)} />
+        </ExternalAssistContext.Provider>
+      )}
       <style>{`
         .sortbar-advice {
           display: inline-flex; align-items: center; gap: 5px;

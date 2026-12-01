@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  richTranslationUnits,
   sanitizeRich, richToPlain, hasMarkup, hasRichFormatting, stripRichFormatting,
   renderRichHtml, renderRichInlineHtml,
   parseRichBlocks, cleanPastedHtml, plainToRichHtml, plainParagraphs,
@@ -1904,5 +1905,24 @@ describe('cleanPastedHtml — a block that is itself formatted', () => {
     expect(cleanPastedHtml('<p style="color:red">Plain para</p>')).toBe('Plain para')
     expect(cleanPastedHtml('<ul><li style="color:red">Plain item</li></ul>'))
       .toBe('<ul><li>Plain item</li></ul>')
+  })
+})
+
+describe('richTranslationUnits', () => {
+  it('sends one unit per paragraph and list item and rebuilds the structure', () => {
+    const { units, rebuild } = richTranslationUnits('<p>One <b>bold</b>.</p><ul><li>A</li><li>B</li></ul><p>Two</p>')
+    expect(units).toEqual(['One bold.', 'A', 'B', 'Two'])
+    expect(rebuild(['En fet.', 'X', 'Y', 'To'])).toBe('<p>En fet.</p><ul><li>X</li><li>Y</li></ul><p>To</p>')
+  })
+
+  it('escapes translated text rather than trusting it as markup', () => {
+    const { rebuild } = richTranslationUnits('<p>Hi</p>')
+    expect(rebuild(['<script>x</script>'])).not.toContain('<script>')
+  })
+
+  it('treats plain text as one paragraph', () => {
+    const { units, rebuild } = richTranslationUnits('Just text')
+    expect(units).toEqual(['Just text'])
+    expect(rebuild(['Bare tekst'])).toBe('<p>Bare tekst</p>')
   })
 })

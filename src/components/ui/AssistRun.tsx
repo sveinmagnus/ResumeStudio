@@ -18,10 +18,10 @@
  *                  copy-prompt / paste-result steps.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Sparkles, Loader2, AlertTriangle, Info, ShieldCheck, ChevronDown } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Sparkles, Loader2, AlertTriangle, Info, ShieldCheck, ChevronDown, ClipboardCopy } from 'lucide-react'
 import { api } from '../../lib/api'
-import { useAssistStatus } from './AdvancedAssistCard'
+import { useAssistStatus, useExternalOnly } from './AdvancedAssistCard'
 import {
   providerBlurb, sizeHint, isRemote, backendName, looksWeakForWriting, MANUAL_BLURB,
 } from '../../lib/llmAssist'
@@ -113,6 +113,8 @@ export function AssistRun({
   compact = false, warnWeakModel = false, hasManualPath, children,
 }: Props) {
   const status = useAssistStatus()
+  // Inside an advanced card with no high-end model: copy/paste only.
+  const externalOnly = useExternalOnly()
   const [localBusy, setLocalBusy] = useState(false)
   const [localErr, setLocalErr] = useState<string | null>(null)
 
@@ -188,7 +190,7 @@ export function AssistRun({
     wasBusy.current = busy
   }, [busy, err, label])
 
-  const configured = status.configured
+  const configured = status.configured && !externalOnly
   const hint = configured ? sizeHint(buildPrompt().length, status) : null
   const remote = isRemote(status)
   const showManual = !configured || manualOpen
@@ -242,7 +244,29 @@ export function AssistRun({
         </>
       )}
 
-      {!configured && <p className="ar-blurb ar-hint"><Info size={12} />{providerBlurb(status, hasManualPath)}</p>}
+      {!configured && !externalOnly && (
+        <p className="ar-blurb ar-hint"><Info size={12} />{providerBlurb(status, true)}</p>
+      )}
+
+      {/* Callers without copy/paste steps of their own get this one: the
+          prompt - with every bit of context the model would have had - goes
+          to whatever AI the user prefers, and the pasted reply takes the same
+          road a model reply does (same validator, same review). */}
+      {!hasManualPath && (
+        <ExternalRun
+          buildPrompt={buildPrompt}
+          // Opened up front when it is the only way to run this. A field
+          // assist on an install with no model stays a one-line toggle,
+          // though: six open paste boxes down a project card is a wall.
+          openInitially={externalOnly || (!status.configured && !compact)}
+          label={label}
+          disabled={disabled}
+          onReply={(text) => {
+            if (advisor) void useAdvisors.getState().start(advisor, () => Promise.resolve(text), advisorInput)
+            else onResult?.(text)
+          }}
+        />
+      )}
 
       {children && (
         <div className="ar-manual">
@@ -320,9 +344,113 @@ export function AssistRun({
         .ar-manual-toggle:hover { color: var(--accent); }
         .ar-manual-toggle .ar-open { transform: rotate(180deg); }
         .ar-manual-body { display: flex; flex-direction: column; gap: 10px; }
+        .ar-ext { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+        .ar-ext-toggle, .ar-ext-btn {
+          display: inline-flex; align-items: center; gap: 5px;
+          padding: 4px 10px; border-radius: var(--r-sm); cursor: pointer;
+          font-size: 12px; font-weight: 600; color: var(--ink-soft);
+          background: var(--paper-sunken); border: 1px solid var(--line);
+          transition: color .12s, border-color .12s, background .12s;
+        }
+        .ar-ext-toggle:hover, .ar-ext-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+        .ar-ext-btn:disabled { opacity: .55; cursor: default; }
+        .ar-ext-body { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+        .ar-ext-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .ar-ext-paste {
+          width: 100%; min-height: 72px; padding: 7px 9px; font-size: 12.5px;
+          border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper-raised);
+          font-family: inherit; resize: vertical;
+        }
+        .ar-ext-paste:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
         .ar-spin { animation: ar-spin 1s linear infinite; }
         @keyframes ar-spin { to { transform: rotate(360deg); } }
       `}</style>
+    </div>
+  )
+}
+
+/**
+ * Copy the prompt out, paste the reply back. The prompt is the SAME one Run
+ * would send, built at click time, so a stronger external model sees exactly
+ * the context the configured one would have - and the reply is handed back
+ * through the same channel a model reply uses, so nothing downstream can tell
+ * (or needs to tell) where it came from.
+ */
+function ExternalRun({ buildPrompt, onReply, openInitially, label, disabled }: {
+  buildPrompt: () => string
+  /** The assist's name, for the toggle's tooltip — the visible text stays
+   *  "Use another AI" so it never reads as a second Run button. */
+  label: string
+  onReply: (text: string) => void
+  openInitially: boolean
+  disabled: boolean
+}) {
+  // Null until the user toggles: until then it follows `openInitially`, which
+  // can change once the backend status arrives after the first render.
+  const [toggled, setToggled] = useState<boolean | null>(null)
+  const open = toggled ?? openInitially
+  const [paste, setPaste] = useState('')
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null)
+  const [fallback, setFallback] = useState('')
+  const pasteId = useId()
+
+  const copy = async () => {
+    const prompt = buildPrompt()
+    if (!prompt.trim()) return
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopied('ok')
+      setFallback('')
+    } catch {
+      // No clipboard (an insecure origin, a denied permission): show the text
+      // so it can still be selected and copied by hand.
+      setCopied('failed')
+      setFallback(prompt)
+    }
+  }
+
+  const use = () => {
+    const text = paste.trim()
+    if (!text) return
+    onReply(text)
+    setPaste('')
+    setCopied(null)
+  }
+
+  return (
+    <div className="ar-ext">
+      {!openInitially && (
+        <button type="button" className="ar-ext-toggle" aria-expanded={open} onClick={() => setToggled(!open)}
+          title={`${label}: copy the prompt into another AI and paste its reply back`}>
+          <ClipboardCopy size={12} /> Use another AI
+        </button>
+      )}
+      {open && (
+        <div className="ar-ext-body">
+          <p className="ar-blurb ar-hint"><Info size={12} />{MANUAL_BLURB}</p>
+          <div className="ar-ext-row">
+            <button type="button" className="ar-ext-btn" onClick={() => void copy()} disabled={disabled}>
+              <ClipboardCopy size={12} /> Copy prompt
+            </button>
+            <span className="ar-blurb ar-hint" role="status">
+              {copied === 'ok' ? 'Copied \u2014 paste it into your AI, then paste its reply below.'
+                : copied === 'failed' ? 'Could not reach the clipboard \u2014 copy the prompt from the box below.' : ''}
+            </span>
+          </div>
+          {fallback && (
+            <textarea className="ar-ext-paste" readOnly value={fallback} aria-label="The prompt, to copy by hand"
+              onFocus={(e) => e.currentTarget.select()} />
+          )}
+          <label className="sr-only" htmlFor={pasteId}>The AI reply</label>
+          <textarea id={pasteId} className="ar-ext-paste" value={paste}
+            placeholder={'Paste the AI reply here\u2026'} onChange={(e) => setPaste(e.target.value)} />
+          <div className="ar-ext-row">
+            <button type="button" className="ar-ext-btn" onClick={use} disabled={!paste.trim()}>
+              Use this reply
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

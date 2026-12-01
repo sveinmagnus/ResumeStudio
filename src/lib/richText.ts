@@ -965,3 +965,49 @@ function activeFlags(inline: InlineState): Partial<RichRun> {
   if (inline.underline) flags.underline = true
   return flags
 }
+
+/**
+ * Split a rich value into the plain-text units a translator is sent, and say
+ * how to put the translated units back. One unit per paragraph or list item:
+ * the translation backends take plain text, so sending the whole field as one
+ * string flattened the paragraphs and bullets of a description the user had
+ * already formatted. Inline bold/italic does not survive (no backend preserves
+ * it), but the block structure does — which is what the reader sees first.
+ *
+ * Nested list items come back at the top level: a CV description rarely nests,
+ * and a flat list is a safe rendering of one that does.
+ */
+export function richTranslationUnits(html: string): {
+  units: string[]
+  rebuild: (translated: string[]) => string
+} {
+  const blocks = parseRichBlocks(html)
+    .map((b) => ({ ...b, text: b.runs.map((r) => r.text).join('').trim() }))
+    .filter((b) => b.text)
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return {
+    units: blocks.map((b) => b.text),
+    rebuild(translated) {
+      let out = ''
+      let open: 'ul' | 'ol' | null = null
+      blocks.forEach((b, i) => {
+        const text = esc((translated[i] ?? b.text).trim())
+        if (b.kind === 'list-item') {
+          const tag = b.ordered ? 'ol' : 'ul'
+          if (open !== tag) {
+            if (open) out += `</${open}>`
+            out += `<${tag}>`
+            open = tag
+          }
+          out += `<li>${text}</li>`
+        } else {
+          if (open) { out += `</${open}>`; open = null }
+          out += `<p>${text}</p>`
+        }
+      })
+      if (open) out += `</${open}>`
+      return sanitizeRich(out)
+    },
+  }
+}

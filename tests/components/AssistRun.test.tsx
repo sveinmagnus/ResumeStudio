@@ -174,12 +174,12 @@ describe('<AssistRun>', () => {
       expect(await screen.findByText(/use the manual path/i)).toBeInTheDocument()
     })
 
-    it('does not name a manual path the caller never rendered', async () => {
-      // An in-editor panel has no copy-prompt steps, so "use the manual path"
-      // would send the user looking for something that is not on screen.
+    it('gives a caller without its own steps the built-in copy/paste path', async () => {
+      // An in-editor panel has no copy-prompt steps of its own, so AssistRun
+      // supplies them — the manual path the blurb names is really on screen.
       setupNoManual()
       expect(await screen.findByText(/no ai model is configured/i)).toBeInTheDocument()
-      expect(screen.queryByText(/manual/i)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /copy prompt/i })).toBeInTheDocument()
     })
 
     it('still names the manual path when the caller renders its own steps', async () => {
@@ -220,5 +220,43 @@ describe('<AssistRun>', () => {
       // Informs, never decides — the user asked to keep the choice.
       expect(screen.getByRole('button', { name: /run with my ai/i })).toBeEnabled()
     })
+  })
+})
+
+describe('<AssistRun> — the built-in copy-prompt / paste-reply path', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetAssistConsent() })
+
+  it('copies the exact prompt and hands a pasted reply to onResult', async () => {
+    backend(LOCAL)
+    const { onResult } = setupNoManual()
+    // After setup(): user-event installs its own clipboard stub.
+    const user = userEvent.setup()
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    await user.click(await screen.findByRole('button', { name: /use another ai/i }))
+    await user.click(screen.getByRole('button', { name: /copy prompt/i }))
+    expect(write).toHaveBeenCalledWith('PROMPT')
+    await user.type(screen.getByLabelText(/the ai reply/i), 'REPLY')
+    await user.click(screen.getByRole('button', { name: /use this reply/i }))
+    expect(onResult).toHaveBeenCalledWith('REPLY')
+  })
+
+  it('shows the prompt for copying by hand when the clipboard is unavailable', async () => {
+    backend(OFF)
+    setupNoManual()
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true,
+    })
+    // No model: the path starts open, since it is the only one.
+    await user.click(await screen.findByRole('button', { name: /copy prompt/i }))
+    expect(await screen.findByLabelText(/the prompt, to copy by hand/i)).toHaveValue('PROMPT')
+  })
+
+  it('leaves a caller with its own manual steps alone', async () => {
+    backend(LOCAL)
+    setup()
+    await screen.findByRole('button', { name: /^run with my ai$/i })
+    expect(screen.queryByRole('button', { name: /use another ai/i })).toBeNull()
   })
 })

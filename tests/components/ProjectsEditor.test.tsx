@@ -60,7 +60,7 @@ describe('<ProjectsEditor>', () => {
     seedExpandedProject({ roles: [role] })
     render(<ProjectsEditor />)
 
-    const input = screen.getByPlaceholderText(/search or add a role/i)
+    const input = screen.getByPlaceholderText(/add a role/i)
     await userEvent.click(input)
     await userEvent.click(screen.getByRole('option', { name: /Architect/ }))
 
@@ -74,7 +74,7 @@ describe('<ProjectsEditor>', () => {
     seedExpandedProject()
     render(<ProjectsEditor />)
 
-    const input = screen.getByPlaceholderText(/search or add a role/i)
+    const input = screen.getByPlaceholderText(/add a role/i)
     await userEvent.click(input)
     await userEvent.type(input, 'Tech Lead{Enter}')
 
@@ -149,7 +149,7 @@ describe('<ProjectsEditor>', () => {
     useStore.setState({ secondaryLocale: 'no' })
     render(<ProjectsEditor />)
 
-    const input = screen.getByPlaceholderText(/search or add an industry/i)
+    const input = screen.getByPlaceholderText(/add an industry/i)
     await userEvent.click(input)
     await userEvent.click(screen.getByRole('option', { name: /Finance/ }))
     await userEvent.type(input, 'Energy')

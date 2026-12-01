@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { DualField } from '../ui/DualField'
-import { TextField } from '../ui/Fields'
+import { TextField, LocaleDateField } from '../ui/Fields'
+import { bcp47 } from '../../lib/locales'
 import { ImageField } from '../ui/ImageField'
 import { socialSiteName } from '../../lib/socialSite'
 
@@ -129,15 +130,24 @@ function LockedField({ label, value, onChange, type = 'text', placeholder }: {
   placeholder?: string
 }) {
   const [editing, setEditing] = useState(false)
+  const primaryLocale = useStore((st) => st.primaryLocale)
   const open = editing || !value.trim()
 
   if (open) {
     return (
       <div>
+        {type === 'date' ? (
+          <LocaleDateField
+            label={label}
+            value={value}
+            onChange={onChange}
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
+          />
+        ) : (
         <TextField
           label={label}
           value={value}
-          type={type}
           onChange={onChange}
           placeholder={placeholder}
           // Focus marks editing-in-progress. Without it, the FIRST keystroke
@@ -148,6 +158,7 @@ function LockedField({ label, value, onChange, type = 'text', placeholder }: {
           onFocus={() => setEditing(true)}
           onBlur={() => setEditing(false)}
         />
+        )}
       </div>
     )
   }
@@ -155,7 +166,7 @@ function LockedField({ label, value, onChange, type = 'text', placeholder }: {
     <div className="lf-wrap">
       <span className="lf-label">{label}</span>
       <div className="lf-row">
-        <span className="lf-value">{type === 'date' ? fmtDateValue(value) : value}</span>
+        <span className="lf-value">{type === 'date' ? fmtDateValue(value, primaryLocale) : value}</span>
         <button
           type="button"
           className="lf-edit"
@@ -185,9 +196,18 @@ function LockedField({ label, value, onChange, type = 'text', placeholder }: {
   )
 }
 
-/** A yyyy-mm-dd input value as a readable date; anything else verbatim. */
-function fmtDateValue(v: string): string {
+/**
+ * A yyyy-mm-dd value as a readable date in the PRIMARY locale (not the
+ * browser's); anything else verbatim. Read as UTC, which is what Date.parse
+ * makes of a bare ISO date — a local-time read showed the day before west of
+ * Greenwich.
+ */
+function fmtDateValue(v: string, locale: string): string {
   const t = Date.parse(v)
   if (Number.isNaN(t)) return v
-  return new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+  try {
+    return new Date(t).toLocaleDateString(bcp47(locale), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  } catch {
+    return v
+  }
 }

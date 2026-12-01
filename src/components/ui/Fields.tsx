@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import type { YearMonth } from '../../types'
+import { useStore } from '../../store/useStore'
+import { datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../../lib/localeDate'
 
 // ─── Plain text field (not localized) ─────────────────────────────────────────
 
@@ -22,12 +24,58 @@ export function TextField({ label, value, onChange, placeholder, type = 'text', 
   )
 }
 
+// ─── Full date in the primary locale ─────────────────────────────────────────
+
+/**
+ * A day-precision date (stored ISO `YYYY-MM-DD`) shown and typed in the
+ * primary locale's order. Not `type="date"`: the browser draws that in its own
+ * UI language and ignores the page, which is how a Norwegian CV showed a US
+ * date. The text is committed on blur/Enter; an unreadable entry is kept on
+ * screen with an error instead of being silently dropped.
+ */
+export function LocaleDateField({ label, value, onChange, onFocus, onBlur }: {
+  label: string; value: string; onChange: (iso: string) => void
+  onFocus?: () => void; onBlur?: () => void
+}) {
+  const id = useId()
+  const errId = useId()
+  const locale = useStore((st) => st.primaryLocale)
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? formatIsoDate(value, locale)
+  const parsed = draft === null ? value : parseLocaleDate(draft, locale)
+  const commit = () => {
+    if (draft === null) return
+    const iso = parseLocaleDate(draft, locale)
+    if (iso === null) return
+    if (iso !== value) onChange(iso)
+    setDraft(null)
+  }
+  return (
+    <div className="pf-wrap">
+      <label className="pf-label" htmlFor={id}>{label}</label>
+      <input id={id} className="pf-input" type="text" inputMode="numeric"
+        value={shown} placeholder={datePlaceholder(locale)}
+        aria-invalid={parsed === null || undefined}
+        aria-describedby={parsed === null ? errId : undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={onFocus}
+        onBlur={() => { commit(); onBlur?.() }}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
+      <span id={errId} role="alert" className="pf-error">
+        {parsed === null ? `Not a date — use ${datePlaceholder(locale)}` : ''}
+      </span>
+    </div>
+  )
+}
+
 // ─── Year/Month field ─────────────────────────────────────────────────────────
 
 export function DateField({ label, value, onChange, allowOngoing }: {
   label: string; value: YearMonth | null; onChange: (v: YearMonth | null) => void; allowOngoing?: boolean
 }) {
-  const months = ['—','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  // Month names follow the PRIMARY locale, like the full-date field below.
+  const primaryLocale = useStore((st) => st.primaryLocale)
+  const months = ['—', ...shortMonthNames(primaryLocale)]
   const yearId = useId()
   // Nudge the year up/down by one. Stepping an empty field seeds the current
   // year, so the arrows are useful even before a year is typed.

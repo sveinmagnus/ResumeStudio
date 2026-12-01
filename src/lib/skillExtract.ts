@@ -26,7 +26,14 @@ export const SKILL_EXTRACT_SCHEMA = 'resumestudio-skills/v1'
 
 export interface SkillExtractV1 {
   $schema: string
+  /** Skills the project's own text gives evidence for. */
   skills: string[]
+  /**
+   * Skills a project of this kind, in these roles, for this customer would
+   * normally involve, that the text does NOT mention - the forgotten ones.
+   * Optional: an older reply, or a pasted one, may carry only `skills`.
+   */
+  likely?: string[]
 }
 
 export class InvalidSkillExtractError extends Error {
@@ -37,18 +44,38 @@ export class InvalidSkillExtractError extends Error {
 }
 
 /**
- * The prompt. Deliberately narrow: one project, name the technologies/methods it
- * evidences, nothing else. A small local model can do this; it could not curate
- * a whole CV.
+ * The prompt asks for TWO lists, kept apart on purpose.
  *
- * `known` seeds the registry's existing vocabulary so the model reaches for
- * "React" rather than "React.js" in the first place — interning catches the rest,
- * but agreeing up front produces fewer novel-looking duplicates to review.
+ * `skills` is what the text evidences - the original task. `likely` is what a
+ * project like this one (these roles, this kind of customer and industry, this
+ * period) would normally have involved but the text never says: a consultant
+ * writing up a project forgets the build tool, the cloud it ran on, the method
+ * the team worked in. Those are the gaps worth a prompt. They stay a separate
+ * list because they are a guess, and a guessed skill on a CV has to be
+ * defended in an interview - the panel never pre-ticks one.
+ *
+ * Every fact the model needs to make that guess is in the prompt: name,
+ * customer, roles, industries, period and the skills already linked (so it
+ * does not re-suggest them). `known` seeds the registry's existing vocabulary
+ * so the model reaches for "React" rather than "React.js" in the first place.
  */
 export function buildSkillExtractPrompt(project: Project, locale: string, known: readonly string[] = []): string {
-  const title = resolve(project.customer, locale) || resolve(project.description, locale) || 'this project'
+  const names = (list: Array<{ name: LocalizedString }>) =>
+    list.map((x) => resolve(x.name, locale)).filter(Boolean).join(', ')
+  const period = [project.start?.year, project.end?.year ?? (project.start ? 'ongoing' : '')]
+    .filter(Boolean).join(' - ')
+  const context = [
+    // An unnamed, client-less project still needs a subject, or the context
+    // block reads as a list of facts about nothing.
+    ['Project', resolve(project.description, locale) || (resolve(project.customer, locale) ? '' : 'this project')],
+    ['Customer', project.use_anonymized ? resolve(project.customer_anonymized, locale) : resolve(project.customer, locale)],
+    ['Role(s)', names(project.roles.filter((r) => !r.disabled))],
+    ['Industry', names(project.industries)],
+    ['Period', period],
+    ['Already listed skills', names(project.skills)],
+  ].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)
   const body = [
-    resolve(project.description, locale),
+    resolve(project.short_description, locale),
     richToPlain(resolve(project.long_description, locale)),
     ...project.highlights.map((h) => resolve(h, locale)),
   ].filter(Boolean).join('\n')
@@ -58,15 +85,20 @@ export function buildSkillExtractPrompt(project: Project, locale: string, known:
     : ''
 
   return [
-    'List the technologies, tools, languages, platforms and methods that the project description below',
-    'gives concrete evidence for. Rules:',
-    '- Only what the text actually supports. Do NOT infer or pad — a wrong skill on a CV has to be defended in an interview.',
+    'Read the project below and return two lists of technologies, tools, languages, platforms and methods.',
+    '"skills" - what the description gives concrete evidence for. Only what the text actually supports:',
+    'do NOT infer or pad this list - a wrong skill on a CV has to be defended in an interview.',
+    '"likely" - what someone in these roles, on a project of this kind, for this customer and industry,',
+    'in that period, would normally and quite probably have used, but the text does NOT mention. These',
+    'are prompts for a consultant who forgot to write them down, so: only things that are typical for',
+    'this kind of work (not merely possible), at most 12, most probable first, and nothing already in',
+    '"skills" or already listed.',
+    'For both lists:',
     '- Each entry is a short proper name ("TypeScript", "Kubernetes", "Scrum"), not a phrase.',
     '- No duplicates, no soft skills, no company or client names.',
     vocab,
-    `Reply with ONLY this JSON, no prose:\n{"$schema":"${SKILL_EXTRACT_SCHEMA}","skills":["…"]}`,
-    '',
-    `PROJECT: ${title}`,
+    `Reply with ONLY this JSON, no prose:\n{"$schema":"${SKILL_EXTRACT_SCHEMA}","skills":["\u2026"],"likely":["\u2026"]}`,
+    ...context,
     body || '(no description)',
   ].filter(Boolean).join('\n')
 }
@@ -76,12 +108,14 @@ export function validateSkillExtract(json: unknown): SkillExtractV1 {
   if (!json || typeof json !== 'object') throw new InvalidSkillExtractError('The reply was not a JSON object.')
   const o = json as Record<string, unknown>
   if (!Array.isArray(o.skills)) throw new InvalidSkillExtractError('The reply has no "skills" array.')
-  const skills = o.skills
+  const clean = (v: unknown): string[] => (Array.isArray(v) ? v : [])
     .filter((s): s is string => typeof s === 'string')
     .map((s) => s.trim())
     .filter(Boolean)
-  if (!skills.length) throw new InvalidSkillExtractError('The reply listed no skills.')
-  return { $schema: String(o.$schema ?? SKILL_EXTRACT_SCHEMA), skills }
+  const skills = clean(o.skills)
+  const likely = clean(o.likely)
+  if (!skills.length && !likely.length) throw new InvalidSkillExtractError('The reply listed no skills.')
+  return { $schema: String(o.$schema ?? SKILL_EXTRACT_SCHEMA), skills, likely }
 }
 
 /** One proposal, resolved against the registry. */
@@ -101,6 +135,12 @@ export interface ExtractionResult {
   novel: SkillSuggestion[]
   /** Already on the project — surfaced so the list explains itself, never re-added. */
   alreadyLinked: SkillSuggestion[]
+  /**
+   * NOT in the text - what a project like this usually involves. Never
+   * pre-ticked, whether or not the registry has it: it is a guess about the
+   * user's own work, and only they know whether it is true.
+   */
+  inferred: SkillSuggestion[]
 }
 
 /**
@@ -144,6 +184,7 @@ export function resolveSuggestions(
   project: Project,
   registry: readonly Skill[],
   locale: string,
+  likely: readonly string[] = [],
 ): ExtractionResult {
   const idx = registryIndex(registry)
   const linked = new Set(
@@ -154,7 +195,7 @@ export function resolveSuggestions(
       .filter(Boolean),
   )
 
-  const out: ExtractionResult = { existing: [], novel: [], alreadyLinked: [] }
+  const out: ExtractionResult = { existing: [], novel: [], alreadyLinked: [], inferred: [] }
   const seen = new Set<string>()
 
   for (const raw of names) {
@@ -171,6 +212,16 @@ export function resolveSuggestions(
     } else {
       out.novel.push({ label: raw, skillId: null, alreadyLinked: false })
     }
+  }
+  // After the evidenced pass, so a name in both lists counts as evidenced.
+  // An inferred skill already on the project is simply dropped: suggesting
+  // what is there says nothing.
+  for (const raw of likely) {
+    const key = skillKey(raw)
+    if (!key || seen.has(key) || linked.has(key)) continue
+    seen.add(key)
+    const hit = idx.get(key)
+    out.inferred.push({ label: hit ? resolve(hit.name, locale) : raw, skillId: hit?.id ?? null, alreadyLinked: false })
   }
   return out
 }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useSortedItems } from '../../store/useSortedItems'
 import { suggestSkillNames } from '../../lib/skillTaxonomy'
@@ -26,6 +26,7 @@ import {
 } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
 import { richToPlain } from '../../lib/richText'
+import { countryOptions, isCountryCode } from '../../lib/countries'
 import { DebriefModal } from './DebriefModal'
 import type { Project, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
@@ -91,9 +92,8 @@ export function ProjectsEditor() {
             </FieldRow>
           </div>
 
-          <ProjectIndustriesEditor project={p} />
-          <ProjectRolesEditor project={p} />
-
+          {/* The description sits right under the engagement it describes;
+              roles and industries follow it rather than separating the two. */}
           <div className="sub-block">
             <div className="sub-head">Description</div>
             <RichField label="Description" value={p.long_description} onChange={(v) => updateItem('projects', p.id, { long_description: v })} />
@@ -112,13 +112,24 @@ export function ProjectsEditor() {
             <DualField label="Short description" value={p.short_description ?? {}} onChange={(v) => updateItem('projects', p.id, { short_description: v })} summarizeFrom={p.long_description} summarizeItem={{ section: 'projects', item: p }} placeholder="One concise line shown in summary mode" />
           </div>
 
+          <ProjectRolesEditor project={p} />
+          <ProjectIndustriesEditor project={p} />
+
           <HighlightsEditor project={p} />
           <ProjectSkillsEditor project={p} />
 
           <div className="sub-block">
             <div className="sub-head">Reference</div>
-            <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} />
-            <TextField label="Country code" value={p.location_country_code || ''} onChange={(v) => updateItem('projects', p.id, { location_country_code: v })} placeholder="e.g. NO — exported as the country name" />
+            {/* The country reaches an export only when a view switches on its
+                "Location" group — for work done abroad or for a foreign
+                client. Blank means "not stated", so the common home-country
+                case needs nothing filled in. */}
+            <div className="pj-ref-row">
+              <div className="pj-ref-url">
+                <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} />
+              </div>
+              <CountryField value={p.location_country_code} onChange={(v) => updateItem('projects', p.id, { location_country_code: v })} />
+            </div>
           </div>
 
           {/* The debrief interview — most valuable right after the engagement
@@ -140,16 +151,10 @@ export function ProjectsEditor() {
 // ── Highlights (localized bullet list) ──────────────────────────────────────
 
 function HighlightsEditor({ project }: { project: Project }) {
-  const { updateItem, primaryLocale, secondaryLocale } = useStore()
+  const { updateItem, primaryLocale } = useStore()
 
-  const update = (idx: number, locale: string, text: string) => {
-    const next = project.highlights.map((h, i) => {
-      if (i !== idx) return h
-      const copy = { ...h }
-      if (text) copy[locale] = text; else delete copy[locale]
-      return copy
-    })
-    updateItem('projects', project.id, { highlights: next })
+  const update = (idx: number, value: LocalizedString) => {
+    updateItem('projects', project.id, { highlights: project.highlights.map((h, i) => (i === idx ? value : h)) })
   }
   const add = () => updateItem('projects', project.id, { highlights: [...project.highlights, {}] })
   const remove = (idx: number) => updateItem('projects', project.id, { highlights: project.highlights.filter((_, i) => i !== idx) })
@@ -159,13 +164,11 @@ function HighlightsEditor({ project }: { project: Project }) {
       <div className="sub-head">Highlights <span className="sub-hint">key achievements as bullets</span></div>
       {project.highlights.map((h, i) => (
         <div key={i} className="hl-row">
-          <div className={`hl-inputs ${secondaryLocale ? 'dual' : ''}`}>
-            <input className="hl-input" value={h[primaryLocale] || ''} placeholder="Achievement…"
-              onChange={(e) => update(i, primaryLocale, e.target.value)} />
-            {secondaryLocale && (
-              <input className="hl-input hl-sec" value={h[secondaryLocale] || ''} placeholder="…"
-                onChange={(e) => update(i, secondaryLocale, e.target.value)} />
-            )}
+          {/* A DualField, so an empty column gets the same Copy / Draft
+              buttons as every other translatable field. */}
+          <div className="hl-inputs">
+            <DualField compact label={`Highlight ${i + 1}`} value={h} placeholder="Achievement…"
+              onChange={(v) => update(i, v)} />
           </div>
           <button className="hl-del" onClick={() => remove(i)} aria-label="Remove highlight" title="Remove highlight"><X size={14} /></button>
         </div>
@@ -234,20 +237,24 @@ function ProjectIndustriesEditor({ project }: { project: Project }) {
   return (
     <div className="sub-block">
       <div className="sub-head">Industries <span className="sub-hint">shared registry — click a chip to edit its translation; merge duplicates in the Industry Registry</span></div>
-      <div className="skill-chip-list">
+      {/* Search first, chips after it on the same line: a project usually has
+          one or two, and a row to themselves wasted height on a small screen. */}
+      <div className="pill-row">
+        <div className="pill-search">
+          <Autocomplete
+            options={data.industries
+              .filter((i) => !i.disabled && !project.industries.some((pi) => pi.industry_id === i.id))
+              .map((i) => ({ id: i.id, label: resolve(i.name, primaryLocale) || '(unnamed industry)' }))}
+            onPick={linkExisting}
+            onAddNew={createAndLink}
+            addLabel="industry"
+            placeholder="Add an industry…"
+          />
+        </div>
         {project.industries.map((pi) => (
           <ProjectIndustryChip key={pi.id} project={project} pi={pi} onRemove={() => remove(pi.id)} />
         ))}
       </div>
-      <Autocomplete
-        options={data.industries
-          .filter((i) => !i.disabled && !project.industries.some((pi) => pi.industry_id === i.id))
-          .map((i) => ({ id: i.id, label: resolve(i.name, primaryLocale) || '(unnamed industry)' }))}
-        onPick={linkExisting}
-        onAddNew={createAndLink}
-        addLabel="industry"
-        placeholder="Search or add an industry…"
-      />
     </div>
   )
 }
@@ -347,20 +354,22 @@ function ProjectRolesEditor({ project }: { project: Project }) {
   return (
     <div className="sub-block">
       <div className="sub-head">Roles on this project <span className="sub-hint">linked to the role registry — click a chip to edit its translation</span></div>
-      <div className="skill-chip-list">
+      <div className="pill-row">
+        <div className="pill-search">
+          <Autocomplete
+            options={data.roles
+              .filter((reg) => !reg.disabled && !project.roles.some((pr) => pr.role_id === reg.id))
+              .map((reg) => ({ id: reg.id, label: resolve(reg.name, primaryLocale) || '(unnamed role)' }))}
+            onPick={linkExisting}
+            onAddNew={createAndLink}
+            addLabel="role"
+            placeholder="Add a role…"
+          />
+        </div>
         {project.roles.map((r) => (
           <ProjectRoleChip key={r.id} project={project} pr={r} onRemove={() => remove(r.id)} />
         ))}
       </div>
-      <Autocomplete
-        options={data.roles
-          .filter((reg) => !reg.disabled && !project.roles.some((pr) => pr.role_id === reg.id))
-          .map((reg) => ({ id: reg.id, label: resolve(reg.name, primaryLocale) || '(unnamed role)' }))}
-        onPick={linkExisting}
-        onAddNew={createAndLink}
-        addLabel="role"
-        placeholder="Search or add a role…"
-      />
     </div>
   )
 }
@@ -504,42 +513,53 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
     ref, result, parseError, run, resolve: resolveRow, clear,
   } = useAdvisorRun<ExtractionResult>(
     'skills',
-    (raw) => resolveSuggestions(
-      validateSkillExtract(JSON.parse(extractJson(raw))).skills,
-      project, data.skills, primaryLocale,
-    ),
+    (raw) => {
+      const reply = validateSkillExtract(JSON.parse(extractJson(raw)))
+      return resolveSuggestions(reply.skills, project, data.skills, primaryLocale, reply.likely)
+    },
     fieldScope('projects', project.id),
     `${data.skills.length}:${project.skills.length}`,
   )
 
+  // Enough to work from: prose to read, or the roles and customer the
+  // "likely used" half can reason from even before anything is written.
   const hasProse = !!resolve(project.long_description, primaryLocale).trim()
     || !!resolve(project.description, primaryLocale).trim()
+    || (project.roles.length > 0 && !!resolve(project.customer, primaryLocale).trim())
 
   // Existing registry hits start ticked; novel ones don't — growing the shared
   // registry deserves a deliberate click. The user's own ticks override that
   // default and ride with the run, so navigating away doesn't reset them.
-  const isPicked = (s: SkillSuggestion, isNew: boolean) => {
+  // Inferred ("likely used") rows are never pre-ticked either: they are a
+  // guess about the user's own work.
+  const isPicked = (s: SkillSuggestion, unticked: boolean) => {
     const mark = run?.resolved[s.label]
-    return mark ? mark === 'accepted' : !isNew
+    return mark ? mark === 'accepted' : !unticked
   }
   const pickedCount = result
     ? result.existing.filter((s) => isPicked(s, false)).length
       + result.novel.filter((s) => isPicked(s, true)).length
+      + result.inferred.filter((s) => isPicked(s, true)).length
     : 0
 
   const apply = () => {
     if (!result) return
     for (const s of result.existing) if (isPicked(s, false) && s.skillId) onLink(s.skillId)
     for (const s of result.novel) if (isPicked(s, true)) onCreate(s.label)
+    for (const s of result.inferred) {
+      if (!isPicked(s, true)) continue
+      if (s.skillId) onLink(s.skillId)
+      else onCreate(s.label)
+    }
     clear()
   }
 
-  const row = (s: SkillSuggestion, isNew: boolean) => (
+  const row = (s: SkillSuggestion, unticked: boolean, isNew = !s.skillId) => (
     <label key={s.label} className="ss-row">
       <input
         type="checkbox"
-        checked={isPicked(s, isNew)}
-        onChange={() => resolveRow(s.label, isPicked(s, isNew) ? 'dismissed' : 'accepted')}
+        checked={isPicked(s, unticked)}
+        onChange={() => resolveRow(s.label, isPicked(s, unticked) ? 'dismissed' : 'accepted')}
       />
       <span className="ss-name">{s.label}</span>
       <span className={`ss-tag ${isNew ? 'ss-new' : ''}`}>{isNew ? 'new registry skill' : 'in registry'}</span>
@@ -569,15 +589,27 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
 
       {result && (
         <div className="ss-result">
-          {result.existing.length === 0 && result.novel.length === 0 && (
+          {result.existing.length === 0 && result.novel.length === 0 && result.inferred.length === 0 && (
             <p className="ss-hint">Nothing new found — every skill it spotted is already linked.</p>
+          )}
+          {(result.existing.length > 0 || result.novel.length > 0) && (
+            <p className="ss-group">In the description</p>
           )}
           {result.existing.map((s) => row(s, false))}
           {result.novel.map((s) => row(s, true))}
+          {result.inferred.length > 0 && (
+            <>
+              <p className="ss-group">Probably used, not mentioned</p>
+              <p className="ss-hint">
+                What this kind of project and role usually involves. Tick only what you actually used.
+              </p>
+              {result.inferred.map((s) => row(s, true))}
+            </>
+          )}
           {result.alreadyLinked.length > 0 && (
             <p className="ss-hint">Already linked: {result.alreadyLinked.map((s) => s.label).join(', ')}</p>
           )}
-          {(result.existing.length > 0 || result.novel.length > 0) && (
+          {(result.existing.length > 0 || result.novel.length > 0 || result.inferred.length > 0) && (
             <div className="ss-actions">
               <button className="ss-btn" onClick={clear}>Discard</button>
               <button className="ss-btn ss-primary" onClick={apply} disabled={pickedCount === 0}>
@@ -600,6 +632,10 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
           display: flex; flex-direction: column; gap: 4px;
           padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
           background: var(--paper-sunken);
+        }
+        .ss-group {
+          margin: 4px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .05em;
+          text-transform: uppercase; color: var(--ink-faint);
         }
         .ss-row { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; padding: 2px 0; }
         .ss-row input { accent-color: var(--accent); width: 14px; height: 14px; }
@@ -644,6 +680,31 @@ function ProjectSkillChip({ ps, onRemove }: { ps: ProjectSkill; onRemove: () => 
   )
 }
 
+/**
+ * A short country picker. A native select: typing a letter already jumps
+ * through it, and a combobox for one optional field would be overkill. A
+ * legacy free-text value that is not a known code stays selectable, so opening
+ * the card never rewrites it.
+ */
+function CountryField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const id = useId()
+  const primaryLocale = useStore((st) => st.primaryLocale)
+  const options = useMemo(() => countryOptions(primaryLocale), [primaryLocale])
+  const current = (value ?? '').trim()
+  const known = isCountryCode(current)
+  return (
+    <div className="pf-wrap pj-country">
+      <label className="pf-label" htmlFor={id}>Country</label>
+      <select id={id} className="pf-input" value={known ? current.toUpperCase() : current}
+        onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">— not stated —</option>
+        {!known && current && <option value={current}>{current}</option>}
+        {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+      </select>
+    </div>
+  )
+}
+
 function PaneStyles() {
   return (
     <style>{`
@@ -652,11 +713,7 @@ function PaneStyles() {
          src/index.css — see the note there. Only this pane's own classes
          belong below. */
       .hl-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 7px; }
-      .hl-inputs { flex: 1; display: grid; gap: 8px; }
-      .hl-inputs.dual { grid-template-columns: 1fr 1fr; }
-      .hl-input { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper-raised); }
-      .hl-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
-      .hl-input.hl-sec { background: var(--secondary-tint); border-color: var(--secondary-line); }
+      .hl-inputs { flex: 1; min-width: 0; }
       .hl-del { width: 30px; height: 34px; display: grid; place-items: center; color: var(--ink-faint); border-radius: var(--r-sm); flex-shrink: 0; }
       .hl-del:hover { background: var(--accent-wash); color: var(--accent); }
       .sub-add { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); border-radius: var(--r-sm); }
@@ -668,6 +725,14 @@ function PaneStyles() {
         background: var(--paper); transition: background .12s, color .12s;
       }
       .pj-debrief:hover { background: var(--accent-wash); }
+      .pill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+      .pill-search { flex: 0 1 25ch; min-width: 0; }
+      .pill-search .ac-input { min-width: 0; }
+      /* The popover may outgrow the short search box it hangs from. */
+      .pill-search .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(24rem, 80vw); }
+      .pj-ref-row { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-start; }
+      .pj-ref-url { flex: 1 1 20rem; min-width: 0; }
+      .pj-country { flex: 0 0 auto; width: 15rem; max-width: 100%; }
     `}</style>
   )
 }

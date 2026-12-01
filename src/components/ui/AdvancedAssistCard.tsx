@@ -14,8 +14,8 @@
  * The server enforces the same flag independently (see routes/llm.ts).
  */
 
-import { useSyncExternalStore, type ReactNode } from 'react'
-import { Gauge } from 'lucide-react'
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { Gauge, ClipboardCopy } from 'lucide-react'
 import { assistStatusSnapshot, subscribeAssistStatus } from '../../lib/llmClient'
 import { supportsAdvanced } from '../../lib/llmAssist'
 import type { AssistStatus } from '../../lib/api'
@@ -41,6 +41,17 @@ export function useAdvancedAssist(): { loaded: boolean; enabled: boolean; status
   return { loaded: true, enabled: supportsAdvanced(status), status }
 }
 
+/**
+ * True inside an advanced assist rendered WITHOUT a high-end model: its
+ * `AssistRun` then offers only the copy-prompt / paste-reply path, so the
+ * prompt can go to a stronger AI the user has elsewhere. Running it on the
+ * configured model is withheld - the server refuses an advanced run on a model
+ * not declared high-end anyway, and a small model answers these confidently
+ * and wrongly.
+ */
+export const ExternalAssistContext = createContext(false)
+export const useExternalOnly = (): boolean => useContext(ExternalAssistContext)
+
 interface Props {
   title: string
   icon: ReactNode
@@ -51,15 +62,21 @@ interface Props {
 
 export function AdvancedAssistCard({ title, icon, blurb, children }: Props) {
   const { enabled } = useAdvancedAssist()
-  if (!enabled) return null
 
   return (
+    <ExternalAssistContext.Provider value={!enabled}>
     <section className="aac">
       <h3 className="aac-head">
         {icon} {title}
-        <span className="aac-badge" title="Available because your model is marked high-end in Settings">
-          <Gauge size={11} /> high-end
-        </span>
+        {enabled ? (
+          <span className="aac-badge" title="Available because your model is marked high-end in Settings">
+            <Gauge size={11} /> high-end
+          </span>
+        ) : (
+          <span className="aac-badge" title="No high-end model is configured - copy the prompt into a stronger AI and paste its reply back">
+            <ClipboardCopy size={11} /> use your own AI
+          </span>
+        )}
       </h3>
       <p className="aac-blurb">{blurb}</p>
       {children}
@@ -85,5 +102,6 @@ export function AdvancedAssistCard({ title, icon, blurb, children }: Props) {
         .aac-blurb { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
       `}</style>
     </section>
+    </ExternalAssistContext.Provider>
   )
 }

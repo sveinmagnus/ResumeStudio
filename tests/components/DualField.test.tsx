@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { DualField } from '../../src/components/ui/DualField'
 import { useStore } from '../../src/store/useStore'
@@ -157,5 +158,50 @@ describe('<DualField>', () => {
     // Copy is present on the empty secondary; give the probe a tick, then assert no Draft.
     expect(await screen.findByRole('button', { name: /copy/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /draft/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('<DualField> — Update translation on a filled main-text field', () => {
+  beforeEach(() => { resetStore(); resetTranslationAvailability() })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('re-translates a filled column from the other one, and promotes the button once the other was edited', async () => {
+    vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
+    const translateSpy = vi.spyOn(api, 'translate').mockResolvedValue('ny tekst')
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    function Wrap() {
+      const [v, setV] = useState<Record<string, string>>({ en: 'old text', no: 'gammel tekst' })
+      return <DualField label="Description" multiline value={v} onChange={setV} />
+    }
+    render(<Wrap />)
+    // Quiet (icon-only) until the other column is edited this session.
+    const quiet = await screen.findAllByRole('button', { name: /update translation from/i })
+    expect(quiet).toHaveLength(2)
+    await userEvent.type(screen.getByLabelText('Description (English)'), ' changed')
+    const update = await screen.findByRole('button', { name: /^update translation$/i })
+    await userEvent.click(update)
+    expect(translateSpy).toHaveBeenCalledWith('old text changed', 'en', 'no', undefined)
+    expect(await screen.findByDisplayValue('ny tekst')).toBeInTheDocument()
+  })
+
+  it('offers no update on a one-line field', async () => {
+    vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    render(<DualField label="Title" value={{ en: 'a', no: 'b' }} onChange={() => {}} />)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('button', { name: /update translation/i })).toBeNull()
+  })
+})
+
+describe('<DualField compact> — a list row keeps its assist', () => {
+  beforeEach(() => resetStore())
+
+  it('hides the label visually but still offers Copy on the empty column', async () => {
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    const onChange = vi.fn()
+    render(<DualField compact label="Highlight 1" value={{ en: 'Cut costs' }} onChange={onChange} />)
+    expect(screen.getByText('Highlight 1')).toHaveClass('sr-only')
+    await userEvent.click(screen.getByRole('button', { name: /copy/i }))
+    expect(onChange).toHaveBeenLastCalledWith({ en: 'Cut costs', no: 'Cut costs' })
   })
 })
