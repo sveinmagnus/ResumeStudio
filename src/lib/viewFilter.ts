@@ -6,7 +6,10 @@ import { SECTIONS, localizedSectionHeading } from './sections'
 import { resolve, bcp47 } from './locales'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type SummaryPartKey } from './sectionCatalog'
 import type { SummaryLayout } from '../types'
-import { summarySegments, summaryColumns, tabulatedColumns, fullItemLayout } from './itemLayout'
+import { summarySegments, summaryColumns, tabulatedColumns, fullItemLayout, SLOT_OF, type Slot } from './itemLayout'
+
+/** The summary bold set when a caller passes none: the title alone. */
+const TITLE_BOLD: ReadonlySet<Slot> = new Set<Slot>(['title'])
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { renderRichHtml, renderRichInlineHtml, plainParagraphs } from './richText'
@@ -279,15 +282,18 @@ function renderTagsHtml(names: string[], label: string, style: ResolvedSectionSt
  * below (per `shortLine`).
  */
 function renderSummaryInline(
-  s: SummaryView, layout: SummaryLayout, short = '', shortLine: 'inline' | 'below' = 'below',
+  s: SummaryView, layout: SummaryLayout, short = '', shortLine: 'inline' | 'below' | 'off' = 'below',
+  bold: ReadonlySet<Slot> = TITLE_BOLD,
 ): string {
   const segments = summarySegments(s, layout)
-  const shortEsc = short.trim() ? escapeHtml(short.trim()) : ''
+  const shortEsc = shortLine !== 'off' && short.trim() ? escapeHtml(short.trim()) : ''
   if (!segments.length && !shortEsc) return ''
   let html = segments
-    .map((g) => `${g.joiner}${g.slot === 'title'
-      ? `<strong>${escapeHtml(g.text)}</strong>`
-      : `<span class="ve-meta-inline">${escapeHtml(g.text)}</span>`}`)
+    .map((g) => {
+      const cls = g.slot === 'title' ? '' : ' class="ve-meta-inline"'
+      const tag = bold.has(g.slot) ? 'strong' : 'span'
+      return `${g.joiner}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
+    })
     .join('')
   let below = ''
   if (shortEsc) {
@@ -308,7 +314,7 @@ function renderSummaryInline(
 function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: RenderCtx): string {
   const desc = SECTION_CATALOG[sectionKey]
   if (!desc?.summary) return ''
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, detail: 'tabulated', kq: kqVisibility(ctx.style, 'summary') }
+  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, detail: 'tabulated', kq: kqVisibility(ctx.style, 'summary') }
   const summaries = items
     .map((it) => desc.summary!(it as AnyItem, cctx))
     .filter((s): s is SummaryView => !!s)
@@ -330,7 +336,8 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
             const both = !!(map.get('start') && map.get('end'))
             return `<span class="ve-tab-sep">${both ? '·' : ''}</span>`
           }
-          const cls = c === 'title' ? 've-tab-title' : flexes(c) ? 've-tab-text' : 've-tab-date'
+          const base = c === 'title' ? 've-tab-title' : flexes(c) ? 've-tab-text' : 've-tab-date'
+          const cls = ctx.style.bold_slots.has(SLOT_OF[c]) ? `${base} ve-tab-bold` : base
           // A part may carry '\n' line breaks (Languages' Europass column).
           // Escape each line, THEN join with our own <br> — never the reverse.
           const cell = escapeHtml(map.get(c) ?? '').split('\n').join('<br>')
@@ -353,13 +360,13 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
 function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   const desc = SECTION_CATALOG[sectionKey]
   if (!desc) return ''
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, kq: kqVisibility(ctx.style, ctx.detail === 'summary' ? 'summary' : 'full') }
+  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, kq: kqVisibility(ctx.style, ctx.detail === 'summary' ? 'summary' : 'full') }
 
   if (ctx.detail === 'summary' && !desc.alwaysFull) {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
     const short = resolve((item as AnyItem).short_description as LocalizedString | undefined, ctx.locale)
-    return renderSummaryInline(s, ctx.style.summary_layout, short, ctx.style.short_desc_line)
+    return renderSummaryInline(s, ctx.style.summary_layout, short, ctx.style.short_desc_line, ctx.style.bold_slots)
   }
 
   const v = desc.full?.(item as AnyItem, cctx)
@@ -737,7 +744,8 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
     .ve-tab-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
     /* Text columns wrap (min-width:0) so a long title/employer stays on the
        page; the short date columns never wrap. */
-    .ve-tab-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+    .ve-tab-title { min-width: 0; overflow-wrap: anywhere; }
+    .ve-tab-bold { font-weight: 600; }
     .ve-tab-text { color: #4B5563; min-width: 0; overflow-wrap: anywhere; }
     .ve-tab-date { color: #4B5563; white-space: nowrap; }
     /* Date-range separator gets its own narrow column so the marks line up.

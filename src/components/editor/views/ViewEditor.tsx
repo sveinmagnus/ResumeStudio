@@ -78,6 +78,8 @@ function sectionConfigChips(vs: ViewSection): string[] {
     // 'Tabulated' belongs to the mode button, so it never doubles as a chip.
     if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? s.summary_layout)
     if (s.short_desc_line === 'inline') chips.push('Short desc inline')
+    else if (s.short_desc_line === 'off') chips.push('No short desc')
+    if (s.bold_slots) chips.push(s.bold_slots.length ? `Bold: ${s.bold_slots.join(', ')}` : 'No bold')
   } else if (vs.detail === 'full') {
     if (s.date_position) {
       const fl = normalizeFullLayout(s.date_position)

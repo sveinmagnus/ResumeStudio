@@ -125,9 +125,33 @@ describe('work / education summary — Title = role/degree, Org = employer/schoo
     expect(s.parts.find((p) => p.key === 'org')?.value).toBe('NTNU')
   })
 
-  it('project summary puts the role in Title and the client in Org', () => {
+  it('project summary puts the project name in Title and the role + client in Org', () => {
     const p = makeProject({
-      customer: { en: 'AcmeCo' },
+      customer: { en: 'AcmeCo' }, description: { en: 'Payments platform' },
+      roles: [{ id: 'pr1', role_id: 'r1', name: { en: 'Architect' }, sort_order: 0, disabled: false }],
+    }) as unknown as Record<string, unknown>
+    const s = SECTION_CATALOG.projects.summary!(p, html)!
+    expect(s.parts.find((pt) => pt.key === 'title')?.value).toBe('Payments platform')
+    expect(s.parts.find((pt) => pt.key === 'role')?.value).toBe('Architect')
+    expect(s.parts.find((pt) => pt.key === 'org')?.value).toBe('AcmeCo')
+  })
+
+  it('joins several roles with the view’s separator, or as a localized list', () => {
+    const p = makeProject({
+      description: {}, customer: { en: 'AcmeCo' },
+      roles: ['A', 'B', 'C'].map((n, i) => ({ id: `r${i}`, role_id: `x${i}`, name: { en: n, no: n }, sort_order: i, disabled: false })),
+    }) as unknown as Record<string, unknown>
+    const title = (roleSep: string | undefined, locale = 'en') =>
+      SECTION_CATALOG.projects.summary!(p, { ...html, locale, roleSep })!.parts[0].value
+    expect(title(undefined)).toBe('A, B, C')
+    expect(title(' / ')).toBe('A / B / C')
+    expect(title('{and}')).toBe('A, B and C')
+    expect(title('{and}', 'no')).toBe('A, B og C')
+  })
+
+  it('an unnamed project falls back to the role as its title', () => {
+    const p = makeProject({
+      customer: { en: 'AcmeCo' }, description: {},
       roles: [{ id: 'pr1', role_id: 'r1', name: { en: 'Architect' }, sort_order: 0, disabled: false }],
     }) as unknown as Record<string, unknown>
     const s = SECTION_CATALOG.projects.summary!(p, html)!
@@ -146,8 +170,12 @@ describe('projects — anonymization (both render paths)', () => {
   it('full() uses the anonymized customer when use_anonymized is set', () => {
     for (const ctx of [html, docx]) {
       const v = SECTION_CATALOG.projects.full!(anonProject, ctx)!
-      expect(v.title).toBe('Large Nordic Bank')
-      expect(v.title).not.toContain('Real Client')
+      // A named project leads with its name; the client opens the details line.
+      expect(v.title).toBe('Short desc')
+      expect(v.meta[0]).toBe('Large Nordic Bank')
+      expect(JSON.stringify(v)).not.toContain('Real Client')
+      const unnamed = SECTION_CATALOG.projects.full!({ ...anonProject, description: {} }, ctx)!
+      expect(unnamed.title).toBe('Large Nordic Bank')
     }
   })
 
@@ -178,7 +206,8 @@ describe('projects — the optional groups, and what stays per-target', () => {
   const p = makeProject({
     customer: { en: 'Acme' },
     industries: [{ id: 'pi1', industry_id: 'ind1', name: { en: 'Finance' }, sort_order: 0 }],
-    description: { en: 'Short desc' },
+    description: { en: 'Platform' },
+    short_description: { en: 'Short desc' },
     long_description: { en: 'Long desc' },
     team_size: 5,
     highlights: [{ en: 'Cut costs 20%' }],
@@ -932,7 +961,8 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
   /** Every section, populated with each optional field its groups can expose. */
   const POPULATED: Array<[string, Record<string, unknown>]> = [
     ['projects', {
-      customer: { en: 'Acme' }, description: { en: 'Short' }, long_description: { en: '<p>Long</p>' },
+      customer: { en: 'Acme' }, description: { en: 'Payments' }, short_description: { en: 'Short' },
+      long_description: { en: '<p>Long</p>' },
       highlights: [{ en: 'Shipped it' }], skills: [{ name: { en: 'Go' }, sort_order: 0 }],
       roles: [{ name: { en: 'Architect' }, sort_order: 0 }],
       industries: [{ name: { en: 'Banking' }, sort_order: 0 }],
@@ -1055,8 +1085,10 @@ describe('SECTION_CATALOG — optional content groups', () => {
     extras: extras ? new Set(extras) : undefined,
   })
 
+  // Unnamed, so the client is the title and the details line holds only the
+  // optional facts these tests switch on.
   const project = {
-    customer: { en: 'Acme' }, description: { en: 'Short' }, long_description: { en: '<p>Long</p>' },
+    customer: { en: 'Acme' }, short_description: { en: 'Short' }, long_description: { en: '<p>Long</p>' },
     highlights: [{ en: 'Shipped it' }], skills: [], roles: [], industries: [],
     team_size: 5, percent_allocated: 80, external_url: 'https://case', location_country_code: 'NO',
     start: { year: 2020, month: 1 }, end: null,
@@ -1241,9 +1273,9 @@ describe('SECTION_CATALOG — every summary line', () => {
     summary(key, it).parts.find((p) => p.key === 'title')!.value
 
   const POPULATED: Array<[string, Record<string, unknown>, string, string]> = [
-    // Projects put the ROLE in the title slot and the client in the org slot,
-    // falling back to the description when no role is linked.
-    ['projects', { customer: { en: 'Acme' }, description: { en: 'Payments' }, roles: [{ name: { en: 'Architect' } }] }, 'Architect', 'Acme'],
+    // Projects put the project NAME in the title slot and the role + client in
+    // the org slot, falling back to the role when the project has no name.
+    ['projects', { customer: { en: 'Acme' }, description: { en: 'Payments' }, roles: [{ name: { en: 'Architect' } }] }, 'Payments', 'Acme'],
     ['work_experiences', { employer: { en: 'Cartavio' }, role_title: { en: 'Architect' } }, 'Architect', 'Cartavio'],
     ['educations', { school: { en: 'NTNU' }, degree: { en: 'MSc' } }, 'MSc', 'NTNU'],
     ['courses', { name: { en: 'Kubernetes' }, program: { en: 'Cloud track' } }, 'Kubernetes', 'Cloud track'],
@@ -1446,19 +1478,24 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
     expect(bare.parts.find((p) => p.key === 'org')).toBeUndefined()
   })
 
-  it('does not repeat the DESCRIPTION line when it is already the title', () => {
-    // With no customer the description becomes the title; printing it again as
-    // the lead-in line would show the same sentence twice. Only meaningful with
-    // the lead-in group on — that is what promotes the short description.
+  it('leads in with the SHORT description, never the project name', () => {
+    // The name is the title now; promoting it again as the lead-in would print
+    // it twice. The lead-in is the one-line short description.
     const lead = (over: Record<string, unknown>) =>
       SECTION_CATALOG.projects.full!(over as never, { ...ctx, extras: new Set(['lead']) })!
-    const same = lead({ customer: {}, description: { en: 'Payments platform' } })
-    expect(same.title).toBe('Payments platform')
-    expect(same.plainBody).toBe('')
+    const named = lead({
+      customer: { en: 'Acme' }, description: { en: 'Payments platform' },
+      short_description: { en: 'Rebuilt card payments' }, long_description: { en: 'Long' },
+    })
+    expect(named.title).toBe('Payments platform')
+    expect(named.plainBody).toBe('Rebuilt card payments')
 
-    const different = lead({ customer: { en: 'Acme' }, description: { en: 'Payments platform' } })
-    expect(different.title).toBe('Acme')
-    expect(different.plainBody).toBe('Payments platform')
+    const noShort = lead({ customer: { en: 'Acme' }, description: { en: 'Payments platform' } })
+    expect(noShort.plainBody).toBe('')
+
+    // A short description identical to the long one is not printed twice.
+    const same = lead({ customer: { en: 'Acme' }, short_description: { en: 'Same' }, long_description: { en: 'Same' } })
+    expect(same.plainBody).toBe('')
   })
 })
 
@@ -1887,7 +1924,7 @@ describe('the project country code', () => {
   })
   const shown = (code: unknown): string[] => {
     const v = SECTION_CATALOG.projects.full!(
-      makeProject({ location_country_code: code } as never) as never, ctx())!
+      makeProject({ location_country_code: code, description: {} } as never) as never, ctx())!
     return [...v.meta, ...v.extraLines].filter(Boolean)
   }
 

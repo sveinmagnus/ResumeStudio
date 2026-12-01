@@ -36,7 +36,7 @@ export interface ExtraGroup {
  */
 export const SECTION_EXTRAS: Record<string, ExtraGroup[]> = {
   projects: [
-    { key: 'lead', label: 'Lead-in line', hint: 'Short description above the full description' },
+    { key: 'lead', label: 'Lead-in line', hint: 'The one-line short description above the full description' },
     { key: 'metrics', label: 'Team & allocation', hint: 'Team size and percentage allocated' },
     { key: 'highlights', label: 'Highlights', hint: 'The project’s highlight bullets' },
     { key: 'links', label: 'Links', hint: 'External case-study URL' },

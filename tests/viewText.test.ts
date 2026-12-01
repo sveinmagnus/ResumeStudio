@@ -19,6 +19,8 @@ function sampleStore() {
   store.projects.push(makeProject({
     id: 'p1',
     customer: { en: 'AcmeCo' },
+    // Unnamed: the client is the full item's title and the role the summary's.
+    description: {},
     roles: [{ id: 'pr1', role_id: 'r1', name: { en: 'Lead Developer' }, sort_order: 0, disabled: false }],
     industries: [{ id: 'pi1', industry_id: 'ind1', name: { en: 'Finance' }, sort_order: 0 }],
     long_description: { en: '<p>Built the <b>platform</b></p><ul><li>Led the team</li></ul>' },

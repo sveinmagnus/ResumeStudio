@@ -1916,7 +1916,7 @@ describe('tabulated summary — the grid', () => {
     const s = store()
     s.work_experiences = [makeWork({ id: 'w1', employer: {}, role_title: {}, start: null as never, end: null as never })]
     const html = tabulated(s)
-    expect(html).toContain('<span class="ve-tab-title">Role</span>')
+    expect(html).toContain('<span class="ve-tab-title ve-tab-bold">Role</span>')
     // One column only — nothing else had a value, so no empty date tracks.
     const m = /<div class="ve-tab-grid" style="grid-template-columns:([^"]+)">/.exec(html)
     expect(m![1].trim()).toBe('minmax(0, max-content)')

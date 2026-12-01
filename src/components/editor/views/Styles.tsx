@@ -293,6 +293,16 @@ export function Styles() {
         width: 100%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
         border-radius: var(--r-sm); background: var(--paper);
       }
+      .rv-sel .rv-sep-input {
+        width: 100%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
+        border-radius: var(--r-sm); background: var(--paper); margin-top: 3px;
+      }
+      /* Bold slots: three checkboxes on one row under their legend. */
+      .rv-bold {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+        margin: 0; padding: 0; border: none; min-width: 0;
+      }
+      .rv-bold legend { font-size: 12px; color: var(--ink-soft); padding: 0; margin-bottom: 3px; width: 100%; }
       .rv-secstyle-heading { margin-top: 12px; }
 
       /* Professional-summary "show parts" — a core, always-visible control row. */

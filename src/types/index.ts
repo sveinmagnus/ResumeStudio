@@ -870,7 +870,21 @@ export interface SectionStyle {
    * sits relative to the core one-line summary: `'below'` on its own line
    * (default), or `'inline'` appended to the summary line. Undefined → 'below'.
    */
-  short_desc_line?: 'inline' | 'below'
+  short_desc_line?: 'inline' | 'below' | 'off'
+  /**
+   * Which summary slots are set in bold — any of title / org / date. Absent →
+   * the title alone (the long-standing look). An empty array is a real choice:
+   * nothing bold. Untrusted-import surface — filtered against the three slot
+   * names at the render boundary (`viewStyle.normalizeBoldSlots`).
+   */
+  bold_slots?: Array<'title' | 'org' | 'date'>
+  /**
+   * How a project's several roles are joined. Absent → ', '. The token
+   * `'{and}'` means a natural list in the EXPORT locale ("A, B og C" /
+   * "A, B and C"); anything else is literal text placed between every pair.
+   * Untrusted-import surface — sanitised in `viewStyle.normalizeRoleSeparator`.
+   */
+  role_separator?: string
   /** Show/hide the section icon before its heading (overrides the view default). */
   show_icon?: boolean
   // ── Professional-summary (key_qualifications) part toggles ──

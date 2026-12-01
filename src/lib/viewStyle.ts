@@ -273,8 +273,12 @@ export interface ResolvedSectionStyle extends ViewStyle {
   tabulate: boolean
   /** Date format (resolved: section → view → 'month-year'). */
   date_format: DateFormat
-  /** Plain-summary short-description placement (resolved: section → 'below'). */
-  short_desc_line: 'inline' | 'below'
+  /** Plain-summary short-description placement (resolved: section → 'below'; 'off' hides it). */
+  short_desc_line: 'inline' | 'below' | 'off'
+  /** Summary slots drawn bold (resolved: section → title only). */
+  bold_slots: ReadonlySet<'title' | 'org' | 'date'>
+  /** Joiner between a project's roles (sanitised; '{and}' = localized list). */
+  role_separator: string
   /** Show the section icon before its heading (resolved: section → view → false). */
   show_icon: boolean
   /** Profile tag-line toggle (see SectionStyle.kq_show_tagline). The deprecated
@@ -285,6 +289,47 @@ export interface ResolvedSectionStyle extends ViewStyle {
   /** Optional content groups enabled for this section, already normalised
    *  against the keys the section declares. Empty = core facts only. */
   extras: ReadonlySet<string>
+}
+
+const SHORT_DESC_LINES = new Set<string>(['inline', 'below', 'off'])
+
+/** A stored short-description placement, or 'below' for anything unknown. */
+export function normalizeShortDescLine(v: unknown): 'inline' | 'below' | 'off' {
+  return typeof v === 'string' && SHORT_DESC_LINES.has(v) ? v as 'inline' | 'below' | 'off' : 'below'
+}
+
+const BOLD_SLOTS = ['title', 'org', 'date'] as const
+const TITLE_ONLY: ReadonlySet<'title' | 'org' | 'date'> = new Set(['title'])
+
+/**
+ * The summary slots to set in bold. Absent (or not an array) → the title only;
+ * an array keeps just the three known slot names, so an empty array — or one
+ * holding nothing valid — means nothing bold.
+ */
+export function normalizeBoldSlots(v: unknown): ReadonlySet<'title' | 'org' | 'date'> {
+  if (!Array.isArray(v)) return TITLE_ONLY
+  return new Set(BOLD_SLOTS.filter((k) => v.includes(k)))
+}
+
+/** The sentinel meaning "a natural list in the export locale". */
+export const ROLE_SEPARATOR_AND = '{and}'
+const DEFAULT_ROLE_SEPARATOR = ', '
+const ROLE_SEPARATOR_MAX = 12
+
+/**
+ * A stored role separator, made safe to print: control characters (a newline
+ * would break a summary line in every format) are dropped and the length is
+ * capped, since this is literal text between every pair of roles. Empty after
+ * that → the default comma.
+ */
+export function normalizeRoleSeparator(v: unknown): string {
+  if (typeof v !== 'string') return DEFAULT_ROLE_SEPARATOR
+  if (v === ROLE_SEPARATOR_AND) return v
+  const clean = Array.from(v).filter((ch) => {
+    const c = ch.charCodeAt(0)
+    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
+  }).join('').slice(0, ROLE_SEPARATOR_MAX)
+  return clean.trim() ? clean : DEFAULT_ROLE_SEPARATOR
 }
 
 /** The default full-item layout when nothing is set (title first, org then date). */
@@ -487,7 +532,9 @@ export function resolveSectionStyle(
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),
     tabulate: section?.tabulate ?? view.tabulate ?? false,
     date_format: section?.date_format ?? view.date_format ?? 'month-year',
-    short_desc_line: section?.short_desc_line ?? 'below',
+    short_desc_line: normalizeShortDescLine(section?.short_desc_line),
+    bold_slots: normalizeBoldSlots(section?.bold_slots),
+    role_separator: normalizeRoleSeparator(section?.role_separator),
     show_icon: section?.show_icon ?? view.section_icons ?? false,
     kq_show_tagline: section?.kq_show_tagline,
     // Without a section key there is nothing to validate the stored keys

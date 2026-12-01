@@ -35,8 +35,8 @@ import {
   type SummaryView, type SummaryPartKey,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns,
-  type SummarySegment,
+  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, SLOT_OF,
+  type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
@@ -225,9 +225,11 @@ function summaryLine(segments: SummarySegment[], trail: string, ctx: ExportCtx):
   const children: TextRun[] = []
   for (const g of segments) {
     if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
-    children.push(g.slot === 'title'
-      ? new TextRun({ text: g.text, bold: true, size, font })
-      : new TextRun({ text: g.text, color: SUBTLE_HEX, size, font }))
+    children.push(new TextRun({
+      text: g.text, size, font,
+      bold: ctx.resolved.bold_slots.has(g.slot) || undefined,
+      color: g.slot === 'title' ? undefined : SUBTLE_HEX,
+    }))
   }
   if (trail) {
     children.push(new TextRun({
@@ -632,6 +634,7 @@ const NEWLINE = '\n'
  */
 function tabulatedSummary(
   summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, divider: DividerSpec,
+  bold: ReadonlySet<Slot>,
 ): Table | null {
   const partCols = summaryColumns(summaries, layout)
   if (!partCols.length) return null
@@ -665,7 +668,7 @@ function tabulatedSummary(
             spacing: { after: 0 },
             children: [new TextRun({
               text: line, size, font: tokens.bodyFontDocx,
-              bold: c === 'title' || undefined,
+              bold: (c !== 'sep' && bold.has(SLOT_OF[c])) || undefined,
               color: c === 'title' ? undefined : SUBTLE_HEX,
             })],
           })),
@@ -692,7 +695,7 @@ type DocBlock = Paragraph | Table
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format, target: 'docx', extras: ctx.resolved.extras, kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full') }
+  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format, target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full') }
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -701,7 +704,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
       ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' }, ctx.resolved.bold_slots)
       : null
     return table ? wrap(label, [table], ctx) : []
   }
@@ -715,8 +718,9 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       if (s) {
         const segments = summarySegments(s, ctx.resolved.summary_layout)
         const short = L((it as Record<string, unknown>).short_description as LocalizedString | undefined, ctx.locale).trim()
-        const below = !!short && ctx.resolved.short_desc_line !== 'inline'
-        out.push(summaryLine(segments, below ? '' : short, ctx))
+        const placement = short ? ctx.resolved.short_desc_line : 'off'
+        const below = placement === 'below'
+        out.push(summaryLine(segments, placement === 'inline' ? short : '', ctx))
         if (below) out.push(para(short, ctx, { color: SUBTLE_HEX, after: 60 }))
       }
       if (out.length) blocks.push(out)

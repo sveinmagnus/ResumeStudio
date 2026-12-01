@@ -41,6 +41,7 @@ export type ExportStringKey =
   | 'size_global'
   | 'team_of'
   | 'allocation'
+  | 'list_and'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -154,6 +155,13 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'Team von {n}', fr: 'Équipe de {n}', es: 'Equipo de {n}', it: 'Team di {n}',
     nl: 'Team van {n}', pt: 'Equipa de {n}', pl: 'Zespół {n} osób',
     fi: '{n} hengen tiimi', is: '{n} manna teymi', ru: 'Команда из {n}', uk: 'Команда з {n}',
+  },
+  /** The word before the last item of a list ("A, B and C") — a view's role separator. */
+  list_and: {
+    en: 'and', no: 'og', se: 'och', dk: 'og',
+    de: 'und', fr: 'et', es: 'y', it: 'e',
+    nl: 'en', pt: 'e', pl: 'i',
+    fi: 'ja', is: 'og', ru: 'и', uk: 'і',
   },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {

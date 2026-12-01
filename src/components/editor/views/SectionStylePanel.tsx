@@ -3,6 +3,7 @@ import { Sliders, RotateCcw } from 'lucide-react'
 import { availableSortModes, SORT_LABELS } from '../../../lib/sectionSort'
 import { extrasFor } from '../../../lib/sectionExtras'
 import { renderKeyFor } from '../../../lib/viewSectionPlan'
+import { ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
 import { DualField } from '../../ui/DualField'
 
 // Item-layout option lists, shared with the view-wide controls. "Org" is the
@@ -44,6 +45,21 @@ export const BULLET_STYLE_OPTIONS: Array<[BulletStyle, string]> = [
 // "Tag style" override is meaningful (see lib/sectionCatalog.ts: projects,
 // key_qualifications and the Skills Showcase set `tags`).
 const TAG_SECTIONS = new Set(['projects', 'key_qualifications', 'technology_categories'])
+
+// The summary slots a view can set in bold, in the order the checkboxes show.
+const BOLD_SLOT_OPTIONS: Array<['title' | 'org' | 'date', string]> = [
+  ['title', 'Title'], ['org', 'Org'], ['date', 'Date'],
+]
+const DEFAULT_BOLD: Array<'title' | 'org' | 'date'> = ['title']
+
+// How a project's roles are joined. 'custom' reveals a free-text field; any
+// stored value that is not a preset reads as custom.
+const ROLE_SEPARATOR_PRESETS: Array<[string, string]> = [
+  [', ', 'Comma (A, B, C)'],
+  [ROLE_SEPARATOR_AND, 'List with “and” (A, B and C — in the export language)'],
+  [' / ', 'Slash (A / B)'],
+  [' & ', 'Ampersand (A & B)'],
+]
 
 const anyLocale = (v: LocalizedString): boolean => Object.values(v).some((x) => (x ?? '').trim() !== '')
 
@@ -115,6 +131,16 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
   // Optional content groups, keyed on the RENDER section so a synthetic
   // section (promoted_projects) offers the same groups as the one it renders as.
   const extraGroups = extrasFor(renderKeyFor(sectionKey))
+  const hasRoles = renderKeyFor(sectionKey) === 'projects'
+  const bold = s.bold_slots ?? DEFAULT_BOLD
+  const toggleBold = (slot: 'title' | 'org' | 'date', wanted: boolean) => {
+    const next = BOLD_SLOT_OPTIONS.map(([k]) => k)
+      .filter((k) => (k === slot ? wanted : bold.includes(k)))
+    // Title-only is the default, so it is stored as absent.
+    onChange({ bold_slots: next.length === 1 && next[0] === 'title' ? undefined : next })
+  }
+  const roleSepPreset = s.role_separator === undefined ? ', '
+    : ROLE_SEPARATOR_PRESETS.some(([v]) => v === s.role_separator) ? s.role_separator : 'custom'
   const enabledExtras = new Set(s.extras ?? [])
   const toggleExtra = (key: string, wanted: boolean) => {
     const next = new Set(enabledExtras)
@@ -232,7 +258,38 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
                 <option value="">— view default (below) —</option>
                 <option value="below">On its own line below</option>
                 <option value="inline">Same line as the core info</option>
+                <option value="off">Hidden</option>
               </select>
+            </div>
+          )}
+          {hasRoles && (
+            <div className="rv-sel">
+              <span>Role separator</span>
+              <select
+                aria-label="Section role separator"
+                value={roleSepPreset}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === 'custom') onChange({ role_separator: ' og ' })
+                  else onChange({ role_separator: v === ', ' ? undefined : v })
+                }}
+              >
+                {ROLE_SEPARATOR_PRESETS.map(([v, label]) => (
+                  <option key={v} value={v}>{label}</option>
+                ))}
+                <option value="custom">Custom text…</option>
+              </select>
+              {roleSepPreset === 'custom' && (
+                <input
+                  type="text"
+                  className="rv-sep-input"
+                  aria-label="Custom role separator"
+                  maxLength={12}
+                  value={s.role_separator ?? ''}
+                  onChange={(e) => onChange({ role_separator: e.target.value })}
+                  placeholder="e.g. “ og ”"
+                />
+              )}
             </div>
           )}
         </div>
@@ -253,6 +310,21 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
               <option value="spacious">Spacious</option>
             </select>
           </div>
+          {isSummary && (
+            <fieldset className="rv-bold">
+              <legend>Bold</legend>
+              {BOLD_SLOT_OPTIONS.map(([k, label]) => (
+                <label className="rv-toggle" key={k}>
+                  <input
+                    type="checkbox"
+                    checked={bold.includes(k)}
+                    onChange={(e) => toggleBold(k, e.target.checked)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           {/* Item layout — its options depend on the section's detail level:
               summary sections reorder the Title/Org/Date slots; full sections
               choose where the date/details block sits. */}

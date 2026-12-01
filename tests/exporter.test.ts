@@ -1184,7 +1184,7 @@ describe('exportDocx — spacing and sizes come from the tokens', () => {
   const store = (html: string): ResumeStore => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Test Person' })
-    s.projects = [makeProject({ customer: { en: 'AcmeCo' }, long_description: { en: html } })]
+    s.projects = [makeProject({ customer: { en: 'AcmeCo' }, description: {}, long_description: { en: html } })]
     return s
   }
 
@@ -1922,7 +1922,7 @@ describe('exportDocx — points, tags and the special layouts', () => {
     // The DOCX project layout is the only one with a plain lead-in line; folded
     // into the rich body it would take the body's spacing and lose its own.
     const xml = await projectXml(
-      { description: { en: 'Payments platform' } }, { tag_style: 'inline', extras: ['lead'] })
+      { short_description: { en: 'Payments platform' } }, { tag_style: 'inline', extras: ['lead'] })
     const paras = bodyParas(xml)
     const lead = paraOf(xml, 'Payments platform')
     expect(numOf(lead, 'w:after')).toBe(80)

@@ -16,7 +16,7 @@ import { localizedSectionHeading } from './sections'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
 import { SECTION_CATALOG, type CatalogCtx, type ItemView } from './sectionCatalog'
-import { summarySegments, fullItemLayout, type SummarySegment } from './itemLayout'
+import { summarySegments, fullItemLayout, type SummarySegment, type Slot } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from './viewStyle'
@@ -67,9 +67,11 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
-function summaryLine(segments: SummarySegment[], trail: string, fmt: Format): string {
+function summaryLine(
+  segments: SummarySegment[], trail: string, fmt: Format, bold: ReadonlySet<Slot>,
+): string {
   const body = segments
-    .map((g) => `${g.joiner}${fmt === 'markdown' && g.slot === 'title' ? `**${g.text}**` : g.text}`)
+    .map((g) => `${g.joiner}${fmt === 'markdown' && bold.has(g.slot) ? `**${g.text}**` : g.text}`)
     .join('')
   if (!trail) return `- ${body}`
   return `- ${body}${body ? ' — ' : ''}${trail}`
@@ -196,7 +198,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
-    const cctx: CatalogCtx = { locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx', extras: resolved.extras, kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full') }
+    const cctx: CatalogCtx = { locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx', extras: resolved.extras, roleSep: resolved.role_separator, kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full') }
 
     const body: string[] = []
     for (const item of items as Array<Record<string, unknown>>) {
@@ -205,8 +207,9 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         if (sum) {
           const segments = summarySegments(sum, resolved.summary_layout)
           const short = resolve(item.short_description as LocalizedString | undefined, locale).trim()
-          const below = !!short && resolved.short_desc_line !== 'inline'
-          body.push(summaryLine(segments, below ? '' : short, fmt))
+          const placement = short ? resolved.short_desc_line : 'off'
+          const below = placement === 'below'
+          body.push(summaryLine(segments, placement === 'inline' ? short : '', fmt, resolved.bold_slots))
           if (below) body.push(md ? `  ${short}` : `  ${short}`)
         }
         continue

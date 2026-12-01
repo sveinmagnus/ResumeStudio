@@ -35,8 +35,8 @@ import {
   type SummaryView, type SummaryPartKey,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns,
-  type SummarySegment,
+  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, SLOT_OF,
+  type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
 import { applyView, viewProfileTagLine } from './viewFilter'
@@ -168,11 +168,17 @@ function sectionHeading(
   }
 }
 
-function summaryLine(segments: SummarySegment[], trail: string, tokens: StyleTokens): PdfNode {
+function summaryLine(
+  segments: SummarySegment[], trail: string, tokens: StyleTokens, bold: ReadonlySet<Slot>,
+): PdfNode {
   const runs: PdfNode[] = []
   for (const g of segments) {
     if (g.joiner) runs.push({ text: g.joiner })
-    runs.push(g.slot === 'title' ? { text: g.text, bold: true } : { text: g.text, color: SUBTLE })
+    runs.push({
+      text: g.text,
+      ...(bold.has(g.slot) ? { bold: true } : {}),
+      ...(g.slot === 'title' ? {} : { color: SUBTLE }),
+    })
   }
   if (trail) runs.push({ text: `${runs.length ? ' — ' : ''}${trail}`, color: SUBTLE })
   return { text: runs, fontSize: tokens.smallFontSizePt, margin: [0, 0, 0, 2] as Margin }
@@ -302,6 +308,7 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
  */
 function tabulatedSummary(
   summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, divider: DividerSpec,
+  bold: ReadonlySet<Slot>,
 ): PdfNode | null {
   const partCols = summaryColumns(summaries, layout)
   if (!partCols.length) return null
@@ -314,9 +321,11 @@ function tabulatedSummary(
       // pdfmake honours a real newline inside a cell, so the multi-line part
       // (Languages' Europass column) needs no splitting here.
       const text = map.get(c) ?? ''
-      return c === 'title'
-        ? { text, bold: true, fontSize: tokens.smallFontSizePt }
-        : { text, color: SUBTLE, fontSize: tokens.smallFontSizePt }
+      return {
+        text, fontSize: tokens.smallFontSizePt,
+        ...(bold.has(SLOT_OF[c]) ? { bold: true } : {}),
+        ...(c === 'title' ? {} : { color: SUBTLE }),
+      }
     })
   })
   const weight = divider.kind === 'none' ? 0 : divider.weightPt * 0.75
@@ -346,7 +355,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   if (!desc || (!desc.full && !desc.summary)) return []
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras,
+    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
   }
   // Items arrive already ordered by the caller (the view's per-section sort).
@@ -357,7 +366,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
       ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' }, ctx.resolved.bold_slots)
       : null
     if (!table) return []
     return ctx.resolved.hide_heading
@@ -374,8 +383,9 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       if (s) {
         const segments = summarySegments(s, ctx.resolved.summary_layout)
         const short = L((it as Record<string, unknown>).short_description as LocalizedString | undefined, ctx.locale).trim()
-        const below = !!short && ctx.resolved.short_desc_line !== 'inline'
-        body.push(summaryLine(segments, below ? '' : short, ctx.tokens))
+        const placement = short ? ctx.resolved.short_desc_line : 'off'
+        const below = placement === 'below'
+        body.push(summaryLine(segments, placement === 'inline' ? short : '', ctx.tokens, ctx.resolved.bold_slots))
         if (below) body.push(para(short, ctx.tokens, { color: SUBTLE, bottom: 3 }))
       }
       if (body.length) blocks.push(body)

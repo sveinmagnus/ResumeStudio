@@ -57,6 +57,11 @@ export interface CatalogCtx {
    * emits them only when the grid asks. Absent → 'plain'.
    */
   detail?: 'plain' | 'tabulated'
+  /**
+   * Joiner between a project's roles (resolved + sanitised by viewStyle). The
+   * `'{and}'` token asks for a natural list in `locale`. Absent → ', '.
+   */
+  roleSep?: string
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
   kq?: { tagline: boolean; short: boolean; long: boolean }
@@ -278,6 +283,15 @@ function projectRoleNames(it: AnyItem, locale: string): string[] {
     .filter(Boolean)
 }
 
+/** A project's roles joined the way the view asked (see CatalogCtx.roleSep). */
+function projectRoles(it: AnyItem, ctx: CatalogCtx): string {
+  const names = projectRoleNames(it, ctx.locale)
+  const sep = ctx.roleSep ?? ', '
+  if (sep !== '{and}') return names.join(sep)
+  if (names.length < 2) return names.join('')
+  return `${names.slice(0, -1).join(', ')} ${xs('list_and', ctx.locale)} ${names[names.length - 1]}`
+}
+
 function projectIndustryNames(it: AnyItem, locale: string): string[] {
   return ((it.industries as AnyItem[] | undefined) ?? [])
     .map((pi) => ls(pi, 'name', locale))
@@ -299,37 +313,42 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     subtitle: (it) => rawRange(it),
     summary(it, ctx) {
       const { start, end } = rangeParts(it, ctx)
-      // Title = the role(s) held; Org = the client — matching the slot labels.
-      // Fall back to the project description, then the client, so the line
-      // always has an anchor.
-      const roles = projectRoleNames(it, ctx.locale).join(', ')
+      // Title = the project's name; the org slot carries the role(s) held and
+      // the client. A project with no name falls back to the role(s) as its
+      // title, then the client, so the line always has an anchor.
+      const roles = projectRoles(it, ctx)
       const customer = projectCustomer(it, ctx.locale)
-      const desc = ls(it, 'description', ctx.locale)
-      const title = roles || desc || customer || 'Project'
-      return summaryOf({ title, org: (roles || desc) ? customer : '', start, end })
+      const name = ls(it, 'description', ctx.locale)
+      if (name) return summaryOf({ title: name, role: roles, org: customer, start, end })
+      return summaryOf({ title: roles || customer || 'Project', org: roles ? customer : '', start, end })
     },
     full(it, ctx) {
       const { locale } = ctx
-      const title = projectCustomer(it, locale) || ls(it, 'description', locale) || 'Untitled project'
-      const roles = projectRoleNames(it, locale).join(', ')
+      // The project's name is the title and the client leads the details line,
+      // so the full item states both. Without a name the client is the title.
+      const name = ls(it, 'description', locale)
+      const customer = projectCustomer(it, locale)
+      const title = name || customer || 'Untitled project'
+      const roles = projectRoles(it, ctx)
       const industry = projectIndustryNames(it, locale).join(', ')
-      const shortDesc = ls(it, 'description', locale)
+      const shortDesc = ls(it, 'short_description', locale)
       const longDesc = ls(it, 'long_description', locale)
       const docx = ctx.target === 'docx'
       const highlights = on(ctx, 'highlights')
         ? ((it.highlights as LocalizedString[] | undefined) ?? []).map((h) => resolve(h, locale)).filter(Boolean)
         : []
-      // The lead-in is the short description promoted above the long one. With
-      // the group off, it still stands in for a missing long description —
-      // otherwise a project written only in short form renders as a bare title.
-      const lead = on(ctx, 'lead') && shortDesc && shortDesc !== title ? shortDesc : ''
+      // The lead-in is the one-line short description promoted above the long
+      // one. With the group off, it still stands in for a missing long
+      // description — otherwise a project written only in short form renders
+      // as a bare title.
+      const lead = on(ctx, 'lead') && shortDesc && shortDesc !== longDesc ? shortDesc : ''
       return view({
         title,
         titleStyle: docx ? 'large' : 'body',
         spacingBefore: docx ? 200 : 0,
         date: range(it, ctx),
         meta: [
-          roles, industry,
+          name ? customer : '', roles, industry,
           on(ctx, 'location') ? countryName(it.location_country_code, locale) : '',
           on(ctx, 'metrics') && it.team_size ? xt('team_of', locale, { n: it.team_size as number }) : '',
           on(ctx, 'metrics') && it.percent_allocated ? xt('allocation', locale, { n: it.percent_allocated as number }) : '',

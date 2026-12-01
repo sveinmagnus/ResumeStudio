@@ -85,6 +85,18 @@ describe('sortItems()', () => {
     expect(out.map((x) => x.id)).toEqual(['undated', 'dated'])
   })
 
+  it('start mode places an end-only item at its end date, not with the undated ones', () => {
+    const a = makeCourse({ id: 'a', start: { year: 2015, month: 1 }, end: { year: 2015, month: 6 } })
+    const endOnly = makeCourse({ id: 'endOnly', start: null, end: { year: 2018, month: 3 } })
+    const c = makeCourse({ id: 'c', start: { year: 2021, month: 1 }, end: { year: 2021, month: 2 } })
+    expect(sortItems('courses', [a, endOnly, c], 'start', 'en').map((x) => x.id)).toEqual(['c', 'endOnly', 'a'])
+    expect(sortItems('courses', [a, endOnly, c], 'start_asc', 'en').map((x) => x.id)).toEqual(['a', 'endOnly', 'c'])
+  })
+
+  it('promoted projects offer the project date modes', () => {
+    expect(availableSortModes('promoted_projects')).toEqual(availableSortModes('projects'))
+  })
+
   it('end mode treats a null (ongoing) end as the most recent', () => {
     const ended   = makeWork({ id: 'ended', end: { year: 2021, month: 12 } })
     const ongoing = makeWork({ id: 'ongoing', end: null })
@@ -180,7 +192,8 @@ describe('sortItems()', () => {
 describe('the date key and its edges', () => {
   const ids = (items: ReturnType<typeof makeProject>[], mode: SortMode) =>
     sortItems('projects', items, mode, 'en').map((p) => p.id)
-  const p = (id: string, start: unknown) => makeProject({ id, start: start as never })
+  // end: null so 'undated' really is — an end date stands in for a missing start.
+  const p = (id: string, start: unknown) => makeProject({ id, start: start as never, end: null })
 
   it('orders by year AND month, not year alone', () => {
     const items = [p('mar', { year: 2024, month: 3 }), p('jan', { year: 2024, month: 1 })]

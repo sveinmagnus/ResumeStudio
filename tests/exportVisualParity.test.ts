@@ -207,6 +207,44 @@ describe('export visual parity — every style control reaches every target', ()
     expect(await moved({ body_size: 'normal' }, { body_size: 'large' })).toEqual([...PAGED])
   })
 
+  // ── Per-section controls ──────────────────────────────────────────────────
+
+  /** As `moved`, but flipping one SECTION's style, in the given detail mode. */
+  const movedSection = async (
+    key: 'projects' | 'educations', detail: 'summary' | 'full',
+    a: Record<string, unknown>, b: Record<string, unknown>,
+  ): Promise<string[]> => {
+    const store = populatedStore()
+    store.projects[0].roles = [
+      { id: 'r1', role_id: 'x1', name: { en: 'Architect' }, sort_order: 0, disabled: false } as never,
+      { id: 'r2', role_id: 'x2', name: { en: 'Lead' }, sort_order: 1, disabled: false } as never,
+    ]
+    store.projects[0].short_description = { en: 'One line.' }
+    const view = (style: Record<string, unknown>) => makeView({
+      style: { ...DEFAULT_VIEW_STYLE },
+      sections: [{ key, detail, sort_order: 0, style }],
+    }) as ResumeView
+    const before = await renderAll(store, view(a))
+    const after = await renderAll(store, view(b))
+    return ALL.filter((t) => before[t] !== after[t])
+  }
+
+  it('sets the chosen summary slots in bold in every paged target', async () => {
+    // Bold is drawing, not saying: the plain ATS text has no weight to carry.
+    expect(await movedSection('educations', 'summary', {}, { bold_slots: ['title', 'date'] })).toEqual([...PAGED])
+    expect(await movedSection('educations', 'summary', {}, { bold_slots: ['title', 'date'], tabulate: true }))
+      .toEqual([...PAGED])
+  })
+
+  it('joins a project’s roles with the chosen separator in every target', async () => {
+    expect(await movedSection('projects', 'summary', {}, { role_separator: '{and}' })).toEqual([...ALL])
+    expect(await movedSection('projects', 'full', {}, { role_separator: ' / ' })).toEqual([...ALL])
+  })
+
+  it('hides the summary short description in every target', async () => {
+    expect(await movedSection('projects', 'summary', {}, { short_desc_line: 'off' })).toEqual([...ALL])
+  })
+
   it('draws item bullets in every target, the ATS text included', async () => {
     expect(await moved(
       { item_bullets: false }, { item_bullets: true, bullet_style: 'arrow' },

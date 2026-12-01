@@ -1148,7 +1148,7 @@ describe('buildPdfDocDefinition — margins and rules from the tokens', () => {
     // node has to take it — otherwise the section crowds the one above.
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Jane Doe' })
-    s.projects = [makeProject({ id: 'p1', customer: { en: 'AcmeCorp' }, long_description: { en: '<p>Body.</p>' } })]
+    s.projects = [makeProject({ id: 'p1', customer: { en: 'AcmeCorp' }, description: {}, long_description: { en: '<p>Body.</p>' } })]
     const hidden = await buildPdfDocDefinition(s, makeView({
       sections: [{ key: 'projects', detail: 'full', sort_order: 0, style: { hide_heading: true } } as never],
     }), 'en')
@@ -1402,7 +1402,7 @@ describe('pdfExporter - paragraph tokens', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Jane Doe' })
     s.projects = [makeProject({
-      id: 'p1', customer: { en: 'AcmeCorp' }, description: { en: 'Built the platform' },
+      id: 'p1', customer: { en: 'AcmeCorp' }, short_description: { en: 'Built the platform' },
       long_description: {}, ...over,
     })]
     return s
@@ -1571,7 +1571,7 @@ describe('pdfExporter - what an item row is made of', () => {
 
     const projStore = emptyStore()
     projStore.resume = makeResume({ full_name: 'X' })
-    projStore.projects = [makeProject({ id: 'p1', customer: { en: 'AcmeCorp' } })]
+    projStore.projects = [makeProject({ id: 'p1', customer: { en: 'AcmeCorp' }, description: {} })]
     const proj = await build(projStore, 'projects')
     expect((rowStartingWith(proj, 'AcmeCorp')!.text as Record<string, unknown>[])[0].fontSize)
       .toBe(T.h3Pt + 1)

@@ -5,6 +5,7 @@ import {
   resolveSectionStyle, sectionHeadingText,
   normalizeFullLayout, kqVisibility, bulletGlyph, DEFAULT_SUMMARY_LAYOUT,
   dividerSpec, flattenOnWhite, tagChipHex,
+  normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator,
 } from '../src/lib/viewStyle'
 import { PARA_GAP_LINES } from '../src/lib/richText'
 import type { ViewStyle } from '../src/types'
@@ -608,5 +609,31 @@ describe('flattenOnWhite() / tagChipHex()', () => {
     const chip = tagChipHex('002E6E')
     expect(chip).toMatch(/^[0-9A-F]{6}$/)
     expect(parseInt(chip, 16)).toBeGreaterThan(0x002e6e)
+  })
+})
+
+describe('render-boundary normalisers for the summary/role controls', () => {
+  it('keeps only known bold slots, and reads absent as title-only', () => {
+    expect([...normalizeBoldSlots(undefined)]).toEqual(['title'])
+    expect([...normalizeBoldSlots('title')]).toEqual(['title'])
+    expect([...normalizeBoldSlots([])]).toEqual([])
+    expect([...normalizeBoldSlots(['date', 'toString', 'org'])]).toEqual(['org', 'date'])
+  })
+
+  it('falls back to "below" for an unknown short-description placement', () => {
+    expect(normalizeShortDescLine('off')).toBe('off')
+    expect(normalizeShortDescLine('inline')).toBe('inline')
+    expect(normalizeShortDescLine('sideways')).toBe('below')
+    expect(normalizeShortDescLine(undefined)).toBe('below')
+  })
+
+  it('strips control characters from a role separator and caps its length', () => {
+    expect(normalizeRoleSeparator(undefined)).toBe(', ')
+    expect(normalizeRoleSeparator('{and}')).toBe('{and}')
+    expect(normalizeRoleSeparator(' og ')).toBe(' og ')
+    expect(normalizeRoleSeparator(`a${String.fromCharCode(10)}b`)).toBe('ab')
+    expect(normalizeRoleSeparator('   ')).toBe(', ')
+    expect(normalizeRoleSeparator('x'.repeat(40))).toHaveLength(12)
+    expect(normalizeRoleSeparator(42)).toBe(', ')
   })
 })

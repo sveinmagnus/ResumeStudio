@@ -20,7 +20,7 @@ function seed() {
       ...emptyStore(),
       resume: makeResume({ id: 'r1', full_name: 'Kari Nordmann' }),
       projects: [makeProject({
-        id: 'p1', customer: { en: 'Acme' },
+        id: 'p1', customer: { en: 'Acme' }, description: {},
         long_description: { en: '<p>Built the platform.</p>' },
       })],
       views: [view],

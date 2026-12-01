@@ -46,6 +46,8 @@ export const SORT_LABELS: Record<SortMode, string> = {
  */
 const DATE_CAPS: Record<string, { start?: boolean; end?: boolean; single?: string }> = {
   projects:         { start: true, end: true },
+  // A synthetic view section that renders project items, so it sorts like one.
+  promoted_projects: { start: true, end: true },
   work_experiences: { start: true, end: true },
   educations:       { start: true, end: true },
   positions:        { start: true, end: true },
@@ -113,6 +115,15 @@ function byDate(a: number | null, b: number | null, dir: 'asc' | 'desc' = 'desc'
 }
 
 /**
+ * The start-sort key: the start date, or the end date standing in for it when
+ * only that is known. The end sort needs no mirror of this — a missing END
+ * means "ongoing", which already ranks as most recent.
+ */
+function startKey(item: Sortable): number | null {
+  return ymKey(field(item, 'start')) ?? ymKey(field(item, 'end'))
+}
+
+/**
  * Return a new array of `items` ordered for the given mode. Does not mutate
  * the input. `locale` is used for the alphabetical title comparison.
  */
@@ -133,8 +144,11 @@ export function sortItems<T extends Sortable>(
     case 'start':
     case 'start_asc': {
       const dir = mode === 'start_asc' ? 'asc' : 'desc'
-      // Undated items float to the top (new items surface until dated).
-      return arr.sort((a, b) => byDate(ymKey(field(a, 'start')), ymKey(field(b, 'start')), dir))
+      // An item with only an end date sorts AT that end date. Treating it as
+      // undated bunched every end-only item at one end of the list, away from
+      // the period it belongs to. Only an item with no date at all floats to
+      // the top (new items surface until dated).
+      return arr.sort((a, b) => byDate(startKey(a), startKey(b), dir))
     }
     case 'end':
     case 'end_asc': {
@@ -150,7 +164,7 @@ export function sortItems<T extends Sortable>(
         const primary = byDate(ae, be, dir)
         if (primary !== 0) return primary
         if (ae === null && be === null) {
-          return byDate(ymKey(field(a, 'start')), ymKey(field(b, 'start')), dir)
+          return byDate(startKey(a), startKey(b), dir)
         }
         return 0
       })
