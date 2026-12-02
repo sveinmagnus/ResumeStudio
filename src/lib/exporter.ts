@@ -20,7 +20,8 @@
 import {
   Document, Packer, Paragraph, TextRun, AlignmentType,
   PageOrientation, BorderStyle, ImageRun, Table, TableRow, TableCell,
-  TableBorders, WidthType, VerticalAlign, LineRuleType, ShadingType,
+  TableBorders, WidthType, VerticalAlign, LineRuleType, ShadingType, TableLayoutType,
+  ExternalHyperlink,
 } from 'docx'
 import type {
   ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
@@ -32,10 +33,10 @@ import { resolve, type DateFormat } from './locales'
 import {
   SECTION_CATALOG,
   type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
-  type SummaryView, type SummaryPartKey,
+  type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, SLOT_OF,
+  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, tabulatedShares, SLOT_OF,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -640,12 +641,8 @@ function tabulatedSummary(
   const partCols = summaryColumns(summaries, layout, hidden)
   if (!partCols.length) return null
   const cols = tabulatedColumns(partCols)
-  const flexes = (c: SummaryPartKey | 'sep'): boolean => c === 'title' || c === 'role' || c === 'org'
-  // Text columns share the width; the short date columns take a fixed slice.
-  const narrow = cols.filter((c) => !flexes(c)).length
-  const wide = cols.length - narrow
-  const narrowPct = Math.min(12, narrow ? Math.floor(40 / narrow) : 0)
-  const widePct = wide ? Math.floor((100 - narrowPct * narrow) / wide) : 0
+  // Each column's width follows what it holds (see tabulatedShares).
+  const pct = tabulatedShares(cols, summaries).map((f) => Math.max(1, Math.round(f * 100)))
   const size = tokens.smallFontSizePt * 2
   const border = divider.kind === 'none' ? undefined : {
     style: DIVIDER_BORDER[divider.kind],
@@ -657,12 +654,12 @@ function tabulatedSummary(
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
     const last = ri === summaries.length - 1
     return new TableRow({
-      children: cols.map((c) => {
+      children: cols.map((c, ci) => {
         const text = c === 'sep'
           ? (map.get('start') && map.get('end') ? MIDDOT : '')
           : map.get(c) ?? ''
         return new TableCell({
-          width: { size: flexes(c) ? widePct : narrowPct, type: WidthType.PERCENTAGE },
+          width: { size: pct[ci], type: WidthType.PERCENTAGE },
           borders: last || !border ? TableBorders.NONE : { ...TableBorders.NONE, bottom: border },
           margins: { top: 20, bottom: 40, left: 0, right: 120 },
           children: text.split(NEWLINE).map((line) => new Paragraph({
@@ -677,7 +674,18 @@ function tabulatedSummary(
       }),
     })
   })
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: TableBorders.NONE, rows })
+  // Fixed layout + an explicit grid: under Word's default autofit the cell
+  // widths are only a hint, and the columns came out evenly spread.
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE }, borders: TableBorders.NONE, rows,
+    layout: TableLayoutType.FIXED,
+    columnWidths: pct.map((x) => Math.round(x * contentTwips(tokens) / 100)),
+  })
+}
+
+/** The A4 text width (in twips) between the view's page margins. */
+function contentTwips(tokens: StyleTokens): number {
+  return 11906 - tokens.pageMarginTwips.left - tokens.pageMarginTwips.right
 }
 
 /** What a section contributes to the document: paragraphs, plus the tables a
@@ -765,10 +773,16 @@ function renderItemDocx(
   if (v.layout === 'quote') {
     if (v.body) out.push(...richParagraphs(v.body, ctx, { italic: true, after: 40 }))
     const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
-    if (tail) {
+    if (tail || v.links.length) {
       out.push(new Paragraph({
         spacing: { after: 120 },
-        children: [new TextRun({ text: `— ${tail}`, color: SUBTLE_HEX, font, size: sz })],
+        children: [
+          ...(tail ? [new TextRun({ text: `— ${tail}`, color: SUBTLE_HEX, font, size: sz })] : []),
+          ...v.links.flatMap((l, i) => [
+            new TextRun({ text: tail || i ? ' · ' : '— ', color: SUBTLE_HEX, font, size: sz }),
+            linkRun(l, ctx, sz),
+          ]),
+        ],
       }))
     }
     return out
@@ -841,7 +855,26 @@ function renderItemDocx(
   for (const line of v.extraLines) {
     out.push(para(line, ctx, { color: SUBTLE_HEX, after: 40, indent: bodyIndent }))
   }
+  for (const l of v.links) {
+    out.push(new Paragraph({
+      spacing: { after: 40 }, indent: bodyIndent,
+      children: [linkRun(l, ctx, ctx.tokens.bodyFontSizePt * 2)],
+    }))
+  }
   return out
+}
+
+/**
+ * A real Word hyperlink. `href` already passed safeUrl.exportHref; the docx
+ * library writes it as an external relationship and escapes the text.
+ * Underlined in the subtle colour rather than Word's built-in blue, which
+ * would clash with the view's own palette.
+ */
+function linkRun(l: ItemLink, ctx: ExportCtx, size: number): ExternalHyperlink {
+  return new ExternalHyperlink({
+    link: l.href,
+    children: [new TextRun({ text: l.text, color: SUBTLE_HEX, underline: {}, size, font: ctx.tokens.bodyFontDocx })],
+  })
 }
 
 function wrap(label: string, body: DocBlock[], ctx: ExportCtx): DocBlock[] {

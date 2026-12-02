@@ -550,11 +550,11 @@ describe('the simple sections', () => {
       }
     })
 
-    it('emits the credential URL as an extra line only when the group asks', () => {
-      expect(SECTION_CATALOG.certifications.full!(cert, docx)!.extraLines).toEqual([])
+    it('emits the credential URL as a link only when the group asks', () => {
+      expect(SECTION_CATALOG.certifications.full!(cert, docx)!.links).toEqual([])
       for (const target of [docx, html]) {
-        expect(SECTION_CATALOG.certifications.full!(cert, withAll(target, 'links'))!.extraLines)
-          .toEqual(['https://verify.example/abc'])
+        expect(SECTION_CATALOG.certifications.full!(cert, withAll(target, 'links'))!.links)
+          .toEqual([{ href: 'https://verify.example/abc', text: 'verify.example/abc' }])
       }
     })
 
@@ -619,10 +619,10 @@ describe('the simple sections', () => {
       expect(v.date).toContain('2024')
     })
 
-    it('emits the talk URL as an extra line only when the group asks', () => {
-      expect(SECTION_CATALOG.presentations.full!(talk, html)!.extraLines).toEqual([])
-      expect(SECTION_CATALOG.presentations.full!(talk, withAll(html, 'links'))!.extraLines)
-        .toEqual(['https://talks.example/pg'])
+    it('emits the talk URL as a link only when the group asks', () => {
+      expect(SECTION_CATALOG.presentations.full!(talk, html)!.links).toEqual([])
+      expect(SECTION_CATALOG.presentations.full!(talk, withAll(html, 'links'))!.links)
+        .toEqual([{ href: 'https://talks.example/pg', text: 'talks.example/pg' }])
     })
 
     it('omits the extra line when there is no URL', () => {
@@ -688,10 +688,10 @@ describe('the simple sections', () => {
       expect(SECTION_CATALOG.publications.full!(paper, docx)!.body).toBe('We shard.')
     })
 
-    it('emits the URL as an extra line only when the group asks', () => {
-      expect(SECTION_CATALOG.publications.full!(paper, docx)!.extraLines).toEqual([])
-      expect(SECTION_CATALOG.publications.full!(paper, withAll(docx, 'links'))!.extraLines)
-        .toEqual(['https://doi.example/1'])
+    it('emits the URL as a link only when the group asks', () => {
+      expect(SECTION_CATALOG.publications.full!(paper, docx)!.links).toEqual([])
+      expect(SECTION_CATALOG.publications.full!(paper, withAll(docx, 'links'))!.links)
+        .toEqual([{ href: 'https://doi.example/1', text: 'doi.example/1' }])
     })
   })
 })
@@ -1136,7 +1136,8 @@ describe('SECTION_CATALOG — optional content groups', () => {
     expect(full('references', ref).extraLines).toEqual([])
     expect(full('references', ref, ['contact']).extraLines)
       .toEqual(['Former manager', 'ada@acme.no', '+47 1'])
-    expect(full('references', ref, ['links']).extraLines).toEqual(['https://linkedin/ada'])
+    expect(full('references', ref, ['links']).extraLines).toEqual([])
+    expect(full('references', ref, ['links']).links).toEqual([{ href: 'https://linkedin/ada', text: 'linkedin/ada' }])
   })
 
   it('joins the headcounts into one line rather than three', () => {
@@ -1567,6 +1568,7 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
       body: 'Runs clouds.',
       plainBody: '',
       extraLines: [],
+      links: [],
       tags: [],
       tagsLabel: '',
       points: [],
@@ -1765,10 +1767,10 @@ describe('SECTION_CATALOG — certification expiry and credential link', () => {
 
   it('adds no credential line for a certification without a credential URL', () => {
     const withLinks = { ...docx, extras: new Set(['links']) }
-    expect(SECTION_CATALOG.certifications.full!(item(cert) as never, withLinks)!.extraLines).toEqual([])
+    expect(SECTION_CATALOG.certifications.full!(item(cert) as never, withLinks)!.links).toEqual([])
     expect(SECTION_CATALOG.certifications.full!(
-      { ...cert, credential_url: 'https://example.test/c/1' } as never, withLinks)!.extraLines)
-      .toEqual(['https://example.test/c/1'])
+      { ...cert, credential_url: 'https://example.test/c/1' } as never, withLinks)!.links)
+      .toEqual([{ href: 'https://example.test/c/1', text: 'example.test/c/1' }])
     // Links are opt-in: a view that did not ask gets none.
     expect(SECTION_CATALOG.certifications.full!(
       { ...cert, credential_url: 'https://example.test/c/1' } as never, docx)!.extraLines).toEqual([])
@@ -1817,12 +1819,12 @@ describe('SECTION_CATALOG — publications', () => {
 
   it('adds no link line for a publication without a URL', () => {
     const withLinks = { ...docx, extras: new Set(['links']) }
-    expect(SECTION_CATALOG.publications.full!(item(pub) as never, withLinks)!.extraLines).toEqual([])
+    expect(SECTION_CATALOG.publications.full!(item(pub) as never, withLinks)!.links).toEqual([])
     expect(SECTION_CATALOG.publications.full!(
-      { ...pub, url: 'https://example.test/p' } as never, withLinks)!.extraLines)
-      .toEqual(['https://example.test/p'])
+      { ...pub, url: 'https://example.test/p' } as never, withLinks)!.links)
+      .toEqual([{ href: 'https://example.test/p', text: 'example.test/p' }])
     expect(SECTION_CATALOG.publications.full!(
-      { ...pub, url: 'https://example.test/p' } as never, docx)!.extraLines).toEqual([])
+      { ...pub, url: 'https://example.test/p' } as never, docx)!.links).toEqual([])
   })
 })
 
@@ -1861,7 +1863,7 @@ describe('SECTION_CATALOG — a reference’s name and affiliation', () => {
 describe('isEmptyItemView', () => {
   const blank = (): ItemView => ({
     layout: 'default', title: '', date: '', meta: [], body: '', plainBody: '',
-    extraLines: [], tags: [], tagsLabel: '', points: [], attribution: '',
+    extraLines: [], links: [], tags: [], tagsLabel: '', points: [], attribution: '',
     attributionMeta: [], titleStyle: 'body', spacingBefore: 0,
   })
 
@@ -1879,7 +1881,8 @@ describe('isEmptyItemView', () => {
       ['plainBody', { plainBody: 'Short line' }],
       ['attribution', { attribution: 'Ada Lovelace' }],
       ['meta', { meta: ['Tech lead'] }],
-      ['extraLines', { extraLines: ['https://example.test'] }],
+      ['extraLines', { extraLines: ['Grade: A'] }],
+      ['links', { links: [{ href: 'https://example.test/', text: 'example.test' }] }],
       ['tags', { tags: ['Go'] }],
       ['points (label)', { points: [{ label: 'Team', body: '' }] }],
       ['points (body)', { points: [{ label: '', body: 'Six people' }] }],

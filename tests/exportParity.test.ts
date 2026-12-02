@@ -99,9 +99,14 @@ async function docxText(store: ResumeStore, view: ResumeView): Promise<string> {
   lastBlob = null
   await exportDocx(store, view, 'en')
   const buf = new Uint8Array(await lastBlob!.arrayBuffer())
-  const xml = strFromU8(unzipSync(buf)['word/document.xml'])
+  const files = unzipSync(buf)
+  const xml = strFromU8(files['word/document.xml'])
+  // A hyperlink's address lives in the relationships part, not the text: the
+  // fact "the case-study link reaches the Word file" is its external target.
+  const rels = strFromU8(files['word/_rels/document.xml.rels'] ?? new Uint8Array())
+  const targets = [...rels.matchAll(/Target="([^"]+)"[^>]*TargetMode="External"/g)].map((m) => m[1])
   // Runs are split across elements, so drop the tags and keep the text.
-  return xml.replace(/<[^>]+>/g, '')
+  return [xml.replace(/<[^>]+>/g, ''), ...targets].join(' ')
 }
 
 async function renderAll(store: ResumeStore, view: ResumeView): Promise<Record<string, string>> {
@@ -123,13 +128,13 @@ const OPTIONAL_FACTS: Array<[string, string]> = [
   ['project team size', 'Team of 5'],
   ['project allocation', '80% allocation'],
   ['project highlight', 'Cut settlement time by 40%'],
-  ['project case-study link', 'https://case.example/acme'],
+  ['project case-study link', 'case.example/acme'],
   ['project country', 'Norway'],
   ['project lead-in', 'Payments platform'],
   ['education grade', 'Grade: A'],
   ['education exchange', 'Study abroad'],
   ['certification expiry', '2027'],
-  ['certification credential link', 'https://verify.example/abc'],
+  ['certification credential link', 'verify.example/abc'],
 ]
 
 /** Facts that are core content and must appear whatever the view enables. */
@@ -227,5 +232,49 @@ describe('export parity — every adapter states the same facts', () => {
         expect(text, `${adapter} leaked the ${label}`).not.toContain(fact)
       }
     }
+  })
+})
+
+describe('links are real links in every format that can hold one', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  const store = (url: string, label?: string) => {
+    const s = populatedStore()
+    s.projects[0].external_url = url
+    if (label) s.projects[0].external_url_label = { en: label }
+    return s
+  }
+
+  it('uses the link text when there is one, and the address underneath it', async () => {
+    const out = await renderAll(store('https://case.example/acme', 'Read the case study'), viewWith(true))
+    expect(out['HTML preview']).toContain('href="https://case.example/acme"')
+    expect(out['HTML preview']).toContain('>Read the case study</a>')
+    expect(out.Markdown).toContain('[Read the case study](https://case.example/acme)')
+    expect(out['ATS text']).toContain('Read the case study: case.example/acme')
+    expect(out.DOCX).toContain('Read the case study')
+    expect(out.DOCX).toContain('https://case.example/acme')
+  })
+
+  it('makes the PDF text clickable', async () => {
+    const dd = await buildPdfDocDefinition(store('https://case.example/acme'), viewWith(true), 'en')
+    expect(JSON.stringify(dd.content)).toContain('"link":"https://case.example/acme"')
+  })
+
+  it('drops a script URL entirely, in every format', async () => {
+    const out = await renderAll(store('javascript:alert(1)'), viewWith(true))
+    for (const [adapter, text] of Object.entries(out)) {
+      expect(text.toLowerCase(), adapter).not.toContain('javascript:')
+    }
+  })
+
+  it('cannot break out of the href or the link text in the preview', () => {
+    const html = buildViewHtml(store('https://case.example/"><script>x</script>', '<img src=x onerror=alert(1)>'), viewWith(true), 'en')
+    expect(html).not.toContain('<script>x')
+    expect(html).not.toContain('<img src=x')
   })
 })

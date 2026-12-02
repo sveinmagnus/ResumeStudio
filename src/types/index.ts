@@ -379,6 +379,11 @@ export interface Project {
   team_size: number | null
   location_country_code: string | null
   external_url: string | null
+  /**
+   * The words the case-study link is drawn with in an export ("Read the case
+   * study"). Absent or empty → the URL itself. Additive/optional.
+   */
+  external_url_label?: LocalizedString
   sort_order: number
   starred: boolean
   disabled: boolean

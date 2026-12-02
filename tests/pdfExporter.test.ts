@@ -2508,11 +2508,13 @@ describe('buildPdfDocDefinition — the tabulated summary grid', () => {
       .find((n) => n.table && ((n.table as { widths: unknown[] }).widths?.length ?? 0) > 1) as unknown as GridNode
   }
 
-  it('sizes the date columns to their content and lets the text columns flex', () => {
-    // 'auto' on a date keeps "Jan 2021" on one line; '*' on the title gives it
-    // whatever is left. Flexing a date column wastes a third of the page.
+  it('sizes every column from what it holds, as percentages that fill the row', () => {
+    // The shares come from tabulatedShares (pinned in itemLayout.test.ts).
+    // '*' on every text column split them evenly whatever they held.
     return grid({}).then((g) => {
-      expect(g.table.widths).toEqual(['auto', 'auto', 'auto', '*', '*'])
+      const pct = (g.table.widths as string[]).map((w) => parseFloat(w))
+      expect((g.table.widths as string[]).every((w) => w.endsWith('%'))).toBe(true)
+      expect(pct.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 0)
     })
   })
 

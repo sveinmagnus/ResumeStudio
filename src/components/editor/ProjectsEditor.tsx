@@ -121,7 +121,12 @@ export function ProjectsEditor() {
 
           <div className="sub-block">
             <div className="sub-head">Reference</div>
-            <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} />
+            {/* Exports draw this as a clickable link (a view's "Links"
+                option), labelled with the link text when there is one. */}
+            <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} placeholder="https://…" />
+            <DualField label="Link text" value={p.external_url_label ?? {}}
+              onChange={(v) => updateItem('projects', p.id, { external_url_label: v })}
+              placeholder="e.g. Read the case study — leave blank to show the address" />
           </div>
 
           {/* The debrief interview — most valuable right after the engagement

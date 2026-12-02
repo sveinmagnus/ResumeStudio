@@ -185,3 +185,36 @@ export function fullItemLayout(
     metaFirst: layout === 'lead-org-date' || layout === 'lead-date-org',
   }
 }
+
+/**
+ * Each tabulated column's share of the row width (sums to 1), from what the
+ * column actually holds. The PDF and Word grids used to split the width
+ * evenly between text columns and give dates a fixed slice, so a two-word
+ * date column got as much room as the client names beside it and long text
+ * wrapped needlessly. The HTML grid sizes by content already (max-content);
+ * this is the same intent for the two formats that need numbers.
+ *
+ * A column weighs its longest line in characters, clamped: never below a
+ * few characters (a short heading still needs room) and, for text, never so
+ * wide that one long entry starves every other column.
+ */
+export function tabulatedShares(
+  cols: ReadonlyArray<SummaryPartKey | 'sep'>, summaries: readonly SummaryView[],
+): number[] {
+  const longest = (c: SummaryPartKey): number => {
+    let n = 0
+    for (const s of summaries) {
+      const v = s.parts.find((p) => p.key === c)?.value ?? ''
+      for (const line of v.split('\n')) n = Math.max(n, line.length)
+    }
+    return n
+  }
+  const text = (c: SummaryPartKey | 'sep') => c === 'title' || c === 'role' || c === 'org'
+  const weights = cols.map((c) => {
+    if (c === 'sep') return 1.5
+    const n = longest(c)
+    return text(c) ? Math.min(Math.max(n, 8), 48) : Math.max(n, 4) + 1
+  })
+  const total = weights.reduce((a, b) => a + b, 0) || 1
+  return weights.map((w) => w / total)
+}

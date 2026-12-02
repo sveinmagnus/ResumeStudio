@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   slotsFor, summarySegments, summaryColumns, tabulatedColumns, fullItemLayout,
-  fourSlotLayouts, summaryLayoutLabel,
+  fourSlotLayouts, summaryLayoutLabel, tabulatedShares,
 } from '../src/lib/itemLayout'
 import type { SummaryPart, SummaryView } from '../src/lib/sectionCatalog'
 import type { FullLayout, SummaryLayout } from '../src/types'
@@ -241,5 +241,42 @@ describe('fullItemLayout', () => {
     const out = fullItemLayout(item, 'sideways' as FullLayout)
     expect(out.metaParts).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
     expect(out.metaFirst).toBe(false)
+  })
+})
+
+describe('tabulatedShares', () => {
+  const row = (title: string, org: string, start: string, end: string): SummaryView => view([
+    { key: 'title', value: title }, { key: 'org', value: org },
+    { key: 'start', value: start }, { key: 'end', value: end },
+  ])
+
+  it('gives the long text columns the room, not the dates', () => {
+    const rows = [
+      row('Core banking platform modernisation programme', 'Sparebank 1 SR-Bank ASA', 'Jan 2021', 'Jun 2023'),
+      row('Data mesh', 'Gjensidige', 'Mar 2019', 'Present'),
+    ]
+    const cols = ['title', 'org', 'start', 'sep', 'end'] as const
+    const [title, org, start, sep, end] = tabulatedShares(cols, rows)
+    expect(title).toBeGreaterThan(org)
+    expect(org).toBeGreaterThan(start)
+    expect(start).toBeCloseTo(end, 2)
+    expect(sep).toBeLessThan(start)
+    expect(title + org + start + sep + end).toBeCloseTo(1, 6)
+  })
+
+  it('caps one very long entry so it cannot starve the other columns', () => {
+    const rows = [row('x'.repeat(400), 'Acme', 'Jan 2021', 'Jun 2023')]
+    const [title, org] = tabulatedShares(['title', 'org', 'start', 'end'], rows)
+    expect(title).toBeLessThan(0.75)
+    expect(org).toBeGreaterThan(0.08)
+  })
+
+  it('measures the longest LINE of a multi-line cell', () => {
+    const lines = 'Understanding C2\nSpeaking C1\nWriting C1'
+    const lang = view([{ key: 'title', value: 'Norwegian' }, { key: 'org', value: lines }])
+    const [, org] = tabulatedShares(['title', 'org'], [lang])
+    const flatRow = view([{ key: 'title', value: 'Norwegian' }, { key: 'org', value: lines.split('\n').join(' ') }])
+    const [, flat] = tabulatedShares(['title', 'org'], [flatRow])
+    expect(org).toBeLessThan(flat)
   })
 })

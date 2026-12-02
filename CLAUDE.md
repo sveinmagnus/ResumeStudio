@@ -369,6 +369,8 @@ src/
 │   │   sectionExtras (the OPTIONAL fact groups a view switches on — links/metrics/
 │   │     contact/…; declared per section, normalised at the render boundary),
 │   │   viewFilter (applyView + buildViewHtml; escapeHtml; SECURITY-CRITICAL),
+│   │   safeUrl (exportHref — the ONE gate before a stored URL becomes a link in
+│   │     an export: http(s) only, re-serialised; SECURITY-CRITICAL),
 │   │   viewSectionPlan (planViewSections + sectionItems + renderKeyFor — the
 │   │     section PLAN all four render adapters share; owns isExportableSection/
 │   │     defaultViewDetail/promotedProjectItems, re-exported by viewFilter),

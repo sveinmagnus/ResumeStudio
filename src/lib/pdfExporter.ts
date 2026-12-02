@@ -32,10 +32,10 @@ import { xs, fmtYears } from './exportStrings'
 import {
   SECTION_CATALOG,
   type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
-  type SummaryView, type SummaryPartKey,
+  type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, SLOT_OF,
+  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, tabulatedShares, SLOT_OF,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -168,6 +168,11 @@ function sectionHeading(
   }
 }
 
+/** A clickable PDF link. `href` already passed safeUrl.exportHref. */
+function linkNode(l: ItemLink): PdfNode {
+  return { text: l.text, link: l.href, color: SUBTLE, decoration: 'underline' }
+}
+
 function summaryLine(
   segments: SummarySegment[], trail: string, tokens: StyleTokens, bold: ReadonlySet<Slot>,
 ): PdfNode {
@@ -202,7 +207,15 @@ function renderItemPdf(
   if (v.layout === 'quote') {
     if (v.body) out.push(...richToPdf(v.body, tokens, { italics: true, bottom: 3 }))
     const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
-    if (tail) out.push({ text: `— ${tail}`, color: SUBTLE, fontSize: fs, margin: [0, 0, 0, 8] as Margin })
+    if (tail || v.links.length) {
+      out.push({
+        text: [
+          ...(tail ? [{ text: `— ${tail}` }] : []),
+          ...v.links.flatMap((l, i) => [{ text: tail || i ? ' · ' : '— ' }, linkNode(l)]),
+        ],
+        color: SUBTLE, fontSize: fs, margin: [0, 0, 0, 8] as Margin,
+      })
+    }
     return out
   }
 
@@ -249,6 +262,9 @@ function renderItemPdf(
     out.push({ text: runs, color: SUBTLE, fontSize: tokens.metaFontSizePt, margin: [0, 3, 0, 6] as Margin })
   }
   for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 }))
+  for (const l of v.links) {
+    out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
+  }
 
   // Item bullets (opt-in): a two-column row places the glyph in a fixed left
   // column and stacks the content in the flexible right column, so every line
@@ -314,7 +330,6 @@ function tabulatedSummary(
   const partCols = summaryColumns(summaries, layout, hidden)
   if (!partCols.length) return null
   const cols = tabulatedColumns(partCols)
-  const flexes = (c: SummaryPartKey | 'sep'): boolean => c === 'title' || c === 'role' || c === 'org'
   const body = summaries.map((sum) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
     return cols.map((c): PdfNode => {
@@ -333,7 +348,8 @@ function tabulatedSummary(
   const dash = divider.kind === 'dashed' ? { length: 3, space: 2 }
     : divider.kind === 'dotted' ? { length: 1, space: 2 } : undefined
   return {
-    table: { widths: cols.map((c) => (flexes(c) ? '*' : 'auto')), body },
+    // Each column's width follows what it holds (see tabulatedShares).
+    table: { widths: tabulatedShares(cols, summaries).map((f) => `${(f * 100).toFixed(2)}%`), body },
     layout: {
       // A rule under every row but the last — the preview's `:last-child` rule.
       hLineWidth: (i: number) => (i === 0 || i === body.length ? 0 : weight),

@@ -15,7 +15,8 @@ import type { ResumeStore, ResumeView, LocalizedString, FullLayout } from '../ty
 import { localizedSectionHeading } from './sections'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
-import { SECTION_CATALOG, type CatalogCtx, type ItemView } from './sectionCatalog'
+import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink } from './sectionCatalog'
+import { displayUrl } from './safeUrl'
 import { summarySegments, fullItemLayout, type SummarySegment, type Slot } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
@@ -77,6 +78,17 @@ function summaryLine(
   return `- ${body}${body ? ' — ' : ''}${trail}`
 }
 
+/**
+ * A link in a linear export: Markdown's own link syntax; in plain text the
+ * address as the preview shows it (an ATS reads text, and a printed page
+ * cannot be clicked), after the link text when there is one.
+ */
+function linkText(l: ItemLink, fmt: Format): string {
+  if (fmt === 'markdown') return `[${l.text.replace(/[[\]]/g, '')}](${l.href})`
+  const shown = displayUrl(l.href)
+  return l.text === shown ? shown : `${l.text}: ${shown}`
+}
+
 function renderItemLines(
   v: ItemView, fmt: Format, layout: FullLayout, bullet: string | null = null,
 ): string[] {
@@ -96,7 +108,8 @@ function renderItemLines(
 
   if (v.layout === 'quote') {
     for (const l of richToLines(v.body, fmt)) lines.push(md ? `> ${l}` : `"${l}"`)
-    const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
+    const tail = [v.attribution, ...v.attributionMeta, ...v.links.map((l) => linkText(l, fmt))]
+      .filter(Boolean).join(' · ')
     if (tail) lines.push(`— ${tail}`)
     return lines
   }
@@ -115,6 +128,7 @@ function renderItemLines(
   }
   if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`)
   for (const l of v.extraLines) if (l) lines.push(l)
+  for (const l of v.links) lines.push(linkText(l, fmt))
 
   // Plain-text bullets: prefix the first line with the glyph and hang-indent the
   // rest so they line up under the heading. Markdown keeps its own structure

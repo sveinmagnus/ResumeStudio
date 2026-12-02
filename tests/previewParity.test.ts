@@ -153,7 +153,8 @@ async function renderAll(store: ResumeStore, view: ResumeView): Promise<Record<s
   return {
     'HTML preview': html,
     'ATS text': buildViewText(store, view, 'en'),
-    Markdown: buildViewMarkdown(store, view, 'en'),
+    // A link's target is markup, like the preview's href: keep its text.
+    Markdown: buildViewMarkdown(store, view, 'en').replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, '$1'),
     PDF: pdfText(dd.content).join('\n'),
     DOCX: docx,
   }

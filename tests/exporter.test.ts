@@ -2869,13 +2869,28 @@ describe('exportDocx() — the tabulated summary grid', () => {
     })))
   }
 
-  it('gives the date columns a narrow share and splits the rest between the wide ones', async () => {
-    // Three narrow columns capped at 12 % each, the remaining 64 % halved.
+  it('sizes every column from what it holds, the same in every row', async () => {
+    // The shares come from tabulatedShares (pinned in itemLayout.test.ts);
+    // here: one width per column, identical down the grid, filling the row.
+    // An even split gave a "Mar 2019" column as much room as the names.
     const rows = await grid({})
     expect(rows).toHaveLength(4)
-    for (const row of rows) {
-      expect(row.map((c) => c.width)).toEqual(['12%', '12%', '12%', '32%', '32%'])
-    }
+    const widths = rows[0].map((c) => parseInt(c.width, 10))
+    for (const row of rows) expect(row.map((c) => parseInt(c.width, 10))).toEqual(widths)
+    expect(widths.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(98)
+    expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(102)
+    // The range separator is the narrowest column by far.
+    expect(Math.min(...widths)).toBeLessThan(8)
+  })
+
+  it('fixes the table layout so Word keeps the widths rather than autofitting them', async () => {
+    await exportDocx(twoProjects(), makeView({
+      sections: [{ key: 'projects', detail: 'summary', sort_order: 0, style: { tabulate: true } } as never],
+    }), 'en')
+    const xml = await documentXml(lastBlob!)
+    const tbl = xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('</w:tbl>'))
+    expect(tbl).toContain('<w:tblLayout w:type="fixed"/>')
+    expect((tbl.match(/<w:gridCol /g) ?? []).length).toBe(5)
   })
 
   it('leaves the title in ink and greys the rest of the row', async () => {

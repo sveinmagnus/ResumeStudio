@@ -4,7 +4,7 @@ import type {
 } from '../types'
 import { SECTIONS, localizedSectionHeading } from './sections'
 import { resolve, bcp47 } from './locales'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type SummaryPartKey } from './sectionCatalog'
+import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type SummaryPartKey, type ItemLink } from './sectionCatalog'
 import type { SummaryLayout } from '../types'
 import { summarySegments, summaryColumns, tabulatedColumns, fullItemLayout, SLOT_OF, type Slot } from './itemLayout'
 
@@ -286,6 +286,18 @@ function renderTagsHtml(names: string[], label: string, style: ResolvedSectionSt
  * An optional `short` description is appended inline or placed on its own line
  * below (per `shortLine`).
  */
+/**
+ * A link as HTML. `href` already passed safeUrl.exportHref (http(s) only), and
+ * both halves are still escaped here: the adapter owns the escape boundary.
+ */
+function linkHtml(l: ItemLink): string {
+  return `<a class="ve-link" href="${escapeHtml(l.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.text)}</a>`
+}
+
+function linksInlineHtml(links: readonly ItemLink[]): string {
+  return links.map(linkHtml).join(' · ')
+}
+
 function renderSummaryInline(
   s: SummaryView, layout: SummaryLayout, short = '', shortLine: 'inline' | 'below' | 'off' = 'below',
   bold: ReadonlySet<Slot> = TITLE_BOLD,
@@ -393,9 +405,10 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
 
   if (v.layout === 'quote') {
     const tail = v.attributionMeta.filter(Boolean).join(' · ')
+    const linkTail = v.links.length ? ` <span class="ve-meta-inline">${linksInlineHtml(v.links)}</span>` : ''
     return `<div class="ve-item ve-rec">
         <div class="ve-rec-quote">${renderRichHtml(v.body, escapeHtml)}</div>
-        <div class="ve-rec-attrib">— ${escapeHtml(v.attribution)}${tail ? ` <span class="ve-meta-inline">${escapeHtml(tail)}</span>` : ''}</div>
+        <div class="ve-rec-attrib">— ${escapeHtml(v.attribution)}${tail ? ` <span class="ve-meta-inline">${escapeHtml(tail)}</span>` : ''}${linkTail}</div>
       </div>`
   }
 
@@ -417,6 +430,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   const leadHtml = v.plainBody ? `<div class="ve-lead">${escapeHtml(v.plainBody)}</div>` : ''
   const extraHtml = v.extraLines.filter(Boolean)
     .map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join('')
+    + v.links.map((l) => `<div class="ve-extra">${linkHtml(l)}</div>`).join('')
   const inner = `${head}
         ${leadHtml}
         ${v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : ''}
@@ -763,6 +777,7 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
     .ve-summary-short { color: #6B7280; }
     .ve-summary-short-below { margin-top: 1px; font-size: ${tokens.metaFontSizePt}pt; }
     .ve-meta-inline { color: #6B7280; }
+    .ve-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
     /* Languages' FULL mode: one line per language (its Europass passport may
        drop onto lines below it, so these can't flow side by side). */
     .ve-inline { display: block; }

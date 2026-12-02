@@ -23,6 +23,7 @@ import { positionTypeLabel } from './positionTypes'
 import { resolve, fmtRange, fmtDate, presentLabel, bcp47, type DateFormat } from './locales'
 import { xs, xt } from './exportStrings'
 import { cefrLines, type CefrMap } from './cefr'
+import { exportHref, displayUrl } from './safeUrl'
 
 export type AnyItem = Record<string, unknown>
 type YM = { year: number; month: number | null } | null
@@ -71,6 +72,13 @@ export interface CatalogCtx {
 export interface ItemPoint { label: string; body: string }
 
 /**
+ * A link the exports draw as a real hyperlink — the CV is mostly read on a
+ * screen. `href` has passed `safeUrl.exportHref` (http(s) only); `text` is
+ * plain, the user's own link text or the URL as a reader sees it.
+ */
+export interface ItemLink { text: string; href: string }
+
+/**
  * The full-detail data view of one item. All strings are data (plain unless
  * noted rich); the adapters decide markup, escaping, fonts and spacing.
  */
@@ -89,8 +97,10 @@ export interface ItemView {
   body: string
   /** Plain paragraph rendered before `body` (DOCX project short description). */
   plainBody: string
-  /** Plain secondary lines (URLs, grades, contact details) — subtle styling. */
+  /** Plain secondary lines (grades, contact details) — subtle styling. */
   extraLines: string[]
+  /** Links (case study, company site, credential, …), drawn as hyperlinks. */
+  links: ItemLink[]
   /** Plain tag names (skills). Suppressed in summary mode by the adapters. */
   tags: string[]
   /** Label prefixed to the DOCX tags line ('Skills: ' on projects, '' on tech categories). */
@@ -163,7 +173,7 @@ export function summaryTitleMeta(v: SummaryView): { title: string; meta: string[
  */
 export function isEmptyItemView(v: ItemView): boolean {
   return !v.title && !v.date && !v.body && !v.plainBody && !v.attribution
-    && !v.meta.some(Boolean) && !v.extraLines.some(Boolean) && !v.tags.length
+    && !v.meta.some(Boolean) && !v.extraLines.some(Boolean) && !v.links.length && !v.tags.length
     && !v.points.some((p) => p.label || p.body) && !v.attributionMeta.some(Boolean)
 }
 
@@ -208,6 +218,16 @@ const on = (ctx: CatalogCtx, group: string): boolean => !!ctx.extras?.has(group)
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
 /**
+ * The link for a stored URL, or none: an unsafe or unparseable URL is not
+ * printed at all rather than printed unlinked, since a link that does not
+ * work reads as a mistake in the CV. `text` defaults to the URL as written.
+ */
+function linkOf(url: unknown, text = ''): ItemLink[] {
+  const href = exportHref(url)
+  return href ? [{ href, text: text.trim() || displayUrl(href) }] : []
+}
+
+/**
  * A country code as its name in the reader's language, via Intl — so the
  * fifteen offered locales need no country table of their own. Falls back to
  * the code itself: "NO" is still information, a blank line is not.
@@ -224,7 +244,7 @@ const countryName = (code: unknown, locale: string): string => {
 
 const view = (partial: Partial<ItemView>): ItemView => ({
   layout: 'default', title: '', date: '', meta: [], body: '', plainBody: '',
-  extraLines: [], tags: [], tagsLabel: '', points: [], attribution: '',
+  extraLines: [], links: [], tags: [], tagsLabel: '', points: [], attribution: '',
   attributionMeta: [], titleStyle: 'body', spacingBefore: 0, ...partial,
 })
 
@@ -362,7 +382,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         // so it is carried unconditionally — leaving it off one shape printed
         // the skills as a bare comma list with nothing saying what they were.
         tagsLabel: `${xs('skills', locale)}: `,
-        extraLines: on(ctx, 'links') ? [str(it.external_url)].filter(Boolean) : [],
+        links: on(ctx, 'links') ? linkOf(it.external_url, ls(it, 'external_url_label', locale)) : [],
       })
     },
   },
@@ -442,8 +462,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         attributionMeta: [
           rel ? `(${rel})` : '',
           dateAt(it, 'date', ctx),
-          on(ctx, 'links') ? str(it.contact_url) : '',
         ].filter(Boolean),
+        links: on(ctx, 'links') ? linkOf(it.contact_url) : [],
       })
     },
   },
@@ -494,10 +514,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
           on(ctx, 'employment_type') && it.employment_type ? String(it.employment_type).replace('_', ' ') : '',
         ].filter(Boolean),
         body,
-        extraLines: [
-          sizes.length ? `${xs('company_size', locale)}: ${sizes.join(' · ')}` : '',
-          on(ctx, 'links') ? str(it.company_url) : '',
-        ].filter(Boolean),
+        extraLines: sizes.length ? [`${xs('company_size', locale)}: ${sizes.join(' · ')}`] : [],
+        links: on(ctx, 'links') ? linkOf(it.company_url) : [],
       })
     },
   },
@@ -575,7 +593,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         ...common,
         date: issued ? `${issued}${expires}` : '',
         meta: [ls(it, 'organiser', locale)].filter(Boolean),
-        extraLines: on(ctx, 'links') ? [str(it.credential_url)].filter(Boolean) : [],
+        links: on(ctx, 'links') ? linkOf(it.credential_url) : [],
       })
     },
   },
@@ -692,7 +710,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         ...common,
         date: range(it, ctx),
         meta: [ls(it, 'event', locale)].filter(Boolean),
-        extraLines: on(ctx, 'links') ? [str(it.url)].filter(Boolean) : [],
+        links: on(ctx, 'links') ? linkOf(it.url) : [],
       })
     },
   },
@@ -736,7 +754,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         ...common,
         date: dateAt(it, 'date', ctx),
         meta: [publisherWithType(it, locale), authors].filter(Boolean),
-        extraLines: on(ctx, 'links') ? [str(it.url)].filter(Boolean) : [],
+        links: on(ctx, 'links') ? linkOf(it.url) : [],
       })
     },
   },
@@ -759,10 +777,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       return view({
         title: String(it.name ?? ''),
         meta,
-        extraLines: [
-          ...(on(ctx, 'contact') ? [rel, str(it.email), str(it.phone)] : []),
-          on(ctx, 'links') ? str(it.linkedin_url) : '',
-        ].filter(Boolean),
+        extraLines: (on(ctx, 'contact') ? [rel, str(it.email), str(it.phone)] : []).filter(Boolean),
+        links: on(ctx, 'links') ? linkOf(it.linkedin_url) : [],
       })
     },
   },
