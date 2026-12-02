@@ -35,7 +35,16 @@ async function openSection(section: RegExp) {
 
 const view = () => useStore.getState().data.views[0]
 
-describe('<ItemSelectTools>', () => {
+/**
+ * Per-test budget for this file, replacing the global 15s. Every test mounts
+ * the WHOLE view editor (live preview included) to reach the item picker —
+ * the same cost, and the same reasoning, as FILE_TIMEOUT_MS in
+ * ResumeViewsEditor.test.tsx: 4-10s each uncontended, past 15s under a full
+ * parallel run or a slow CI runner (it failed the v1.2.5 macOS Intel build).
+ */
+const FILE_TIMEOUT_MS = 40_000
+
+describe('<ItemSelectTools>', { timeout: FILE_TIMEOUT_MS }, () => {
   beforeEach(() => resetStore())
 
   describe('select all / none', () => {
