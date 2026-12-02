@@ -393,27 +393,94 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
     // A single-quoted PowerShell literal, where '' is the escape for one quote.
     const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
     const contents = [
-      // The script re-runs ITSELF elevated (see "admin pass" below) with these
-      // set; a param block must be the script's first statement.
+      // The script re-runs ITSELF elevated with these set; a param block must
+      // be the script's first statement.
       `param([string]$ElevatedList = '', [string]$GrantSid = '')`,
       `$ErrorActionPreference = 'SilentlyContinue'`,
       `$Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater'`,
       `$src = ${psLit(stagedDir)}`,
       `$dst = ${psLit(installDir)}`,
       `$stage = ${psLit(stagingVersionDir)}`,
-      // Elevated mode: copy only the listed files, then give the installing
-      // account Modify on the install folder so later updates need no prompt.
-      // The SID is passed in because the elevated process may run as a
-      // DIFFERENT (admin) account than the person who owns the install.
-      `if ($ElevatedList) {`,
-      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater (administrator)'`,
-      `  foreach ($rel in @(Get-Content -LiteralPath $ElevatedList -Encoding UTF8)) {`,
-      `    if (-not $rel) { continue }`,
+      `$script:failed = @()`,
+      `$script:needAdmin = @()`,
+      // The one copy loop, shared by the normal and the elevated run.
+      `function Copy-UpdateFiles([string[]]$rels) {`,
+      `  $total = [Math]::Max($rels.Count, 1)`,
+      `  $i = 0`,
+      `  foreach ($rel in $rels) {`,
+      `    $i++`,
+      `    $from = Join-Path $src $rel`,
       `    $target = Join-Path $dst $rel`,
       `    $tdir = Split-Path -Parent $target`,
       `    if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
-      `    Copy-Item -LiteralPath (Join-Path $src $rel) -Destination $target -Force`,
+      `    $ok = $false`,
+      `    $denied = -not (Test-Path -LiteralPath $tdir)`,
+      `    for ($t = 0; $t -lt 40 -and -not $denied; $t++) {`,
+      `      try { Copy-Item -LiteralPath $from -Destination $target -Force -ErrorAction Stop; $ok = $true; break }`,
+      `      catch {`,
+      // Access DENIED is not a lock and no amount of waiting fixes it: an
+      // install under Program Files lets the user overwrite the files they
+      // own but not CREATE one in a folder owned by Administrators. The
+      // up-front probe normally catches that; this is the backstop for a
+      // folder that passed the probe and still refused.
+      `        $denied = $_.Exception -is [System.UnauthorizedAccessException]`,
+      // A locked destination can still be RENAMED (Windows keeps the mapping on
+      // the file, not the name) — move it aside and land the copy immediately.
+      // This is what saves node.exe when a scanner or straggler holds it: the
+      // plain retry loop once burned its whole budget on that file and then
+      // skipped it, leaving the old binary under a new app.
+      `        if ($t -eq 0 -and (Test-Path -LiteralPath $target)) {`,
+      `          try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; $denied = $false; continue }`,
+      `          catch { $denied = $denied -and ($_.Exception -is [System.UnauthorizedAccessException]) }`,
+      `        }`,
+      `        if (-not $denied) { Start-Sleep -Milliseconds 500 }`,
+      `      }`,
+      `    }`,
+      `    if ($denied) { $script:needAdmin += $rel } elseif (-not $ok) { $script:failed += $rel }`,
+      `    $fill = [int](40 * $i / $total)`,
+      `    $bar = ('#' * $fill) + ('-' * (40 - $fill))`,
+      `    Write-Host ([char]13 + ('  [' + $bar + '] ' + [int](100 * $i / $total) + '%  ' + $i + '/' + $total + ' files')) -NoNewline`,
       `  }`,
+      `  Write-Host ''`,
+      `}`,
+      // Can the CURRENT account create files here? A folder that does not exist
+      // yet is judged by its nearest existing ancestor, where it would be made.
+      `function Test-CanWrite([string]$dir) {`,
+      `  while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }`,
+      `  if (-not $dir) { return $false }`,
+      `  $probe = Join-Path $dir ('.rs-write-probe-' + [guid]::NewGuid().ToString('N'))`,
+      `  try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force; return $true } catch { return $false }`,
+      `}`,
+      // ONE elevation prompt for the given files, by re-running this script
+      // elevated. The SID is passed because the elevated process may run as a
+      // DIFFERENT (admin) account than the person who owns the install. A
+      // declined prompt throws.
+      `function Invoke-Elevated([string[]]$rels) {`,
+      `  $list = Join-Path $stage 'needs-admin.txt'`,
+      `  $rels | Set-Content -LiteralPath $list -Encoding UTF8`,
+      `  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`,
+      `  try {`,
+      `    Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-ElevatedList', ('"' + $list + '"'), '-GrantSid', $sid`,
+      `    return $true`,
+      `  } catch { Write-Host '  Administrator rights were not granted.'; return $false }`,
+      `}`,
+      // Verify by comparison, not by the child's exit code: Copy-Item keeps the
+      // source's timestamp, so length + mtime equal means the copy landed.
+      `function Confirm-Landed([string[]]$rels) {`,
+      `  foreach ($rel in $rels) {`,
+      `    $a = Get-Item -LiteralPath (Join-Path $src $rel)`,
+      `    $b = Get-Item -LiteralPath (Join-Path $dst $rel)`,
+      `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }`,
+      `  }`,
+      `}`,
+      // Elevated mode: the same copy, then Modify on the install folder for
+      // the installing account so later updates need no prompt.
+      `if ($ElevatedList) {`,
+      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater (administrator)'`,
+      `  Write-Host ''`,
+      `  Write-Host '  Cartavio Resume Studio - installing update (administrator)'`,
+      `  Write-Host ''`,
+      `  Copy-UpdateFiles @(Get-Content -LiteralPath $ElevatedList -Encoding UTF8 | Where-Object { $_ })`,
       `  if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
       `  exit 0`,
       `}`,
@@ -434,72 +501,30 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  Start-Sleep -Milliseconds 500`,
       `}`,
       `Start-Sleep -Milliseconds 400`,
-      // Renamed-aside leftovers from a previous update (see below) die here.
+      // Renamed-aside leftovers from a previous update (see above) die here.
       `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
-      `Write-Host '  Copying files...'`,
-      `$files = @(Get-ChildItem -LiteralPath $src -Recurse -File)`,
-      `$total = [Math]::Max($files.Count, 1)`,
-      `$i = 0`,
-      `$failed = @()`,
-      `$needAdmin = @()`,
-      `foreach ($f in $files) {`,
-      `  $i++`,
-      `  $rel = $f.FullName.Substring($src.Length).TrimStart([char]92)`,
-      `  $target = Join-Path $dst $rel`,
-      `  $tdir = Split-Path -Parent $target`,
-      `  if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
-      `  $ok = $false`,
-      `  $denied = -not (Test-Path -LiteralPath $tdir)`,
-      `  for ($t = 0; $t -lt 40 -and -not $denied; $t++) {`,
-      `    try { Copy-Item -LiteralPath $f.FullName -Destination $target -Force -ErrorAction Stop; $ok = $true; break }`,
-      `    catch {`,
-      // Access DENIED is not a lock and no amount of waiting fixes it: an
-      // install under Program Files lets the user overwrite the files they
-      // own but not CREATE one in a folder owned by Administrators, so every
-      // file new in a release (ResumeStudio.ico, the new .vbs shims) used to
-      // spend 20s "retrying" and then land in the warning. Those go to the
-      // admin pass below instead.
-      `      $denied = $_.Exception -is [System.UnauthorizedAccessException]`,
-      // A locked destination can still be RENAMED (Windows keeps the mapping on
-      // the file, not the name) — move it aside and land the copy immediately.
-      // This is what saves node.exe when a scanner or straggler holds it: the
-      // plain retry loop once burned its whole budget on that file and then
-      // skipped it, leaving the old binary under a new app.
-      `      if ($t -eq 0 -and (Test-Path -LiteralPath $target)) {`,
-      `        try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; $denied = $false; continue }`,
-      `        catch { $denied = $denied -and ($_.Exception -is [System.UnauthorizedAccessException]) }`,
-      `      }`,
-      `      if (-not $denied) { Start-Sleep -Milliseconds 500 }`,
-      `    }`,
-      `  }`,
-      `  if ($denied) { $needAdmin += $rel } elseif (-not $ok) { $failed += $rel }`,
-      `  $fill = [int](40 * $i / $total)`,
-      `  $bar = ('#' * $fill) + ('-' * (40 - $fill))`,
-      `  Write-Host ([char]13 + ('  [' + $bar + '] ' + [int](100 * $i / $total) + '%  ' + $i + '/' + $total + ' files')) -NoNewline`,
-      `}`,
-      `Write-Host ''`,
-      // Admin pass: ONE elevation prompt for everything the user's own rights
-      // could not write, by re-running this script elevated. A declined
-      // prompt throws, and those files fall through to the warning below.
-      `if ($needAdmin.Count -gt 0) {`,
-      `  Write-Host ''`,
-      `  Write-Host ('  ' + $needAdmin.Count + ' file(s) need administrator rights (the install folder is protected).')`,
+      `$rels = @(Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length).TrimStart([char]92) })`,
+      // Probe BEFORE copying, so a protected install asks once at the start
+      // instead of failing partway — and an install the account can already
+      // write to (outside Program Files, or after the first grant) never asks.
+      `$dirs = @($rels | ForEach-Object { Split-Path -Parent (Join-Path $dst $_) } | Sort-Object -Unique)`,
+      `$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })`,
+      `$elevated = $false`,
+      `$declined = $false`,
+      `if ($blocked.Count -gt 0) {`,
+      `  Write-Host '  The install folder is protected, so this update needs administrator rights.'`,
       `  Write-Host '  Windows will ask once; your account is then allowed to update this folder,'`,
       `  Write-Host '  so later updates will not ask again.'`,
-      `  $list = Join-Path $stage 'needs-admin.txt'`,
-      `  $needAdmin | Set-Content -LiteralPath $list -Encoding UTF8`,
-      `  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`,
-      `  try {`,
-      `    $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ErrorAction Stop -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-ElevatedList', ('"' + $list + '"'), '-GrantSid', $sid`,
-      `  } catch { Write-Host '  Administrator rights were not granted.' }`,
-      // Verify by comparison, not by the child's exit code: Copy-Item keeps the
-      // source's timestamp, so length + mtime equal means the copy landed.
-      `  foreach ($rel in $needAdmin) {`,
-      `    $a = Get-Item -LiteralPath (Join-Path $src $rel)`,
-      `    $b = Get-Item -LiteralPath (Join-Path $dst $rel)`,
-      `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $failed += $rel }`,
+      `  if (Invoke-Elevated $rels) { $elevated = $true; Confirm-Landed $rels } else { $declined = $true }`,
+      `}`,
+      `if (-not $elevated) {`,
+      `  Write-Host '  Copying files...'`,
+      `  Copy-UpdateFiles $rels`,
+      `  if ($script:needAdmin.Count -gt 0) {`,
+      `    if (-not $declined -and (Invoke-Elevated $script:needAdmin)) { Confirm-Landed $script:needAdmin } else { $script:failed += $script:needAdmin }`,
       `  }`,
       `}`,
+      `$failed = $script:failed`,
       `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
       // A file that never copied is a PARTIAL install — say so instead of
       // closing over it. The window stays up long enough to be read.

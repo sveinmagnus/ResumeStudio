@@ -61,21 +61,39 @@ describe('buildSwapScript (Windows)', () => {
     // "retrying a lock" and then land in the warning.
     expect(s.contents.split('\r\n')[0]).toBe(`param([string]$ElevatedList = '', [string]$GrantSid = '')`)
     expect(s.contents).toContain('$_.Exception -is [System.UnauthorizedAccessException]')
-    expect(s.contents).toContain('$needAdmin += $rel')
+    expect(s.contents).toContain('$script:needAdmin += $rel')
     expect(s.contents).toContain('if (-not $denied) { Start-Sleep -Milliseconds 500 }')
-    // The script re-runs itself elevated, once, for just those files…
+    // The script re-runs itself elevated, once…
     expect(s.contents).toContain(`Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait`)
     expect(s.contents).toContain(`'-File', ('"' + $PSCommandPath + '"'), '-ElevatedList'`)
+    // …running the SAME copy loop as the normal pass (rename-aside included)…
+    expect(s.contents).toContain('Copy-UpdateFiles @(Get-Content -LiteralPath $ElevatedList')
     // …granting the ORIGINAL account (by SID — the elevated process may be a
     // different admin) Modify, so later updates don't prompt again.
     expect(s.contents).toContain('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value')
     expect(s.contents).toContain(`icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M')`)
     // A declined prompt is verified by comparison, so those files still warn.
-    expect(s.contents).toContain('$a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $failed += $rel }')
+    expect(s.contents).toContain('$a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }')
+  })
+
+  it('probes write access BEFORE copying, so a protected install asks once up front', () => {
+    // Asking only when a copy failed meant the prompt arrived partway through;
+    // asking on EVERY update would prompt an install the account can already
+    // write to (outside Program Files, or after the first grant), and lock out
+    // a standard user with no admin password. The probe decides.
+    const probe = s.contents.indexOf('$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })')
+    const copy = s.contents.indexOf(`Write-Host '  Copying files...'`)
+    expect(probe).toBeGreaterThan(-1)
+    expect(probe).toBeLessThan(copy)
+    expect(s.contents).toContain('if (Invoke-Elevated $rels) { $elevated = $true; Confirm-Landed $rels } else { $declined = $true }')
+    // A declined up-front prompt is not asked again by the backstop.
+    expect(s.contents).toContain('if (-not $declined -and (Invoke-Elevated $script:needAdmin))')
+    // A folder not created yet is judged where it would be made.
+    expect(s.contents).toContain('while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }')
   })
 
   it('reports files it could not update instead of finishing silently', () => {
-    expect(s.contents).toContain('$failed += $rel')
+    expect(s.contents).toContain('$script:failed += $rel')
     expect(s.contents).toContain('could not be updated')
   })
 

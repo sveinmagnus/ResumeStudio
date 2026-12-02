@@ -406,12 +406,14 @@ so the new copy lands immediately; anything that genuinely cannot be replaced is
 named in a visible warning rather than skipped silently.
 An install under a protected folder such as `C:\Program Files` lets you
 overwrite the files you own but not create new ones, so a release that adds a
-file (the `.ico`, a new `.vbs`) needs administrator rights. Access denied is
-not treated as a lock: those files are collected, Windows asks **once** for
-permission, and the elevated step copies them and gives your account Modify
-rights on the install folder so later updates never ask again. Decline and
-those files appear in the warning; installing outside `Program Files` (for
-example under `%LOCALAPPDATA%`) avoids the question entirely.
+file (the `.ico`, a new `.vbs`) needs administrator rights. Before copying
+anything, the updater checks whether your account can create files in every
+folder it will write to. If not, Windows asks **once**, up front, and the
+elevated step does the whole copy and gives your account Modify rights on the
+install folder, so later updates never ask again. A folder you can already
+write to never prompts. Decline and the update installs what your own rights
+allow, naming the rest in the warning; installing outside `Program Files`
+(for example under `%LOCALAPPDATA%`) avoids the question entirely.
 On Windows the relaunch uses the **no-window launcher**
 (`ResumeStudio-Windows.vbs`, falling back to its legacy `Resume Studio
 (no window).vbs` name for older trees), so after an update the app runs
