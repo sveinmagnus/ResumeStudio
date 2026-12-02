@@ -43,6 +43,7 @@ import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } fro
 import { xs, fmtYears } from './exportStrings'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
+import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
 import { parseRichBlocks, plainParagraphs, type RichRun } from './richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
 import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from './viewStyle'
@@ -210,6 +211,20 @@ function sectionHeading(
  * the heading would have provided instead of crowding the previous one. The tiny
  * empty run keeps the spacer's own line height negligible.
  */
+/**
+ * The page break before a section that starts on a new page: an empty,
+ * near-zero-height paragraph rather than a flag on the heading, because the
+ * first paragraph of a section differs by shape (heading, spacer, table) and
+ * a Paragraph cannot be changed once built.
+ */
+function pageBreakParagraph(): Paragraph {
+  return new Paragraph({
+    pageBreakBefore: true,
+    spacing: { before: 0, after: 0, line: 20 },
+    children: [new TextRun({ text: '', size: 2 })],
+  })
+}
+
 function topSpacer(beforeTwips: number): Paragraph {
   return new Paragraph({
     spacing: { before: beforeTwips, after: 0 },
@@ -351,7 +366,13 @@ function footerBorderStyle(sep: FooterSeparator): (typeof BorderStyle)[keyof typ
  * Caller decides the export locale (typically one of the resume's
  * supported_locales).
  */
-export async function exportDocx(store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts): Promise<void> {
+/**
+ * `fit` is the spill fit the PDF layout computed (lib/pageBreaks): Word lays
+ * pages out itself and cannot be measured from here, so it borrows the PDF's.
+ */
+export async function exportDocx(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts, fit: SpillFit = NO_FIT,
+): Promise<void> {
   const viewStyle = withResolvedFonts(withDefaults(view.style), globalFonts)
   const baseTokens = deriveTokens(viewStyle)
   const header = withHeaderDefaults(view.header)
@@ -432,10 +453,11 @@ export async function exportDocx(store: ResumeStore, view: ResumeView, locale: s
     if (!def.storeKey) continue
     // Synthetic skill matrix: a real Word table over the registry.
     if (def.key === 'skill_matrix') {
-      const resolved = resolveSectionStyle(viewStyle, def.sectionStyle)
+      const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
       const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary' })
       if (!rows.length) continue
       const tokens = deriveTokens(resolved)
+      if (resolved.page_break_before) children.push(pageBreakParagraph())
       if (!resolved.hide_heading) children.push(sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null))
       else children.push(topSpacer(tokens.itemGapTwips * 2))
       children.push(skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format))
@@ -444,7 +466,7 @@ export async function exportDocx(store: ResumeStore, view: ResumeView, locale: s
     // Item source + the view's per-section sort — see lib/viewSectionPlan.
     const items = sectionItems(store, view, filtered, def, locale)
     if (!items.length) continue
-    const resolved = resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key))
+    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key)), fit, def.key)
     const ctx: ExportCtx = {
       locale,
       detail: def.detail,
@@ -454,7 +476,10 @@ export async function exportDocx(store: ResumeStore, view: ResumeView, locale: s
     }
     const renderKey = renderKeyFor(def.key)
     const block = renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx)
-    if (block.length) children.push(...block)
+    if (block.length) {
+      if (resolved.page_break_before) children.push(pageBreakParagraph())
+      children.push(...block)
+    }
   }
 
   // ── Footer (closing visual) ─────────────────────────────────────────────

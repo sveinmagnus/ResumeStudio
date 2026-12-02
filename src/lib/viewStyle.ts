@@ -151,6 +151,28 @@ const DENSITY_SCALE: Record<Density, { lineHeight: number; itemGapPx: number; it
   spacious: { lineHeight: 1.75, itemGapPx: 20, itemGapTwips: 200, sectionGapPx: 16, sectionGapTwips: 180 },
 }
 
+/**
+ * How far the spill fit (lib/pageBreaks.ts) may tighten a section: each step
+ * takes a little off the line height and the gaps. Three steps from Normal
+ * land close to Compact, which is as tight as a CV still reads comfortably.
+ */
+export const MAX_FIT_STEP = 3
+
+/** A section's spacing tightened by `step` fit steps (0 = unchanged). */
+function tightened(d: typeof DENSITY_SCALE.normal, step: unknown): typeof DENSITY_SCALE.normal {
+  // The step arrives on a style object, so it is read as untrusted.
+  const k = typeof step === 'number' && Number.isInteger(step) ? Math.min(MAX_FIT_STEP, Math.max(0, step)) : 0
+  if (!k) return d
+  const gap = (v: number) => Math.round(v * (1 - 0.12 * k))
+  return {
+    lineHeight: Math.round(Math.max(1.2, d.lineHeight - 0.05 * k) * 100) / 100,
+    itemGapPx: gap(d.itemGapPx),
+    itemGapTwips: gap(d.itemGapTwips),
+    sectionGapPx: gap(d.sectionGapPx),
+    sectionGapTwips: gap(d.sectionGapTwips),
+  }
+}
+
 const BODY_SCALE: Record<BodySize, { bodyPt: number; h1Pt: number; h2Pt: number; h3Pt: number }> = {
   small:  { bodyPt:  9, h1Pt: 24, h2Pt: 13, h3Pt: 10 },
   normal: { bodyPt: 11, h1Pt: 30, h2Pt: 15, h3Pt: 11 },
@@ -204,11 +226,11 @@ export function withResolvedFonts(style: ViewStyle, globals: GlobalFonts = CATAL
  * Resolve a ViewStyle (or section override merged with view) to the concrete
  * tokens that renderers consume. Pure — same input gives the same tokens.
  */
-export function deriveTokens(style: ViewStyle): StyleTokens {
+export function deriveTokens(style: ViewStyle & { fit_step?: number }): StyleTokens {
   // `?? default` on every map lookup: a crafted import (or stale data) can carry
   // an out-of-enum value that would otherwise index to undefined and throw when
   // a property is read. Renderers must never crash on untrusted view config.
-  const density = lookup(DENSITY_SCALE, style.density, DENSITY_SCALE.normal)
+  const density = tightened(lookup(DENSITY_SCALE, style.density, DENSITY_SCALE.normal), style.fit_step)
   const sizes = lookup(BODY_SCALE, style.body_size, BODY_SCALE.normal)
   const headingFont = fontById(style.heading_font, DEFAULT_HEADING_FONT)
   const bodyFont = fontById(style.body_font, DEFAULT_BODY_FONT)
@@ -289,6 +311,12 @@ export interface ResolvedSectionStyle extends ViewStyle {
   summary_parts: PartLayout | null
   /** Show the section icon before its heading (resolved: section → view → false). */
   show_icon: boolean
+  /** Start the section on a new page (resolved: section → false). */
+  page_break_before: boolean
+  /** Tighten the sections before a break to absorb a short spill (resolved: section → true). */
+  spill_fit: boolean
+  /** Spill-fit steps applied to this section at render time (0 = none); never stored. */
+  fit_step: number
   /** Profile tag-line toggle (see SectionStyle.kq_show_tagline). The deprecated
    *  kq_show_label / kq_show_short / kq_show_long stay on SectionStyle for parse
    *  tolerance but are never resolved — label is gone (the tag line is the
@@ -552,6 +580,10 @@ export function resolveSectionStyle(
     hidden_slots: normalizeHiddenSlots(section?.hidden_slots),
     role_separator: normalizeRoleSeparator(section?.role_separator ?? view.role_separator),
     show_icon: section?.show_icon ?? view.section_icons ?? false,
+    // Strict comparisons: these arrive from imported view JSON.
+    page_break_before: section?.page_break_before === true,
+    spill_fit: section?.spill_fit !== false,
+    fit_step: 0,
     kq_show_tagline: section?.kq_show_tagline,
     // Without a section key there is nothing to validate the stored keys
     // against, so the safe reading is "nothing enabled" — matching the default.

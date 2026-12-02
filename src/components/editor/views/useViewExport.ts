@@ -7,6 +7,7 @@
  * synchronously. Every path stamps `last_exported_at` on success and funnels
  * failures into one dismissible error.
  */
+import { spillBlocks, NO_FIT, type SpillFit } from '../../../lib/pageBreaks'
 import { useState } from 'react'
 import type { ResumeStore, ResumeView } from '../../../types'
 import type { GlobalFonts } from '../../../lib/fonts'
@@ -39,6 +40,17 @@ export function viewExportLocale(data: ResumeStore, view: ResumeView, fallback: 
  * clicked. PDF/DOCX lazy-load their renderers (CLAUDE.md §11); HTML fetches
  * the fonts it inlines; the string formats build synchronously.
  */
+/**
+ * The spill fit for a view's page breaks, measured on the PDF layout — the only
+ * one this app can lay out and read back. Loads pdfmake only when the view has
+ * a break that asks for the fit.
+ */
+async function spillFitFor(data: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts): Promise<SpillFit> {
+  if (!spillBlocks(view).length) return NO_FIT
+  const { fitPdfLayout } = await import('../../../lib/pdfExporter')
+  return (await fitPdfLayout(data, view, locale, globalFonts)).fit
+}
+
 export async function runViewExport(
   kind: ExportKind,
   data: ResumeStore,
@@ -53,14 +65,16 @@ export async function runViewExport(
       return
     }
     case 'docx': {
+      const fit = await spillFitFor(data, view, locale, globalFonts)
       const { exportDocx } = await import('../../../lib/exporter')
-      await exportDocx(data, view, locale, globalFonts)
+      await exportDocx(data, view, locale, globalFonts, fit)
       return
     }
     case 'html': {
+      const fit = await spillFitFor(data, view, locale, globalFonts)
       const { collectFontAssets, buildStandaloneViewHtml } = await import('../../../lib/htmlExport')
       const fonts = await collectFontAssets()
-      const html = buildStandaloneViewHtml(data, view, locale, globalFonts, fonts)
+      const html = buildStandaloneViewHtml(data, view, locale, globalFonts, fonts, fit)
       downloadText(html, exportFilename(data.resume?.full_name, view.name, 'html'), 'text/html;charset=utf-8')
       return
     }

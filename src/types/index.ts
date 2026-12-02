@@ -845,6 +845,18 @@ export interface SectionStyle {
   /** Hide dates on items in this section. */
   hide_dates?: boolean
   /**
+   * Start this section on a new page — in the PDF, the Word file and a printed
+   * HTML view. The text exports have no pages and ignore it.
+   */
+  page_break_before?: boolean
+  /**
+   * With `page_break_before`: when the sections before the break spill onto
+   * one more page than they need, tighten their spacing until they fit back
+   * (lib/pageBreaks.ts). Spacing only — never the text, never the font size.
+   * Absent = on; only an explicit `false` turns it off.
+   */
+  spill_fit?: boolean
+  /**
    * Show only starred items in THIS section, overriding the view-wide
    * `starred_only`. Lets one view list every course but only the featured
    * projects. Undefined = inherit the view default.

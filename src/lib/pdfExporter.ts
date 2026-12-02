@@ -41,6 +41,10 @@ import {
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
+import {
+  withFitStep, breakKeys, spillBlocks, blockSpans, fitSpills, breakRecorder, BREAK_ID_PREFIX,
+  NO_FIT, sameFit, type SpillFit, type BreakRecord,
+} from './pageBreaks'
 import { parseRichBlocks, plainParagraphs } from './richText'
 import {
   deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph,
@@ -586,8 +590,15 @@ const FOOTER_DASH: Partial<Record<FooterSeparator, { length: number; space?: num
  * loading pdfmake itself.
  */
 export async function buildPdfDocDefinition(
-  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts, fit: SpillFit = NO_FIT,
 ): Promise<Record<string, unknown>> {
+  return (await buildPdfDoc(store, view, locale, globalFonts, fit)).def
+}
+
+/** The doc definition plus the log its page breaks write as pdfmake lays it out. */
+async function buildPdfDoc(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts | undefined, fit: SpillFit,
+): Promise<{ def: Record<string, unknown>; log: Map<string, BreakRecord> }> {
   const viewStyle = withResolvedFonts(withDefaults(view.style), globalFonts)
   const baseTokens = deriveTokens(viewStyle)
   const header = withHeaderDefaults(view.header)
@@ -650,25 +661,42 @@ export async function buildPdfDocDefinition(
   })
 
   // ── Content sections in the view's chosen order ─────────────────────────
+  // A section starting on a new page has its first node tagged; the break
+  // itself happens in `pageBreakBefore`, which also records where it landed.
+  const pushSection = (key: string, resolved: ResolvedSectionStyle, nodes: PdfNode[]) => {
+    if (!nodes.length) return
+    if (resolved.page_break_before) {
+      const first = nodes[0]
+      nodes[0] = { ...(typeof first === 'string' ? { text: first } : first), id: `${BREAK_ID_PREFIX}${key}` }
+    }
+    // A section whose line height differs from the document's (its own
+    // density, or a spill-fit step) carries it on a wrapping stack, which
+    // pdfmake passes down to every line inside. Only then: every other
+    // section keeps the flat structure it always had.
+    const lh = deriveTokens(resolved).lineHeight
+    if (lh !== baseTokens.lineHeight) content.push({ stack: nodes, lineHeight: lh })
+    else content.push(...nodes)
+  }
   for (const def of planViewSections(view)) {
     if (!def.storeKey) continue
     if (def.key === 'skill_matrix') {
-      const resolved = resolveSectionStyle(viewStyle, def.sectionStyle)
+      const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
       const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary' })
       if (!rows.length) continue
       const tokens = deriveTokens(resolved)
-      if (!resolved.hide_heading) content.push(sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null))
       const matrix = skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format)
-      content.push(resolved.hide_heading ? withTopMargin(matrix, twip(tokens.itemGapTwips)) : matrix)
+      pushSection(def.key, resolved, resolved.hide_heading
+        ? [withTopMargin(matrix, twip(tokens.itemGapTwips))]
+        : [sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null), matrix])
       continue
     }
     // Item source + the view's per-section sort — see lib/viewSectionPlan.
     const items = sectionItems(store, view, filtered, def, locale)
     if (!items.length) continue
-    const resolved = resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key))
+    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key)), fit, def.key)
     const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
     const renderKey = renderKeyFor(def.key)
-    content.push(...renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx))
+    pushSection(def.key, resolved, renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx))
   }
 
   // ── Footer (closing visual at the end of the document) ──────────────────
@@ -694,11 +722,19 @@ export async function buildPdfDocDefinition(
     })
   }
 
+  const breaks = breakRecorder()
+  const hasBreaks = content.some((n) => typeof n !== 'string' && typeof n.id === 'string' && n.id.startsWith(BREAK_ID_PREFIX))
   return {
-    pageSize: 'A4',
-    pageMargins,
-    defaultStyle: { font: baseTokens.bodyPdfFont, fontSize: baseTokens.bodyFontSizePt, lineHeight: baseTokens.lineHeight, color: INK },
-    content,
+    def: {
+      pageSize: 'A4',
+      pageMargins,
+      defaultStyle: { font: baseTokens.bodyPdfFont, fontSize: baseTokens.bodyFontSizePt, lineHeight: baseTokens.lineHeight, color: INK },
+      content,
+      // Only when a section asks for one, so every other document is the
+      // definition it always was.
+      ...(hasBreaks ? { pageBreakBefore: breaks.pageBreakBefore } : {}),
+    },
+    log: breaks.log,
   }
 }
 
@@ -765,22 +801,57 @@ export function __resetPdfMakeForTests(): void { pdfMakePromise = null }
 export async function countPdfPages(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
 ): Promise<number> {
-  const docDefinition = await buildPdfDocDefinition(store, view, locale, globalFonts)
+  return (await fitPdfLayout(store, view, locale, globalFonts)).pages
+}
+
+/** One full pdfmake layout: the page count and where each section break landed. */
+async function layoutPdf(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts | undefined, fit: SpillFit,
+): Promise<{ pages: number; log: Map<string, BreakRecord> }> {
+  const { def, log } = await buildPdfDoc(store, view, locale, globalFonts, fit)
   const pdfMake = await loadPdfMake()
   let pages = 1
   const probe: FooterFn = (_current, pageCount) => { pages = pageCount; return '' }
   // getBlob forces a full layout; the blob itself is thrown away. This is the
   // cost of an honest number (tens of ms for a CV), so callers debounce.
-  await pdfMake.createPdf({ ...docDefinition, footer: probe }).getBlob()
-  return Math.max(1, pages)
+  await pdfMake.createPdf({ ...def, footer: probe }).getBlob()
+  return { pages: Math.max(1, pages), log }
 }
+
+/**
+ * The view's real pagination AND the spill fit its page breaks call for (see
+ * lib/pageBreaks). One layout when the view has no break with the fit on; a
+ * few more when it does — one per fit step tried, plus the final count.
+ * The fit is what the preview and the Word export apply too.
+ */
+export async function fitPdfLayout(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
+): Promise<{ pages: number; fit: SpillFit }> {
+  const blocks = spillBlocks(view)
+  if (!blocks.length) return { pages: (await layoutPdf(store, view, locale, globalFonts, NO_FIT)).pages, fit: NO_FIT }
+  const order = breakKeys(view)
+  let last: { fit: SpillFit; pages: number } | null = null
+  const { fit } = await fitSpills(blocks, async (trial) => {
+    const r = await layoutPdf(store, view, locale, globalFonts, trial)
+    last = { fit: trial, pages: r.pages }
+    return blockSpans(order, r.log)
+  })
+  // The last layout was a trial; count again unless it was this very fit.
+  const settled = last as { fit: SpillFit; pages: number } | null
+  const pages = settled && sameFit(settled.fit, fit)
+    ? settled.pages
+    : (await layoutPdf(store, view, locale, globalFonts, fit)).pages
+  return { pages, fit }
+}
+
 
 /**
  * Render a ResumeView straight to a downloadable .pdf. Lazy-loads pdfmake and
  * its font vfs, then hands the browser the file — no print dialog.
  */
 export async function exportPdf(store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts): Promise<void> {
-  const docDefinition = await buildPdfDocDefinition(store, view, locale, globalFonts)
+  const fit = spillBlocks(view).length ? (await fitPdfLayout(store, view, locale, globalFonts)).fit : NO_FIT
+  const docDefinition = await buildPdfDocDefinition(store, view, locale, globalFonts, fit)
   const pdfMake = await loadPdfMake()
   // `download` lays the document out before it can hand over a file, so since
   // 0.3 it resolves rather than blocking — awaiting it is what lets a layout

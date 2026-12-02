@@ -16,6 +16,7 @@
  * in tests/htmlExport.test.ts fails loudly if the font paths or CSP literals
  * ever change shape there.
  */
+import { NO_FIT, type SpillFit } from './pageBreaks'
 import { buildViewHtml } from './viewFilter'
 import { lookup } from './lookup'
 import type { GlobalFonts } from './fonts'
@@ -100,8 +101,9 @@ export function buildStandaloneViewHtml(
   locale: string,
   globalFonts: GlobalFonts | undefined,
   fontData: Record<string, string>,
+  fit: SpillFit = NO_FIT,
 ): string {
-  const full = buildViewHtml(store, view, locale, globalFonts)
+  const full = buildViewHtml(store, view, locale, globalFonts, fit)
 
   // Everything rewritten here — the @font-face blocks and the CSP meta — lives
   // in the <head>, so the surgery is bounded to it. That keeps the block-

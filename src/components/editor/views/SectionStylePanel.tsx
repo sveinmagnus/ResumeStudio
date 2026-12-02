@@ -163,6 +163,27 @@ export function SectionStylePanel({
             />
             <span>Hide section heading</span>
           </label>
+          <label className="rv-toggle">
+            <input
+              type="checkbox"
+              checked={!!s.page_break_before}
+              onChange={(e) => onChange({ page_break_before: e.target.checked || undefined })}
+            />
+            <span>Start on a new page</span>
+          </label>
+          {s.page_break_before && (
+            <label className="rv-toggle rv-toggle-sub">
+              <input
+                type="checkbox"
+                checked={s.spill_fit !== false}
+                onChange={(e) => onChange({ spill_fit: e.target.checked ? undefined : false })}
+              />
+              <span>
+                Avoid a short last page before it — tighten the spacing of the sections
+                above when only a few lines spill over (PDF exact, Word close)
+              </span>
+            </label>
+          )}
           <div className="rv-sel">
             <span>Density</span>
             <select

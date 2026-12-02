@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ResumeStore, ResumeView } from '../../../types'
 import { buildViewHtml } from '../../../lib/viewFilter'
+import { NO_FIT, sameFit, type SpillFit } from '../../../lib/pageBreaks'
 import type { GlobalFonts } from '../../../lib/fonts'
 
 /** A4 height at 96 dpi — rough; web fonts shift things slightly. */
@@ -57,6 +58,9 @@ export function useViewPreview(
   const [html, setHtml] = useState(() => buildViewHtml(data, view, exportLocale, globalFonts))
   const [pageEstimate, setPageEstimate] = useState<number | null>(null)
   const [exactPages, setExactPages] = useState<number | null>(null)
+  // The spill fit the exact layout found for the view's page breaks, so the
+  // preview shows the same tightening the PDF and Word file will carry.
+  const [fit, setFit] = useState<SpillFit>(NO_FIT)
   const [showPreview, setShowPreview] = useState(true)
   // Kept as STATE (not just the ref) so the toolbar can flip Pop out / Pop in,
   // and so an externally-closed window re-enables popping out. Independent of
@@ -71,10 +75,10 @@ export function useViewPreview(
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setHtml(buildViewHtml(data, view, exportLocale, globalFonts))
+      setHtml(buildViewHtml(data, view, exportLocale, globalFonts, fit))
     }, REBUILD_MS)
     return () => window.clearTimeout(t)
-  }, [data, view, exportLocale, globalFonts])
+  }, [data, view, exportLocale, globalFonts, fit])
 
   // Keep a popped-out window in sync with the live HTML.
   useEffect(() => {
@@ -146,8 +150,14 @@ export function useViewPreview(
       // Dynamic import: pdfExporter pulls in pdfmake, which must never join the
       // always-loaded bundle (CLAUDE.md §11).
       void import('../../../lib/pdfExporter')
-        .then(({ countPdfPages }) => countPdfPages(data, view, exportLocale, globalFonts))
-        .then((n) => { if (alive) setExactPages(n) })
+        .then(({ fitPdfLayout }) => fitPdfLayout(data, view, exportLocale, globalFonts))
+        .then((r) => {
+          if (!alive) return
+          setExactPages(r.pages)
+          // Keep the same object when nothing changed, or every count would
+          // rebuild the preview for no reason.
+          setFit((prev) => (sameFit(prev, r.fit) ? prev : r.fit))
+        })
         // A failed count isn't worth an error in the user's face — the estimate
         // stays on screen and the export button is unaffected.
         .catch(() => { if (alive) setExactPages(null) })

@@ -284,6 +284,9 @@ export function Styles() {
         font-size: 12px; color: var(--ink-soft); cursor: pointer;
       }
       .rv-toggle input[type=checkbox] { flex-shrink: 0; accent-color: var(--accent); width: 15px; height: 15px; }
+      /* A toggle that only means something while the one above it is on. */
+      .rv-toggle-sub { align-items: flex-start; padding-left: 23px; line-height: 1.4; }
+      .rv-toggle-sub input[type=checkbox] { margin-top: 1px; }
       /* Stack the label above the control so every dropdown is the SAME width
          (the full column cell) rather than sized to its content. */
       .rv-sel {

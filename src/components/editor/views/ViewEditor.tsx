@@ -87,6 +87,7 @@ function sectionConfigChips(vs: ViewSection): string[] {
     }
     if (s.details_first) chips.push('Details first')
   }
+  if (s.page_break_before) chips.push('New page')
   if (s.hide_heading) chips.push('No heading')
   else if (s.heading_text && Object.values(s.heading_text).some((v) => (v ?? '').trim())) chips.push('Custom heading')
   if (s.hide_dates) chips.push('No dates')

@@ -257,6 +257,11 @@ describe('export visual parity — every style control reaches every target', ()
 
   it('joins a project’s roles with the chosen separator in every target', async () => {
     expect(await movedSection('projects', 'summary', {}, { role_separator: '{and}' })).toEqual([...ALL])
+  })
+
+  it('draws a section page break in every paged target, and says nothing different in the text', async () => {
+    // A break is layout, not content: the ATS text has no pages to break.
+    expect(await movedSection('educations', 'full', {}, { page_break_before: true })).toEqual([...PAGED])
     expect(await movedSection('projects', 'full', {}, { role_separator: ' / ' })).toEqual([...ALL])
   })
 

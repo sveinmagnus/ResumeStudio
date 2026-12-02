@@ -401,6 +401,9 @@ src/
 │   │     social header label and JSON Resume's network), richText (allowlist;
 │   │   SECURITY-CRITICAL), image (canvas downscale; rejects SVG), sectionSort,
 │   │   viewItemSelect (editor type Filter + view item selection), pageFit,
+│   │   pageBreaks (section "start on a new page" + the spill fit: tightens the
+│   │     sections before a break, spacing only, when they spill a few lines —
+│   │     measured on the real PDF layout, the same steps handed to HTML + Word),
 │   sortPrefs (the section sort mode, persisted per resume in localStorage —
 │     a DISPLAY preference, so never in `data`; see §7),
 │   │   exportFilename, fonts (catalog + pdfFont mapping) + appPrefs (app-wide
@@ -853,6 +856,21 @@ raster fallback is blank, because an older Word cannot draw a vector glyph and
 a missing icon beats a wrong bitmap), and the ATS text has no chips, so it
 keeps the "Skills:" label the chip drops — pick "Inline list" if a Word file
 headed for an ATS needs that label too.
+
+**Page breaks and the spill fit (December 2026).** A section can start on a new
+page (`SectionStyle.page_break_before`); the text exports have no pages and
+ignore it. With the break on, the SPILL FIT (`lib/pageBreaks.ts`, on unless
+`spill_fit: false`) keeps the sections before it from ending on a page of a few
+stray lines: it tightens their spacing a step at a time (`fit_step` on the
+resolved style — line height and gaps, never text or font size, at most
+`MAX_FIT_STEP`) and keeps a step only if it actually saves the page. Measuring
+needs a real layout, and pdfmake's is the only one this app can read back: the
+break runs through `pageBreakBefore`, which reports the page each break lands
+on. So the PDF fit is exact, and the preview, the HTML file and the Word file
+are handed the same steps. Word lays out its own pages and takes only the gaps
+(paragraph line spacing there is document-wide), so it is close, not exact. A
+section's line height reaches the PDF on a wrapping stack, only when it differs
+from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
 
 ---
 

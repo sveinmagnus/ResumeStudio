@@ -14,6 +14,7 @@ import {
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { renderRichHtml, renderRichInlineHtml, plainParagraphs } from './richText'
+import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
 import { deriveTokens, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
 import type { GlobalFonts } from './fonts'
 import { SECTION_ICON_INNER } from '../generated/sectionIcons'
@@ -524,7 +525,13 @@ function dividerRule(spec: DividerSpec): { border: string; extra: string } {
   return { border: `${spec.weightPt}px ${spec.kind} ${spec.colorCss}`, extra: '' }
 }
 
-export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts): string {
+/**
+ * `fit` is the spill fit from the PDF layout (lib/pageBreaks), so the preview
+ * and a printed page carry the same tightening the PDF does.
+ */
+export function buildViewHtml(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts, fit: SpillFit = NO_FIT,
+): string {
   const r = store.resume
   if (!r) return '<p>No resume data</p>'
 
@@ -541,7 +548,7 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
       // Synthetic skill matrix: a table over the registry, not item markup.
       // All cell values are escaped right here — keep it that way.
       if (s.key === 'skill_matrix') {
-        const resolved = resolveSectionStyle(viewStyle, s.sectionStyle)
+        const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle), fit, s.key)
         const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary' })
         if (!rows.length) return ''
         const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale)
@@ -552,7 +559,7 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
         const body = rows.map((row) =>
           `<tr><td>${escapeHtml(row.name)}</td>${showCategory ? `<td>${escapeHtml(row.category)}</td>` : ''}<td>${escapeHtml(fmtYears(row.years, locale))}</td><td>${escapeHtml(fmtProficiency(row.proficiency))}</td>${showDates ? `<td>${escapeHtml(fmtLastUsed(row, locale, resolved.date_format))}</td>` : ''}</tr>`,
         ).join('\n')
-        return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}">
+        return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}${resolved.page_break_before ? ' ve-break' : ''}">
   ${heading}
   <table class="ve-matrix"><thead>${head}</thead><tbody>${body}</tbody></table>
 </section>`
@@ -560,7 +567,7 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
       // Item source + the view's per-section sort — see lib/viewSectionPlan.
       const items = sectionItems(store, view, filtered, s, locale)
       if (!items.length) return ''
-      const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
+      const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key)), fit, s.key)
       const ctx: RenderCtx = { locale, detail: s.detail, style: resolved }
       const renderKey = renderKeyFor(s.key)
       const desc = SECTION_CATALOG[renderKey]
@@ -581,7 +588,8 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
       // the heading hidden there is no <h2>, so tag the section to carry that
       // top margin itself — otherwise it butts up against the previous section.
       const noHeading = heading ? '' : ' ve-section-noheading'
-      return `<section class="ve-section ve-sec-${s.key}${noHeading}">
+      const brk = resolved.page_break_before ? ' ve-break' : ''
+      return `<section class="ve-section ve-sec-${s.key}${noHeading}${brk}">
   ${heading}
   ${itemsHtml}
 </section>`
@@ -837,6 +845,12 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
     .ve-matrix td { border-bottom: 1px solid ${tokens.accentCss}1A; padding: 3px 10px 3px 0; color: #374151; }
     .ve-matrix tr:last-child td { border-bottom: none; }
     ${perSectionCss.join('\n')}
+    /* A section that starts on a new page: a real break in print, and a
+       dashed rule on screen so the preview shows where the page turns. */
+    .ve-break { break-before: page; }
+    @media screen {
+      .ve-break { border-top: 1px dashed ${tokens.accentCss}66; margin-top: ${tokens.itemGapPx * 2}px; padding-top: 2px; }
+    }
     @media print {
       body { padding: 0; }
       .ve-item { break-inside: avoid; }
