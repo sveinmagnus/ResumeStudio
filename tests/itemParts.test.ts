@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   SECTION_PARTS, normalizeParts, defaultFullParts, defaultSummaryParts, resolveParts,
   buildFull, buildSummary, sectionParts, type PartLayout,
+  PART_ROLES, roleOf, normalizeRoles, defaultRoles,
 } from '../src/lib/itemParts'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
 
@@ -145,8 +146,12 @@ describe('buildFull', () => {
     expect(v.meta).toEqual(['Architect'])
     const hiddenClient = layout([['name', { head: true }], ['customer', { show: false }], ['roles'], ['dates']])
     expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient).title).toBe('Untitled project')
+    // With the name hidden the heading would be empty; the next shown anchor
+    // candidate leads instead (and leaves the details line).
     const hiddenName = layout([['name', { head: true, show: false }], ['customer'], ['dates']])
-    expect(buildFull('projects', projectValues, hiddenName).title).toBe('')
+    const v2 = buildFull('projects', projectValues, hiddenName)
+    expect(v2.title).toBe('Acme')
+    expect(v2.meta).toEqual([])
   })
 
   it('carries the date at either end of the details line, and inline in the middle', () => {
@@ -247,5 +252,72 @@ describe('buildSummary', () => {
   it('gives a promoted stand-in the anchor’s slot', () => {
     const s = buildSummary('work_experiences', { employer: 'BigCo', title: '' }, layout([['title', { head: true }], ['employer', { head: true }]]), false)
     expect(s.parts).toEqual([expect.objectContaining({ key: 'title', value: 'BigCo', anchor: true })])
+  })
+})
+
+describe('the view-wide default, by role', () => {
+  const orgFirst = [
+    { role: 'org', show: true, head: true }, { role: 'title', show: true },
+    { role: 'date', show: true }, { role: 'body', show: true },
+  ]
+
+  it('maps every part to a role every section shares', () => {
+    for (const sp of Object.values(SECTION_PARTS)) {
+      for (const d of sp.parts) expect(PART_ROLES.map((r) => r.role)).toContain(roleOf(d))
+    }
+  })
+
+  it('drops unknown roles and appends the missing ones shown, below the fold', () => {
+    const out = normalizeRoles([{ role: 'org', show: true, head: true }, { role: 'toString' }, { role: 'body', head: true }], 'full')!
+    expect(out[0]).toEqual({ role: 'org', show: true, bold: true, head: true })
+    expect(out.find((r) => r.role === 'body')!.head).toBe(false)
+    expect(out.map((r) => r.role)).not.toContain('toString')
+    expect(out).toHaveLength(PART_ROLES.length)
+    expect(normalizeRoles('junk', 'full')).toBeNull()
+  })
+
+  it('derives the starting role list from the old view-wide layouts', () => {
+    expect(defaultRoles('summary', { ...DEFAULT_VIEW_STYLE, summary_layout: 'org-title-date' }).slice(0, 4).map((r) => r.role))
+      .toEqual(['role', 'org', 'title', 'date'])
+    const full = defaultRoles('full', { ...DEFAULT_VIEW_STYLE, date_position: 'title-date-org' })
+    expect(full.filter((r) => r.head).map((r) => r.role)).toEqual(['title'])
+    expect(full.map((r) => r.role).indexOf('date')).toBeLessThan(full.map((r) => r.role).indexOf('org'))
+  })
+
+  it('puts each section’s own organisation in the heading', () => {
+    const view = { ...DEFAULT_VIEW_STYLE, default_full_parts: orgFirst }
+    const head = (key: string) => resolveParts(key, 'full', undefined, view, {})!.parts.filter((p) => p.head).map((p) => p.key)
+    expect(head('projects')).toEqual(['customer'])
+    expect(head('educations')).toEqual(['school'])
+    expect(head('work_experiences')).toEqual(['employer'])
+    expect(head('courses')).toEqual(['program'])
+  })
+
+  it('never switches on an optional fact the section keeps off, but hides a hidden role everywhere', () => {
+    const view = { ...DEFAULT_VIEW_STYLE, default_full_parts: [...orgFirst, { role: 'other', show: true }] }
+    const shown = (legacy = {}) => new Set(resolveParts('projects', 'full', undefined, view, legacy)!.parts.filter((p) => p.show).map((p) => p.key))
+    expect(shown().has('team')).toBe(false)
+    expect(shown({ extras: new Set(['metrics']) }).has('team')).toBe(true)
+    const hiddenDates = { ...DEFAULT_VIEW_STYLE, default_full_parts: [...orgFirst.filter((r) => r.role !== 'date'), { role: 'date', show: false }] }
+    expect(resolveParts('courses', 'full', undefined, hiddenDates, {})!.parts.find((p) => p.key === 'dates')!.show).toBe(false)
+  })
+
+  it('yields to a section’s own list', () => {
+    const view = { ...DEFAULT_VIEW_STYLE, default_full_parts: orgFirst }
+    const l = resolveParts('courses', 'full', { full_parts: [{ key: 'name', show: true, head: true }] }, view, {})!
+    expect(l.parts[0]).toMatchObject({ key: 'name', head: true })
+  })
+
+  it('carries the view-wide details switch unless the section sets its own', () => {
+    const view = { ...DEFAULT_VIEW_STYLE, default_full_parts: orgFirst, default_details_first: true }
+    expect(resolveParts('courses', 'full', undefined, view, {})!.detailsFirst).toBe(true)
+    expect(resolveParts('courses', 'full', { details_first: false }, view, {})!.detailsFirst).toBe(false)
+  })
+
+  it('fills an empty heading with the first anchor candidate that has a value', () => {
+    const l = layout([['customer', { head: true }], ['name'], ['dates']])
+    const v = buildFull('projects', { ...projectValues, customer: '' }, l)
+    expect(v.title).toBe('Payments platform')
+    expect(v.meta).toEqual([])
   })
 })

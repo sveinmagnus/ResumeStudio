@@ -4,70 +4,67 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { CSS } from '@dnd-kit/utilities'
 import { Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
 import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../types'
-import { sectionParts, offered, type PartDef, type PartLayout } from '../../../lib/itemParts'
+import {
+  sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
+  type PartDef, type PartLayout, type PartRole,
+} from '../../../lib/itemParts'
 import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
 
 const FOLD = '__fold'
 
+/** One row of a list: what it is, and which per-row controls it gets. */
+interface ListItem {
+  key: string
+  label: string
+  /** Takes lines of its own: never above the fold (a summary's lead excepted). */
+  block: boolean
+  /** A summary's short description may sit on line one, trailing it. */
+  lead?: boolean
+  boldable: boolean
+  option?: 'date_format' | 'role_separator' | 'tag_style'
+}
+interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean }
+/** The style fields a row's option reads and writes. */
+interface OptionValues { date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle }
+
 /**
- * A section's item parts as one list: drag to order, drag the fold line to
- * choose what sits above it (the heading in a full item, line one of a
- * summary), the eye to show or hide, B for bold, and the part's own option
- * (date format, role separator, tag style) on its row.
- *
- * The list always shows the RESOLVED layout — the stored one, or the default
- * derived from the view's older settings — and the first edit stores it whole.
- * That is what lets a view saved before parts existed open here looking
- * exactly like what it renders.
+ * The draggable list itself, shared by a section's parts and the view-wide
+ * role default: drag to order, drag the fold line to choose what sits above it
+ * (the heading in a full item, line one of a summary), the eye to show or hide,
+ * B for bold, and the row's own option.
  */
-export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onChange }: {
-  renderKey: string
-  /** Which list: full items, or summary/tabulated lines. */
+function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel }: {
+  title: string
+  items: ListItem[]
+  settings: ListSetting[]
   mode: 'full' | 'summary'
-  /** Tabulated: every shown part is a column, so there is no fold to draw. */
   tabulated: boolean
-  style: SectionStyle
-  viewStyle: ViewStyle
-  onChange: (patch: SectionStyle) => void
+  opts: OptionValues
+  onWrite: (next: ListSetting[]) => void
+  onOption: (patch: OptionValues) => void
+  /** What an empty option select falls back to ("View default" / "App default"). */
+  defaultLabel: string
 }) {
   const headId = useId()
-  const sp = sectionParts(renderKey)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  if (!sp) return null
-
-  const resolved = resolveSectionStyle(viewStyle, style, renderKey)
-  const layout: PartLayout | null = mode === 'full' ? resolved.full_parts : resolved.summary_parts
-  if (!layout) return null
-  const defs = new Map(offered(sp, mode).map((d) => [d.key, d]))
-  const parts = layout.parts.filter((p) => defs.has(p.key))
-  const head = parts.filter((p) => p.head)
-  const below = parts.filter((p) => !p.head)
-  const ids = tabulated ? parts.map((p) => p.key) : [...head.map((p) => p.key), FOLD, ...below.map((p) => p.key)]
-
-  const field = mode === 'full' ? 'full_parts' : 'summary_parts'
-  // A full item's heading part is bold unless it says otherwise, so its bold
-  // is stored either way; elsewhere bold is stored only when on.
-  const write = (next: typeof parts) =>
-    onChange({
-      [field]: next.map((p) => ({
-        key: p.key, show: p.show,
-        bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
-        head: p.head || undefined,
-      })),
-    })
+  const byKey = new Map(items.map((d) => [d.key, d]))
+  const rows = settings.filter((p) => byKey.has(p.key))
+  const ids = tabulated
+    ? rows.map((p) => p.key)
+    : [...rows.filter((p) => p.head).map((p) => p.key), FOLD, ...rows.filter((p) => !p.head).map((p) => p.key)]
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
     const order = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
     const fold = order.indexOf(FOLD)
-    const byKey = new Map(parts.map((p) => [p.key, p]))
+    const setting = new Map(rows.map((p) => [p.key, p]))
     const next = order.filter((k) => k !== FOLD).map((k) => {
-      const p = byKey.get(k)!
-      // In a grid the fold is not drawn, so a move keeps each part's side.
+      const p = setting.get(k)!
+      // In a grid the fold is not drawn, so a move keeps each row's side.
       if (tabulated) return p
       const head = order.indexOf(k) < fold
       // Crossing the fold in full mode takes on that side's weight: into the
@@ -75,26 +72,14 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
       return mode === 'full' && head !== p.head ? { ...p, head, bold: head } : { ...p, head }
     })
     // A block (description, highlights…) takes lines of its own: it can never
-    // join the heading or the summary line.
-    if (next.some((p) => p.head && defs.get(p.key)?.kind !== 'inline' && defs.get(p.key)?.kind !== 'lead')) return
-    if (mode === 'full' && next.some((p) => p.head && defs.get(p.key)?.kind === 'lead')) return
-    write(next)
+    // join the heading or the summary line. A summary's short description can
+    // — it then trails line one.
+    if (next.some((p) => p.head && byKey.get(p.key)!.block && !(mode === 'summary' && byKey.get(p.key)!.lead))) return
+    onWrite(next)
   }
 
-  // B is offered only where it changes the export: every inline part of a
-  // summary line (and the skills a showcase line lists), and every inline part
-  // of a full item in the standard shape — heading parts included, so a less
-  // important part of the heading can drop to plain weight. A quote's
-  // attribution and a language line have no bold.
-  const shape = sp.shape ?? 'default'
-  const canBold = (d: PartDef): boolean => mode === 'summary'
-    ? d.kind === 'inline' || d.kind === 'tags'
-    : shape === 'default' && d.kind === 'inline'
-  // The switch only means something where there is a details line to move.
-  const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
-
-  const update = (key: string, patch: Partial<(typeof parts)[number]>) =>
-    write(parts.map((p) => (p.key === key ? { ...p, ...patch } : p)))
+  const update = (key: string, patch: Partial<ListSetting>) =>
+    onWrite(rows.map((p) => (p.key === key ? { ...p, ...patch } : p)))
 
   const foldLabels = mode === 'full'
     ? { above: 'Heading', below: 'Below the heading' }
@@ -102,7 +87,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
 
   return (
     <div className="rv-parts">
-      <span className="rv-parts-head" id={headId}>Item parts</span>
+      <span className="rv-parts-head" id={headId}>{title}</span>
       {!tabulated && <span className="rv-parts-zone">{foldLabels.above}</span>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
@@ -112,28 +97,18 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
               : (
                 <PartRow
                   key={id}
-                  def={defs.get(id)!}
-                  part={parts.find((p) => p.key === id)!}
-                  boldable={canBold(defs.get(id)!)}
-                  style={style}
+                  item={byKey.get(id)!}
+                  part={rows.find((p) => p.key === id)!}
+                  opts={opts}
+                  defaultLabel={defaultLabel}
                   onShow={(show) => update(id, { show })}
                   onBold={(bold) => update(id, { bold })}
-                  onOption={onChange}
+                  onOption={onOption}
                 />
               ))}
           </ul>
         </SortableContext>
       </DndContext>
-      {mode === 'full' && hasDetailsLine && (
-        <label className="rv-toggle rv-parts-flip">
-          <input
-            type="checkbox"
-            checked={layout.detailsFirst}
-            onChange={(e) => onChange({ details_first: e.target.checked })}
-          />
-          <span>Details line above the heading</span>
-        </label>
-      )}
       <style>{`
         .rv-parts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
         .rv-parts-head { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-faint); }
@@ -171,8 +146,142 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         }
         .rv-fold::before, .rv-fold::after { content: ''; flex: 1; border-top: 2px dashed var(--secondary-line); }
         .rv-parts-flip { margin-top: 6px; }
+        .rv-parts-note { margin: 2px 0 0; font-size: 11px; color: var(--ink-faint); }
       `}</style>
     </div>
+  )
+}
+
+/**
+ * A section's item parts. The list always shows the RESOLVED layout — the
+ * section's own, the view's role default applied to this section, or the
+ * default derived from the older settings — and the first edit stores it
+ * whole. That is what lets a section opened here look exactly like what it
+ * renders.
+ */
+export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onChange }: {
+  renderKey: string
+  /** Which list: full items, or summary/tabulated lines. */
+  mode: 'full' | 'summary'
+  /** Tabulated: every shown part is a column, so there is no fold to draw. */
+  tabulated: boolean
+  style: SectionStyle
+  viewStyle: ViewStyle
+  onChange: (patch: SectionStyle) => void
+}) {
+  const sp = sectionParts(renderKey)
+  if (!sp) return null
+  const resolved = resolveSectionStyle(viewStyle, style, renderKey)
+  const layout: PartLayout | null = mode === 'full' ? resolved.full_parts : resolved.summary_parts
+  if (!layout) return null
+
+  // B is offered only where it changes the export: every inline part of a
+  // summary line (and the skills a showcase line lists), and every inline part
+  // of a full item in the standard shape — heading parts included, so a less
+  // important part of the heading can drop to plain weight. A quote's
+  // attribution and a language line have no bold.
+  const shape = sp.shape ?? 'default'
+  const canBold = (d: PartDef): boolean => mode === 'summary'
+    ? d.kind === 'inline' || d.kind === 'tags'
+    : shape === 'default' && d.kind === 'inline'
+  // The switch only means something where there is a details line to move.
+  const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
+
+  const items: ListItem[] = offered(sp, mode).map((d) => ({
+    key: d.key, label: d.label, block: d.kind !== 'inline', lead: d.kind === 'lead',
+    boldable: canBold(d), option: d.option,
+  }))
+  const field = mode === 'full' ? 'full_parts' : 'summary_parts'
+  // A full item's heading part is bold unless it says otherwise, so its bold
+  // is stored either way; elsewhere bold is stored only when on.
+  const write = (next: ListSetting[]) => onChange({
+    [field]: next.map((p) => ({
+      key: p.key, show: p.show,
+      bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
+      head: p.head || undefined,
+    })),
+  })
+
+  return (
+    <>
+      <PartList
+        title="Item parts"
+        items={items}
+        settings={layout.parts}
+        mode={mode}
+        tabulated={tabulated}
+        opts={style}
+        defaultLabel="View default"
+        onWrite={write}
+        onOption={onChange}
+      />
+      {mode === 'full' && hasDetailsLine && (
+        <label className="rv-toggle rv-parts-flip">
+          <input
+            type="checkbox"
+            checked={layout.detailsFirst}
+            onChange={(e) => onChange({ details_first: e.target.checked })}
+          />
+          <span>Details line above the heading</span>
+        </label>
+      )}
+    </>
+  )
+}
+
+const ROLE_OPTION: Partial<Record<PartRole, ListItem['option']>> = { date: 'date_format', tags: 'tag_style' }
+
+/**
+ * The view-wide default: one list of part ROLES (title, organisation, dates,
+ * description…) that every section takes its order, fold and bold from until
+ * it is arranged itself. Sections do not share parts, but every one of them
+ * has these roles. Hiding a role hides it in every section; the optional facts
+ * a section keeps off stay off — those are switched on per section.
+ */
+export function DefaultPartsEditor({ mode, style, onChange }: {
+  mode: 'full' | 'summary'
+  style: ViewStyle
+  onChange: (patch: Partial<ViewStyle>) => void
+}) {
+  const roles = normalizeRoles(mode === 'full' ? style.default_full_parts : style.default_summary_parts, mode)
+    ?? defaultRoles(mode, style)
+  const items: ListItem[] = offeredRoles(mode).map((r) => ({
+    key: r.role, label: r.label, block: r.block, lead: r.role === 'short',
+    boldable: !r.block,
+    option: ROLE_OPTION[r.role],
+  }))
+  const field = mode === 'full' ? 'default_full_parts' : 'default_summary_parts'
+  const write = (next: ListSetting[]) => onChange({
+    [field]: next.map((p) => ({
+      role: p.key, show: p.show,
+      bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
+      head: p.head || undefined,
+    })),
+  })
+  return (
+    <>
+      <PartList
+        title={mode === 'full' ? 'Full items' : 'Summary lines'}
+        items={items}
+        settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head }))}
+        mode={mode}
+        tabulated={false}
+        opts={style}
+        defaultLabel="App default"
+        onWrite={write}
+        onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
+      />
+      {mode === 'full' && (
+        <label className="rv-toggle rv-parts-flip">
+          <input
+            type="checkbox"
+            checked={style.default_details_first ?? (style.date_position ?? '').startsWith('lead')}
+            onChange={(e) => onChange({ default_details_first: e.target.checked })}
+          />
+          <span>Details line above the heading</span>
+        </label>
+      )}
+    </>
   )
 }
 
@@ -192,38 +301,37 @@ const ROLE_SEPS: Array<[string, string]> = [
   [', ', 'A, B'], [ROLE_SEPARATOR_AND, 'A and B'], [' / ', 'A / B'], [' & ', 'A & B'],
 ]
 
-function PartRow({ def, part, boldable, style, onShow, onBold, onOption }: {
-  def: PartDef
-  part: { key: string; show: boolean; bold: boolean; head: boolean }
-  boldable: boolean
-  style: SectionStyle
+function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
+  item: ListItem
+  part: ListSetting
+  opts: OptionValues
+  defaultLabel: string
   onShow: (show: boolean) => void
   onBold: (bold: boolean) => void
-  onOption: (patch: SectionStyle) => void
+  onOption: (patch: OptionValues) => void
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: def.key })
-  const name = def.label
-  const block = def.kind !== 'inline'
-  const sepPreset = style.role_separator === undefined ? ', '
-    : ROLE_SEPS.some(([v]) => v === style.role_separator) ? style.role_separator : 'custom'
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.key })
+  const name = item.label
+  const sepPreset = opts.role_separator === undefined ? ', '
+    : ROLE_SEPS.some(([v]) => v === opts.role_separator) ? opts.role_separator : 'custom'
   return (
     <li
       ref={setNodeRef}
-      className={`rv-part${isDragging ? ' is-dragging' : ''}${part.show ? '' : ' is-hidden'}${block ? ' is-block' : ''}`}
+      className={`rv-part${isDragging ? ' is-dragging' : ''}${part.show ? '' : ' is-hidden'}${item.block ? ' is-block' : ''}`}
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
       <button type="button" className="rv-part-grip" aria-label={`Move ${name}`} {...attributes} {...listeners}>
         <GripVertical size={13} />
       </button>
       <span className="rv-part-name">{name}</span>
-      {def.option === 'date_format' && (
-        <select className="rv-part-opt" aria-label={`${name} format`} value={style.date_format ?? ''}
+      {item.option === 'date_format' && (
+        <select className="rv-part-opt" aria-label={`${name} format`} value={opts.date_format ?? ''}
           onChange={(e) => onOption({ date_format: (e.target.value || undefined) as DateFormat | undefined })}>
-          <option value="">View default</option>
+          <option value="">{defaultLabel}</option>
           {DATE_FORMAT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
       )}
-      {def.option === 'role_separator' && (
+      {item.option === 'role_separator' && (
         <>
           <select className="rv-part-opt" aria-label={`${name} separator`} value={sepPreset}
             onChange={(e) => {
@@ -235,14 +343,14 @@ function PartRow({ def, part, boldable, style, onShow, onBold, onOption }: {
           </select>
           {sepPreset === 'custom' && (
             <input type="text" className="rv-part-sep" aria-label={`${name} custom separator`} maxLength={12}
-              value={style.role_separator ?? ''} onChange={(e) => onOption({ role_separator: e.target.value })} />
+              value={opts.role_separator ?? ''} onChange={(e) => onOption({ role_separator: e.target.value })} />
           )}
         </>
       )}
-      {def.option === 'tag_style' && (
-        <select className="rv-part-opt" aria-label={`${name} style`} value={style.tag_style ?? ''}
+      {item.option === 'tag_style' && (
+        <select className="rv-part-opt" aria-label={`${name} style`} value={opts.tag_style ?? ''}
           onChange={(e) => onOption({ tag_style: (e.target.value || undefined) as TagStyle | undefined })}>
-          <option value="">View default</option>
+          <option value="">{defaultLabel}</option>
           <option value="chips">Chips</option>
           <option value="inline">Inline list</option>
         </select>
@@ -252,7 +360,7 @@ function PartRow({ def, part, boldable, style, onShow, onBold, onOption }: {
         onClick={() => onShow(!part.show)}>
         {part.show ? <Eye size={13} /> : <EyeOff size={13} />}
       </button>
-      {boldable
+      {item.boldable
         ? (
           <button type="button" className="rv-part-btn" aria-pressed={part.bold}
             aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}

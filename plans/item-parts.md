@@ -100,8 +100,17 @@ from until that section is arranged.
    consecutive facts share that line. Only the facts before the first drawn
    block form the details line; a hidden or empty block does not split it.
 
-## Open question
-
-3. A view-wide parts default ("apply this order to every section"). Sections
-   do not share parts, so the default would work on part ROLES rather than the
-   parts themselves — see the discussion with the owner; not built yet.
+3. **A view-wide default, by ROLE.** Sections do not share parts, so the
+   default lists the role each part plays — Title, Organisation, Sub-title,
+   Dates, Other facts, and the block kinds (Short description, Description,
+   Highlights, Skills, Detail lines, Links). Every section that has not been
+   arranged takes its order, fold and bold from it (`partsFromRoles`): with
+   Organisation in the heading, a project leads with its client, an education
+   with its school, a job with its employer. A section's own list still wins.
+   Hiding a role hides it everywhere; showing one never switches on an
+   optional fact a section keeps off. It replaces the view-wide Summary
+   layout, Full-item layout, Date format and Skill tags selects (the last two
+   are options on the Dates and Skills rows); a view nobody has arranged
+   derives its role list from those old settings, so nothing moves.
+   A heading left empty by the order (no client recorded) takes the first
+   anchor candidate that has a value.

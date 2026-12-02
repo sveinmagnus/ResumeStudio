@@ -296,6 +296,12 @@ export function Styles() {
       }
       .rv-secstyle-heading { margin-top: 12px; }
 
+      /* View-wide default item parts: two lists side by side, stacked when narrow. */
+      .rv-vs-parts { margin-top: 14px; container-type: inline-size; }
+      .rv-vs-parts-lede { margin: 0 0 8px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
+      .rv-vs-parts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; align-items: start; }
+      @container (max-width: 560px) { .rv-vs-parts-grid { grid-template-columns: minmax(0, 1fr); } }
+
       /* ── View styling block ── */
       .rv-vs-grid {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

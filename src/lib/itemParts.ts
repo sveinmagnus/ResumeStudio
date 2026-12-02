@@ -442,14 +442,152 @@ export function resolveParts(
       detailsFirst: mode === 'full' && style?.details_first === true,
     }
   }
-  if (mode === 'summary') {
-    return defaultSummaryParts(renderKey, { ...legacy, summaryLayout: legacy.summaryLayout ?? view?.summary_layout })
+  const derived = mode === 'summary'
+    ? defaultSummaryParts(renderKey, { ...legacy, summaryLayout: legacy.summaryLayout ?? view?.summary_layout })
+    : defaultFullParts(renderKey, legacy)
+  if (!derived) return null
+  // The view-wide role list, when the view has one, arranges every section
+  // that has not been arranged itself.
+  const roles = normalizeRoles(mode === 'full' ? view?.default_full_parts : view?.default_summary_parts, mode)
+  const fromView = roles ? partsFromRoles(renderKey, mode, roles, derived) : null
+  const out = fromView ?? derived
+  if (mode === 'summary') return out
+  // The switch can be flipped before the list is ever rearranged: the
+  // section's own choice, else the view's.
+  const first = style?.details_first ?? (roles ? view?.default_details_first : undefined)
+  return first !== undefined ? { ...out, detailsFirst: first } : out
+}
+
+// ─── Part roles: the view-wide default ──────────────────────────────────────
+//
+// Sections do not share parts — a project has a client and roles, an education
+// a school and a degree — so a view-wide default cannot list parts. It lists
+// the ROLE each part plays instead, which every section has: the title, the
+// organisation, a sub-title, the dates, other facts, and the kinds of block.
+// A section that has not been arranged takes its order, fold and bold from the
+// view's role list; its own list, once arranged, still wins.
+
+export type PartRole =
+  | 'title' | 'org' | 'role' | 'date' | 'other'
+  | 'short' | 'body' | 'points' | 'tags' | 'lines' | 'links'
+
+export interface RoleDef { role: PartRole; label: string; block: boolean; summary: boolean }
+
+/** Every role, in the order a fresh default lists them. */
+export const PART_ROLES: RoleDef[] = [
+  { role: 'title', label: 'Title (project name, degree, position, course…)', block: false, summary: true },
+  { role: 'org', label: 'Organisation (client, school, employer, issuer…)', block: false, summary: true },
+  { role: 'role', label: 'Sub-title (a project\u2019s roles, a language level)', block: false, summary: true },
+  { role: 'date', label: 'Dates', block: false, summary: true },
+  { role: 'other', label: 'Other facts (industries, country, study abroad…)', block: false, summary: true },
+  { role: 'short', label: 'Short description', block: true, summary: true },
+  { role: 'body', label: 'Description', block: true, summary: false },
+  { role: 'points', label: 'Highlights and key points', block: true, summary: false },
+  { role: 'tags', label: 'Skills', block: true, summary: false },
+  { role: 'lines', label: 'Detail lines (grade, company size, contact)', block: true, summary: false },
+  { role: 'links', label: 'Links', block: true, summary: false },
+]
+
+/** The role a part plays. */
+export function roleOf(d: PartDef): PartRole {
+  switch (d.kind) {
+    case 'lead': return 'short'
+    case 'body': return 'body'
+    case 'points': return 'points'
+    case 'tags': return 'tags'
+    case 'lines': return 'lines'
+    case 'links': return 'links'
+    default: return d.slot ?? 'other'
   }
-  const derived = defaultFullParts(renderKey, legacy)
-  // The switch can be flipped before the list is ever rearranged.
-  return derived && style?.details_first !== undefined
-    ? { ...derived, detailsFirst: style.details_first }
-    : derived
+}
+
+/** One role's place in a view's default list. */
+export interface RoleSetting { role: PartRole; show: boolean; bold?: boolean; head?: boolean }
+
+/** The roles a mode offers. */
+export function offeredRoles(mode: 'full' | 'summary'): RoleDef[] {
+  return mode === 'summary' ? PART_ROLES.filter((r) => r.summary) : PART_ROLES
+}
+
+/**
+ * A stored role list made safe: known roles only, each once, blocks never above
+ * the fold, missing roles appended shown and below it (a role a newer build
+ * adds should appear, since roles hold the facts every section already shows).
+ * Null when nothing usable was stored.
+ */
+export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Array<Required<RoleSetting>> | null {
+  if (!Array.isArray(raw)) return null
+  const defs = new Map(offeredRoles(mode).map((r) => [r.role as string, r]))
+  const seen = new Set<string>()
+  const out: Array<Required<RoleSetting>> = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const role = (r as { role?: unknown }).role
+    if (typeof role !== 'string' || !defs.has(role) || seen.has(role)) continue
+    seen.add(role)
+    const o = r as Record<string, unknown>
+    const head = o.head === true && !defs.get(role)!.block
+    out.push({
+      role: role as PartRole,
+      show: o.show !== false,
+      bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
+      head,
+    })
+  }
+  if (!out.length) return null
+  for (const d of offeredRoles(mode)) {
+    if (!seen.has(d.role)) out.push({ role: d.role, show: true, bold: false, head: false })
+  }
+  return out
+}
+
+/**
+ * The view's role list as it stands before anyone arranged it: derived from
+ * the view-wide summary layout and full-item layout, the settings it replaced.
+ */
+export function defaultRoles(mode: 'full' | 'summary', view: ViewStyle | undefined): Array<Required<RoleSetting>> {
+  const roles = offeredRoles(mode)
+  if (mode === 'summary') {
+    const order = slotsFor(view?.summary_layout)
+    const head = order.map((slot) => ({ role: slot as PartRole, show: true, bold: slot === 'title', head: true }))
+    const rest = roles.filter((r) => !order.includes(r.role as SummarySlot))
+      .map((r) => ({ role: r.role, show: true, bold: false, head: false }))
+    return [...head, ...rest]
+  }
+  const pos = view?.date_position ?? ''
+  const inline: PartRole[] = pos.endsWith('date-org')
+    ? ['title', 'date', 'role', 'org', 'other']
+    : ['title', 'org', 'role', 'other', 'date']
+  return [
+    ...inline.map((role) => ({ role, show: true, bold: role === 'title', head: role === 'title' })),
+    ...roles.filter((r) => r.block).map((r) => ({ role: r.role, show: true, bold: false, head: false })),
+  ]
+}
+
+/**
+ * A section's list from the view's role list. Order, fold and bold come from
+ * the roles (parts sharing a role keep the section's own order). Visibility is
+ * the role's AND the section's: a hidden role hides it everywhere, but a role
+ * shown here never switches ON a fact the section keeps off — the optional
+ * facts (a team size, a referee's phone number) stay chosen per section.
+ */
+export function partsFromRoles(
+  renderKey: string, mode: 'full' | 'summary', roles: Array<Required<RoleSetting>>, base: PartLayout,
+): PartLayout | null {
+  const sp = sectionParts(renderKey)
+  if (!sp) return null
+  const baseShow = new Map(base.parts.map((p) => [p.key, p.show]))
+  const defs = offered(sp, mode)
+  const parts: Array<Required<PartSetting>> = []
+  for (const r of roles) {
+    for (const d of defs.filter((x) => roleOf(x) === r.role)) {
+      // A short description on line one of a summary trails the line; in a
+      // full item it is a block, so it stays below the fold there.
+      const head = r.head && (d.kind === 'inline' || (mode === 'summary' && d.kind === 'lead'))
+      parts.push({ key: d.key, show: r.show && (baseShow.get(d.key) ?? false), bold: r.bold, head })
+    }
+  }
+  return { parts, detailsFirst: base.detailsFirst }
 }
 
 // ─── Values ─────────────────────────────────────────────────────────────────
@@ -552,6 +690,16 @@ export function buildFull(
   const sp = sectionParts(renderKey)!
   const shape = sp.shape ?? 'default'
   const a = anchored(layout.parts, values, sp.fullAnchor)
+  // A heading row with nothing to say (its parts empty or hidden) takes the
+  // first anchor candidate that has a value — with the client as the heading
+  // and no client recorded, the project name leads rather than nothing.
+  const headHasValue = a.order.some((p) => p.head && p.show && hasValue(a.values[p.key]))
+  if (!headHasValue && sp.fullAnchor) {
+    const cand = sp.fullAnchor.chain
+      .map((k) => a.order.find((p) => p.key === k))
+      .find((p) => p?.show && hasValue(a.values[p.key]))
+    if (cand) a.order = a.order.map((p) => (p.key === cand.key ? { ...p, head: true, bold: true } : p))
+  }
   const headParts = a.order.filter((p) => p.head)
   const belowParts = a.order.filter((p) => !p.head)
   const head = inlineRun(sp, headParts, a.values, 'full')

@@ -1,11 +1,12 @@
-import { DEFAULT_VIEW_STYLE, DEFAULT_SUMMARY_LAYOUT, normalizeFullLayout } from '../../../lib/viewStyle'
+import { DEFAULT_VIEW_STYLE } from '../../../lib/viewStyle'
 import { fontOptions, fontInstallInfo } from '../../../lib/fonts'
 import { getDefaultFonts } from '../../../lib/appPrefs'
-import type { ViewStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle, SummaryLayout, FullLayout, DateFormat, BulletStyle, SortMode } from '../../../types'
+import type { ViewStyle, Density, BodySize, PageMargin, DividerStyle, BulletStyle, SortMode } from '../../../types'
 import { SORT_LABELS } from '../../../lib/sectionSort'
 import { RotateCcw, Download } from 'lucide-react'
 import { Select } from './Select'
-import { SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS, DATE_FORMAT_OPTIONS, BULLET_STYLE_OPTIONS } from './SectionStylePanel'
+import { BULLET_STYLE_OPTIONS } from './styleOptions'
+import { DefaultPartsEditor } from './PartsEditor'
 
 // The view-wide item sort (overrides each section editor's order; a per-section
 // sort override still wins). Same modes the per-section control offers.
@@ -73,15 +74,6 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
           ]}
           onChange={(page_margin) => onChange({ page_margin })}
         />
-        <Select<TagStyle>
-          label="Skill tags"
-          value={style.tag_style}
-          options={[
-            ['chips',  'Chips'],
-            ['inline', 'Inline list'],
-          ]}
-          onChange={(tag_style) => onChange({ tag_style })}
-        />
         <Select<string>
           label="Item dividers"
           value={style.item_divider === false ? 'off' : (style.divider_style ?? 'line')}
@@ -107,18 +99,6 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
             ? { item_bullets: false }
             : { item_bullets: true, bullet_style: v as BulletStyle })}
         />
-        <Select<SummaryLayout>
-          label="Summary layout"
-          value={style.summary_layout ?? DEFAULT_SUMMARY_LAYOUT}
-          options={SUMMARY_LAYOUT_OPTIONS}
-          onChange={(summary_layout) => onChange({ summary_layout })}
-        />
-        <Select<FullLayout>
-          label="Full-item layout"
-          value={normalizeFullLayout(style.date_position)}
-          options={FULL_LAYOUT_OPTIONS}
-          onChange={(date_position) => onChange({ date_position })}
-        />
         <Select<string>
           label="Summaries"
           value={style.tabulate ? 'on' : 'off'}
@@ -127,12 +107,6 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
             ['on',  'Aligned columns'],
           ]}
           onChange={(v) => onChange({ tabulate: v === 'on' })}
-        />
-        <Select<DateFormat>
-          label="Date format"
-          value={style.date_format ?? 'month-year'}
-          options={DATE_FORMAT_OPTIONS}
-          onChange={(date_format) => onChange({ date_format })}
         />
         <Select<SortMode>
           label="Sort items"
@@ -214,6 +188,20 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
           </p>
         )
       })()}
+      {/* The default item parts, by role: what every section takes its order,
+          heading and bold from until it is arranged in its own settings. The
+          date format and skill style live on their rows here. */}
+      <div className="rv-vs-parts">
+        <p className="rv-vs-parts-lede">
+          <strong>Default item parts</strong> — every section follows these until you arrange
+          its own. Hiding a role hides it everywhere; optional facts (team size, contact
+          details…) are still switched on per section.
+        </p>
+        <div className="rv-vs-parts-grid">
+          <DefaultPartsEditor mode="full" style={style} onChange={onChange} />
+          <DefaultPartsEditor mode="summary" style={style} onChange={onChange} />
+        </div>
+      </div>
       <button type="button" className="rv-vs-reset" onClick={resetAll}>
         <RotateCcw size={12} /> Reset to defaults
       </button>

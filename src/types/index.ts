@@ -786,6 +786,17 @@ export interface ViewStyle {
   /** View-wide divider style (default 'line'). Additive — consumers default to 'line'. */
   divider_style?: DividerStyle
   /** View-wide default order of a summary line's slots (default 'title-org-date'). */
+  /**
+   * The view-wide default item parts, by ROLE (title, organisation, dates,
+   * description…): the order, fold and bold every section takes until it is
+   * arranged itself. See lib/itemParts → partsFromRoles. Untrusted-import
+   * surface, normalised at the render boundary (normalizeRoles).
+   */
+  default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
+  /** As `default_full_parts`, for summary lines. */
+  default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
+  /** View-wide default for "details line above the heading". */
+  default_details_first?: boolean
   summary_layout?: SummaryLayout
   /** View-wide default placement of a full item's date block (default 'default'). */
   date_position?: FullLayout

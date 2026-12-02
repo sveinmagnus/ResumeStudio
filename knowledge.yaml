@@ -281,7 +281,7 @@ units:
     intent: "How is an item laid out in a view? The item-parts design: every section's parts, the per-mode ordered list with show/hide, bold and a fold (full: heading vs details and blocks; summary: line one vs line two), how un-arranged views derive their list from the older settings, the regrouped section panel, and the questions left open for the owner. Built December 2026; in review."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-12-02"
+    validated: "2026-12-03"
     update_frequency: as-needed
     depends_on: [claude-instructions]
     triggers: [item-layout, parts, view-settings, bold, fold, summary-line, heading]

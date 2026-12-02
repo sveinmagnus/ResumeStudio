@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PartsEditor } from '../../src/components/editor/views/PartsEditor'
+import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/views/PartsEditor'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
 import type { SectionStyle } from '../../src/types'
 
@@ -95,5 +95,31 @@ describe('<PartsEditor>', () => {
         viewStyle={DEFAULT_VIEW_STYLE} onChange={() => {}} />,
     )
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('<DefaultPartsEditor>', () => {
+  it('lists the roles every section shares, starting from the old view layout', () => {
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={() => {}} />)
+    expect(names()[0]).toMatch(/^Title/)
+    expect(screen.getByRole('button', { name: /^Move Organisation/ })).toBeInTheDocument()
+  })
+
+  it('stores the whole role list on the first edit', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Hide Dates/ }))
+    const patch = onChange.mock.calls[0][0] as { default_full_parts: Array<{ role: string; show: boolean }> }
+    expect(patch.default_full_parts.find((r) => r.role === 'date')!.show).toBe(false)
+    expect(patch.default_full_parts.length).toBeGreaterThan(8)
+  })
+
+  it('keeps the view-wide date format and skill style on their rows', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await userEvent.selectOptions(screen.getByLabelText('Dates format'), 'year-only')
+    expect(onChange).toHaveBeenLastCalledWith({ date_format: 'year-only' })
+    await userEvent.selectOptions(screen.getByLabelText('Skills style'), 'inline')
+    expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 })

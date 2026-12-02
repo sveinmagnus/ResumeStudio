@@ -325,6 +325,12 @@ describe('export visual parity — every style control reaches every target', ()
     })).toEqual([...ALL])
   })
 
+  it('puts every section\u2019s organisation in the heading from the view-wide default', async () => {
+    expect(await moved({}, {
+      default_full_parts: [{ role: 'org', show: true, head: true }, { role: 'title', show: true }],
+    })).toEqual([...ALL])
+  })
+
   it('draws item bullets in every target, the ATS text included', async () => {
     expect(await moved(
       { item_bullets: false }, { item_bullets: true, bullet_style: 'arrow' },

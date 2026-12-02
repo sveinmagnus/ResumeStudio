@@ -837,7 +837,12 @@ DERIVES its list from the older settings (`defaultFullParts` /
 renders unchanged; and a stored list is untrusted (`normalizeParts`), like
 every other style field. Part-specific options (date format, role separator,
 tag style) live on the part's row in the editor but are still stored in their
-old `SectionStyle` fields, so the adapters read them as before.
+old `SectionStyle` fields, so the adapters read them as before. A VIEW-WIDE
+default exists too, by ROLE rather than by part (`PART_ROLES`, `partsFromRoles`)
+because sections share roles — title, organisation, dates, description — not
+parts: precedence is the section's own list, then the view's role list, then
+the derivation from the old settings. The role list may hide a role
+everywhere but never switches on an optional fact a section keeps off.
 Design and open questions: `plans/item-parts.md`.
 
 `tests/exportVisualParity.test.ts` holds the line: flip each control and assert
