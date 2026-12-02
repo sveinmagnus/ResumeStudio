@@ -22,11 +22,14 @@ interface ListItem {
   /** A summary's short description may sit on line one, trailing it. */
   lead?: boolean
   boldable: boolean
-  option?: 'date_format' | 'role_separator' | 'tag_style'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format'
 }
 interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean }
 /** The style fields a row's option reads and writes. */
-interface OptionValues { date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle }
+interface OptionValues {
+  date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
+  team_format?: string; ongoing_label?: string
+}
 
 /**
  * The draggable list itself, shared by a section's parts and the view-wide
@@ -133,6 +136,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
           border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
         }
         .rv-part-sep { width: 4.5rem; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+        .rv-part-wording { width: 8rem; }
         .rv-part-btn {
           display: grid; place-items: center; width: 24px; height: 22px; padding: 0;
           border: 1px solid transparent; border-radius: var(--r-sm); background: none;
@@ -307,6 +311,52 @@ const ROLE_SEPS: Array<[string, string]> = [
   [', ', 'A, B'], [ROLE_SEPARATOR_AND, 'A and B'], [' / ', 'A / B'], [' & ', 'A & B'],
 ]
 
+// Wording presets, labelled with examples (the export wording follows the
+// view's export language — lib/exportStrings).
+const TEAM_OPTIONS: Array<[string, string]> = [
+  ['{team_of}', 'Team of 5'], ['{team_size}', 'Team size: 5'], ['{people}', '5 people'],
+]
+const ONGOING_OPTIONS: Array<[string, string]> = [
+  ['{present}', '– Present / Nå'], ['{today}', '– Today / d.d.'], ['{ongoing}', '– Ongoing / Pågående'],
+  ['{open}', '2021 – (open)'],
+]
+
+/**
+ * A preset-or-your-own-text option: a select of presets plus Custom…, which
+ * reveals a text field. Empty is "inherit" (the view's wording for a section,
+ * the first preset for the view).
+ */
+function WordingOption({ name, title, value, presets, customSeed, defaultLabel, maxLength, onChange }: {
+  name: string
+  title: string
+  value: string | undefined
+  presets: Array<[string, string]>
+  customSeed: string
+  defaultLabel: string
+  /** The normaliser's cap for this wording (viewStyle). */
+  maxLength: number
+  onChange: (v: string | undefined) => void
+}) {
+  const preset = value === undefined ? '' : presets.some(([v]) => v === value) ? value : 'custom'
+  return (
+    <>
+      <select className="rv-part-opt" aria-label={name} title={title} value={preset}
+        onChange={(e) => {
+          const v = e.target.value
+          onChange(v === 'custom' ? customSeed : v === '' ? undefined : v)
+        }}>
+        <option value="">{defaultLabel}</option>
+        {presets.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        <option value="custom">Custom…</option>
+      </select>
+      {preset === 'custom' && (
+        <input type="text" className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
+          maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </>
+  )
+}
+
 function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
   item: ListItem
   part: ListSetting
@@ -332,11 +382,25 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
       </button>
       <span className="rv-part-name">{name}</span>
       {item.option === 'date_format' && (
-        <select className="rv-part-opt" aria-label={`${name} format`} value={opts.date_format ?? ''}
-          onChange={(e) => onOption({ date_format: (e.target.value || undefined) as DateFormat | undefined })}>
-          <option value="">{defaultLabel}</option>
-          {DATE_FORMAT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
+        <>
+          <select className="rv-part-opt" aria-label={`${name} format`} value={opts.date_format ?? ''}
+            onChange={(e) => onOption({ date_format: (e.target.value || undefined) as DateFormat | undefined })}>
+            <option value="">{defaultLabel}</option>
+            {DATE_FORMAT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <WordingOption
+            name={`${name} ongoing`} title="How an ongoing end date reads"
+            value={opts.ongoing_label} presets={ONGOING_OPTIONS} customSeed="d.d." defaultLabel={defaultLabel} maxLength={24}
+            onChange={(v) => onOption({ ongoing_label: v })}
+          />
+        </>
+      )}
+      {item.option === 'team_format' && (
+        <WordingOption
+          name={`${name} wording`} title="How the team size reads — your own text uses {n} for the number"
+          value={opts.team_format} presets={TEAM_OPTIONS} customSeed="{n} konsulenter" defaultLabel={defaultLabel} maxLength={40}
+          onChange={(v) => onOption({ team_format: v })}
+        />
       )}
       {item.option === 'role_separator' && (
         <>

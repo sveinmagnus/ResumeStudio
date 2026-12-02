@@ -20,8 +20,8 @@
 import type { LocalizedString } from '../types'
 import { publicationTypeLabel } from './publicationTypes'
 import { positionTypeLabel } from './positionTypes'
-import { resolve, fmtRange, fmtDate, presentLabel, bcp47, type DateFormat } from './locales'
-import { xs, xt } from './exportStrings'
+import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from './locales'
+import { xs, xt, teamText, ongoingText } from './exportStrings'
 import { cefrLines, type CefrMap } from './cefr'
 import { exportHref, displayUrl } from './safeUrl'
 import {
@@ -67,6 +67,10 @@ export interface CatalogCtx {
    * `'{and}'` token asks for a natural list in `locale`. Absent → ', '.
    */
   roleSep?: string
+  /** Team-size wording (viewStyle.normalizeTeamFormat). Absent → "Team of 5". */
+  teamFormat?: string
+  /** Ongoing-end wording (viewStyle.normalizeOngoingLabel). Absent → "Present". */
+  ongoing?: string
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
   kq?: { tagline: boolean; short: boolean; long: boolean }
@@ -243,7 +247,7 @@ const ls = (it: AnyItem, field: string, locale: string): string =>
   resolve(it[field] as LocalizedString | undefined, locale)
 
 const range = (it: AnyItem, ctx: CatalogCtx): string =>
-  ctx.hideDates ? '' : fmtRange(it.start as YM, it.end as YM, ctx.dateFormat, ctx.locale)
+  ctx.hideDates ? '' : fmtRange(it.start as YM, it.end as YM, ctx.dateFormat, ctx.locale, ongoingText(ctx.ongoing, ctx.locale))
 
 const dateAt = (it: AnyItem, field: string, ctx: CatalogCtx): string =>
   ctx.hideDates ? '' : fmtDate(it[field] as YM, ctx.dateFormat, ctx.locale)
@@ -252,7 +256,7 @@ const dateAt = (it: AnyItem, field: string, ctx: CatalogCtx): string =>
 const rangeParts = (it: AnyItem, ctx: CatalogCtx): { start: string; end: string } => {
   if (ctx.hideDates) return { start: '', end: '' }
   const start = fmtDate(it.start as YM, ctx.dateFormat, ctx.locale)
-  const end = it.end ? fmtDate(it.end as YM, ctx.dateFormat, ctx.locale) : (start ? presentLabel(ctx.locale) : '')
+  const end = it.end ? fmtDate(it.end as YM, ctx.dateFormat, ctx.locale) : (start ? ongoingText(ctx.ongoing, ctx.locale) : '')
   return { start, end }
 }
 
@@ -419,7 +423,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         roles: projectRoles(it, ctx),
         industries: projectIndustryNames(it, locale).join(', '),
         location: countryName(it.location_country_code, locale),
-        team: it.team_size ? xt('team_of', locale, { n: it.team_size as number }) : '',
+        team: it.team_size ? teamText(ctx.teamFormat, it.team_size as number, locale) : '',
         allocation: it.percent_allocated ? xt('allocation', locale, { n: it.percent_allocated as number }) : '',
         dates: rangeValue(it, ctx),
         short: lead,

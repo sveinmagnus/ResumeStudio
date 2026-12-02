@@ -21,7 +21,7 @@
  */
 
 import type { LocalizedString } from '../types'
-import { resolve, bcp47 } from './locales'
+import { resolve, bcp47, presentLabel } from './locales'
 import { lookup } from './lookup'
 
 export type ExportStringKey =
@@ -40,6 +40,9 @@ export type ExportStringKey =
   | 'size_national'
   | 'size_global'
   | 'team_of'
+  | 'team_size'
+  | 'team_people'
+  | 'present_today'
   | 'allocation'
   | 'list_and'
 
@@ -156,6 +159,31 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     nl: 'Team van {n}', pt: 'Equipa de {n}', pl: 'Zespół {n} osób',
     fi: '{n} hengen tiimi', is: '{n} manna teymi', ru: 'Команда из {n}', uk: 'Команда з {n}',
   },
+  /** Team size, the label first — a view's "Team size: 5" choice. */
+  team_size: {
+    en: 'Team size: {n}', no: 'Teamstørrelse: {n}', se: 'Teamstorlek: {n}', dk: 'Teamstørrelse: {n}',
+    de: 'Teamgröße: {n}', fr: "Taille de l'équipe : {n}", es: 'Tamaño del equipo: {n}', it: 'Dimensione del team: {n}',
+    nl: 'Teamgrootte: {n}', pt: 'Dimensão da equipa: {n}', pl: 'Wielkość zespołu: {n}',
+    fi: 'Tiimin koko: {n}', is: 'Stærð teymis: {n}', ru: 'Размер команды: {n}', uk: 'Розмір команди: {n}',
+  },
+  /**
+   * Team size, the count first — "5 people". Where a plural would change with
+   * the number (Polish, Finnish, Russian, Ukrainian) the usual CV abbreviation
+   * stands in, which reads right for any count.
+   */
+  team_people: {
+    en: '{n} people', no: '{n} personer', se: '{n} personer', dk: '{n} personer',
+    de: '{n} Personen', fr: '{n} personnes', es: '{n} personas', it: '{n} persone',
+    nl: '{n} personen', pt: '{n} pessoas', pl: '{n} os.',
+    fi: '{n} hlö', is: '{n} manns', ru: '{n} чел.', uk: '{n} ос.',
+  },
+  /** An ongoing end date as "to this day" — "d.d." in Scandinavian CVs. */
+  present_today: {
+    en: 'Today', no: 'd.d.', se: 'd.d.', dk: 'd.d.',
+    de: 'heute', fr: "aujourd'hui", es: 'hoy', it: 'oggi',
+    nl: 'nu', pt: 'hoje', pl: 'dziś',
+    fi: 'tähän päivään', is: 'til dagsins í dag', ru: 'по сей день', uk: 'донині',
+  },
   /** The word before the last item of a list ("A, B and C") — a view's role separator. */
   list_and: {
     en: 'and', no: 'og', se: 'och', dk: 'og',
@@ -229,4 +257,40 @@ export function fmtYears(years: number, locale = 'en'): string {
     // An engine without data for this locale — `other` is always populated.
   }
   return `${years} ${unit[category] ?? unit.other}`
+}
+
+// ─── Per-view wording: team size and an ongoing end date ─────────────────────
+//
+// Both are chosen per view (on the part's row in the view editor): a PRESET
+// token, localized here for every export locale, or the user's own text. The
+// stored value is untrusted and normalised at the render boundary
+// (viewStyle.normalizeTeamFormat / normalizeOngoingLabel).
+
+/** Team-size presets. Anything else stored is the user's own text with `{n}`. */
+export const TEAM_FORMAT_PRESETS = ['{team_of}', '{team_size}', '{people}'] as const
+
+/** A project's team size, worded the way the view asked. */
+export function teamText(format: string | undefined, n: number, locale: string): string {
+  switch (format) {
+    case undefined: case '': case '{team_of}': return xt('team_of', locale, { n })
+    case '{team_size}': return xt('team_size', locale, { n })
+    case '{people}': return xt('team_people', locale, { n })
+    default:
+      // The user's own text: `{n}` marks the number; without it, the number follows.
+      return format.includes('{n}') ? format.split('{n}').join(String(n)) : `${format} ${n}`.trim()
+  }
+}
+
+/** Ongoing-end presets. `{open}` leaves the range open ("2021 –"). */
+export const ONGOING_PRESETS = ['{present}', '{today}', '{ongoing}', '{open}'] as const
+
+/** The word an ongoing date range ends with, worded the way the view asked. */
+export function ongoingText(setting: string | undefined, locale: string): string {
+  switch (setting) {
+    case undefined: case '': case '{present}': return presentLabel(locale)
+    case '{today}': return xs('present_today', locale)
+    case '{ongoing}': return xs('ongoing', locale)
+    case '{open}': return ''
+    default: return setting
+  }
 }

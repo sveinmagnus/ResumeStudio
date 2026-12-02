@@ -64,7 +64,7 @@ export interface PartDef {
   /** The only part `glue` attaches to; next to anything else it stands alone. */
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
-  option?: 'date_format' | 'role_separator' | 'tag_style'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format'
 }
 
 /** The heading anchor: which parts can stand in for an empty first one, and
@@ -102,7 +102,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'roles', label: 'Roles', kind: 'inline', slot: 'role', summary: true, option: 'role_separator' },
       { key: 'industries', label: 'Industries', kind: 'inline', summary: true },
       { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true },
-      { key: 'team', label: 'Team size', kind: 'inline', group: 'metrics', summary: true },
+      { key: 'team', label: 'Team size', kind: 'inline', group: 'metrics', summary: true, option: 'team_format' },
       { key: 'allocation', label: 'Allocation', kind: 'inline', group: 'metrics', summary: true },
       dates,
       { key: 'short', label: 'Lead-in (short description)', kind: 'lead', group: 'lead', summary: true },

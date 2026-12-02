@@ -132,3 +132,33 @@ describe('<DefaultPartsEditor>', () => {
     expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 })
+
+describe('<PartsEditor> — wording options', () => {
+  it('words the team size from a preset or the user’s own text', async () => {
+    const { onChange } = setup('projects', 'full')
+    await userEvent.selectOptions(screen.getByLabelText('Team size wording'), '{people}')
+    expect(onChange).toHaveBeenLastCalledWith({ team_format: '{people}' })
+    await userEvent.selectOptions(screen.getByLabelText('Team size wording'), 'custom')
+    expect(onChange).toHaveBeenLastCalledWith({ team_format: '{n} konsulenter' })
+  })
+
+  it('words an ongoing end date on the Dates row', async () => {
+    const { onChange } = setup('projects', 'full')
+    await userEvent.selectOptions(screen.getByLabelText('Dates ongoing'), '{today}')
+    expect(onChange).toHaveBeenLastCalledWith({ ongoing_label: '{today}' })
+  })
+
+  it('shows the custom text field for a stored custom wording', () => {
+    setup('projects', 'full', { ongoing_label: 'til nå' })
+    expect(screen.getByLabelText('Dates ongoing custom text')).toHaveValue('til nå')
+  })
+})
+
+describe('<DefaultPartsEditor> — ongoing wording', () => {
+  it('sets the view-wide ongoing wording on the Dates role', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await userEvent.selectOptions(screen.getByLabelText('Dates ongoing'), '{open}')
+    expect(onChange).toHaveBeenLastCalledWith({ ongoing_label: '{open}' })
+  })
+})

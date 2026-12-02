@@ -731,7 +731,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   if (!desc || (!desc.full && !desc.summary)) return []
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator,
+    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,

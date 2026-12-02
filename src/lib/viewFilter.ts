@@ -321,7 +321,7 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
 function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
   return {
     locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
-    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator,
+    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label,
     ...(detail ? { detail } : {}),
     kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.style.full_parts ?? undefined,

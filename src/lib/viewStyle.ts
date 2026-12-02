@@ -14,6 +14,7 @@
  * exporter (DOCX).
  */
 
+import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from './exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
@@ -317,6 +318,10 @@ export interface ResolvedSectionStyle extends ViewStyle {
   spill_fit: boolean
   /** Spill-fit steps applied to this section at render time (0 = none); never stored. */
   fit_step: number
+  /** Team-size wording (normalised; undefined = "Team of 5"). */
+  team_format?: string
+  /** Ongoing-end wording (normalised: section → view; undefined = "Present"). */
+  ongoing_label?: string
   /** Profile tag-line toggle (see SectionStyle.kq_show_tagline). The deprecated
    *  kq_show_label / kq_show_short / kq_show_long stay on SectionStyle for parse
    *  tolerance but are never resolved — label is gone (the tag line is the
@@ -355,6 +360,30 @@ export function normalizeHiddenSlots(v: unknown): ReadonlySet<SummarySlot> {
 }
 
 /** The sentinel meaning "a natural list in the export locale". */
+/**
+ * A stored team-size wording made safe: a known preset token, or the user's
+ * own text with control characters removed and its length capped; undefined
+ * (the default wording) for anything else.
+ */
+export function normalizeTeamFormat(v: unknown): string | undefined {
+  return normalizeWording(v, TEAM_FORMAT_PRESETS, 40)
+}
+
+/** A stored ongoing-end wording made safe, as `normalizeTeamFormat`. */
+export function normalizeOngoingLabel(v: unknown): string | undefined {
+  return normalizeWording(v, ONGOING_PRESETS, 24)
+}
+
+function normalizeWording(v: unknown, presets: readonly string[], max: number): string | undefined {
+  if (typeof v !== 'string') return undefined
+  if (presets.includes(v)) return v
+  const clean = Array.from(v).filter((ch) => {
+    const c = ch.charCodeAt(0)
+    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
+  }).join('').slice(0, max).trim()
+  return clean || undefined
+}
+
 export const ROLE_SEPARATOR_AND = '{and}'
 const DEFAULT_ROLE_SEPARATOR = ', '
 const ROLE_SEPARATOR_MAX = 12
@@ -584,6 +613,8 @@ export function resolveSectionStyle(
     page_break_before: section?.page_break_before === true,
     spill_fit: section?.spill_fit !== false,
     fit_step: 0,
+    team_format: normalizeTeamFormat(section?.team_format),
+    ongoing_label: normalizeOngoingLabel(section?.ongoing_label ?? view.ongoing_label),
     kq_show_tagline: section?.kq_show_tagline,
     // Without a section key there is nothing to validate the stored keys
     // against, so the safe reading is "nothing enabled" — matching the default.

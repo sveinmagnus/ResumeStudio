@@ -145,18 +145,22 @@ export function fmtDate(
   }
 }
 
-/** Format a date range. An open end renders as the localized "Present". */
+/**
+ * Format a date range. An open end renders as the localized "Present", or as
+ * `present` when the view words it differently — an empty `present` leaves the
+ * range open ("2021 –").
+ */
 export function fmtRange(
   start: { year: number; month: number | null } | null,
   end: { year: number; month: number | null } | null,
   format: DateFormat = 'month-year',
   locale = 'en',
+  present: string = presentLabel(locale),
 ): string {
   const s = fmtDate(start, format, locale)
-  const present = presentLabel(locale)
-  const e = end ? fmtDate(end, format, locale) : present
-  if (!s) return e === present ? '' : e
-  return `${s} – ${e}`
+  if (!end) return s ? (present ? `${s} – ${present}` : `${s} –`) : ''
+  const e = fmtDate(end, format, locale)
+  return s ? `${s} – ${e}` : e
 }
 
 /**

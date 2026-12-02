@@ -804,6 +804,10 @@ export interface ViewStyle {
   tabulate?: boolean
   /** View-wide default date format (default 'month-year'). */
   date_format?: DateFormat
+  /** View-wide default wording of an ongoing end date ('{present}' default,
+   *  '{today}', '{ongoing}', '{open}', or the user's own text). A section's own
+   *  choice wins. Untrusted: normalised at the render boundary. */
+  ongoing_label?: string
   /** View-wide default separator between a project's roles (default ', ');
    *  a section's own choice wins. Untrusted: normalised at the render boundary. */
   role_separator?: string
@@ -856,6 +860,11 @@ export interface SectionStyle {
    * Absent = on; only an explicit `false` turns it off.
    */
   spill_fit?: boolean
+  /** How a project's team size reads: '{team_of}' (default), '{team_size}',
+   *  '{people}', or the user's own text with `{n}` for the number. */
+  team_format?: string
+  /** This section's wording of an ongoing end date (see ViewStyle.ongoing_label). */
+  ongoing_label?: string
   /**
    * Show only starred items in THIS section, overriding the view-wide
    * `starred_only`. Lets one view list every course but only the featured
