@@ -54,6 +54,26 @@ describe('buildSwapScript (Windows)', () => {
     expect(s.contents).toContain(`-Filter '*.updater-old'`)
   })
 
+  it('treats access DENIED as a rights problem, not a lock: no retries, one elevation prompt', () => {
+    // An install under Program Files lets the user overwrite files they own
+    // but not CREATE one in the Administrators-owned folder, so every file new
+    // in a release (ResumeStudio.ico, the new .vbs shims) used to burn 20s of
+    // "retrying a lock" and then land in the warning.
+    expect(s.contents.split('\r\n')[0]).toBe(`param([string]$ElevatedList = '', [string]$GrantSid = '')`)
+    expect(s.contents).toContain('$_.Exception -is [System.UnauthorizedAccessException]')
+    expect(s.contents).toContain('$needAdmin += $rel')
+    expect(s.contents).toContain('if (-not $denied) { Start-Sleep -Milliseconds 500 }')
+    // The script re-runs itself elevated, once, for just those files…
+    expect(s.contents).toContain(`Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait`)
+    expect(s.contents).toContain(`'-File', ('"' + $PSCommandPath + '"'), '-ElevatedList'`)
+    // …granting the ORIGINAL account (by SID — the elevated process may be a
+    // different admin) Modify, so later updates don't prompt again.
+    expect(s.contents).toContain('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value')
+    expect(s.contents).toContain(`icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M')`)
+    // A declined prompt is verified by comparison, so those files still warn.
+    expect(s.contents).toContain('$a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $failed += $rel }')
+  })
+
   it('reports files it could not update instead of finishing silently', () => {
     expect(s.contents).toContain('$failed += $rel')
     expect(s.contents).toContain('could not be updated')

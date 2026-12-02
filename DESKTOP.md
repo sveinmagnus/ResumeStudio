@@ -404,6 +404,14 @@ The wait watches for processes actually running the installed `node.exe`
 moment the app exits), and a file something still holds locked is renamed aside
 so the new copy lands immediately; anything that genuinely cannot be replaced is
 named in a visible warning rather than skipped silently.
+An install under a protected folder such as `C:\Program Files` lets you
+overwrite the files you own but not create new ones, so a release that adds a
+file (the `.ico`, a new `.vbs`) needs administrator rights. Access denied is
+not treated as a lock: those files are collected, Windows asks **once** for
+permission, and the elevated step copies them and gives your account Modify
+rights on the install folder so later updates never ask again. Decline and
+those files appear in the warning; installing outside `Program Files` (for
+example under `%LOCALAPPDATA%`) avoids the question entirely.
 On Windows the relaunch uses the **no-window launcher**
 (`ResumeStudio-Windows.vbs`, falling back to its legacy `Resume Studio
 (no window).vbs` name for older trees), so after an update the app runs

@@ -393,11 +393,30 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
     // A single-quoted PowerShell literal, where '' is the escape for one quote.
     const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
     const contents = [
+      // The script re-runs ITSELF elevated (see "admin pass" below) with these
+      // set; a param block must be the script's first statement.
+      `param([string]$ElevatedList = '', [string]$GrantSid = '')`,
       `$ErrorActionPreference = 'SilentlyContinue'`,
       `$Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater'`,
       `$src = ${psLit(stagedDir)}`,
       `$dst = ${psLit(installDir)}`,
       `$stage = ${psLit(stagingVersionDir)}`,
+      // Elevated mode: copy only the listed files, then give the installing
+      // account Modify on the install folder so later updates need no prompt.
+      // The SID is passed in because the elevated process may run as a
+      // DIFFERENT (admin) account than the person who owns the install.
+      `if ($ElevatedList) {`,
+      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater (administrator)'`,
+      `  foreach ($rel in @(Get-Content -LiteralPath $ElevatedList -Encoding UTF8)) {`,
+      `    if (-not $rel) { continue }`,
+      `    $target = Join-Path $dst $rel`,
+      `    $tdir = Split-Path -Parent $target`,
+      `    if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
+      `    Copy-Item -LiteralPath (Join-Path $src $rel) -Destination $target -Force`,
+      `  }`,
+      `  if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
+      `  exit 0`,
+      `}`,
       `Write-Host ''`,
       `Write-Host '  Cartavio Resume Studio - installing update'`,
       `Write-Host '  ==========================================='`,
@@ -422,6 +441,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `$total = [Math]::Max($files.Count, 1)`,
       `$i = 0`,
       `$failed = @()`,
+      `$needAdmin = @()`,
       `foreach ($f in $files) {`,
       `  $i++`,
       `  $rel = $f.FullName.Substring($src.Length).TrimStart([char]92)`,
@@ -429,26 +449,57 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  $tdir = Split-Path -Parent $target`,
       `  if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
       `  $ok = $false`,
-      `  for ($t = 0; $t -lt 40; $t++) {`,
+      `  $denied = -not (Test-Path -LiteralPath $tdir)`,
+      `  for ($t = 0; $t -lt 40 -and -not $denied; $t++) {`,
       `    try { Copy-Item -LiteralPath $f.FullName -Destination $target -Force -ErrorAction Stop; $ok = $true; break }`,
       `    catch {`,
+      // Access DENIED is not a lock and no amount of waiting fixes it: an
+      // install under Program Files lets the user overwrite the files they
+      // own but not CREATE one in a folder owned by Administrators, so every
+      // file new in a release (ResumeStudio.ico, the new .vbs shims) used to
+      // spend 20s "retrying" and then land in the warning. Those go to the
+      // admin pass below instead.
+      `      $denied = $_.Exception -is [System.UnauthorizedAccessException]`,
       // A locked destination can still be RENAMED (Windows keeps the mapping on
       // the file, not the name) — move it aside and land the copy immediately.
       // This is what saves node.exe when a scanner or straggler holds it: the
       // plain retry loop once burned its whole budget on that file and then
       // skipped it, leaving the old binary under a new app.
       `      if ($t -eq 0 -and (Test-Path -LiteralPath $target)) {`,
-      `        try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; continue } catch {}`,
+      `        try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; $denied = $false; continue }`,
+      `        catch { $denied = $denied -and ($_.Exception -is [System.UnauthorizedAccessException]) }`,
       `      }`,
-      `      Start-Sleep -Milliseconds 500`,
+      `      if (-not $denied) { Start-Sleep -Milliseconds 500 }`,
       `    }`,
       `  }`,
-      `  if (-not $ok) { $failed += $rel }`,
+      `  if ($denied) { $needAdmin += $rel } elseif (-not $ok) { $failed += $rel }`,
       `  $fill = [int](40 * $i / $total)`,
       `  $bar = ('#' * $fill) + ('-' * (40 - $fill))`,
       `  Write-Host ([char]13 + ('  [' + $bar + '] ' + [int](100 * $i / $total) + '%  ' + $i + '/' + $total + ' files')) -NoNewline`,
       `}`,
       `Write-Host ''`,
+      // Admin pass: ONE elevation prompt for everything the user's own rights
+      // could not write, by re-running this script elevated. A declined
+      // prompt throws, and those files fall through to the warning below.
+      `if ($needAdmin.Count -gt 0) {`,
+      `  Write-Host ''`,
+      `  Write-Host ('  ' + $needAdmin.Count + ' file(s) need administrator rights (the install folder is protected).')`,
+      `  Write-Host '  Windows will ask once; your account is then allowed to update this folder,'`,
+      `  Write-Host '  so later updates will not ask again.'`,
+      `  $list = Join-Path $stage 'needs-admin.txt'`,
+      `  $needAdmin | Set-Content -LiteralPath $list -Encoding UTF8`,
+      `  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`,
+      `  try {`,
+      `    $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ErrorAction Stop -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-ElevatedList', ('"' + $list + '"'), '-GrantSid', $sid`,
+      `  } catch { Write-Host '  Administrator rights were not granted.' }`,
+      // Verify by comparison, not by the child's exit code: Copy-Item keeps the
+      // source's timestamp, so length + mtime equal means the copy landed.
+      `  foreach ($rel in $needAdmin) {`,
+      `    $a = Get-Item -LiteralPath (Join-Path $src $rel)`,
+      `    $b = Get-Item -LiteralPath (Join-Path $dst $rel)`,
+      `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $failed += $rel }`,
+      `  }`,
+      `}`,
       `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
       // A file that never copied is a PARTIAL install — say so instead of
       // closing over it. The window stays up long enough to be read.
