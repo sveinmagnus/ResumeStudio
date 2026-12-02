@@ -51,7 +51,7 @@ export {
   buildViewSections, normalizeViewSections, reorderViewSections,
 } from './viewSectionPlan'
 import { lookup } from './lookup'
-import { homeCountryCode, withHomeCountry } from './countries'
+import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from './countries'
 
 /**
  * Redact a person's name to initials: "Kari Nordmann" → "K. N.". Used for
@@ -195,9 +195,15 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
         !!c && !c.disabled && !excluded.has(c.id) && (!starredOnly || !!c.starred))
   }
 
-  // A project with no country of its own was done from home: the copies take
-  // the home country so a view's Location option prints one for every project.
-  filtered.projects = withHomeCountry(filtered.projects, homeCountryCode(store.resume?.place_of_residence))
+  // An item with no country of its own is taken to be at home: the copies take
+  // the home country, so a view's Country part prints one for every item — or,
+  // when the section asks, only the countries that are NOT home.
+  const home = homeCountryCode(store.resume?.place_of_residence)
+  const countryDisplay = (key: string) => normalizeCountryDisplay(
+    view.sections.find((s) => s.key === key)?.style?.country_display)
+  filtered.projects = applyCountryDisplay(filtered.projects, home, countryDisplay('projects'))
+  filtered.work_experiences = applyCountryDisplay(filtered.work_experiences, home, countryDisplay('work_experiences'))
+  filtered.educations = applyCountryDisplay(filtered.educations, home, countryDisplay('educations'))
 
   // View-wide anonymization (F5): rewrite the filtered COPIES so both render
   // paths (and the live preview) pick it up without per-renderer logic. The

@@ -22,13 +22,14 @@ interface ListItem {
   /** A summary's short description may sit on line one, trailing it. */
   lead?: boolean
   boldable: boolean
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
 }
 interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean }
 /** The style fields a row's option reads and writes. */
 interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
   team_format?: string; ongoing_label?: string
+  country_display?: 'always' | 'foreign'
 }
 
 /**
@@ -394,6 +395,14 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
             onChange={(v) => onOption({ ongoing_label: v })}
           />
         </>
+      )}
+      {item.option === 'country_display' && (
+        <select className="rv-part-opt" aria-label={`${name} shown`} value={opts.country_display ?? ''}
+          title="Print every country, or only those that are not your home country (Place of residence)"
+          onChange={(e) => onOption({ country_display: e.target.value === 'foreign' ? 'foreign' : undefined })}>
+          <option value="">Always</option>
+          <option value="foreign">Only if not home country</option>
+        </select>
       )}
       {item.option === 'team_format' && (
         <WordingOption

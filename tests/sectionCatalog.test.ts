@@ -972,12 +972,12 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
     ['work_experiences', {
       employer: { en: 'Acme' }, role_title: { en: 'Architect' }, long_description: { en: '<p>Did work</p>' },
       employment_type: 'permanent', company_size_local: '~50', company_size_national: '200',
-      company_size_global: '40,000', company_url: 'https://acme',
+      company_size_global: '40,000', company_url: 'https://acme', location_country_code: 'SE',
       start: { year: 2020, month: 1 }, end: null,
     }],
     ['educations', {
       school: { en: 'NTNU' }, degree: { en: 'MSc' }, description: { en: 'Studied' }, grade: 'A',
-      exchange: true, start: { year: 2010, month: 8 }, end: { year: 2013, month: 6 },
+      exchange: true, location_country_code: 'CH', start: { year: 2010, month: 8 }, end: { year: 2013, month: 6 },
     }],
     ['certifications', {
       name: { en: 'AWS SA' }, organiser: { en: 'AWS' }, description: {},

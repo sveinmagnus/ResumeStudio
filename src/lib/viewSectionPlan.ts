@@ -33,7 +33,7 @@ import { SECTIONS } from './sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from './sectionSort'
 import { lookup } from './lookup'
-import { homeCountryCode, withHomeCountry } from './countries'
+import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from './countries'
 
 // ─── Which sections can appear in a view ─────────────────────────────────────
 
@@ -122,9 +122,10 @@ export function reorderViewSections(sections: ViewSection[], key: string, dir: '
  */
 export function promotedProjectItems(store: ResumeStore, view: ResumeView): unknown[] {
   const excluded = new Set(view.excluded_item_ids)
-  const items = withHomeCountry(
+  const items = applyCountryDisplay(
     store.projects.filter((p) => !p.disabled && !excluded.has(p.id) && p.starred),
     homeCountryCode(store.resume?.place_of_residence),
+    normalizeCountryDisplay(view.sections.find((s) => s.key === 'promoted_projects')?.style?.country_display),
   )
   // These derive from the RAW store, bypassing applyView, so the view-wide
   // anonymization and the home-country default have to be applied here too.

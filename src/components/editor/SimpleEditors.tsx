@@ -5,6 +5,7 @@ import { DualField } from '../ui/DualField'
 import { RichField } from '../ui/RichField'
 import { TextField, DateField } from '../ui/Fields'
 import { EditorCard, FieldRow } from '../ui/EditorCard'
+import { CountryField } from '../ui/CountryField'
 import { SortableList } from '../ui/SortableList'
 import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
@@ -150,7 +151,10 @@ export function WorkEditor() {
           <ShortDescriptionField section="work_experiences" id={w.id} item={w} value={w.short_description} from={w.long_description} />
           <RoleTypeLinks roleIds={w.role_ids} hint="— the general role held, for summarising experience across positions (independent of the title above)"
             onChange={(ids) => updateItem('work_experiences', w.id, { role_ids: ids })} />
-          <TextField label="Company URL" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} placeholder="https://…" />
+          <FieldRow>
+            <TextField label="Company URL" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} placeholder="https://…" />
+            <CountryField value={w.location_country_code} onChange={(v) => updateItem('work_experiences', w.id, { location_country_code: v })} />
+          </FieldRow>
           <FieldRow>
             <TextField label="Headcount — local company" value={w.company_size_local || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_size_local: v })} placeholder="e.g. ~50" />
             <TextField label="National / regional division" value={w.company_size_national || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_size_national: v })} placeholder="e.g. 1,200" />
@@ -306,6 +310,7 @@ export function EducationEditor() {
             <DateField label="Start" value={e.start} onChange={(v) => updateItem('educations', e.id, { start: v })} />
             <DateField label="End" value={e.end} onChange={(v) => updateItem('educations', e.id, { end: v })} allowOngoing />
             <TextField label="Grade / result" value={e.grade || ''} onChange={(v) => updateItem('educations', e.id, { grade: v })} />
+            <CountryField value={e.location_country_code} onChange={(v) => updateItem('educations', e.id, { location_country_code: v })} />
           </FieldRow>
           <label className="check-row">
             <input type="checkbox" checked={e.exchange} onChange={(ev) => updateItem('educations', e.id, { exchange: ev.target.checked })} />

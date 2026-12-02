@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useSortedItems } from '../../store/useSortedItems'
 import { suggestSkillNames } from '../../lib/skillTaxonomy'
@@ -10,6 +10,7 @@ import { SortableList } from '../ui/SortableList'
 import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
 import { Autocomplete } from '../ui/Autocomplete'
+import { CountryField } from '../ui/CountryField'
 import { SkillTranslationPopover } from './RegistryEditors'
 import { TranslationPopover } from '../ui/TranslationPopover'
 import { effectiveSkillCategory, categoryNameIndex } from '../../lib/skillCategorize'
@@ -26,7 +27,6 @@ import {
 } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
 import { richToPlain } from '../../lib/richText'
-import { countryOptions, homeCountryCode } from '../../lib/countries'
 import { DebriefModal } from './DebriefModal'
 import type { Project, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
@@ -682,46 +682,6 @@ function ProjectSkillChip({ ps, onRemove }: { ps: ProjectSkill; onRemove: () => 
   )
 }
 
-/**
- * The country the engagement took place in, as a searchable picker. Unset means
- * "from home": it shows, and exports as, the country named in the header's
- * Place of residence, so most projects need nothing picked at all. Only a
- * view with the Location option on prints it.
- */
-function CountryField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  const primaryLocale = useStore((st) => st.primaryLocale)
-  const residence = useStore((st) => st.data.resume?.place_of_residence)
-  const options = useMemo(() => countryOptions(primaryLocale), [primaryLocale])
-  const home = homeCountryCode(residence)
-  const nameOf = (code: string) => options.find((o) => o.code === code.toUpperCase())?.name ?? code
-  const current = (value ?? '').trim()
-  const homeLabel = home ? `${nameOf(home)} (home)` : ''
-  const shown = current ? nameOf(current) : homeLabel
-  const picks = [
-    ...(home ? [{ id: '', label: homeLabel, sublabel: 'From Place of residence' }] : []),
-    ...options.map((o) => ({ id: o.code, label: o.name })),
-  ]
-  return (
-    <div className="pf-wrap pj-country">
-      <span className="pf-label" aria-hidden="true">Country</span>
-      <Autocomplete
-        key={`${current}|${homeLabel}`}
-        options={picks}
-        onPick={(id) => onChange(id || null)}
-        initialQuery={shown}
-        selectOnFocus
-        clearOnPick={false}
-        maxResults={300}
-        ariaLabel="Country"
-        placeholder="Search a country…"
-      />
-      {!current && !home && (
-        <span className="pj-country-home">Add a country to Place of residence to set a home default.</span>
-      )}
-    </div>
-  )
-}
-
 function PaneStyles() {
   return (
     <style>{`
@@ -747,8 +707,6 @@ function PaneStyles() {
       .pill-search .ac-input { min-width: 0; }
       /* The popover may outgrow the short search box it hangs from. */
       .pill-search .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(24rem, 80vw); }
-      .pj-country .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(22rem, 80vw); }
-      .pj-country-home { display: block; margin-top: 3px; font-size: 11px; color: var(--ink-faint); }
     `}</style>
   )
 }

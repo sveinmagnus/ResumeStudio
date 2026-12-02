@@ -95,13 +95,37 @@ export function homeCountryCode(placeOfResidence: LocalizedString | null | undef
 }
 
 /**
- * Projects with no country of their own take the home country — applied on
- * the export copies (like view anonymization), never written back, so a change
- * of residence moves every unset project with it.
+ * Items with no country of their own take the home country — applied on the
+ * export copies (like view anonymization), never written back, so a change of
+ * residence moves every unset item with it.
  */
-export function withHomeCountry<T extends { location_country_code: string | null }>(
-  projects: readonly T[], home: string | null,
+export function withHomeCountry<T extends { location_country_code?: string | null }>(
+  items: readonly T[], home: string | null,
 ): T[] {
-  if (!home) return [...projects]
-  return projects.map((p) => (p.location_country_code ? p : { ...p, location_country_code: home }))
+  if (!home) return [...items]
+  return items.map((p) => (p.location_country_code ? p : { ...p, location_country_code: home }))
+}
+
+/** When a section prints an item's country. */
+export type CountryDisplay = 'always' | 'foreign'
+
+/** A stored `country_display` made safe: anything but 'foreign' is 'always'. */
+export function normalizeCountryDisplay(v: unknown): CountryDisplay {
+  return v === 'foreign' ? 'foreign' : 'always'
+}
+
+/**
+ * The export copies' countries as the section asked: every item's (the home
+ * country standing in for an unset one), or — 'foreign' — only those that are
+ * NOT the home country, which a CV usually leaves unsaid. With no home country
+ * known there is nothing to compare against, so every set country shows.
+ */
+export function applyCountryDisplay<T extends { location_country_code?: string | null }>(
+  items: readonly T[], home: string | null, mode: CountryDisplay,
+): T[] {
+  const filled = withHomeCountry(items, home)
+  if (mode !== 'foreign' || !home) return filled
+  return filled.map((p) => (p.location_country_code?.toUpperCase() === home.toUpperCase()
+    ? { ...p, location_country_code: null }
+    : p))
 }

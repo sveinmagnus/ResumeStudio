@@ -162,3 +162,14 @@ describe('<DefaultPartsEditor> — ongoing wording', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ongoing_label: '{open}' })
   })
 })
+
+describe('<PartsEditor> — country', () => {
+  it('offers the employment country, and printing it only outside the home country', async () => {
+    const { onChange } = setup('work_experiences', 'full')
+    expect(screen.getByRole('button', { name: 'Hide Country' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.selectOptions(screen.getByLabelText('Country shown'), 'foreign')
+    expect(onChange).toHaveBeenLastCalledWith({ country_display: 'foreign' })
+    await userEvent.selectOptions(screen.getByLabelText('Country shown'), '')
+    expect(onChange).toHaveBeenLastCalledWith({ country_display: undefined })
+  })
+})

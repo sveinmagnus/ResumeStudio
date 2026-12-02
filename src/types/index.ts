@@ -420,6 +420,9 @@ export interface WorkExperience {
   /** Descriptive headcount of the global group (free text, e.g. "40,000"). Additive (shape v7). */
   company_size_global?: string | null
   company_url: string | null
+  /** ISO 3166 country of the employment; absent/null = home (Place of
+   *  residence), as on a project. Additive/optional. */
+  location_country_code?: string | null
   start: YearMonth | null
   end: YearMonth | null
   /**
@@ -446,6 +449,9 @@ export interface Education {
   short_description?: LocalizedString
   grade: string | null
   exchange: boolean
+  /** ISO 3166 country of the school; absent/null = home (Place of residence).
+   *  Additive/optional. */
+  location_country_code?: string | null
   start: YearMonth | null
   end: YearMonth | null
   sort_order: number
@@ -865,6 +871,9 @@ export interface SectionStyle {
   team_format?: string
   /** This section's wording of an ongoing end date (see ViewStyle.ongoing_label). */
   ongoing_label?: string
+  /** When an item's country prints: 'always' (default) or only when it is
+   *  not the home country ('foreign'). Untrusted: normalised at the boundary. */
+  country_display?: 'always' | 'foreign'
   /**
    * Show only starred items in THIS section, overriding the view-wide
    * `starred_only`. Lets one view list every course but only the featured

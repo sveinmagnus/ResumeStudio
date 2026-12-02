@@ -21,8 +21,8 @@ describe('SECTION_EXTRAS', () => {
     )
     expect(keys).toEqual({
       projects: ['lead', 'metrics', 'highlights', 'links', 'location'],
-      work_experiences: ['employment_type', 'company_size', 'links'],
-      educations: ['grade', 'exchange'],
+      work_experiences: ['employment_type', 'company_size', 'links', 'location'],
+      educations: ['grade', 'exchange', 'location'],
       certifications: ['expiry', 'links'],
       presentations: ['links'],
       publications: ['links'],
@@ -48,7 +48,7 @@ describe('SECTION_EXTRAS', () => {
 
 describe('extrasFor', () => {
   it('returns the declared groups for a section that has them', () => {
-    expect(extrasFor('educations').map((g) => g.key)).toEqual(['grade', 'exchange'])
+    expect(extrasFor('educations').map((g) => g.key)).toEqual(['grade', 'exchange', 'location'])
   })
 
   it('returns nothing for a section that declares none', () => {

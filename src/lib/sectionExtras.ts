@@ -46,10 +46,12 @@ export const SECTION_EXTRAS: Record<string, ExtraGroup[]> = {
     { key: 'employment_type', label: 'Employment type', hint: 'Permanent, contract, freelance…' },
     { key: 'company_size', label: 'Company size', hint: 'Local, national and global headcount' },
     { key: 'links', label: 'Links', hint: 'Company website' },
+    { key: 'location', label: 'Location', hint: 'The employer’s country' },
   ],
   educations: [
     { key: 'grade', label: 'Grade', hint: 'The grade or classification achieved' },
     { key: 'exchange', label: 'Study abroad', hint: 'Marks an exchange programme' },
+    { key: 'location', label: 'Location', hint: 'The school’s country' },
   ],
   certifications: [
     { key: 'expiry', label: 'Expiry date', hint: 'When the certification lapses' },

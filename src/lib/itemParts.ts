@@ -64,7 +64,7 @@ export interface PartDef {
   /** The only part `glue` attaches to; next to anything else it stands alone. */
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
 }
 
 /** The heading anchor: which parts can stand in for an empty first one, and
@@ -101,7 +101,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'customer', label: 'Client', kind: 'inline', slot: 'org', summary: true },
       { key: 'roles', label: 'Roles', kind: 'inline', slot: 'role', summary: true, option: 'role_separator' },
       { key: 'industries', label: 'Industries', kind: 'inline', summary: true },
-      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
       { key: 'team', label: 'Team size', kind: 'inline', group: 'metrics', summary: true, option: 'team_format' },
       { key: 'allocation', label: 'Allocation', kind: 'inline', group: 'metrics', summary: true },
       dates,
@@ -119,6 +119,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'employer', label: 'Employer', kind: 'inline', head: true, slot: 'org', summary: true },
       { key: 'title', label: 'Position title', kind: 'inline', slot: 'title', summary: true },
       { key: 'employment_type', label: 'Employment type', kind: 'inline', group: 'employment_type', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
       dates,
       short(),
       description(),
@@ -133,6 +134,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'school', label: 'School', kind: 'inline', head: true, slot: 'org', summary: true },
       { key: 'degree', label: 'Degree', kind: 'inline', slot: 'title', summary: true },
       { key: 'exchange', label: 'Study abroad', kind: 'inline', group: 'exchange', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
       dates,
       short(),
       description(),
