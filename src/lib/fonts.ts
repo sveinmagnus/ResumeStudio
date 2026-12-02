@@ -81,9 +81,9 @@ export function resolveFontId(value: string | null | undefined, globalDefault: s
 }
 
 /** Install info for a font that may not be present on the reader's machine. */
-export function fontInstallInfo(id: string): { label: string; url: string } | null {
+export function fontInstallInfo(id: string): { label: string; url: string; family: string } | null {
   const f = BY_ID.get(id)
-  return f?.installUrl ? { label: f.label, url: f.installUrl } : null
+  return f?.installUrl ? { label: f.label, url: f.installUrl, family: f.docxName } : null
 }
 
 /** Options for a font `<select>`, grouped by category then alphabetised. */

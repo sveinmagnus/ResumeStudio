@@ -9,7 +9,8 @@ import { Download, Type, Archive, Loader2 } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { downloadBackup } from '../../lib/backup'
 import { api, UnauthorizedError } from '../../lib/api'
-import { fontOptions, fontInstallInfo, type GlobalFonts } from '../../lib/fonts'
+import { fontOptions, type GlobalFonts } from '../../lib/fonts'
+import { neededFontInstalls } from '../../lib/fontDetect'
 import { getDefaultFonts, setDefaultFonts } from '../../lib/appPrefs'
 
 /**
@@ -97,9 +98,8 @@ export function DefaultFontsSection() {
     // Persists to appPrefs AND notifies any open preview panes.
     setDefaultFonts(next)
   }
-  const seen = new Set<string>()
-  const installs = [fontInstallInfo(fonts.heading), fontInstallInfo(fonts.body)]
-    .filter((x): x is { label: string; url: string } => !!x && !seen.has(x.url) && (seen.add(x.url), true))
+  // Only for a font this computer doesn't already have (lib/fontDetect).
+  const installs = neededFontInstalls([fonts.heading, fonts.body])
   return (
     <section className="sm-sec">
       <div className="sm-sec-head"><Type size={15} /> Default fonts</div>

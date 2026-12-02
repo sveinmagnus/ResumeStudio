@@ -1,5 +1,6 @@
 import { DEFAULT_VIEW_STYLE } from '../../../lib/viewStyle'
-import { fontOptions, fontInstallInfo } from '../../../lib/fonts'
+import { fontOptions } from '../../../lib/fonts'
+import { neededFontInstalls } from '../../../lib/fontDetect'
 import { getDefaultFonts } from '../../../lib/appPrefs'
 import type { ViewStyle, Density, BodySize, PageMargin, DividerStyle, BulletStyle, SortMode } from '../../../types'
 import { SORT_LABELS } from '../../../lib/sectionSort'
@@ -173,11 +174,8 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
         // Offer to install the chosen fonts that aren't guaranteed on the
         // machine, so Word (and the reader's copy) matches the preview.
         const g = getDefaultFonts()
-        const ids = [effectiveFont(style.heading_font, g.heading), effectiveFont(style.body_font, g.body)]
-        const seen = new Set<string>()
-        const installs = ids
-          .map((id) => fontInstallInfo(id))
-          .filter((x): x is { label: string; url: string } => !!x && !seen.has(x.url) && (seen.add(x.url), true))
+        // Only for a font this computer doesn't already have (lib/fontDetect).
+        const installs = neededFontInstalls([effectiveFont(style.heading_font, g.heading), effectiveFont(style.body_font, g.body)])
         if (!installs.length) return null
         return (
           <p className="rv-vs-fonthint">

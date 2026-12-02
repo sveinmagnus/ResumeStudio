@@ -406,7 +406,9 @@ src/
 │   │     measured on the real PDF layout, the same steps handed to HTML + Word),
 │   sortPrefs (the section sort mode, persisted per resume in localStorage —
 │     a DISPLAY preference, so never in `data`; see §7),
-│   │   exportFilename, fonts (catalog + pdfFont mapping) + appPrefs (app-wide
+│   │   exportFilename, fonts (catalog + pdfFont mapping) + fontDetect (is a font
+│   │     installed HERE — measured in a blank iframe; hides an install link only
+│   │     when sure) + appPrefs (app-wide
 │   │   default fonts, localStorage), viewTemplates, viewTailor (BYO-LLM),
 │   │   skillMatrix, showcase (showcaseGroups), anonCheck
 │   │ — skills/taxonomy: skillTaxonomy (Quadim lazy JSON), skillNormalize (imports only),
