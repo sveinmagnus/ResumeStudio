@@ -1576,6 +1576,11 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
       attributionMeta: [],
       titleStyle: 'body',
       spacingBefore: 60,
+      // What the part list adds: no per-part bold anywhere, the one block it
+      // has, and the classic placement of a (missing) date and details line.
+      metaBold: [],
+      blockOrder: ['body'],
+      metaFirst: false,
     })
   })
 })
@@ -1587,15 +1592,15 @@ describe('SECTION_CATALOG — the single-date slot', () => {
     // certification / publication row.
     const award = SECTION_CATALOG.honor_awards.summary!(
       item({ name: { en: 'Best paper' }, date: { year: 2021, month: 5 } }) as never, html)!
-    expect(award.parts).toContainEqual({ key: 'date', value: expect.stringContaining('2021') })
+    expect(award.parts).toContainEqual(expect.objectContaining({ key: 'date', value: expect.stringContaining('2021') }))
 
     const cert = SECTION_CATALOG.certifications.summary!(
       item({ name: { en: 'AWS SA' }, issued: { year: 2019, month: 3 } }) as never, html)!
-    expect(cert.parts).toContainEqual({ key: 'date', value: expect.stringContaining('2019') })
+    expect(cert.parts).toContainEqual(expect.objectContaining({ key: 'date', value: expect.stringContaining('2019') }))
 
     const rec = SECTION_CATALOG.recommendations.summary!(
       item({ recommender_name: 'Jane Boss', date: { year: 2018, month: 1 } }) as never, html)!
-    expect(rec.parts).toContainEqual({ key: 'date', value: expect.stringContaining('2018') })
+    expect(rec.parts).toContainEqual(expect.objectContaining({ key: 'date', value: expect.stringContaining('2018') }))
   })
 })
 

@@ -900,6 +900,18 @@ export interface SectionStyle {
    */
   hidden_slots?: Array<'title' | 'role' | 'org' | 'date'>
   /**
+   * The section's item parts as this view arranges them in FULL mode — order,
+   * show/hide, bold and the fold (`head` = in the heading row). Absent: the
+   * list is derived from the older settings, so a view saved before parts
+   * existed renders unchanged. See lib/itemParts. Untrusted-import surface,
+   * normalised against the section's parts at the render boundary.
+   */
+  full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
+  /** As `full_parts`, for summary and tabulated mode (`head` = line one). */
+  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
+  /** Full mode: draw the details line above the heading row. */
+  details_first?: boolean
+  /**
    * How a project's several roles are joined. Absent → ', '. The token
    * `'{and}'` means a natural list in the EXPORT locale ("A, B og C" /
    * "A, B and C"); anything else is literal text placed between every pair.

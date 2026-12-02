@@ -11,13 +11,13 @@
  * escaping applies. Do not repurpose these strings into an HTML context.
  */
 
-import type { ResumeStore, ResumeView, LocalizedString, FullLayout } from '../types'
+import type { ResumeStore, ResumeView, FullLayout } from '../types'
 import { localizedSectionHeading } from './sections'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
 import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink } from './sectionCatalog'
 import { displayUrl } from './safeUrl'
-import { summarySegments, fullItemLayout, type SummarySegment, type Slot } from './itemLayout'
+import { fullItemLayout, lineSegments, blockOrderOf, type SummarySegment } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from './viewStyle'
@@ -68,11 +68,9 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
-function summaryLine(
-  segments: SummarySegment[], trail: string, fmt: Format, bold: ReadonlySet<Slot>,
-): string {
+function summaryLine(segments: SummarySegment[], trail: string, fmt: Format): string {
   const body = segments
-    .map((g) => `${g.joiner}${fmt === 'markdown' && bold.has(g.slot) ? `**${g.text}**` : g.text}`)
+    .map((g) => `${g.joiner}${fmt === 'markdown' && g.bold ? `**${g.text}**` : g.text}`)
     .join('')
   if (!trail) return `- ${body}`
   return `- ${body}${body ? ' — ' : ''}${trail}`
@@ -97,8 +95,8 @@ function renderItemLines(
   // Where the date sits among the details is a view choice, and the order
   // facts are stated in survives being read as plain text — so the linear
   // exports follow the same control as the paged ones.
-  const { metaParts, metaFirst } = fullItemLayout(v, layout)
-  const metaTxt = metaParts.join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const metaTxt = metaSegs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
 
   if (v.layout === 'inline') {
     lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? ` — ${metaTxt}` : ''}`)
@@ -117,18 +115,25 @@ function renderItemLines(
   const titleLine = v.title ? [md ? `### ${v.title}` : v.title] : []
   const metaLine = metaTxt ? [md ? `*${metaTxt}*` : metaTxt] : []
   lines.push(...(metaFirst ? [...metaLine, ...titleLine] : [...titleLine, ...metaLine]))
-  if (v.plainBody) lines.push(v.plainBody)
-  lines.push(...richToLines(v.body, fmt))
-  for (const p of v.points) {
-    // A point is one bullet line: the blank separators between paragraphs
-    // collapse away when the body is folded into it.
-    const body = richToLines(p.body, 'text').filter(Boolean).join(' ')
-    const label = p.label ? (md ? `**${p.label}**: ` : `${p.label}: `) : ''
-    lines.push(`- ${label}${body}`)
+  // The blocks, in the order the view's part list put them.
+  for (const block of blockOrderOf(v)) {
+    switch (block) {
+      case 'lead': if (v.plainBody) lines.push(v.plainBody); break
+      case 'body': lines.push(...richToLines(v.body, fmt)); break
+      case 'points':
+        for (const p of v.points) {
+          // A point is one bullet line: the blank separators between paragraphs
+          // collapse away when the body is folded into it.
+          const body = richToLines(p.body, 'text').filter(Boolean).join(' ')
+          const label = p.label ? (md ? `**${p.label}**: ` : `${p.label}: `) : ''
+          lines.push(`- ${label}${body}`)
+        }
+        break
+      case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
+      case 'lines': for (const l of v.extraLines) if (l) lines.push(l); break
+      case 'links': for (const l of v.links) lines.push(linkText(l, fmt)); break
+    }
   }
-  if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`)
-  for (const l of v.extraLines) if (l) lines.push(l)
-  for (const l of v.links) lines.push(linkText(l, fmt))
 
   // Plain-text bullets: prefix the first line with the glyph and hang-indent the
   // rest so they line up under the heading. Markdown keeps its own structure
@@ -212,19 +217,23 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
-    const cctx: CatalogCtx = { locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx', extras: resolved.extras, roleSep: resolved.role_separator, kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full') }
+    const cctx: CatalogCtx = {
+      locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
+      extras: resolved.extras, roleSep: resolved.role_separator,
+      kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+      fullParts: resolved.full_parts ?? undefined,
+      summaryParts: resolved.summary_parts ?? undefined,
+    }
 
     const body: string[] = []
     for (const item of items as Array<Record<string, unknown>>) {
       if (s.detail === 'summary' && !desc.alwaysFull) {
         const sum = desc.summary?.(item, cctx)
         if (sum) {
-          const segments = summarySegments(sum, resolved.summary_layout, resolved.hidden_slots)
-          const short = resolve(item.short_description as LocalizedString | undefined, locale).trim()
-          const placement = short ? resolved.short_desc_line : 'off'
-          const below = placement === 'below'
-          body.push(summaryLine(segments, placement === 'inline' ? short : '', fmt, resolved.bold_slots))
-          if (below) body.push(md ? `  ${short}` : `  ${short}`)
+          const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
+          body.push(summaryLine(segments, (sum.trail ?? '').trim(), fmt))
+          const below = (sum.below ?? '').trim()
+          if (below) body.push(`  ${below}`)
         }
         continue
       }

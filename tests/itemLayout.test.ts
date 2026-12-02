@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   slotsFor, summarySegments, summaryColumns, tabulatedColumns, fullItemLayout,
-  fourSlotLayouts, summaryLayoutLabel, tabulatedShares,
+  summaryLayoutLabel, tabulatedShares,
 } from '../src/lib/itemLayout'
 import type { SummaryPart, SummaryView } from '../src/lib/sectionCatalog'
 import type { FullLayout, SummaryLayout } from '../src/types'
@@ -49,12 +49,8 @@ describe('slotsFor', () => {
     expect(slotsFor(undefined)).toEqual(def)
   })
 
-  it('offers all 24 four-slot orders, each one a real permutation', () => {
-    const all = fourSlotLayouts()
-    expect(all).toHaveLength(24)
-    expect(new Set(all).size).toBe(24)
-    for (const l of all) expect(slotsFor(l).join('-')).toBe(l)
-    expect(summaryLayoutLabel('date-title-role-org')).toBe('Date \u2192 Title \u2192 Role \u2192 Org')
+  it('labels a layout the way the picker writes it', () => {
+    expect(summaryLayoutLabel('date-title-role-org')).toBe('Date → Title → Role → Org')
   })
 })
 

@@ -77,16 +77,15 @@ function sectionConfigChips(vs: ViewSection): string[] {
   const chips: string[] = []
   if (vs.detail === 'summary') {
     // 'Tabulated' belongs to the mode button, so it never doubles as a chip.
-    if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? summaryLayoutLabel(s.summary_layout))
-    if (s.hidden_slots?.length) chips.push(`Hidden: ${s.hidden_slots.join(', ')}`)
-    if (s.short_desc_line === 'inline') chips.push('Short desc inline')
-    else if (s.short_desc_line === 'off') chips.push('No short desc')
-    if (s.bold_slots) chips.push(s.bold_slots.length ? `Bold: ${s.bold_slots.join(', ')}` : 'No bold')
+    if (s.summary_parts) chips.push('Arranged parts')
+    else if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? summaryLayoutLabel(s.summary_layout))
   } else if (vs.detail === 'full') {
-    if (s.date_position) {
+    if (s.full_parts) chips.push('Arranged parts')
+    else if (s.date_position) {
       const fl = normalizeFullLayout(s.date_position)
       chips.push(FULL_LAYOUT_LABEL.get(fl) ?? fl)
     }
+    if (s.details_first) chips.push('Details first')
   }
   if (s.hide_heading) chips.push('No heading')
   else if (s.heading_text && Object.values(s.heading_text).some((v) => (v ?? '').trim())) chips.push('Custom heading')
@@ -619,7 +618,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                     // click inside the item list / style-override / KQ-parts panel
                     // must not collapse the section.
                     if (t.closest('.rv-detail-toggle')) return
-                    if (isOpen && t.closest('.rv-secstyle, .rv-item-list, .rv-item-tools, .rv-item-empty, .rv-kq-parts')) return
+                    if (isOpen && t.closest('.rv-secstyle, .rv-item-list, .rv-item-tools, .rv-item-empty')) return
                     toggleSection(vs.key)
                   }}
                 >
@@ -674,21 +673,6 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                       is ON — the KQ parts and style overrides. */}
                   {isOpen && (
                     <>
-                      {!off && vs.key === 'key_qualifications' && (
-                        <div className="rv-kq-parts">
-                          <label className="rv-kq-part">
-                            <input
-                              type="checkbox"
-                              // Hidden by default (tag line = the resume title);
-                              // checked = hide, unchecked = show it in the body.
-                              checked={!(vs.style?.kq_show_tagline ?? false)}
-                              onChange={(e) => setSectionStyle(vs.key, { kq_show_tagline: e.target.checked ? undefined : true })}
-                            />
-                            <span>Hide tag line (shown as the resume title)</span>
-                          </label>
-                        </div>
-                      )}
-
                       {!off && (
                         <SectionStylePanel
                           sectionKey={vs.key}
@@ -699,7 +683,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                           hasStyle={hasStyle}
                           sort={vs.sort ?? 'custom'}
                           onSortChange={(m) => setSectionSort(vs.key, m)}
-                          viewSummaryLayout={viewStyle.summary_layout}
+                          viewStyle={viewStyle}
+                          alwaysFull={vs.key === 'key_qualifications'}
                         />
                       )}
 

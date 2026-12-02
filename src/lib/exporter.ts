@@ -36,7 +36,7 @@ import {
   type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, tabulatedShares, SLOT_OF,
+  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -228,8 +228,8 @@ function summaryLine(segments: SummarySegment[], trail: string, ctx: ExportCtx):
     if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
     children.push(new TextRun({
       text: g.text, size, font,
-      bold: ctx.resolved.bold_slots.has(g.slot) || undefined,
-      color: g.slot === 'title' ? undefined : SUBTLE_HEX,
+      bold: g.bold || undefined,
+      color: g.anchor ? undefined : SUBTLE_HEX,
     }))
   }
   if (trail) {
@@ -636,11 +636,11 @@ const NEWLINE = '\n'
 function tabulatedSummary(
   summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
   divider: DividerSpec,
-  bold: ReadonlySet<Slot>,
 ): Table | null {
-  const partCols = summaryColumns(summaries, layout, hidden)
-  if (!partCols.length) return null
-  const cols = tabulatedColumns(partCols)
+  const gridCols = gridColumns(summaries, layout, hidden)
+  if (!gridCols.length) return null
+  const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
+  const cols = tabulatedColumns(gridCols.map((c) => c.key))
   // Each column's width follows what it holds (see tabulatedShares).
   const pct = tabulatedShares(cols, summaries).map((f) => Math.max(1, Math.round(f * 100)))
   const size = tokens.smallFontSizePt * 2
@@ -666,7 +666,7 @@ function tabulatedSummary(
             spacing: { after: 0 },
             children: [new TextRun({
               text: line, size, font: tokens.bodyFontDocx,
-              bold: (c !== 'sep' && bold.has(SLOT_OF[c])) || undefined,
+              bold: (c !== 'sep' && bold.has(c)) || undefined,
               color: c === 'title' ? undefined : SUBTLE_HEX,
             })],
           })),
@@ -704,7 +704,13 @@ type DocBlock = Paragraph | Table
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format, target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full') }
+  const cctx: CatalogCtx = {
+    locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
+    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator,
+    kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    fullParts: ctx.resolved.full_parts ?? undefined,
+    summaryParts: ctx.resolved.summary_parts ?? undefined,
+  }
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -713,7 +719,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
       ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' }, ctx.resolved.bold_slots)
+        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     return table ? wrap(label, [table], ctx) : []
   }
@@ -725,12 +731,10 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = summarySegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        const short = L((it as Record<string, unknown>).short_description as LocalizedString | undefined, ctx.locale).trim()
-        const placement = short ? ctx.resolved.short_desc_line : 'off'
-        const below = placement === 'below'
-        out.push(summaryLine(segments, placement === 'inline' ? short : '', ctx))
-        if (below) out.push(para(short, ctx, { color: SUBTLE_HEX, after: 60 }))
+        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        out.push(summaryLine(segments, (s.trail ?? '').trim(), ctx))
+        const below = (s.below ?? '').trim()
+        if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60 }))
       }
       if (out.length) blocks.push(out)
       continue
@@ -798,8 +802,7 @@ function renderItemDocx(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaParts, metaFirst } = fullItemLayout(v, layout)
-  const metaTxt = metaParts.join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
   const head: Paragraph[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? (ctx.tokens.h3Pt + 1) * 2 : sz
@@ -812,12 +815,46 @@ function renderItemDocx(
       ],
     }))
   }
-  const metaPara = metaTxt
-    ? [para(metaTxt, ctx, { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })]
-    : []
+  const msz = ctx.tokens.bodyFontSizePt * 2
+  const metaPara = !metaSegs.length ? []
+    : !metaSegs.some((m) => m.bold)
+      ? [para(metaSegs.map((m) => m.text).join(' · '), ctx, { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })]
+      : [new Paragraph({
+      spacing: { after: 80 }, indent: bodyIndent,
+      children: metaSegs.flatMap((m, i) => [
+        ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
+        new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
+      ]),
+    })]
   out.push(...(metaFirst ? [...metaPara, ...head] : [...head, ...metaPara]))
-  if (v.plainBody) out.push(para(v.plainBody, ctx, { after: 80, indent: bodyIndent }))
-  if (v.body) out.push(...richParagraphs(v.body, ctx, { after: 100, indent: bodyIndent }))
+  // The blocks, in the order the view's part list put them.
+  for (const block of blockOrderOf(v)) {
+    switch (block) {
+      case 'lead': if (v.plainBody) out.push(para(v.plainBody, ctx, { after: 80, indent: bodyIndent })); break
+      case 'body': if (v.body) out.push(...richParagraphs(v.body, ctx, { after: 100, indent: bodyIndent })); break
+      case 'points': out.push(...pointParas(v, ctx, bodyIndent)); break
+      case 'tags': out.push(...tagParas(v, ctx, bodyIndent)); break
+      case 'lines':
+        for (const line of v.extraLines) out.push(para(line, ctx, { color: SUBTLE_HEX, after: 40, indent: bodyIndent }))
+        break
+      case 'links':
+        for (const l of v.links) {
+          out.push(new Paragraph({
+            spacing: { after: 40 }, indent: bodyIndent,
+            children: [linkRun(l, ctx, ctx.tokens.bodyFontSizePt * 2)],
+          }))
+        }
+        break
+    }
+  }
+  return out
+}
+
+/** A full item's points, one bullet paragraph each. */
+function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined): Paragraph[] {
+  const sz = ctx.tokens.bodyFontSizePt * 2
+  const font = ctx.tokens.bodyFontDocx
+  const out: Paragraph[] = []
   for (const p of v.points) {
     // A point is one bullet line: flatten every paragraph of its body into it
     // rather than dropping all but the first.
@@ -832,36 +869,31 @@ function renderItemDocx(
       ],
     }))
   }
-  if (v.tags.length) {
-    const szm = ctx.tokens.metaFontSizePt * 2
-    // Chips carry the affordance visually, so they drop the label the inline
-    // list needs — the same trade the preview makes. Word shades a RUN rather
-    // than drawing a box, so a chip is a shaded run padded with spaces.
-    const chip = tagChipHex(ctx.tokens.accentHex)
-    const children = ctx.tokens.tagStyle === 'chips'
-      ? v.tags.flatMap((t, i) => [
-        ...(i ? [new TextRun({ text: ' ', font, size: szm })] : []),
-        new TextRun({
-          text: ` ${t} `, color: ctx.tokens.accentHex, font, size: szm,
-          shading: { type: ShadingType.SOLID, fill: chip, color: 'auto' },
-        }),
-      ])
-      : [
-        ...(v.tagsLabel ? [new TextRun({ text: v.tagsLabel, italics: true, color: SUBTLE_HEX, font, size: szm })] : []),
-        new TextRun({ text: v.tags.join(', '), color: SUBTLE_HEX, font, size: szm }),
-      ]
-    out.push(new Paragraph({ spacing: { before: 60, after: 100 }, indent: bodyIndent, children }))
-  }
-  for (const line of v.extraLines) {
-    out.push(para(line, ctx, { color: SUBTLE_HEX, after: 40, indent: bodyIndent }))
-  }
-  for (const l of v.links) {
-    out.push(new Paragraph({
-      spacing: { after: 40 }, indent: bodyIndent,
-      children: [linkRun(l, ctx, ctx.tokens.bodyFontSizePt * 2)],
-    }))
-  }
   return out
+}
+
+/** A full item's tags: shaded chips, or the labelled inline list. */
+function tagParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined): Paragraph[] {
+  const font = ctx.tokens.bodyFontDocx
+  if (!v.tags.length) return []
+  const szm = ctx.tokens.metaFontSizePt * 2
+  // Chips carry the affordance visually, so they drop the label the inline
+  // list needs — the same trade the preview makes. Word shades a RUN rather
+  // than drawing a box, so a chip is a shaded run padded with spaces.
+  const chip = tagChipHex(ctx.tokens.accentHex)
+  const children = ctx.tokens.tagStyle === 'chips'
+    ? v.tags.flatMap((t, i) => [
+      ...(i ? [new TextRun({ text: ' ', font, size: szm })] : []),
+      new TextRun({
+        text: ` ${t} `, color: ctx.tokens.accentHex, font, size: szm,
+        shading: { type: ShadingType.SOLID, fill: chip, color: 'auto' },
+      }),
+    ])
+    : [
+      ...(v.tagsLabel ? [new TextRun({ text: v.tagsLabel, italics: true, color: SUBTLE_HEX, font, size: szm })] : []),
+      new TextRun({ text: v.tags.join(', '), color: SUBTLE_HEX, font, size: szm }),
+    ]
+  return [new Paragraph({ spacing: { before: 60, after: 100 }, indent: bodyIndent, children })]
 }
 
 /**

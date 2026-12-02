@@ -264,6 +264,50 @@ describe('export visual parity — every style control reaches every target', ()
     expect(await movedSection('projects', 'summary', {}, { short_desc_line: 'off' })).toEqual([...ALL])
   })
 
+  // ── The item-parts list ──────────────────────────────────────────────────
+
+  it('moves the client into the heading in every target', async () => {
+    expect(await movedSection('projects', 'full', {}, {
+      full_parts: [{ key: 'customer', show: true, head: true }, { key: 'name', show: true, head: true }],
+    })).toEqual([...ALL])
+  })
+
+  it('hides a part in every target', async () => {
+    expect(await movedSection('projects', 'full', {}, {
+      full_parts: [{ key: 'name', show: true, head: true }, { key: 'customer', show: false }],
+    })).toEqual([...ALL])
+  })
+
+  it('bolds a details-line part in every paged target', async () => {
+    expect(await movedSection('projects', 'full', {}, {
+      full_parts: [
+        { key: 'name', show: true, head: true }, { key: 'customer', show: true, bold: true },
+        { key: 'roles', show: true }, { key: 'industries', show: true }, { key: 'dates', show: true },
+        { key: 'description', show: true }, { key: 'skills', show: true },
+      ],
+    })).toEqual([...PAGED])
+  })
+
+  it('reorders the blocks in every target', async () => {
+    const base = [
+      { key: 'name', show: true, head: true }, { key: 'customer', show: true }, { key: 'roles', show: true },
+      { key: 'industries', show: true }, { key: 'dates', show: true },
+    ]
+    expect(await movedSection('projects', 'full',
+      { full_parts: [...base, { key: 'description', show: true }, { key: 'skills', show: true }] },
+      { full_parts: [...base, { key: 'skills', show: true }, { key: 'description', show: true }] },
+    )).toEqual([...ALL])
+  })
+
+  it('moves a fact to line two of a summary in every target', async () => {
+    expect(await movedSection('projects', 'summary', {}, {
+      summary_parts: [
+        { key: 'name', show: true, head: true }, { key: 'customer', show: true, head: true },
+        { key: 'dates', show: true }, { key: 'short', show: true },
+      ],
+    })).toEqual([...ALL])
+  })
+
   it('draws item bullets in every target, the ATS text included', async () => {
     expect(await moved(
       { item_bullets: false }, { item_bullets: true, bullet_style: 'arrow' },

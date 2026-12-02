@@ -228,6 +228,7 @@ export function Styles() {
       .rv-secstyle {
         margin-top: 8px; padding: 9px 11px;
         background: var(--paper-sunken); border-radius: var(--r-sm);
+        container-type: inline-size;
       }
       .rv-secstyle-header {
         display: flex; align-items: center; gap: 7px;
@@ -260,29 +261,29 @@ export function Styles() {
         background: var(--accent-wash); color: var(--accent); white-space: nowrap;
       }
       .rv-sec-config-empty { font-size: 11px; color: var(--ink-faint); font-style: italic; }
-      /* Toggles (left) | dropdowns (right). */
+      /* Item parts (left, the wider column) | section settings (right). A
+         section without parts (the skill matrix) has the right column only. */
       .rv-secstyle-body {
-        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
         gap: 10px 18px; margin-top: 10px; align-items: start;
       }
-      .rv-secstyle-toggles { display: flex; flex-direction: column; gap: 8px; }
+      .rv-secstyle-body.rv-secstyle-single { grid-template-columns: minmax(0, 1fr); max-width: 22rem; }
+      .rv-secstyle-parts { min-width: 0; }
       .rv-secstyle-selects { display: flex; flex-direction: column; gap: 8px; }
+      .rv-group-head {
+        font-size: 11px; font-weight: 600; letter-spacing: .03em;
+        text-transform: uppercase; color: var(--ink-faint);
+      }
+      .rv-group-head:not(:first-child) { margin-top: 6px; }
+      @container (max-width: 620px) {
+        .rv-secstyle-body { grid-template-columns: minmax(0, 1fr); }
+      }
       /* Checkbox sits BEFORE its label text so what's toggled is unambiguous. */
       .rv-toggle {
         display: flex; align-items: center; gap: 8px;
         font-size: 12px; color: var(--ink-soft); cursor: pointer;
       }
       .rv-toggle input[type=checkbox] { flex-shrink: 0; accent-color: var(--accent); width: 15px; height: 15px; }
-      /* Optional content groups. Every group is OFF by default, so the block
-         reads as an additive list rather than a set of switches to audit. */
-      .rv-extras { display: flex; flex-direction: column; gap: 6px; }
-      .rv-extras-head {
-        font-size: 11px; font-weight: 600; letter-spacing: 0.03em;
-        text-transform: uppercase; color: var(--ink-faint);
-      }
-      .rv-extra { align-items: flex-start; }
-      .rv-extra input[type=checkbox] { margin-top: 1px; }
-      .rv-extra em { display: block; font-style: normal; font-size: 11px; color: var(--ink-faint); }
       /* Stack the label above the control so every dropdown is the SAME width
          (the full column cell) rather than sized to its content. */
       .rv-sel {
@@ -293,31 +294,7 @@ export function Styles() {
         width: 100%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
         border-radius: var(--r-sm); background: var(--paper);
       }
-      .rv-sel .rv-sep-input {
-        width: 100%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
-        border-radius: var(--r-sm); background: var(--paper); margin-top: 3px;
-      }
-      /* Bold slots: three checkboxes on one row under their legend. */
-      .rv-bold {
-        display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
-        margin: 0; padding: 0; border: none; min-width: 0;
-      }
-      .rv-bold legend { font-size: 12px; color: var(--ink-soft); padding: 0; margin-bottom: 3px; width: 100%; }
       .rv-secstyle-heading { margin-top: 12px; }
-
-      /* Professional-summary "show parts" — a core, always-visible control row. */
-      .rv-kq-parts {
-        display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
-        margin: 10px 0 4px; padding: 9px 12px;
-        background: var(--accent-wash); border: 1px solid var(--secondary-line);
-        border-radius: var(--r-sm);
-      }
-      .rv-kq-parts-label {
-        font-size: 11px; font-weight: 700; letter-spacing: .07em;
-        text-transform: uppercase; color: var(--accent);
-      }
-      .rv-kq-part { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
-      .rv-kq-part input { accent-color: var(--accent); width: 15px; height: 15px; flex-shrink: 0; }
 
       /* ── View styling block ── */
       .rv-vs-grid {

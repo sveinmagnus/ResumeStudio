@@ -35,7 +35,7 @@ import {
   type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
-  summarySegments, fullItemLayout, summaryColumns, tabulatedColumns, tabulatedShares, SLOT_OF,
+  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -173,16 +173,14 @@ function linkNode(l: ItemLink): PdfNode {
   return { text: l.text, link: l.href, color: SUBTLE, decoration: 'underline' }
 }
 
-function summaryLine(
-  segments: SummarySegment[], trail: string, tokens: StyleTokens, bold: ReadonlySet<Slot>,
-): PdfNode {
+function summaryLine(segments: SummarySegment[], trail: string, tokens: StyleTokens): PdfNode {
   const runs: PdfNode[] = []
   for (const g of segments) {
     if (g.joiner) runs.push({ text: g.joiner })
     runs.push({
       text: g.text,
-      ...(bold.has(g.slot) ? { bold: true } : {}),
-      ...(g.slot === 'title' ? {} : { color: SUBTLE }),
+      ...(g.bold ? { bold: true } : {}),
+      ...(g.anchor ? {} : { color: SUBTLE }),
     })
   }
   if (trail) runs.push({ text: `${runs.length ? ' — ' : ''}${trail}`, color: SUBTLE })
@@ -221,8 +219,7 @@ function renderItemPdf(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaParts, metaFirst } = fullItemLayout(v, layout)
-  const metaTxt = metaParts.join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
   const head: PdfNode[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? tokens.h3Pt + 1 : fs
@@ -231,10 +228,37 @@ function renderItemPdf(
       margin: [0, v.spacingBefore ? twip(v.spacingBefore) : 0, 0, 3] as Margin,
     })
   }
-  const metaNode = metaTxt ? [para(metaTxt, tokens, { italics: true, color: SUBTLE, bottom: 5 })] : []
+  const metaNode: PdfNode[] = !metaSegs.length ? []
+    : !metaSegs.some((m) => m.bold)
+      ? [para(metaSegs.map((m) => m.text).join(' · '), tokens, { italics: true, color: SUBTLE, bottom: 5 })]
+      : [{
+      text: metaSegs.flatMap((m, i) => [
+        ...(i ? [{ text: ' · ' }] : []),
+        { text: m.text, ...(m.bold ? { bold: true } : {}) },
+      ]),
+      italics: true, color: SUBTLE, fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 5] as Margin,
+    }]
   out.push(...(metaFirst ? [...metaNode, ...head] : [...head, ...metaNode]))
-  if (v.plainBody) out.push(para(v.plainBody, tokens, { bottom: 5 }))
-  if (v.body) out.push(...richToPdf(v.body, tokens, { bottom: 6 }))
+  // The blocks, in the order the view's part list put them.
+  for (const block of blockOrderOf(v)) {
+    switch (block) {
+      case 'lead': if (v.plainBody) out.push(para(v.plainBody, tokens, { bottom: 5 })); break
+      case 'body': if (v.body) out.push(...richToPdf(v.body, tokens, { bottom: 6 })); break
+      case 'points': out.push(...pointNodes(v, tokens)); break
+      case 'tags': out.push(...tagNodes(v, tokens)); break
+      case 'lines': for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 })); break
+      case 'links':
+        for (const l of v.links) out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
+        break
+    }
+  }
+  return finishItem(out, bullet, tokens)
+}
+
+/** A full item's points, one bullet line each. */
+function pointNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
+  const fs = tokens.bodyFontSizePt
+  const out: PdfNode[] = []
   for (const p of v.points) {
     // A point is one bullet line — flatten every paragraph of its body into it.
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [
@@ -246,6 +270,12 @@ function renderItemPdf(
     line.push(...runs)
     out.push({ text: line, fontSize: fs, color: INK, margin: [0, 0, 0, 4] as Margin })
   }
+  return out
+}
+
+/** A full item's tags: filled chips, or the labelled inline list. */
+function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
+  const out: PdfNode[] = []
   if (v.tags.length) {
     // Chips carry the affordance visually, so they drop the label the inline
     // list needs — the same trade the preview makes. pdfmake has no box around
@@ -261,11 +291,12 @@ function renderItemPdf(
       ]
     out.push({ text: runs, color: SUBTLE, fontSize: tokens.metaFontSizePt, margin: [0, 3, 0, 6] as Margin })
   }
-  for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 }))
-  for (const l of v.links) {
-    out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
-  }
+  return out
+}
 
+/** Wrap a default-layout item's nodes in the bullet column when the view asks. */
+function finishItem(out: PdfNode[], bullet: string | null, tokens: StyleTokens): PdfNode[] {
+  const fs = tokens.bodyFontSizePt
   // Item bullets (opt-in): a two-column row places the glyph in a fixed left
   // column and stacks the content in the flexible right column, so every line
   // aligns under the heading (a hanging indent). Default layout only — the
@@ -325,11 +356,11 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
 function tabulatedSummary(
   summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
   divider: DividerSpec,
-  bold: ReadonlySet<Slot>,
 ): PdfNode | null {
-  const partCols = summaryColumns(summaries, layout, hidden)
-  if (!partCols.length) return null
-  const cols = tabulatedColumns(partCols)
+  const gridCols = gridColumns(summaries, layout, hidden)
+  if (!gridCols.length) return null
+  const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
+  const cols = tabulatedColumns(gridCols.map((c) => c.key))
   const body = summaries.map((sum) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
     return cols.map((c): PdfNode => {
@@ -339,7 +370,7 @@ function tabulatedSummary(
       const text = map.get(c) ?? ''
       return {
         text, fontSize: tokens.smallFontSizePt,
-        ...(bold.has(SLOT_OF[c]) ? { bold: true } : {}),
+        ...(bold.has(c) ? { bold: true } : {}),
         ...(c === 'title' ? {} : { color: SUBTLE }),
       }
     })
@@ -374,6 +405,8 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
     target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    fullParts: ctx.resolved.full_parts ?? undefined,
+    summaryParts: ctx.resolved.summary_parts ?? undefined,
   }
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
@@ -383,7 +416,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
       ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' }, ctx.resolved.bold_slots)
+        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     if (!table) return []
     return ctx.resolved.hide_heading
@@ -398,12 +431,10 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = summarySegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        const short = L((it as Record<string, unknown>).short_description as LocalizedString | undefined, ctx.locale).trim()
-        const placement = short ? ctx.resolved.short_desc_line : 'off'
-        const below = placement === 'below'
-        body.push(summaryLine(segments, placement === 'inline' ? short : '', ctx.tokens, ctx.resolved.bold_slots))
-        if (below) body.push(para(short, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        body.push(summaryLine(segments, (s.trail ?? '').trim(), ctx.tokens))
+        const below = (s.below ?? '').trim()
+        if (below) body.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
       }
       if (body.length) blocks.push(body)
       continue

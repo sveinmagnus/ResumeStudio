@@ -26,6 +26,7 @@ import {
 import { PARA_GAP_LINES, paraGapEm } from './richText'
 import { normalizeExtras, NO_EXTRAS } from './sectionExtras'
 import { lookup } from './lookup'
+import { resolveParts, type PartLayout } from './itemParts'
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
 
@@ -281,6 +282,11 @@ export interface ResolvedSectionStyle extends ViewStyle {
   hidden_slots: ReadonlySet<SummarySlot>
   /** Joiner between a project's roles (sanitised; '{and}' = localized list). */
   role_separator: string
+  /** The section's item parts in full mode (lib/itemParts), or null for a
+   *  section without parts (the skill matrix). */
+  full_parts: PartLayout | null
+  /** The section's item parts in summary / tabulated mode. */
+  summary_parts: PartLayout | null
   /** Show the section icon before its heading (resolved: section → view → false). */
   show_icon: boolean
   /** Profile tag-line toggle (see SectionStyle.kq_show_tagline). The deprecated
@@ -525,7 +531,7 @@ export function resolveSectionStyle(
     page_margin: view.page_margin,
     tag_style: section?.tag_style ?? view.tag_style,
   }
-  return {
+  const resolved: ResolvedSectionStyle = {
     ...merged,
     // Divider: section override → view-wide default → on/'line'.
     item_divider: section?.item_divider ?? view.item_divider ?? true,
@@ -550,5 +556,24 @@ export function resolveSectionStyle(
     // Without a section key there is nothing to validate the stored keys
     // against, so the safe reading is "nothing enabled" — matching the default.
     extras: sectionKey ? normalizeExtras(section?.extras, sectionKey) : NO_EXTRAS,
+    full_parts: null,
+    summary_parts: null,
   }
+  if (sectionKey) {
+    // The older settings seed the lists of a section the view never arranged,
+    // so it renders exactly as it did before parts existed.
+    const legacy = {
+      extras: resolved.extras,
+      hideDates: resolved.hide_dates,
+      summaryLayout: resolved.summary_layout,
+      boldSlots: resolved.bold_slots,
+      hiddenSlots: resolved.hidden_slots,
+      shortDescLine: resolved.short_desc_line,
+      datePosition: resolved.date_position,
+      kqTagline: resolved.kq_show_tagline,
+    }
+    resolved.full_parts = resolveParts(sectionKey, 'full', section, view, legacy)
+    resolved.summary_parts = resolveParts(sectionKey, 'summary', section, view, legacy)
+  }
+  return resolved
 }

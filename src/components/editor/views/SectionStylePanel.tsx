@@ -1,61 +1,13 @@
-import type { SectionStyle, SectionDetail, Density, TagStyle, DividerStyle, SummaryLayout, FullLayout, DateFormat, BulletStyle, LocalizedString, SortMode } from '../../../types'
+import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle } from '../../../types'
 import { Sliders, RotateCcw } from 'lucide-react'
 import { availableSortModes, SORT_LABELS } from '../../../lib/sectionSort'
-import { extrasFor } from '../../../lib/sectionExtras'
 import { renderKeyFor } from '../../../lib/viewSectionPlan'
-import { ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
+import { sectionParts } from '../../../lib/itemParts'
 import { DualField } from '../../ui/DualField'
-import { SummaryPartsEditor } from './SummaryPartsEditor'
-import { hasRoleSlot } from '../../../lib/itemLayout'
+import { PartsEditor } from './PartsEditor'
+import { BULLET_STYLE_OPTIONS } from './styleOptions'
 
-// Item-layout option lists, shared with the view-wide controls. "Org" is the
-// item's organisation/role descriptor; "Date" its date or start–end range.
-// Listed alphabetically by slot order, so Date → Title → Org (the default) leads.
-export const SUMMARY_LAYOUT_OPTIONS: Array<[SummaryLayout, string]> = [
-  ['date-title-org', 'Date → Title → Org'],
-  ['date-org-title', 'Date → Org → Title'],
-  ['org-title-date', 'Org → Title → Date'],
-  ['org-date-title', 'Org → Date → Title'],
-  ['title-org-date', 'Title → Org → Date'],
-  ['title-date-org', 'Title → Date → Org'],
-]
-// Full-item layout: title-first vs. details-line-first, each with the date
-// before or after the organisation. The description always follows the head.
-export const FULL_LAYOUT_OPTIONS: Array<[FullLayout, string]> = [
-  ['title-org-date', 'Title first (org, date)'],
-  ['title-date-org', 'Title first (date, org)'],
-  ['lead-org-date',  'Date/org first (org, date)'],
-  ['lead-date-org',  'Date/org first (date, org)'],
-]
-export const DATE_FORMAT_OPTIONS: Array<[DateFormat, string]> = [
-  ['month-year',     'Month Year (Mar 2021)'],
-  ['year-month',     'Year Month (2021 Mar)'],
-  ['month-year-num', 'Month/Year numeric (03/2021)'],
-  ['year-month-num', 'Year/Month numeric (2021/03)'],
-  ['year-only',      'Year only (2021)'],
-]
-// Bullet glyph options — the label shows the actual glyph so the picker is a
-// visual preview. Shared with the view-wide controls.
-export const BULLET_STYLE_OPTIONS: Array<[BulletStyle, string]> = [
-  ['disc',   '• Dot'],
-  ['dash',   '– Dash'],
-  ['arrow',  '› Arrow'],
-  ['square', '▪ Square'],
-]
-
-// Sections whose items actually render skill tags — the only place a per-section
-// "Tag style" override is meaningful (see lib/sectionCatalog.ts: projects,
-// key_qualifications and the Skills Showcase set `tags`).
-const TAG_SECTIONS = new Set(['projects', 'key_qualifications', 'technology_categories'])
-
-// How a project's roles are joined. 'custom' reveals a free-text field; any
-// stored value that is not a preset reads as custom.
-const ROLE_SEPARATOR_PRESETS: Array<[string, string]> = [
-  [', ', 'Comma (A, B, C)'],
-  [ROLE_SEPARATOR_AND, 'List with “and” (A, B and C — in the export language)'],
-  [' / ', 'Slash (A / B)'],
-  [' & ', 'Ampersand (A & B)'],
-]
+export { SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS, DATE_FORMAT_OPTIONS, BULLET_STYLE_OPTIONS } from './styleOptions'
 
 const anyLocale = (v: LocalizedString): boolean => Object.values(v).some((x) => (x ?? '').trim() !== '')
 
@@ -102,7 +54,7 @@ export function DetailToggle({ value, onChange, modes }: { value: SectionMode; o
   )
 }
 
-// ─── Per-section style panel (collapsed by default) ─────────────────────────
+// ─── Per-section style panel ────────────────────────────────────────────────
 
 interface SectionStylePanelProps {
   sectionKey: string
@@ -114,41 +66,37 @@ interface SectionStylePanelProps {
   /** This view's item sort for the section (default 'custom'). */
   sort: SortMode
   onSortChange: (mode: SortMode) => void
-  /** The view-wide summary layout, which this section follows until reordered. */
-  viewSummaryLayout?: SummaryLayout
+  /** The view's own style: the parts list derives its defaults from it. */
+  viewStyle: ViewStyle
+  /** Whether the section renders as summaries (true) — profile sections always
+   *  render full and say so here. */
+  alwaysFull?: boolean
 }
 
-export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange, viewSummaryLayout }: SectionStylePanelProps) {
+/**
+ * A section's settings, in two columns: LEFT what an item is made of and how
+ * it is laid out (the parts list — order, fold, show/hide, bold, and each
+ * part's own option); RIGHT the section as a whole (which items, in what
+ * order, and how the section looks). The custom heading runs full width below.
+ *
+ * Everything that describes ONE PART of an item lives on that part's row —
+ * the date format on Dates, the separator on Roles, chips or a list on
+ * Skills — so no setting elsewhere has to be matched to a part by name.
+ */
+export function SectionStylePanel({
+  sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange, viewStyle, alwaysFull,
+}: SectionStylePanelProps) {
   const s: SectionStyle = style ?? {}
-  const showTag = TAG_SECTIONS.has(sectionKey)
-  const isSummary = detail === 'summary'
-  // Tabulated is a summary variant; the short-description line is a plain-summary
-  // feature (it's what separates the two modes), so it's hidden when tabulated.
-  const isPlainSummary = isSummary && !s.tabulate
+  const renderKey = renderKeyFor(sectionKey)
   const sortModes = availableSortModes(sectionKey)
-  // Optional content groups, keyed on the RENDER section so a synthetic
-  // section (promoted_projects) offers the same groups as the one it renders as.
-  const extraGroups = extrasFor(renderKeyFor(sectionKey))
-  const hasRoles = renderKeyFor(sectionKey) === 'projects'
-  const roleSepPreset = s.role_separator === undefined ? ', '
-    : ROLE_SEPARATOR_PRESETS.some(([v]) => v === s.role_separator) ? s.role_separator : 'custom'
-  const enabledExtras = new Set(s.extras ?? [])
-  const toggleExtra = (key: string, wanted: boolean) => {
-    const next = new Set(enabledExtras)
-    if (wanted) next.add(key)
-    else next.delete(key)
-    // Stored in declaration order, not click order, so two views that enable
-    // the same groups hold equal arrays.
-    const keys = extraGroups.filter((g) => next.has(g.key)).map((g) => g.key)
-    onChange({ extras: keys.length ? keys : undefined })
-  }
+  const hasParts = !!sectionParts(renderKey)
+  const mode = detail === 'summary' && !alwaysFull ? 'summary' : 'full'
   // Rendered inline whenever its section row is expanded — the row is the
-  // collapse unit, so the overrides need no second click. They're almost always
-  // what the user opened the row to adjust.
+  // collapse unit, so the overrides need no second click.
   return (
     <div className="rv-secstyle">
       <div className="rv-secstyle-header">
-        <Sliders size={11} /> Style overrides
+        <Sliders size={11} /> Section settings
         {hasStyle && <span className="rv-secstyle-badge">custom</span>}
         {hasStyle && (
           <button
@@ -161,9 +109,21 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
           </button>
         )}
       </div>
-      <div className="rv-secstyle-body">
-        {/* LEFT — CONTENT selection (what shows, its order, and the text). */}
-        <div className="rv-secstyle-toggles">
+      <div className={`rv-secstyle-body${hasParts ? '' : ' rv-secstyle-single'}`}>
+        {hasParts && (
+          <div className="rv-secstyle-parts">
+            <PartsEditor
+              renderKey={renderKey}
+              mode={mode}
+              tabulated={mode === 'summary' && !!s.tabulate}
+              style={s}
+              viewStyle={viewStyle}
+              onChange={onChange}
+            />
+          </div>
+        )}
+        <div className="rv-secstyle-selects">
+          <span className="rv-group-head">Items</span>
           <div className="rv-sel">
             <span>Sort items</span>
             <select
@@ -193,21 +153,8 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
               <option value="all">All items</option>
             </select>
           </div>
-          {extraGroups.length > 0 && (
-            <div className="rv-extras">
-              <span className="rv-extras-head">Optional fields</span>
-              {extraGroups.map((g) => (
-                <label className="rv-toggle rv-extra" key={g.key}>
-                  <input
-                    type="checkbox"
-                    checked={enabledExtras.has(g.key)}
-                    onChange={(e) => toggleExtra(g.key, e.target.checked)}
-                  />
-                  <span>{g.label}<em>{g.hint}</em></span>
-                </label>
-              ))}
-            </div>
-          )}
+
+          <span className="rv-group-head">Appearance</span>
           <label className="rv-toggle">
             <input
               type="checkbox"
@@ -216,78 +163,6 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
             />
             <span>Hide section heading</span>
           </label>
-          <label className="rv-toggle">
-            <input
-              type="checkbox"
-              checked={!!s.hide_dates}
-              onChange={(e) => onChange({ hide_dates: e.target.checked || undefined })}
-            />
-            <span>Hide dates</span>
-          </label>
-          <div className="rv-sel">
-            <span>Date format</span>
-            <select
-              aria-label="Section date format"
-              value={s.date_format ?? ''}
-              onChange={(e) => onChange({ date_format: (e.target.value || undefined) as DateFormat | undefined })}
-            >
-              <option value="">— view default —</option>
-              {DATE_FORMAT_OPTIONS.map(([v, label]) => (
-                <option key={v} value={v}>{label}</option>
-              ))}
-            </select>
-          </div>
-          {/* Plain-summary only: where the item's short description sits. */}
-          {isPlainSummary && (
-            <div className="rv-sel">
-              <span>Short description</span>
-              <select
-                aria-label="Section short-description placement"
-                value={s.short_desc_line ?? ''}
-                onChange={(e) => onChange({ short_desc_line: (e.target.value || undefined) as 'inline' | 'below' | undefined })}
-              >
-                <option value="">— view default (below) —</option>
-                <option value="below">On its own line below</option>
-                <option value="inline">Same line as the core info</option>
-                <option value="off">Hidden</option>
-              </select>
-            </div>
-          )}
-          {hasRoles && (
-            <div className="rv-sel">
-              <span>Role separator</span>
-              <select
-                aria-label="Section role separator"
-                value={roleSepPreset}
-                onChange={(e) => {
-                  const v = e.target.value
-                  if (v === 'custom') onChange({ role_separator: ' og ' })
-                  else onChange({ role_separator: v === ', ' ? undefined : v })
-                }}
-              >
-                {ROLE_SEPARATOR_PRESETS.map(([v, label]) => (
-                  <option key={v} value={v}>{label}</option>
-                ))}
-                <option value="custom">Custom text…</option>
-              </select>
-              {roleSepPreset === 'custom' && (
-                <input
-                  type="text"
-                  className="rv-sep-input"
-                  aria-label="Custom role separator"
-                  maxLength={12}
-                  value={s.role_separator ?? ''}
-                  onChange={(e) => onChange({ role_separator: e.target.value })}
-                  placeholder="e.g. “ og ”"
-                />
-              )}
-            </div>
-          )}
-        </div>
-        {/* RIGHT — VISUAL adjustments. Labelled by their visible span (not a
-            wrapping <label>) so they don't collide with the identically-named
-            view-wide controls in automated/AT queries. */}
-        <div className="rv-secstyle-selects">
           <div className="rv-sel">
             <span>Density</span>
             <select
@@ -301,45 +176,6 @@ export function SectionStylePanel({ sectionKey, detail, style, onChange, onReset
               <option value="spacious">Spacious</option>
             </select>
           </div>
-          {/* Item layout — its options depend on the section's detail level:
-              summary sections reorder the Title/Org/Date slots; full sections
-              choose where the date/details block sits. */}
-          {isSummary ? (
-            <SummaryPartsEditor
-              style={s}
-              withRole={hasRoleSlot(renderKeyFor(sectionKey))}
-              inheritedLayout={viewSummaryLayout}
-              onChange={onChange}
-            />
-          ) : (
-            <div className="rv-sel">
-              <span>Item layout</span>
-              <select
-                aria-label="Section item layout"
-                value={s.date_position ?? ''}
-                onChange={(e) => onChange({ date_position: (e.target.value || undefined) as FullLayout | undefined })}
-              >
-                <option value="">— view default —</option>
-                {FULL_LAYOUT_OPTIONS.map(([v, label]) => (
-                  <option key={v} value={v}>{label}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          {showTag && (
-            <div className="rv-sel">
-              <span>Tag style</span>
-              <select
-                aria-label="Section tag-style override"
-                value={s.tag_style ?? ''}
-                onChange={(e) => onChange({ tag_style: (e.target.value || undefined) as TagStyle | undefined })}
-              >
-                <option value="">— view default —</option>
-                <option value="chips">Chips</option>
-                <option value="inline">Inline list</option>
-              </select>
-            </div>
-          )}
           <div className="rv-sel">
             <span>Item divider</span>
             <select

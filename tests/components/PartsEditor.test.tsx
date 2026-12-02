@@ -1,0 +1,96 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { PartsEditor } from '../../src/components/editor/views/PartsEditor'
+import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
+import type { SectionStyle } from '../../src/types'
+
+function setup(renderKey: string, mode: 'full' | 'summary', style: SectionStyle = {}, tabulated = false) {
+  const onChange = vi.fn()
+  render(
+    <PartsEditor renderKey={renderKey} mode={mode} tabulated={tabulated} style={style}
+      viewStyle={DEFAULT_VIEW_STYLE} onChange={onChange} />,
+  )
+  return { onChange }
+}
+
+const names = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
+
+describe('<PartsEditor>', () => {
+  it('shows a full item’s parts with the fold after the heading, as the view renders it today', () => {
+    setup('projects', 'full')
+    const rows = names()
+    expect(rows[0]).toContain('Project name')
+    expect(rows[1]).toContain('Below the heading')
+    expect(screen.getByText('Heading')).toBeInTheDocument()
+    // Optional groups start hidden, exactly as the export renders them.
+    expect(screen.getByRole('button', { name: 'Hide Team size' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Hide Client' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('stores the whole list when a part is hidden', async () => {
+    const { onChange } = setup('projects', 'full')
+    await userEvent.click(screen.getByRole('button', { name: 'Hide Client' }))
+    const patch = onChange.mock.calls[0][0] as SectionStyle
+    expect(patch.full_parts!.find((p) => p.key === 'customer')!.show).toBe(false)
+    expect(patch.full_parts!.find((p) => p.key === 'name')).toMatchObject({ show: true, head: true })
+  })
+
+  it('offers bold below the heading, never on the heading itself', async () => {
+    const { onChange } = setup('projects', 'full')
+    expect(screen.queryByRole('button', { name: 'Bold Project name' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Bold Client' }))
+    expect((onChange.mock.calls[0][0] as SectionStyle).full_parts!.find((p) => p.key === 'customer')!.bold).toBe(true)
+  })
+
+  it('offers no bold where the shape has none (a language line, a quote)', () => {
+    setup('spoken_languages', 'full')
+    expect(screen.queryByRole('button', { name: /^Bold / })).toBeNull()
+    expect(screen.queryByText('Details line above the heading')).toBeNull()
+  })
+
+  it('puts each part’s own option on its row', async () => {
+    const { onChange } = setup('projects', 'full')
+    await userEvent.selectOptions(screen.getByLabelText('Dates format'), 'year-only')
+    expect(onChange).toHaveBeenLastCalledWith({ date_format: 'year-only' })
+    await userEvent.selectOptions(screen.getByLabelText('Roles separator'), ' / ')
+    expect(onChange).toHaveBeenLastCalledWith({ role_separator: ' / ' })
+    await userEvent.selectOptions(screen.getByLabelText('Skills style'), 'inline')
+    expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
+  })
+
+  it('flips the details line above the heading', async () => {
+    const { onChange } = setup('projects', 'full')
+    await userEvent.click(screen.getByRole('checkbox', { name: /details line above the heading/i }))
+    expect(onChange).toHaveBeenLastCalledWith({ details_first: true })
+  })
+
+  it('labels the summary fold as two lines, and offers only summary-capable parts', () => {
+    setup('projects', 'summary')
+    expect(screen.getByText(/Line 1/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move Description' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Bold Project name' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('draws no fold in a grid', () => {
+    setup('projects', 'summary', {}, true)
+    expect(screen.queryByText(/Line 1/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move the fold line' })).toBeNull()
+  })
+
+  it('shows the profile tag line hidden unless the view showed it', () => {
+    setup('key_qualifications', 'full')
+    expect(screen.getByRole('button', { name: 'Hide Tag line' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('renders nothing for a section without parts', () => {
+    const { container } = render(
+      <PartsEditor renderKey="skill_matrix" mode="full" tabulated={false} style={{}}
+        viewStyle={DEFAULT_VIEW_STYLE} onChange={() => {}} />,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+})

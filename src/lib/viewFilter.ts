@@ -4,12 +4,13 @@ import type {
 } from '../types'
 import { SECTIONS, localizedSectionHeading } from './sections'
 import { resolve, bcp47 } from './locales'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type SummaryPartKey, type ItemLink } from './sectionCatalog'
+import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink } from './sectionCatalog'
 import type { SummaryLayout } from '../types'
-import { summarySegments, summaryColumns, tabulatedColumns, fullItemLayout, SLOT_OF, type Slot } from './itemLayout'
+import {
+  tabulatedColumns, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
+  type Slot, type DrawBlock,
+} from './itemLayout'
 
-/** The summary bold set when a caller passes none: the title alone. */
-const TITLE_BOLD: ReadonlySet<Slot> = new Set<Slot>(['title'])
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { renderRichHtml, renderRichInlineHtml, plainParagraphs } from './richText'
@@ -298,28 +299,33 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
-function renderSummaryInline(
-  s: SummaryView, layout: SummaryLayout, short = '', shortLine: 'inline' | 'below' | 'off' = 'below',
-  bold: ReadonlySet<Slot> = TITLE_BOLD,
-  hidden: ReadonlySet<Slot> = new Set<Slot>(),
-): string {
-  const segments = summarySegments(s, layout, hidden)
-  const shortEsc = shortLine !== 'off' && short.trim() ? escapeHtml(short.trim()) : ''
-  if (!segments.length && !shortEsc) return ''
+function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>): string {
+  const segments = lineSegments(s, layout, hidden)
+  const trail = (s.trail ?? '').trim()
+  const below = (s.below ?? '').trim()
+  if (!segments.length && !trail && !below) return ''
   let html = segments
     .map((g) => {
-      const cls = g.slot === 'title' ? '' : ' class="ve-meta-inline"'
-      const tag = bold.has(g.slot) ? 'strong' : 'span'
+      const cls = g.anchor ? '' : ' class="ve-meta-inline"'
+      const tag = g.bold ? 'strong' : 'span'
       return `${g.joiner}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
-  let below = ''
-  if (shortEsc) {
-    const chunk = `<span class="ve-summary-short">${shortEsc}</span>`
-    if (shortLine === 'inline') html += `${html ? ' — ' : ''}${chunk}`
-    else below = `<div class="ve-summary-short ve-summary-short-below">${shortEsc}</div>`
+  if (trail) html += `${html ? ' — ' : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
+  const belowHtml = below ? `<div class="ve-summary-short ve-summary-short-below">${escapeHtml(below)}</div>` : ''
+  return `<div class="ve-item ve-item-line">${html}${belowHtml}</div>`
+}
+
+/** The catalog context for a section, with the view's part lists. */
+function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
+  return {
+    locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
+    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator,
+    ...(detail ? { detail } : {}),
+    kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
+    fullParts: ctx.style.full_parts ?? undefined,
+    summaryParts: ctx.style.summary_parts ?? undefined,
   }
-  return `<div class="ve-item ve-item-line">${html}${below}</div>`
 }
 
 /**
@@ -332,18 +338,19 @@ function renderSummaryInline(
 function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: RenderCtx): string {
   const desc = SECTION_CATALOG[sectionKey]
   if (!desc?.summary) return ''
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, detail: 'tabulated', kq: kqVisibility(ctx.style, 'summary') }
+  const cctx = htmlCtx(ctx, 'tabulated')
   const summaries = items
     .map((it) => desc.summary!(it as AnyItem, cctx))
     .filter((s): s is SummaryView => !!s)
   if (!summaries.length) return ''
-  const partCols = summaryColumns(summaries, ctx.style.summary_layout, ctx.style.hidden_slots)
-  if (!partCols.length) return ''
-  const cols = tabulatedColumns(partCols)
-  // Text columns (title/role/org) flex and wrap so no row runs past the page
-  // edge; the short date columns hug their content. Computed from column KINDS
-  // only — never user data — so it's safe to inline.
-  const flexes = (c: SummaryPartKey | 'sep'): boolean => c === 'title' || c === 'role' || c === 'org'
+  const gridCols = gridColumns(summaries, ctx.style.summary_layout, ctx.style.hidden_slots)
+  if (!gridCols.length) return ''
+  const boldCol = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
+  const cols = tabulatedColumns(gridCols.map((c) => c.key))
+  // Text columns flex and wrap so no row runs past the page edge; the short
+  // date columns hug their content. Computed from column KINDS only — never
+  // user data — so it's safe to inline.
+  const flexes = isTextColumn
   const template = cols.map((c) => (flexes(c) ? 'minmax(0, max-content)' : 'max-content')).join(' ')
   const rows = summaries
     .map((s) => {
@@ -355,7 +362,7 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
             return `<span class="ve-tab-sep">${both ? '·' : ''}</span>`
           }
           const base = c === 'title' ? 've-tab-title' : flexes(c) ? 've-tab-text' : 've-tab-date'
-          const cls = ctx.style.bold_slots.has(SLOT_OF[c]) ? `${base} ve-tab-bold` : base
+          const cls = boldCol.has(c) ? `${base} ve-tab-bold` : base
           // A part may carry '\n' line breaks (Languages' Europass column).
           // Escape each line, THEN join with our own <br> — never the reverse.
           const cell = escapeHtml(map.get(c) ?? '').split('\n').join('<br>')
@@ -378,13 +385,12 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
 function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   const desc = SECTION_CATALOG[sectionKey]
   if (!desc) return ''
-  const cctx: CatalogCtx = { locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format, target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, kq: kqVisibility(ctx.style, ctx.detail === 'summary' ? 'summary' : 'full') }
+  const cctx = htmlCtx(ctx)
 
   if (ctx.detail === 'summary' && !desc.alwaysFull) {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
-    const short = resolve((item as AnyItem).short_description as LocalizedString | undefined, ctx.locale)
-    return renderSummaryInline(s, ctx.style.summary_layout, short, ctx.style.short_desc_line, ctx.style.bold_slots, ctx.style.hidden_slots)
+    return renderSummaryInline(s, ctx.style.summary_layout, ctx.style.hidden_slots)
   }
 
   const v = desc.full?.(item as AnyItem, cctx)
@@ -414,29 +420,32 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
 
   // Compose the details line from the organisation meta + the (separate) date,
   // in the order the full-item layout asks for. `date` is '' when hidden.
-  const { metaParts, metaFirst } = fullItemLayout(v, ctx.style.date_position)
-  const metaTxt = metaParts.join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v, ctx.style.date_position)
+  const metaHtml = metaSegs
+    .map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text)))
+    .join(' · ')
   const pointsHtml = v.points.length
     ? `<ul class="ve-points">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
         .join('')}</ul>`
     : ''
   const titleHtml = v.title ? `<h3>${escapeHtml(v.title)}</h3>` : ''
-  const metaLine = metaTxt ? `<div class="ve-meta">${escapeHtml(metaTxt)}</div>` : ''
+  const metaLine = metaHtml ? `<div class="ve-meta">${metaHtml}</div>` : ''
   // `lead-*` puts the details line above the title.
   const head = metaFirst ? `${metaLine}${titleHtml}` : `${titleHtml}${metaLine}`
   // The lead-in paragraph and the secondary lines are plain text, not rich —
   // escaped here, never passed through the rich renderer.
-  const leadHtml = v.plainBody ? `<div class="ve-lead">${escapeHtml(v.plainBody)}</div>` : ''
-  const extraHtml = v.extraLines.filter(Boolean)
-    .map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join('')
-    + v.links.map((l) => `<div class="ve-extra">${linkHtml(l)}</div>`).join('')
+  const blockHtml: Record<DrawBlock, string> = {
+    lead: v.plainBody ? `<div class="ve-lead">${escapeHtml(v.plainBody)}</div>` : '',
+    body: v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : '',
+    points: pointsHtml,
+    tags: renderTagsHtml(v.tags, v.tagsLabel, ctx.style),
+    lines: v.extraLines.filter(Boolean).map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join(''),
+    links: v.links.map((l) => `<div class="ve-extra">${linkHtml(l)}</div>`).join(''),
+  }
+  // The blocks in the order the view's part list put them.
   const inner = `${head}
-        ${leadHtml}
-        ${v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : ''}
-        ${pointsHtml}
-        ${renderTagsHtml(v.tags, v.tagsLabel, ctx.style)}
-        ${extraHtml}`
+        ${blockOrderOf(v).map((b) => blockHtml[b]).join('\n        ')}`
   // Bullets (default layout only): a two-column flex row places the glyph in
   // its own column so every content line aligns under the heading, not the
   // bullet. Off by default, so the plain `.ve-item` markup is unchanged.

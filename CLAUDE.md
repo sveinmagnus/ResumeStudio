@@ -98,7 +98,9 @@ The full catalog with per-feature design detail is in
   resumes and ride the desktop sync (§14).
 - **Resume Views & export** — targeted section/item selection, per-view style +
   header/footer, export templates, BYO-LLM tailoring, anonymization, skill
-  matrix, per-view sort; export to PDF / DOCX (lazy) / ATS text+Markdown /
+  matrix, per-view sort, a per-section **item-parts list** (order, show/hide,
+  bold and a heading/line fold for every fact of an item — `lib/itemParts.ts`);
+  export to PDF / DOCX (lazy) / ATS text+Markdown /
   Europass XML / **JSON Resume** (jsonresume.org interchange) / **single-file
   HTML** (fonts inlined, opens from disk — `lib/htmlExport.ts`); live preview
   pane, plus a **read-through mode** (the view as one flowing document with
@@ -376,6 +378,10 @@ src/
 │   │     defaultViewDetail/promotedProjectItems, re-exported by viewFilter),
 │   │   itemLayout (summary slot order + full-item date placement — the LAYOUT all
 │   │     four adapters share, as viewSectionPlan is the plan they share),
+│   │   itemParts (every section's PARTS + a view's per-mode part list — order,
+│   │     show/hide, bold, the fold; the builders that turn part values into the
+│   │     Item/SummaryView every adapter renders; defaults DERIVED from the older
+│   │     settings so un-arranged views render unchanged — see §7),
 │   │   sectionIcon (the heading glyph as a standalone SVG, for PDF + DOCX),
 │   │   exporter (LAZY-LOADED docx; SECURITY: TextRun escapes),
 │   │   pdfExporter (LAZY-LOADED pdfmake; the vector .pdf, same catalog),
@@ -818,6 +824,22 @@ fine and expected — a short rule is a background gradient in CSS, a
 fixed-`widths` table in pdfmake and a one-cell table in Word — but they are
 three renderings of one spec, never three opinions.
 
+**An item is a list of PARTS (December 2026).** The dozen controls that each
+described a slice of an item — slot order, bold slots, optional-field groups,
+hide dates, short-description placement, title/date placement — became one
+list per section and mode (`lib/itemParts.ts`): each part ordered, shown or
+hidden, bold or not, and placed above or below a FOLD (full: the heading row
+vs the details line and blocks; summary: line one vs line two). Descriptors
+in `sectionCatalog` now declare part VALUES only; `buildFull`/`buildSummary`
+assemble the views. Two rules hold it together: a section with no stored list
+DERIVES its list from the older settings (`defaultFullParts` /
+`defaultSummaryParts`), which is why every pre-parts view and every older test
+renders unchanged; and a stored list is untrusted (`normalizeParts`), like
+every other style field. Part-specific options (date format, role separator,
+tag style) live on the part's row in the editor but are still stored in their
+old `SectionStyle` fields, so the adapters read them as before.
+Design and open questions: `plans/item-parts.md`.
+
 `tests/exportVisualParity.test.ts` holds the line: flip each control and assert
 the EXACT set of targets whose output moved, so a purely visual choice leaking
 into the ATS text fails as loudly as a missing one. Known format limits, both
@@ -1065,7 +1087,8 @@ the decisions that are CLOSED, so they stop being re-proposed. Read it before
 proposing anything.
 
 `plans/` holds that file plus, at most, the plan for whatever is **in flight**
-right now (nothing is, currently). A plan whose work has shipped is deleted,
+right now — currently `plans/item-parts.md`, built and awaiting the owner's
+review. A plan whose work has shipped is deleted,
 because the deliberation belongs in git history and a stale plan reads like a
 commitment.
 

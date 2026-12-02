@@ -24,6 +24,10 @@ import { resolve, fmtRange, fmtDate, presentLabel, bcp47, type DateFormat } from
 import { xs, xt } from './exportStrings'
 import { cefrLines, type CefrMap } from './cefr'
 import { exportHref, displayUrl } from './safeUrl'
+import {
+  buildFull, buildSummary, defaultFullParts, defaultSummaryParts,
+  type PartLayout, type PartValues, type PartValue, type RangeValue, type FullBase, type BlockKind,
+} from './itemParts'
 
 export type AnyItem = Record<string, unknown>
 type YM = { year: number; month: number | null } | null
@@ -66,6 +70,13 @@ export interface CatalogCtx {
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
   kq?: { tagline: boolean; short: boolean; long: boolean }
+  /**
+   * The view's part lists for this section (lib/itemParts), resolved by the
+   * adapter from the section style. Absent → derived from `extras` and the
+   * descriptor's defaults, which reproduces the pre-parts rendering.
+   */
+  fullParts?: PartLayout
+  summaryParts?: PartLayout
 }
 
 /** One bullet point under an item. `label` is plain text, `body` is rich text. */
@@ -114,6 +125,19 @@ export interface ItemView {
   titleStyle: 'large' | 'body'
   /** DOCX spacing before the title paragraph, in twips. 0 = library default. */
   spacingBefore: number
+  /** Bold flags for `meta`, index for index (the view's per-part bold). */
+  metaBold?: boolean[]
+  /** The date's own bold flag. */
+  dateBold?: boolean
+  /** The date leads the details line (else it ends it). Overrides the layout. */
+  dateFirst?: boolean
+  /** The details line sits above the title. Overrides the layout. */
+  metaFirst?: boolean
+  /**
+   * The order the blocks are drawn in. Absent → the classic order: lead-in,
+   * body, points, tags, extra lines, links.
+   */
+  blockOrder?: BlockKind[]
 }
 
 /**
@@ -127,16 +151,34 @@ export interface ItemView {
  *  - start / end — a date range, split so tabulate can column each
  *  - date  — a single date (sections without a range)
  */
-export type SummaryPartKey = 'title' | 'role' | 'org' | 'date' | 'start' | 'end'
+export type SummaryPartKey = 'title' | 'role' | 'org' | 'date' | 'start' | 'end' | (string & {})
 /**
  * `value` is PLAIN TEXT — never markup (adapters own escaping). A '\n' in it
  * means a hard line break within that part: the tabulated grid renders one per
  * line inside the cell (Languages' Europass column is the only user today).
  * Plain summary lines flatten it back to a space.
  */
-export interface SummaryPart { key: SummaryPartKey; value: string }
-/** `sep` only affects the HTML adapter ('—' vs ':'). */
-export interface SummaryView { parts: SummaryPart[]; sep: '—' | ':' }
+export interface SummaryPart {
+  key: SummaryPartKey
+  value: string
+  /** The item part this came from (lib/itemParts); dates split into start/end share one. */
+  part?: string
+  bold?: boolean
+  /** The line's anchor: a following segment is introduced with the title separator. */
+  anchor?: boolean
+}
+/**
+ * `sep` only affects the HTML adapter ('—' vs ':'). `ordered` views carry
+ * their parts in final order (the view's part list was applied), with `trail`
+ * appended to the line and `below` as line two.
+ */
+export interface SummaryView {
+  parts: SummaryPart[]
+  sep: '—' | ':'
+  ordered?: boolean
+  trail?: string
+  below?: string
+}
 
 /**
  * Flatten a structured summary to a title + meta line in the catalog's own part
@@ -211,9 +253,6 @@ const rangeParts = (it: AnyItem, ctx: CatalogCtx): { start: string; end: string 
 
 const rawRange = (it: AnyItem): string => fmtRange(it.start as YM, it.end as YM)
 
-/** Is this optional content group switched on for the section being rendered? */
-const on = (ctx: CatalogCtx, group: string): boolean => !!ctx.extras?.has(group)
-
 /** A plain string field, trimmed. Empty for anything that isn't one. */
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
@@ -240,35 +279,6 @@ const countryName = (code: unknown, locale: string): string => {
   } catch {
     return c
   }
-}
-
-const view = (partial: Partial<ItemView>): ItemView => ({
-  layout: 'default', title: '', date: '', meta: [], body: '', plainBody: '',
-  extraLines: [], links: [], tags: [], tagsLabel: '', points: [], attribution: '',
-  attributionMeta: [], titleStyle: 'body', spacingBefore: 0, ...partial,
-})
-
-/**
- * Build a structured summary from named slots. Emits parts in the catalog's
- * DEFAULT order (title, role, org, then date/range); the HTML renderer reorders
- * them per the view's item-layout config. Empty slots are dropped.
- */
-const summaryOf = (opts: {
-  title: string
-  role?: string
-  org?: string
-  date?: string
-  start?: string
-  end?: string
-  sep?: '—' | ':'
-}): SummaryView => {
-  const parts: SummaryPart[] = [{ key: 'title', value: opts.title }]
-  if (opts.role)  parts.push({ key: 'role',  value: opts.role })
-  if (opts.org)   parts.push({ key: 'org',   value: opts.org })
-  if (opts.start) parts.push({ key: 'start', value: opts.start })
-  if (opts.end)   parts.push({ key: 'end',   value: opts.end })
-  if (opts.date)  parts.push({ key: 'date',  value: opts.date })
-  return { parts, sep: opts.sep ?? '—' }
 }
 
 /** Publication publisher with its type in parentheses, e.g. "IEEE (Research Publication)". */
@@ -325,313 +335,273 @@ function skillNames(it: AnyItem, locale: string): string[] {
 }
 
 // ─── The catalog ──────────────────────────────────────────────────────────────
+//
+// Every section declares its PART VALUES; `lib/itemParts` turns them into the
+// full and summary views through the view's part list (or the default derived
+// from the older settings, which reproduces exactly what each descriptor
+// rendered before parts existed). What a part IS lives here; how a view
+// arranges parts lives there.
+
+type Mode = 'full' | 'summary'
+
+/** The resolved part list for this call: the view's, or the derived default. */
+function layoutFor(key: string, mode: Mode, ctx: CatalogCtx): PartLayout {
+  const given = mode === 'full' ? ctx.fullParts : ctx.summaryParts
+  if (given) return given
+  const legacy = { extras: ctx.extras, kqTagline: ctx.kq?.tagline }
+  return (mode === 'full' ? defaultFullParts(key, legacy) : defaultSummaryParts(key, legacy))!
+}
+
+const shown = (layout: PartLayout, key: string): boolean =>
+  layout.parts.some((p) => p.key === key && p.show)
+
+const rangeValue = (it: AnyItem, ctx: CatalogCtx): RangeValue =>
+  ({ range: range(it, ctx), ...rangeParts(it, ctx) })
+
+/** A section's short description as the summary line two uses it. */
+const shortOf = (it: AnyItem, locale: string): string => ls(it, 'short_description', locale).trim()
+
+interface PartsSection {
+  title: SectionDescriptor['title']
+  subtitle?: SectionDescriptor['subtitle']
+  values(it: AnyItem, ctx: CatalogCtx, mode: Mode, layout: PartLayout): PartValues
+  base?(ctx: CatalogCtx): FullBase
+  /** null = skip the item in this mode (an unexported reference, an empty block). */
+  skip?(it: AnyItem, values: PartValues, mode: Mode): boolean
+  alwaysFull?: boolean
+}
+
+/** A descriptor whose summary and full views come from its part values. */
+function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
+  return {
+    title: s.title,
+    subtitle: s.subtitle,
+    alwaysFull: s.alwaysFull,
+    summary: s.alwaysFull ? undefined : (it, ctx) => {
+      const layout = layoutFor(key, 'summary', ctx)
+      const values = s.values(it, ctx, 'summary', layout)
+      if (s.skip?.(it, values, 'summary')) return null
+      return buildSummary(key, values, layout, ctx.detail === 'tabulated')
+    },
+    full(it, ctx) {
+      const layout = layoutFor(key, 'full', ctx)
+      const values = s.values(it, ctx, 'full', layout)
+      if (s.skip?.(it, values, 'full')) return null
+      return buildFull(key, values, layout, s.base?.(ctx))
+    },
+  }
+}
 
 export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
-  projects: {
+  projects: partsDescriptor('projects', {
     title: (it, locale) =>
       ls(it, 'customer', locale) || ls(it, 'description', locale) || 'Untitled project',
     subtitle: (it) => rawRange(it),
-    summary(it, ctx) {
-      const { start, end } = rangeParts(it, ctx)
-      // Title = the project's name; the org slot carries the role(s) held and
-      // the client. A project with no name falls back to the role(s) as its
-      // title, then the client, so the line always has an anchor.
-      const roles = projectRoles(it, ctx)
-      const customer = projectCustomer(it, ctx.locale)
-      const name = ls(it, 'description', ctx.locale)
-      if (name) return summaryOf({ title: name, role: roles, org: customer, start, end })
-      return summaryOf({ title: roles || customer || 'Project', org: roles ? customer : '', start, end })
-    },
-    full(it, ctx) {
+    values(it, ctx, mode, layout) {
       const { locale } = ctx
-      // The project's name is the title and the client leads the details line,
-      // so the full item states both. Without a name the client is the title.
-      const name = ls(it, 'description', locale)
-      const customer = projectCustomer(it, locale)
-      const title = name || customer || 'Untitled project'
-      const roles = projectRoles(it, ctx)
-      const industry = projectIndustryNames(it, locale).join(', ')
       const shortDesc = ls(it, 'short_description', locale)
       const longDesc = ls(it, 'long_description', locale)
-      const docx = ctx.target === 'docx'
-      const highlights = on(ctx, 'highlights')
-        ? ((it.highlights as LocalizedString[] | undefined) ?? []).map((h) => resolve(h, locale)).filter(Boolean)
-        : []
-      // The lead-in is the one-line short description promoted above the long
-      // one. With the group off, it still stands in for a missing long
-      // description — otherwise a project written only in short form renders
-      // as a bare title.
-      const lead = on(ctx, 'lead') && shortDesc && shortDesc !== longDesc ? shortDesc : ''
-      return view({
-        title,
-        titleStyle: docx ? 'large' : 'body',
-        spacingBefore: docx ? 200 : 0,
-        date: range(it, ctx),
-        meta: [
-          name ? customer : '', roles, industry,
-          on(ctx, 'location') ? countryName(it.location_country_code, locale) : '',
-          on(ctx, 'metrics') && it.team_size ? xt('team_of', locale, { n: it.team_size as number }) : '',
-          on(ctx, 'metrics') && it.percent_allocated ? xt('allocation', locale, { n: it.percent_allocated as number }) : '',
-        ].filter(Boolean),
-        plainBody: lead,
-        body: lead ? longDesc : (longDesc || shortDesc),
-        points: highlights.map((h) => ({ label: '', body: h })),
-        tags: skillNames(it, locale),
-        // Read by every adapter that writes tags as TEXT (DOCX, PDF, ATS); the
-        // HTML renderer draws chips and ignores it. It is a fact about the tags,
-        // so it is carried unconditionally — leaving it off one shape printed
-        // the skills as a bare comma list with nothing saying what they were.
-        tagsLabel: `${xs('skills', locale)}: `,
-        links: on(ctx, 'links') ? linkOf(it.external_url, ls(it, 'external_url_label', locale)) : [],
-      })
+      // Full mode: the lead-in is the short description promoted above the
+      // long one; hidden, it still stands in for a missing long description,
+      // or a project written only in short form renders as a bare title.
+      const leadOn = shown(layout, 'short')
+      const lead = mode === 'full'
+        ? (leadOn && shortDesc && shortDesc !== longDesc ? shortDesc : '')
+        : shortDesc.trim()
+      return {
+        name: ls(it, 'description', locale),
+        customer: projectCustomer(it, locale),
+        roles: projectRoles(it, ctx),
+        industries: projectIndustryNames(it, locale).join(', '),
+        location: countryName(it.location_country_code, locale),
+        team: it.team_size ? xt('team_of', locale, { n: it.team_size as number }) : '',
+        allocation: it.percent_allocated ? xt('allocation', locale, { n: it.percent_allocated as number }) : '',
+        dates: rangeValue(it, ctx),
+        short: lead,
+        description: lead ? longDesc : (longDesc || shortDesc),
+        highlights: ((it.highlights as LocalizedString[] | undefined) ?? [])
+          .map((h) => resolve(h, locale)).filter(Boolean).map((h) => ({ label: '', body: h })),
+        skills: skillNames(it, locale),
+        link: linkOf(it.external_url, ls(it, 'external_url_label', locale)),
+      }
     },
-  },
+    base: (ctx) => ({
+      titleStyle: ctx.target === 'docx' ? 'large' : 'body',
+      spacingBefore: ctx.target === 'docx' ? 200 : 0,
+      // Read by every adapter that writes tags as TEXT (DOCX, PDF, ATS); the
+      // HTML renderer draws chips and ignores it. It is a fact about the tags,
+      // so it is carried unconditionally — leaving it off one shape printed
+      // the skills as a bare comma list with nothing saying what they were.
+      tagsLabel: `${xs('skills', ctx.locale)}: `,
+    }),
+  }),
 
-  key_qualifications: {
+  key_qualifications: partsDescriptor('key_qualifications', {
     // Profile blocks are prose, not a one-line summary, so BOTH modes render
     // through `full()` (alwaysFull). The Summary/Full mode selects which prose
     // field: Summary → the short summary, Full → the long "Full profile". The
-    // mode reaches here as kq.short/kq.long (see kqVisibility); there is no
-    // separate `summary()` to reach.
+    // mode reaches here as kq.short/kq.long (see kqVisibility).
     //
-    // The tag line is the profile's identity (title in the editor + view
-    // config). In an export it is HIDDEN by default (it doubles as the resume
-    // title, set from the header); a view can show it via kq.tagline, and then
-    // it renders like a heading beside the description.
+    // The tag line is the profile's identity. In an export it is HIDDEN by
+    // default (it doubles as the resume title, set from the header); a view
+    // shows it by turning its part on.
     alwaysFull: true,
     title: (it, locale) => ls(it, 'tag_line', locale) || 'Untitled profile',
-    full(it, ctx) {
+    values(it, ctx) {
       const { locale } = ctx
       const kq = ctx.kq ?? { tagline: false, short: false, long: true }
       // Key points are the profile's detail bullets — they belong to the Full
-      // profile (long), not the compact Summary. `kq.long` is the Full-mode
-      // signal (see kqVisibility), so summary mode omits them.
+      // profile (long), not the compact Summary.
       const points = kq.long
         ? ((it.key_points as Array<AnyItem & { disabled?: boolean }> | undefined) ?? [])
             .filter((kp) => !kp.disabled)
             .map((kp) => ({ label: ls(kp, 'name', locale), body: ls(kp, 'long_description', locale) }))
             .filter((p) => p.label || p.body)
         : []
-      // Body = the mode's summary variant: Summary→short, Full→long. Exactly one
-      // of short/long is set by the section mode, so this is one field.
-      const body = [
-        kq.short ? ls(it, 'summary_short', locale) : '',
-        kq.long ? ls(it, 'summary', locale) : '',
-      ].filter(Boolean).join('')
-      const tagLine = ls(it, 'tag_line', locale)
-      return view({ title: kq.tagline ? tagLine : '', meta: [], body, points })
+      return {
+        tagline: ls(it, 'tag_line', locale),
+        text: [kq.short ? ls(it, 'summary_short', locale) : '', kq.long ? ls(it, 'summary', locale) : '']
+          .filter(Boolean).join(''),
+        points,
+      }
     },
-  },
+  }),
 
-  key_competencies: {
+  key_competencies: partsDescriptor('key_competencies', {
     title: (it, locale) => ls(it, 'title', locale) || 'Untitled competency',
-    summary: (it, ctx) => summaryOf({ title: ls(it, 'title', ctx.locale) || 'Competency' }),
-    full(it, ctx) {
-      const title = ls(it, 'title', ctx.locale)
-      const body = ls(it, 'description', ctx.locale)
-      if (!title && !body) return null
-      return view({ title, body, spacingBefore: 60 })
-    },
-  },
+    values: (it, ctx) => ({
+      title: ls(it, 'title', ctx.locale),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+    }),
+    skip: (_it, v, mode) => mode === 'full' && !v.title && !v.description,
+    base: () => ({ spacingBefore: 60 }),
+  }),
 
-  recommendations: {
+  recommendations: partsDescriptor('recommendations', {
     title: (it) => (it.recommender_name as string) || 'Recommendation',
     subtitle: (it, locale) =>
       [ls(it, 'recommender_title', locale), it.recommender_company].filter(Boolean).join(', '),
-    summary(it, ctx) {
-      const attrib = [ls(it, 'recommender_title', ctx.locale), it.recommender_company as string]
-        .filter(Boolean).join(', ')
+    values(it, ctx) {
       const rel = ls(it, 'relationship', ctx.locale)
-      // Relationship trails the title/company in parentheses, mirroring the
-      // full quote's attribution meta.
-      const attribWithRel = rel ? `${attrib}${attrib ? ' ' : ''}(${rel})` : attrib
-      return summaryOf({
-        title: String(it.recommender_name ?? '') || 'Recommendation',
-        org: attribWithRel,
+      return {
+        recommender: String(it.recommender_name ?? ''),
+        title_company: [ls(it, 'recommender_title', ctx.locale), it.recommender_company as string]
+          .filter(Boolean).join(', '),
+        // In parentheses wherever it appears — trailing the title and company
+        // on a summary line, or the attribution of a full quote.
+        relationship: rel ? `(${rel})` : '',
         date: dateAt(it, 'date', ctx),
-      })
+        short: shortOf(it, ctx.locale),
+        description: ls(it, 'text', ctx.locale),
+        link: linkOf(it.contact_url),
+      }
     },
-    full(it, ctx) {
-      const attrib = [ls(it, 'recommender_title', ctx.locale), it.recommender_company as string]
-        .filter(Boolean).join(', ')
-      const rel = ls(it, 'relationship', ctx.locale)
-      return view({
-        layout: 'quote',
-        body: ls(it, 'text', ctx.locale),
-        attribution: [String(it.recommender_name ?? ''), attrib].filter(Boolean).join(', '),
-        attributionMeta: [
-          rel ? `(${rel})` : '',
-          dateAt(it, 'date', ctx),
-        ].filter(Boolean),
-        links: on(ctx, 'links') ? linkOf(it.contact_url) : [],
-      })
-    },
-  },
+  }),
 
-  work_experiences: {
+  work_experiences: partsDescriptor('work_experiences', {
     title: (it, locale) => ls(it, 'employer', locale) || 'Untitled employer',
     subtitle: (it, locale) => {
       const r = rawRange(it)
       return `${ls(it, 'role_title', locale)}${r ? ' · ' + r : ''}`
     },
-    summary: (it, ctx) => {
-      const { start, end } = rangeParts(it, ctx)
-      // Slots follow their labels: the position title is the Title, the employer
-      // is the Organisation. Fall back to the employer as Title when no role is
-      // recorded, so the line is never anchorless.
-      const role = ls(it, 'role_title', ctx.locale)
-      const employer = ls(it, 'employer', ctx.locale)
-      return summaryOf({
-        title: role || employer || 'Role',
-        org: role ? employer : '',
-        start, end,
-      })
-    },
-    full(it, ctx) {
+    values(it, ctx) {
       const { locale } = ctx
-      const employer = ls(it, 'employer', locale)
-      const role = ls(it, 'role_title', locale)
-      const body = ls(it, 'long_description', locale) || ls(it, 'description', locale)
-      const docx = ctx.target === 'docx'
       // Headcounts read as one line rather than three: the qualifier belongs to
       // its number, and three separate lines for one fact crowds the item.
-      const sizes = on(ctx, 'company_size')
-        ? ([
-            [str(it.company_size_local) || str(it.company_size), 'size_local'],
-            [str(it.company_size_national), 'size_national'],
-            [str(it.company_size_global), 'size_global'],
-          ] as const)
-            .filter(([v]) => v)
-            .map(([v, key]) => `${v} (${xs(key, locale)})`)
-        : []
-      return view({
-        title: employer || 'Employer',
-        titleStyle: docx ? 'large' : 'body',
-        spacingBefore: docx ? 180 : 0,
-        date: range(it, ctx),
-        meta: [
-          role,
-          on(ctx, 'employment_type') && it.employment_type ? String(it.employment_type).replace('_', ' ') : '',
-        ].filter(Boolean),
-        body,
-        extraLines: sizes.length ? [`${xs('company_size', locale)}: ${sizes.join(' · ')}`] : [],
-        links: on(ctx, 'links') ? linkOf(it.company_url) : [],
-      })
+      const sizes = ([
+        [str(it.company_size_local) || str(it.company_size), 'size_local'],
+        [str(it.company_size_national), 'size_national'],
+        [str(it.company_size_global), 'size_global'],
+      ] as const).filter(([v]) => v).map(([v, key]) => `${v} (${xs(key, locale)})`)
+      return {
+        employer: ls(it, 'employer', locale),
+        title: ls(it, 'role_title', locale),
+        employment_type: it.employment_type ? String(it.employment_type).replace('_', ' ') : '',
+        dates: rangeValue(it, ctx),
+        short: shortOf(it, locale),
+        description: ls(it, 'long_description', locale) || ls(it, 'description', locale),
+        company_size: sizes.length ? `${xs('company_size', locale)}: ${sizes.join(' · ')}` : '',
+        link: linkOf(it.company_url),
+      }
     },
-  },
+    base: (ctx) => ({
+      titleStyle: ctx.target === 'docx' ? 'large' : 'body',
+      spacingBefore: ctx.target === 'docx' ? 180 : 0,
+    }),
+  }),
 
-  educations: {
+  educations: partsDescriptor('educations', {
     title: (it, locale) => ls(it, 'school', locale) || 'Untitled school',
     subtitle: (it, locale) => {
       const r = rawRange(it)
       return `${ls(it, 'degree', locale)}${r ? ' · ' + r : ''}`
     },
-    summary: (it, ctx) => {
-      const { start, end } = rangeParts(it, ctx)
-      // Degree is the Title, school the Organisation (matching the slot labels).
-      const degree = ls(it, 'degree', ctx.locale)
-      const school = ls(it, 'school', ctx.locale)
-      return summaryOf({
-        title: degree || school || 'Education',
-        org: degree ? school : '',
-        start, end,
-      })
-    },
-    full(it, ctx) {
-      const { locale } = ctx
-      const common = { title: ls(it, 'school', locale), body: ls(it, 'description', locale) }
-      return view({
-        ...common,
-        spacingBefore: ctx.target === 'docx' ? 140 : 0,
-        date: range(it, ctx),
-        meta: [
-          ls(it, 'degree', locale),
-          on(ctx, 'exchange') && it.exchange ? xs('study_abroad', locale) : '',
-        ].filter(Boolean),
-        extraLines: on(ctx, 'grade') && it.grade ? [`${xs('grade', locale)}: ${it.grade as string}`] : [],
-      })
-    },
-  },
+    values: (it, ctx) => ({
+      school: ls(it, 'school', ctx.locale),
+      degree: ls(it, 'degree', ctx.locale),
+      exchange: it.exchange ? xs('study_abroad', ctx.locale) : '',
+      dates: rangeValue(it, ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+      grade: it.grade ? `${xs('grade', ctx.locale)}: ${it.grade as string}` : '',
+    }),
+    base: (ctx) => ({ spacingBefore: ctx.target === 'docx' ? 140 : 0 }),
+  }),
 
-  courses: {
+  courses: partsDescriptor('courses', {
     title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
     subtitle: (it) => rawRange(it),
-    summary(it, ctx) {
-      const { start, end } = rangeParts(it, ctx)
-      return summaryOf({
-        title: ls(it, 'name', ctx.locale) || 'Course',
-        org: ls(it, 'program', ctx.locale),
-        start, end,
-      })
-    },
-    full(it, ctx) {
-      const { locale } = ctx
-      const common = { title: ls(it, 'name', locale), body: ls(it, 'description', locale) }
-      return view({ ...common, date: range(it, ctx), meta: [ls(it, 'program', locale)].filter(Boolean) })
-    },
-  },
+    values: (it, ctx) => ({
+      name: ls(it, 'name', ctx.locale),
+      program: ls(it, 'program', ctx.locale),
+      dates: rangeValue(it, ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+    }),
+  }),
 
-  certifications: {
+  certifications: partsDescriptor('certifications', {
     title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
     subtitle: (it, locale) => ls(it, 'organiser', locale),
-    summary: (it, ctx) =>
-      summaryOf({
-        title: ls(it, 'name', ctx.locale) || 'Certification',
-        org: ls(it, 'organiser', ctx.locale),
-        date: dateAt(it, 'issued', ctx),
-      }),
-    full(it, ctx) {
+    values(it, ctx) {
       const { locale } = ctx
       const issued = dateAt(it, 'issued', ctx)
       // Localized, unlike the English "(expires …)" this replaced — it lands in
-      // a client's PDF, so it is export chrome like any other.
-      const expires = on(ctx, 'expiry') && !ctx.hideDates && it.expires
-        ? ` (${xs('expires', locale).toLocaleLowerCase(bcp47(locale))} ${fmtDate(it.expires as YM, ctx.dateFormat, locale)})`
+      // a client's PDF, so it is export chrome like any other. Only beside an
+      // issue date: on its own it reads as the date the certificate was earned.
+      const expiry = issued && !ctx.hideDates && it.expires
+        ? `(${xs('expires', locale).toLocaleLowerCase(bcp47(locale))} ${fmtDate(it.expires as YM, ctx.dateFormat, locale)})`
         : ''
-      const common = { title: ls(it, 'name', locale), body: ls(it, 'description', locale) }
-      return view({
-        ...common,
-        date: issued ? `${issued}${expires}` : '',
-        meta: [ls(it, 'organiser', locale)].filter(Boolean),
-        links: on(ctx, 'links') ? linkOf(it.credential_url) : [],
-      })
+      return {
+        name: ls(it, 'name', locale),
+        organiser: ls(it, 'organiser', locale),
+        date: issued,
+        expiry,
+        short: shortOf(it, locale),
+        description: ls(it, 'description', locale),
+        link: linkOf(it.credential_url),
+      }
     },
-  },
+  }),
 
-  positions: {
-    // Match Projects/Employment/Education: the ORGANISATION is the heading, with
-    // the role name + type on the line below.
+  positions: partsDescriptor('positions', {
+    // The ORGANISATION is the heading, with the role name on the line below.
+    // The position TYPE is an editor-only organizing field and never exported.
     title: (it, locale) => ls(it, 'organisation', locale) || ls(it, 'name', locale) || 'Untitled',
     subtitle: (it, locale) => {
       const r = rawRange(it)
       const role = [ls(it, 'name', locale), positionTypeLabel(it.position_type as string | undefined, locale)].filter(Boolean).join(' · ')
       return `${role}${r ? ' · ' + r : ''}`
     },
-    summary: (it, ctx) => {
-      const { start, end } = rangeParts(it, ctx)
-      // Slots follow the other sections: the role NAME is the Title anchor, the
-      // organisation is the Org slot. position_type is left out (it would get a
-      // surprise tabulation column); it shows in the full render.
-      return summaryOf({
-        title: ls(it, 'name', ctx.locale) || 'Role',
-        org: ls(it, 'organisation', ctx.locale),
-        start, end,
-      })
-    },
-    full(it, ctx) {
-      const { locale } = ctx
-      const org = ls(it, 'organisation', locale)
-      const name = ls(it, 'name', locale)
-      // Organisation as the heading; role name below. The position TYPE is an
-      // editor-only organizing field and is never exported — so it is not part
-      // of `meta` (nor the summary). Drop the name from meta when it's already
-      // the heading (no organisation).
-      const title = org || name
-      const meta = (org ? [name] : []).filter(Boolean)
-      const common = { title, body: ls(it, 'description', locale) }
-      return view({ ...common, date: range(it, ctx), meta })
-    },
-  },
+    values: (it, ctx) => ({
+      organisation: ls(it, 'organisation', ctx.locale),
+      name: ls(it, 'name', ctx.locale),
+      dates: rangeValue(it, ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+    }),
+  }),
 
   // Languages is a deliberate special case: a language and its level is a
   // fact, not a story, so no mode gives it a block of prose. The modes are
@@ -644,144 +614,84 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   //               the line when they're a single value, split onto their own
   //               lines when understanding/spoken/written disagree (cefrLines).
   //   tabulated — name | level | Europass, each its own column.
-  spoken_languages: {
+  spoken_languages: partsDescriptor('spoken_languages', {
     title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
-    summary: (it, ctx) => summaryOf({
-      title: ls(it, 'name', ctx.locale) || 'Language',
-      // `role`, not `org`: it keeps the level in its own tabulate column and
-      // its own summary-layout slot, instead of glued onto the CEFR text.
-      role: ls(it, 'level', ctx.locale),
-      // Only the grid gets the passport, and it owns a column of its own.
-      // '\n' marks a line break inside the cell — see SummaryPart.
-      org: ctx.detail === 'tabulated'
-        ? cefrLines((it as AnyItem).cefr as CefrMap | undefined, ctx.locale).join('\n')
-        : '',
-    }),
-    full(it, ctx) {
+    values(it, ctx, mode) {
       const lines = cefrLines((it as AnyItem).cefr as CefrMap | undefined, ctx.locale)
-      const level = ls(it, 'level', ctx.locale)
-      // One value stays on the line; a split passport drops below it.
-      const inlineCefr = lines.length === 1 ? lines[0] : ''
-      return view({
-        layout: 'inline',
-        title: ls(it, 'name', ctx.locale) || 'Language',
-        meta: [level, inlineCefr].filter(Boolean),
-        extraLines: lines.length > 1 ? lines : [],
-      })
+      // Full: one value stays on the line, a split passport drops below it.
+      // Summary: only the grid gets the passport, one level per line in its
+      // cell ('\n' — see SummaryPart).
+      const cefr: PartValue = mode === 'full'
+        ? (lines.length === 1 ? lines[0] : lines)
+        : (ctx.detail === 'tabulated' ? lines.join('\n') : '')
+      return { name: ls(it, 'name', ctx.locale), level: ls(it, 'level', ctx.locale), cefr }
     },
-  },
+  }),
 
   // Skills Showcase — items are `ShowcaseGroup`s (lib/showcase.ts), a
   // projection of the skill-category system: `name` is the category's
-  // localized name, `skills` its highlighted members. Same shape as the old
-  // TechnologyCategory/CategorySkill it replaced, so this descriptor is
-  // unchanged.
-  technology_categories: {
+  // localized name, `skills` its highlighted members.
+  technology_categories: partsDescriptor('technology_categories', {
     title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
-    summary: (it, ctx) =>
-      summaryOf({
-        title: ls(it, 'name', ctx.locale) || 'Category',
-        org: skillNames(it, ctx.locale).join(', '),
-        sep: ':',
-      }),
-    full(it, ctx) {
-      const name = ls(it, 'name', ctx.locale)
-      const tags = skillNames(it, ctx.locale)
-      if (!name && !tags.length) return null
-      return view({ title: name, tags, tagsLabel: '' })
-    },
-  },
+    values: (it, ctx) => ({ name: ls(it, 'name', ctx.locale), skills: skillNames(it, ctx.locale) }),
+    skip: (_it, v, mode) => mode === 'full' && !v.name && !(v.skills as string[]).length,
+    base: () => ({ tagsLabel: '' }),
+  }),
 
-  presentations: {
+  presentations: partsDescriptor('presentations', {
     title: (it, locale) => ls(it, 'title', locale) || 'Untitled',
     subtitle: (it, locale) => ls(it, 'event', locale),
-    summary(it, ctx) {
-      const { start, end } = rangeParts(it, ctx)
-      return summaryOf({
-        title: ls(it, 'title', ctx.locale) || 'Presentation',
-        org: ls(it, 'event', ctx.locale),
-        start, end,
-      })
-    },
-    full(it, ctx) {
-      const { locale } = ctx
-      const common = { title: ls(it, 'title', locale), body: ls(it, 'description', locale) }
-      return view({
-        ...common,
-        date: range(it, ctx),
-        meta: [ls(it, 'event', locale)].filter(Boolean),
-        links: on(ctx, 'links') ? linkOf(it.url) : [],
-      })
-    },
-  },
+    values: (it, ctx) => ({
+      title: ls(it, 'title', ctx.locale),
+      event: ls(it, 'event', ctx.locale),
+      dates: rangeValue(it, ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+      link: linkOf(it.url),
+    }),
+  }),
 
-  honor_awards: {
+  honor_awards: partsDescriptor('honor_awards', {
     title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
-    summary: (it, ctx) =>
-      summaryOf({
-        title: ls(it, 'name', ctx.locale) || 'Award',
-        org: ls(it, 'issuer', ctx.locale),
-        date: dateAt(it, 'date', ctx),
-      }),
-    full(it, ctx) {
-      const { locale } = ctx
-      const common = { title: ls(it, 'name', locale), body: ls(it, 'description', locale) }
-      return view({
-        ...common,
-        date: dateAt(it, 'date', ctx),
-        meta: [
-          ls(it, 'issuer', locale),
-          on(ctx, 'for_work') ? ls(it, 'for_work', locale) : '',
-        ].filter(Boolean),
-      })
-    },
-  },
+    values: (it, ctx) => ({
+      name: ls(it, 'name', ctx.locale),
+      issuer: ls(it, 'issuer', ctx.locale),
+      for_work: ls(it, 'for_work', ctx.locale),
+      date: dateAt(it, 'date', ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'description', ctx.locale),
+    }),
+  }),
 
-  publications: {
+  publications: partsDescriptor('publications', {
     title: (it, locale) => ls(it, 'title', locale) || 'Untitled',
     subtitle: (it, locale) => publisherWithType(it, locale),
-    summary: (it, ctx) =>
-      summaryOf({
-        title: ls(it, 'title', ctx.locale) || 'Publication',
-        org: publisherWithType(it, ctx.locale),
-        date: dateAt(it, 'date', ctx),
-      }),
-    full(it, ctx) {
-      const { locale } = ctx
-      const common = { title: ls(it, 'title', locale), body: ls(it, 'abstract', locale) }
-      const authors = coAuthorsLine(it)
-      return view({
-        ...common,
-        date: dateAt(it, 'date', ctx),
-        meta: [publisherWithType(it, locale), authors].filter(Boolean),
-        links: on(ctx, 'links') ? linkOf(it.url) : [],
-      })
-    },
-  },
+    values: (it, ctx) => ({
+      title: ls(it, 'title', ctx.locale),
+      publisher: publisherWithType(it, ctx.locale),
+      coauthors: coAuthorsLine(it),
+      date: dateAt(it, 'date', ctx),
+      short: shortOf(it, ctx.locale),
+      description: ls(it, 'abstract', ctx.locale),
+      link: linkOf(it.url),
+    }),
+  }),
 
-  references: {
+  references: partsDescriptor('references', {
     title: (it) => (it.name as string) || 'Unnamed',
-    summary(it) {
-      if (!it.include_in_exports) return null
-      return summaryOf({
-        title: String(it.name ?? '') || 'Reference',
-        org: [it.title as string, it.company as string].filter(Boolean).join(', '),
-      })
-    },
-    full(it, ctx) {
-      if (!it.include_in_exports) return null
-      const meta = [it.title as string, it.company as string].filter(Boolean)
-      const rel = ls(it, 'relationship', ctx.locale)
-      // A referee's phone number and inbox are someone ELSE's personal data, so
-      // they ship only when this view asks for them.
-      return view({
-        title: String(it.name ?? ''),
-        meta,
-        extraLines: (on(ctx, 'contact') ? [rel, str(it.email), str(it.phone)] : []).filter(Boolean),
-        links: on(ctx, 'links') ? linkOf(it.linkedin_url) : [],
-      })
-    },
-  },
+    // A referee's phone number and inbox are someone ELSE's personal data, so
+    // they ship only when the view turns those parts on.
+    values: (it, ctx) => ({
+      name: String(it.name ?? ''),
+      person_title: str(it.title),
+      company: str(it.company),
+      relationship: ls(it, 'relationship', ctx.locale),
+      email: str(it.email),
+      phone: str(it.phone),
+      link: linkOf(it.linkedin_url),
+    }),
+    skip: (it) => !it.include_in_exports,
+  }),
 
   // Registries — present for editor / search titles only, never rendered as sections.
   skills:     { title: (it, locale) => ls(it, 'name', locale) || 'Unnamed skill' },

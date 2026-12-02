@@ -328,14 +328,14 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
 
     // Collapsed by default: no style-overrides panels are rendered yet.
-    expect(screen.queryAllByText(/style overrides/i)).toHaveLength(0)
+    expect(screen.queryAllByText(/section settings/i)).toHaveLength(0)
 
     // Expanding one section reveals its style overrides immediately (no second
     // click) — they are almost always what needs adjusting.
     const expandBtns = screen.getAllByRole('button', { name: /^expand .* settings$/i })
     expect(expandBtns.length).toBeGreaterThan(0)
     await userEvent.click(expandBtns[0])
-    expect(screen.getAllByText(/style overrides/i)).toHaveLength(1)
+    expect(screen.getAllByText(/section settings/i)).toHaveLength(1)
   })
 
   it('expands and collapses a section by clicking its box (not just the arrow)', async () => {
@@ -344,17 +344,17 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
 
     // Collapsed by default — no style-override panels rendered.
-    expect(screen.queryAllByText(/style overrides/i)).toHaveLength(0)
+    expect(screen.queryAllByText(/section settings/i)).toHaveLength(0)
 
     // Click the section TITLE (outside the off/summary/full toggle) → expands.
     const expandBtn = screen.getAllByRole('button', { name: /^expand .* settings$/i })[0]
     const row = expandBtn.closest('.rv-sec-row') as HTMLElement
     await userEvent.click(row.querySelector('.rv-sec-title') as HTMLElement)
-    expect(within(row).getAllByText(/style overrides/i).length).toBeGreaterThan(0)
+    expect(within(row).getAllByText(/section settings/i).length).toBeGreaterThan(0)
 
     // Click the title again → collapses.
     await userEvent.click(row.querySelector('.rv-sec-title') as HTMLElement)
-    expect(within(row).queryAllByText(/style overrides/i)).toHaveLength(0)
+    expect(within(row).queryAllByText(/section settings/i)).toHaveLength(0)
   })
 
   it('the Tabulated mode maps to summary detail + tabulate, and Summary clears it', async () => {
@@ -386,18 +386,35 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(names).toEqual(['Off', 'Summary', 'Full'])
   })
 
-  it('shows the short-description placement control in plain summary mode only', async () => {
+  it('lays the item parts out with a fold that follows the mode', async () => {
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
-    // Projects supports summary + tabulated.
     const row = screen.getByText('Projects').closest('.rv-sec-row') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^expand .* settings$/i }))
+    // Full mode: the fold separates the heading from what sits below it.
+    expect(within(row).getByText('Heading')).toBeInTheDocument()
+    expect(within(row).getByText('Below the heading')).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('radio', { name: /^summary$/i }))
-    expect(within(row).getByLabelText(/short-description placement/i)).toBeInTheDocument()
-    // Tabulated is a distinct mode — the short-description line doesn't apply.
+    expect(within(row).getByText(/Line 1/)).toBeInTheDocument()
+    // A grid has columns, not lines: no fold to draw.
     await userEvent.click(within(row).getByRole('radio', { name: /^tabulated$/i }))
-    expect(within(row).queryByLabelText(/short-description placement/i)).not.toBeInTheDocument()
+    expect(within(row).queryByText(/Line 1/)).not.toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Move Project name' })).toBeInTheDocument()
+  })
+
+  it('stores the whole parts list on the first edit', async () => {
+    seed()
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    const row = screen.getByText('Projects').closest('.rv-sec-row') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: /^expand .* settings$/i }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Hide Client' }))
+    const view = useStore.getState().data.views[0]
+    const parts = view.sections.find((x) => x.key === 'projects')!.style!.full_parts!
+    expect(parts.find((p) => p.key === 'customer')!.show).toBe(false)
+    expect(parts.find((p) => p.key === 'name')).toMatchObject({ show: true, head: true })
+    expect(parts.length).toBeGreaterThan(10)
   })
 
   it('offers a per-section item sort in the expanded panel', async () => {
@@ -420,7 +437,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     const row = expandBtn.closest('.rv-sec-row') as HTMLElement
     await userEvent.click(expandBtn)
     // Expanded, but with no style-overrides panel (nothing to style when hidden).
-    expect(within(row).queryAllByText(/style overrides/i)).toHaveLength(0)
+    expect(within(row).queryAllByText(/section settings/i)).toHaveLength(0)
   })
 
   it('clicking the detail toggle does not expand the section', async () => {
@@ -430,7 +447,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     // Clicking "summary" changes the detail but must NOT expand the box.
     const summaryBtns = screen.getAllByRole('radio', { name: /^summary$/i })
     await userEvent.click(summaryBtns[0])
-    expect(screen.queryAllByText(/style overrides/i)).toHaveLength(0)
+    expect(screen.queryAllByText(/section settings/i)).toHaveLength(0)
   })
 
   it('switches a section to off via the detail toggle', async () => {

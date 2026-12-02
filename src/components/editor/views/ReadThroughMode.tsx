@@ -1,11 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { X, Flag, ArrowRight, Trash2, BookOpen } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { useDialog } from '../../ui/useDialog'
 import { applyView, viewProfileTagLine } from '../../../lib/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/viewSectionPlan'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/sectionCatalog'
-import { summarySegments, fullItemLayout } from '../../../lib/itemLayout'
+import { lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/viewStyle'
@@ -125,8 +125,10 @@ export function ReadThroughMode({ view, locale, onClose }: {
               if (!desc) return null
               const cctx: CatalogCtx = {
                 locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
-                target: 'html', extras: resolved.extras,
+                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator,
                 kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+                fullParts: resolved.full_parts ?? undefined,
+                summaryParts: resolved.summary_parts ?? undefined,
               }
 
               const blocks = items.map((item, i) => {
@@ -139,18 +141,22 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 if (s.detail === 'summary' && !desc.alwaysFull) {
                   const sum = desc.summary?.(item as AnyItem, cctx)
                   if (!sum) return null
-                  const segments = summarySegments(sum, resolved.summary_layout, resolved.hidden_slots)
-                  const short = resolve((item as AnyItem).short_description as LocalizedString | undefined, locale)
+                  const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
+                  const trail = (sum.trail ?? '').trim()
+                  const below = (sum.below ?? '').trim()
                   return (
                     <FlagTarget key={id} flagged={flagged} onFlag={flag} label={label}>
                       <p className="rt-line">
                         {segments.map((g, gi) => (
                           <span key={gi}>
                             {g.joiner}
-                            {g.slot === 'title' ? <strong>{g.text}</strong> : <span className="rt-meta-inline">{g.text}</span>}
+                            {g.bold
+                              ? <strong className={g.anchor ? undefined : 'rt-meta-inline'}>{g.text}</strong>
+                              : <span className={g.anchor ? undefined : 'rt-meta-inline'}>{g.text}</span>}
                           </span>
                         ))}
-                        {short.trim() && <span className="rt-meta-inline"> — {short.trim()}</span>}
+                        {trail && <span className="rt-meta-inline"> — {trail}</span>}
+                        {below && <span className="rt-meta-inline rt-below">{below}</span>}
                       </p>
                     </FlagTarget>
                   )
@@ -253,6 +259,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
         .rt-item-title { font-size: 16.5px; font-weight: 600; margin-bottom: 1px; }
         .rt-meta { font-size: 13px; color: var(--ink-faint); margin-bottom: 6px; }
         .rt-meta-inline { color: var(--ink-soft); }
+        .rt-below { display: block; }
         .rt-points { margin: 6px 0 6px 22px; }
         .rt-points li { margin-bottom: 3px; }
         .rt-tags { font-size: 13px; color: var(--ink-faint); font-style: italic; margin-top: 4px; }
@@ -371,29 +378,36 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
       </>
     )
   }
-  const { metaParts, metaFirst } = fullItemLayout(v, datePosition)
-  const metaTxt = metaParts.join(' · ')
-  const head = (
-    <>
-      {metaFirst && metaTxt && <p className="rt-meta">{metaTxt}</p>}
-      {v.title && <h3 className="rt-item-title">{v.title}</h3>}
-      {!metaFirst && metaTxt && <p className="rt-meta">{metaTxt}</p>}
-    </>
+  const { metaSegs, metaFirst } = fullItemLayout(v, datePosition)
+  const meta = metaSegs.length > 0 && (
+    <p className="rt-meta">
+      {metaSegs.map((m, i) => (
+        <span key={i}>{i > 0 && ' · '}{m.bold ? <strong>{m.text}</strong> : m.text}</span>
+      ))}
+    </p>
   )
+  const blocks: Record<DrawBlock, ReactNode> = {
+    lead: v.plainBody && <p className="rt-para">{v.plainBody}</p>,
+    body: v.body && <RichBody html={v.body} />,
+    points: v.points.length > 0 && (
+      <ul className="rt-points">
+        {v.points.map((p, i) => (
+          <li key={i}>{p.label && <strong>{p.label}: </strong>}<RichInline html={p.body} /></li>
+        ))}
+      </ul>
+    ),
+    tags: v.tags.length > 0 && <p className="rt-tags">{v.tagsLabel}{v.tags.join(', ')}</p>,
+    lines: v.extraLines.filter(Boolean).map((l, i) => <p key={i} className="rt-extra">{l}</p>),
+    // Plain text here: the read-through is for reading, and a click on a link
+    // would leave the page you are annotating.
+    links: v.links.map((l, i) => <p key={i} className="rt-extra">{l.text}</p>),
+  }
   return (
     <>
-      {head}
-      {v.plainBody && <p className="rt-para">{v.plainBody}</p>}
-      {v.body && <RichBody html={v.body} />}
-      {v.points.length > 0 && (
-        <ul className="rt-points">
-          {v.points.map((p, i) => (
-            <li key={i}>{p.label && <strong>{p.label}: </strong>}<RichInline html={p.body} /></li>
-          ))}
-        </ul>
-      )}
-      {v.tags.length > 0 && <p className="rt-tags">{v.tagsLabel}{v.tags.join(', ')}</p>}
-      {v.extraLines.filter(Boolean).map((l, i) => <p key={i} className="rt-extra">{l}</p>)}
+      {metaFirst && meta}
+      {v.title && <h3 className="rt-item-title">{v.title}</h3>}
+      {!metaFirst && meta}
+      {blockOrderOf(v).map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
     </>
   )
 }
