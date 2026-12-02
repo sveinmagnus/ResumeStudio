@@ -323,6 +323,7 @@ export function Styles() {
       .rv-vs-parts-title { display: flex; flex-direction: column; gap: 1px; }
       .rv-vs-parts-title strong { font-size: 13px; color: var(--ink); }
       .rv-vs-parts-sub { font-size: 12px; color: var(--ink-soft); font-weight: 400; }
+      .rv-vs-parts-col { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
       .rv-vs-parts-lede { margin: 0 0 8px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
       .rv-vs-parts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; align-items: start; }
 

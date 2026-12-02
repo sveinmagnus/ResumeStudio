@@ -205,14 +205,22 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
         >
           <p className="rv-vs-parts-lede">
             Every section follows these until you arrange its own. The left list is for
-            sections set to <strong>Full</strong>, the right for sections set to
-            <strong> Summary</strong> or <strong>Tabulated</strong>. Hiding a role hides it
+            sections set to <strong>Summary</strong> or <strong>Tabulated</strong>, the right
+            for sections set to <strong>Full</strong>. Hiding a role hides it
             everywhere; optional facts (team size, contact details…) are still switched on
             per section.
           </p>
+          {/* One column per list — each editor renders more than one element
+              (the full list carries its "details line" switch), so without a
+              wrapper the grid lays those out as cells of their own. Summary
+              first, as the section rows order their detail levels. */}
           <div className="rv-vs-parts-grid">
-            <DefaultPartsEditor mode="full" style={style} onChange={onChange} />
-            <DefaultPartsEditor mode="summary" style={style} onChange={onChange} />
+            <div className="rv-vs-parts-col">
+              <DefaultPartsEditor mode="summary" style={style} onChange={onChange} />
+            </div>
+            <div className="rv-vs-parts-col">
+              <DefaultPartsEditor mode="full" style={style} onChange={onChange} />
+            </div>
           </div>
         </CollapsibleSection>
       </div>
