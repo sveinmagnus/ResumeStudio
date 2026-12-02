@@ -49,8 +49,16 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   const ids = tabulated ? parts.map((p) => p.key) : [...head.map((p) => p.key), FOLD, ...below.map((p) => p.key)]
 
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
+  // A full item's heading part is bold unless it says otherwise, so its bold
+  // is stored either way; elsewhere bold is stored only when on.
   const write = (next: typeof parts) =>
-    onChange({ [field]: next.map((p) => ({ key: p.key, show: p.show, bold: p.bold || undefined, head: p.head || undefined })) })
+    onChange({
+      [field]: next.map((p) => ({
+        key: p.key, show: p.show,
+        bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
+        head: p.head || undefined,
+      })),
+    })
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
@@ -60,7 +68,11 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
     const next = order.filter((k) => k !== FOLD).map((k) => {
       const p = byKey.get(k)!
       // In a grid the fold is not drawn, so a move keeps each part's side.
-      return tabulated ? p : { ...p, head: order.indexOf(k) < fold }
+      if (tabulated) return p
+      const head = order.indexOf(k) < fold
+      // Crossing the fold in full mode takes on that side's weight: into the
+      // heading reads as heading (bold), out of it as a detail (plain).
+      return mode === 'full' && head !== p.head ? { ...p, head, bold: head } : { ...p, head }
     })
     // A block (description, highlights…) takes lines of its own: it can never
     // join the heading or the summary line.
@@ -70,13 +82,14 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   }
 
   // B is offered only where it changes the export: every inline part of a
-  // summary line (and the skills a showcase line lists), and the details line
-  // of a full item in the standard shape. A full item's heading is always the
-  // heading style; a quote's attribution and a language line have no bold.
+  // summary line (and the skills a showcase line lists), and every inline part
+  // of a full item in the standard shape — heading parts included, so a less
+  // important part of the heading can drop to plain weight. A quote's
+  // attribution and a language line have no bold.
   const shape = sp.shape ?? 'default'
-  const canBold = (d: PartDef, head: boolean): boolean => mode === 'summary'
+  const canBold = (d: PartDef): boolean => mode === 'summary'
     ? d.kind === 'inline' || d.kind === 'tags'
-    : shape === 'default' && d.kind === 'inline' && !head
+    : shape === 'default' && d.kind === 'inline'
   // The switch only means something where there is a details line to move.
   const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
 
@@ -101,7 +114,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
                   key={id}
                   def={defs.get(id)!}
                   part={parts.find((p) => p.key === id)!}
-                  boldable={canBold(defs.get(id)!, parts.find((p) => p.key === id)!.head)}
+                  boldable={canBold(defs.get(id)!)}
                   style={style}
                   onShow={(show) => update(id, { show })}
                   onBold={(bold) => update(id, { bold })}

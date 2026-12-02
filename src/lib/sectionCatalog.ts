@@ -135,9 +135,14 @@ export interface ItemView {
   metaFirst?: boolean
   /**
    * The order the blocks are drawn in. Absent → the classic order: lead-in,
-   * body, points, tags, extra lines, links.
+   * body, points, tags, extra lines, links. Each 'facts' entry draws the next
+   * of `factLines`.
    */
-  blockOrder?: BlockKind[]
+  blockOrder?: Array<BlockKind | 'facts'>
+  /** Lines of inline facts placed BETWEEN blocks, each a run of parts with its bold. */
+  factLines?: Array<Array<{ text: string; bold: boolean }>>
+  /** The heading's parts with their weight, present only when one is NOT bold. */
+  titleSegs?: Array<{ text: string; bold: boolean }>
 }
 
 /**

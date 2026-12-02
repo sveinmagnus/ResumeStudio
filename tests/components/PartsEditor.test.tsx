@@ -39,11 +39,14 @@ describe('<PartsEditor>', () => {
     expect(patch.full_parts!.find((p) => p.key === 'name')).toMatchObject({ show: true, head: true })
   })
 
-  it('offers bold below the heading, never on the heading itself', async () => {
+  it('offers bold on every line of a full item, the heading bold by default', async () => {
     const { onChange } = setup('projects', 'full')
-    expect(screen.queryByRole('button', { name: 'Bold Project name' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Bold Project name' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Bold Project name' }))
+    // A heading part's bold is stored either way, so "plain" survives a reload.
+    expect((onChange.mock.calls[0][0] as SectionStyle).full_parts!.find((p) => p.key === 'name')!.bold).toBe(false)
     await userEvent.click(screen.getByRole('button', { name: 'Bold Client' }))
-    expect((onChange.mock.calls[0][0] as SectionStyle).full_parts!.find((p) => p.key === 'customer')!.bold).toBe(true)
+    expect((onChange.mock.calls[1][0] as SectionStyle).full_parts!.find((p) => p.key === 'customer')!.bold).toBe(true)
   })
 
   it('offers no bold where the shape has none (a language line, a quote)', () => {

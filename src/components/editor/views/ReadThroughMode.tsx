@@ -386,7 +386,16 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
       ))}
     </p>
   )
-  const blocks: Record<DrawBlock, ReactNode> = {
+  let factIdx = 0
+  const factLine = (): ReactNode => {
+    const segs = v.factLines?.[factIdx++] ?? []
+    return segs.length > 0 && (
+      <p className="rt-meta">
+        {segs.map((m, i) => <span key={i}>{i > 0 && ' · '}{m.bold ? <strong>{m.text}</strong> : m.text}</span>)}
+      </p>
+    )
+  }
+  const blocks: Record<Exclude<DrawBlock, 'facts'>, ReactNode> = {
     lead: v.plainBody && <p className="rt-para">{v.plainBody}</p>,
     body: v.body && <RichBody html={v.body} />,
     points: v.points.length > 0 && (
@@ -405,9 +414,17 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
   return (
     <>
       {metaFirst && meta}
-      {v.title && <h3 className="rt-item-title">{v.title}</h3>}
+      {v.title && (
+        <h3 className="rt-item-title">
+          {v.titleSegs
+            ? v.titleSegs.map((t, i) => (
+              <span key={i}>{i > 0 && ' — '}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>
+            ))
+            : v.title}
+        </h3>
+      )}
       {!metaFirst && meta}
-      {blockOrderOf(v).map((b) => <Fragment key={b}>{blocks[b]}</Fragment>)}
+      {blockOrderOf(v).map((b, i) => <Fragment key={`${b}-${i}`}>{b === 'facts' ? factLine() : blocks[b]}</Fragment>)}
     </>
   )
 }

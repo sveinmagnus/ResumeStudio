@@ -91,13 +91,17 @@ line is a part). The view-wide "Summary layout" and "Full-item layout"
 controls stay: they are the starting order every section derives its list
 from until that section is arranged.
 
-## Open questions for the owner
+## Decisions
 
-1. Should the heading row allow **un-bolding** (a plain-weight heading)? Built:
-   no — the heading is always the heading style; B applies below the fold and
-   in summaries.
-2. Should inline parts placed **between** blocks start a new line there? Built:
-   no — all below-fold inline parts form one details line; blocks follow in
-   their own order.
-3. Should there be a view-wide parts default ("apply this order to every
-   section")? Not built.
+1. **The heading row can be un-bolded**, part by part, for a less important
+   element. A heading part is bold by default (stored either way once
+   arranged); dragging a part into the heading makes it bold, out of it plain.
+2. **A fact placed between blocks gets a line of its own at that point**, and
+   consecutive facts share that line. Only the facts before the first drawn
+   block form the details line; a hidden or empty block does not split it.
+
+## Open question
+
+3. A view-wide parts default ("apply this order to every section"). Sections
+   do not share parts, so the default would work on part ROLES rather than the
+   parts themselves — see the discussion with the owner; not built yet.

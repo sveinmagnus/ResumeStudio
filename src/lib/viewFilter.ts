@@ -429,13 +429,24 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
         .join('')}</ul>`
     : ''
-  const titleHtml = v.title ? `<h3>${escapeHtml(v.title)}</h3>` : ''
+  // A heading part the view un-bolded drops to the body weight in place.
+  const titleHtml = !v.title ? ''
+    : v.titleSegs
+      ? `<h3>${v.titleSegs.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(' — ')}</h3>`
+      : `<h3>${escapeHtml(v.title)}</h3>`
   const metaLine = metaHtml ? `<div class="ve-meta">${metaHtml}</div>` : ''
   // `lead-*` puts the details line above the title.
   const head = metaFirst ? `${metaLine}${titleHtml}` : `${titleHtml}${metaLine}`
   // The lead-in paragraph and the secondary lines are plain text, not rich —
   // escaped here, never passed through the rich renderer.
-  const blockHtml: Record<DrawBlock, string> = {
+  let factIdx = 0
+  const factHtml = (): string => {
+    const segs = v.factLines?.[factIdx++] ?? []
+    return segs.length
+      ? `<div class="ve-meta">${segs.map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text))).join(' · ')}</div>`
+      : ''
+  }
+  const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
     lead: v.plainBody ? `<div class="ve-lead">${escapeHtml(v.plainBody)}</div>` : '',
     body: v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : '',
     points: pointsHtml,
@@ -445,7 +456,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   }
   // The blocks in the order the view's part list put them.
   const inner = `${head}
-        ${blockOrderOf(v).map((b) => blockHtml[b]).join('\n        ')}`
+        ${blockOrderOf(v).map((b) => (b === 'facts' ? factHtml() : blockHtml[b])).join('\n        ')}`
   // Bullets (default layout only): a two-column flex row places the glyph in
   // its own column so every content line aligns under the heading, not the
   // bullet. Off by default, so the plain `.ve-item` markup is unchanged.
@@ -786,6 +797,7 @@ export function buildViewHtml(store: ResumeStore, view: ResumeView, locale: stri
     .ve-summary-short { color: #6B7280; }
     .ve-summary-short-below { margin-top: 1px; font-size: ${tokens.metaFontSizePt}pt; }
     .ve-meta-inline { color: #6B7280; }
+    .ve-light { font-weight: 400; }
     .ve-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
     /* Languages' FULL mode: one line per language (its Europass passport may
        drop onto lines below it, so these can't flow side by side). */

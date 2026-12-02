@@ -318,11 +318,15 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
     if (typeof key !== 'string' || !byKey.has(key) || seen.has(key)) continue
     seen.add(key)
     const o = r as Record<string, unknown>
+    const head = o.head === true && !isBlock(byKey.get(key))
     out.push({
       key,
       show: o.show !== false,
-      bold: o.bold === true,
-      head: o.head === true && !isBlock(byKey.get(key)),
+      // A heading part is bold unless the view un-bolded it: a list stored
+      // before a heading part COULD be un-bolded carries no bold flag on its
+      // heading parts, and they rendered bold.
+      bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
+      head,
     })
   }
   if (!out.length) return null
@@ -366,7 +370,7 @@ export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): 
     let show = groupOn(d, legacy) && !d.fullOff
     if (d.slot === 'date' && legacy.hideDates) show = false
     if (d.key === 'tagline') show = !!legacy.kqTagline
-    return { key: d.key, show, bold: false, head: !!d.head }
+    return { key: d.key, show, bold: !!d.head, head: !!d.head }
   })
   if (dateFirst) {
     const i = parts.findIndex((p) => lookupDef(sp, p.key)?.slot === 'date')
@@ -552,6 +556,18 @@ export function buildFull(
   const belowParts = a.order.filter((p) => !p.head)
   const head = inlineRun(sp, headParts, a.values, 'full')
   const below = inlineRun(sp, belowParts, a.values, 'full')
+  // Where the drawn blocks fall in the list splits the inline facts: the run
+  // before the first block is the details line; a run AFTER a block is a line
+  // of its own at that point (consecutive facts share it).
+  const drawn = (p: Required<PartSetting>) => {
+    const d = lookupDef(sp, p.key)
+    return !!d && d.kind !== 'inline' && p.show && hasValue(a.values[p.key])
+  }
+  const runs: Array<Array<Required<PartSetting>>> = [[]]
+  for (const p of belowParts) {
+    if (drawn(p)) runs.push([])
+    else runs[runs.length - 1].push(p)
+  }
 
   const view: ItemView = {
     layout: shape, title: '', date: '', meta: [], body: '', plainBody: '',
@@ -560,13 +576,15 @@ export function buildFull(
     spacingBefore: base.spacingBefore ?? 0,
   }
 
-  // Blocks, in list order.
-  const order: BlockKind[] = []
+  // Blocks, in list order, with any later run of facts as a line between them.
+  const order: Array<BlockKind | 'facts'> = []
+  const factLines: Array<Array<{ text: string; bold: boolean }>> = []
+  let run = 0
   for (const p of belowParts) {
     const d = lookupDef(sp, p.key)
-    if (!d || d.kind === 'inline' || !p.show) continue
+    if (!d || !drawn(p)) continue
     const v = a.values[p.key]
-    if (!hasValue(v)) continue
+    run += 1
     switch (d.kind) {
       case 'lead': view.plainBody = textOf(v); break
       case 'body': view.body = textOf(v); break
@@ -575,9 +593,15 @@ export function buildFull(
       case 'links': view.links = [...view.links, ...(v as ItemLink[])]; break
       case 'lines': view.extraLines = [...view.extraLines, ...(Array.isArray(v) ? v as string[] : [textOf(v)])]; break
     }
-    if (!order.includes(d.kind)) order.push(d.kind)
+    if (d.kind !== 'inline' && !order.includes(d.kind)) order.push(d.kind)
+    const facts = shape === 'default' ? inlineRun(sp, runs[run], a.values, 'full') : []
+    if (facts.length) {
+      factLines.push(facts.map((x) => ({ text: x.text, bold: x.bold })))
+      order.push('facts')
+    }
   }
   view.blockOrder = order
+  if (factLines.length) view.factLines = factLines
 
   if (shape === 'quote') {
     view.attribution = head.map((h) => h.text).join(', ')
@@ -587,9 +611,10 @@ export function buildFull(
 
   // An inline part whose value is a LIST of lines (a language's split
   // Europass passport) drops below the line rather than joining it.
+  const details = shape === 'default' ? inlineRun(sp, runs[0], a.values, 'full') : below
   const asLines = (r: InlineOut[]) => r.filter((x) => Array.isArray(x.value) && (x.value as unknown[]).length > 1)
-  for (const x of asLines(below)) view.extraLines = [...view.extraLines, ...(x.value as string[])]
-  const onLine = below.filter((x) => !asLines(below).includes(x))
+  for (const x of asLines(details)) view.extraLines = [...view.extraLines, ...(x.value as string[])]
+  const onLine = details.filter((x) => !asLines(details).includes(x))
 
   view.title = head.map((h) => h.text).join(' — ')
   if (shape === 'inline') {
@@ -597,6 +622,9 @@ export function buildFull(
     view.metaBold = onLine.map((x) => x.bold)
     return view
   }
+  // The heading's own per-part weight — carried only when some part of it is
+  // NOT bold, so an ordinary heading stays one plain string for the adapters.
+  if (head.some((h) => !h.bold)) view.titleSegs = head.map((h) => ({ text: h.text, bold: h.bold }))
 
   const isDate = (x: InlineOut) => lookupDef(sp, x.key)?.slot === 'date'
   const di = onLine.findIndex(isDate)

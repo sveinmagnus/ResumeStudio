@@ -288,6 +288,23 @@ describe('export visual parity — every style control reaches every target', ()
     })).toEqual([...PAGED])
   })
 
+  it('drops a heading part to plain weight in every paged target', async () => {
+    const heading = (bold: boolean) => ({
+      full_parts: [
+        { key: 'customer', show: true, head: true, bold }, { key: 'name', show: true, head: true, bold: true },
+      ],
+    })
+    expect(await movedSection('projects', 'full', heading(true), heading(false))).toEqual([...PAGED])
+  })
+
+  it('puts a fact placed after a block on its own line in every target', async () => {
+    const base = [{ key: 'name', show: true, head: true }, { key: 'customer', show: true }]
+    expect(await movedSection('projects', 'full',
+      { full_parts: [...base, { key: 'dates', show: true }, { key: 'description', show: true }] },
+      { full_parts: [...base, { key: 'description', show: true }, { key: 'dates', show: true }] },
+    )).toEqual([...ALL])
+  })
+
   it('reorders the blocks in every target', async () => {
     const base = [
       { key: 'name', show: true, head: true }, { key: 'customer', show: true }, { key: 'roles', show: true },

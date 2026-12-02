@@ -224,7 +224,13 @@ function renderItemPdf(
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? tokens.h3Pt + 1 : fs
     head.push({
-      text: [{ text: v.title, bold: true, fontSize: titleSize }], color: INK,
+      text: v.titleSegs
+        ? v.titleSegs.flatMap((t, i) => [
+          ...(i ? [{ text: ' — ', bold: true, fontSize: titleSize }] : []),
+          { text: t.text, bold: t.bold, fontSize: titleSize },
+        ])
+        : [{ text: v.title, bold: true, fontSize: titleSize }],
+      color: INK,
       margin: [0, v.spacingBefore ? twip(v.spacingBefore) : 0, 0, 3] as Margin,
     })
   }
@@ -240,6 +246,7 @@ function renderItemPdf(
     }]
   out.push(...(metaFirst ? [...metaNode, ...head] : [...head, ...metaNode]))
   // The blocks, in the order the view's part list put them.
+  let factIdx = 0
   for (const block of blockOrderOf(v)) {
     switch (block) {
       case 'lead': if (v.plainBody) out.push(para(v.plainBody, tokens, { bottom: 5 })); break
@@ -250,6 +257,20 @@ function renderItemPdf(
       case 'links':
         for (const l of v.links) out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
         break
+      case 'facts': {
+        // A run of facts placed between blocks: styled like the details line.
+        const segs = v.factLines?.[factIdx++] ?? []
+        if (segs.length) {
+          out.push({
+            text: segs.flatMap((m, i) => [
+              ...(i ? [{ text: ' · ' }] : []),
+              { text: m.text, ...(m.bold ? { bold: true } : {}) },
+            ]),
+            italics: true, color: SUBTLE, fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 5] as Margin,
+          })
+        }
+        break
+      }
     }
   }
   return finishItem(out, bullet, tokens)

@@ -116,6 +116,7 @@ function renderItemLines(
   const metaLine = metaTxt ? [md ? `*${metaTxt}*` : metaTxt] : []
   lines.push(...(metaFirst ? [...metaLine, ...titleLine] : [...titleLine, ...metaLine]))
   // The blocks, in the order the view's part list put them.
+  let factIdx = 0
   for (const block of blockOrderOf(v)) {
     switch (block) {
       case 'lead': if (v.plainBody) lines.push(v.plainBody); break
@@ -132,6 +133,12 @@ function renderItemLines(
       case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
       case 'lines': for (const l of v.extraLines) if (l) lines.push(l); break
       case 'links': for (const l of v.links) lines.push(linkText(l, fmt)); break
+      case 'facts': {
+        const segs = v.factLines?.[factIdx++] ?? []
+        const txt = segs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
+        if (txt) lines.push(md ? `*${txt}*` : txt)
+        break
+      }
     }
   }
 

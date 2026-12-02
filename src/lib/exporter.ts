@@ -811,7 +811,12 @@ function renderItemDocx(
       indent: IND ? { left: IND, hanging: IND } : undefined,
       children: [
         ...(bullet ? [new TextRun({ text: `${bullet}\t`, bold: true, size: titleSize, font })] : []),
-        new TextRun({ text: v.title, bold: true, size: titleSize, font }),
+        ...(v.titleSegs
+          ? v.titleSegs.flatMap((t, i) => [
+            ...(i ? [new TextRun({ text: ' — ', bold: true, size: titleSize, font })] : []),
+            new TextRun({ text: t.text, bold: t.bold, size: titleSize, font }),
+          ])
+          : [new TextRun({ text: v.title, bold: true, size: titleSize, font })]),
       ],
     }))
   }
@@ -828,6 +833,7 @@ function renderItemDocx(
     })]
   out.push(...(metaFirst ? [...metaPara, ...head] : [...head, ...metaPara]))
   // The blocks, in the order the view's part list put them.
+  let factIdx = 0
   for (const block of blockOrderOf(v)) {
     switch (block) {
       case 'lead': if (v.plainBody) out.push(para(v.plainBody, ctx, { after: 80, indent: bodyIndent })); break
@@ -845,6 +851,20 @@ function renderItemDocx(
           }))
         }
         break
+      case 'facts': {
+        // A run of facts placed between blocks: styled like the details line.
+        const segs = v.factLines?.[factIdx++] ?? []
+        if (segs.length) {
+          out.push(new Paragraph({
+            spacing: { after: 80 }, indent: bodyIndent,
+            children: segs.flatMap((m, i) => [
+              ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
+              new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
+            ]),
+          }))
+        }
+        break
+      }
     }
   }
   return out

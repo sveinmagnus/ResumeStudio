@@ -87,11 +87,13 @@ export interface SummarySegment {
 
 /** The block order every adapter draws when an item does not carry its own. */
 export const DEFAULT_BLOCK_ORDER = ['lead', 'body', 'points', 'tags', 'lines', 'links'] as const
-export type DrawBlock = typeof DEFAULT_BLOCK_ORDER[number]
+/** A block an adapter draws; each 'facts' draws the item's next fact line. */
+export type DrawBlock = typeof DEFAULT_BLOCK_ORDER[number] | 'facts'
 
 /** An item's block order — its own when it has one, else the classic order. */
 export function blockOrderOf(v: { blockOrder?: readonly string[] }): DrawBlock[] {
-  const own = (v.blockOrder ?? []).filter((b): b is DrawBlock => (DEFAULT_BLOCK_ORDER as readonly string[]).includes(b))
+  const known = [...DEFAULT_BLOCK_ORDER, 'facts'] as readonly string[]
+  const own = (v.blockOrder ?? []).filter((b): b is DrawBlock => known.includes(b))
   // Anything the item did not order still draws, after the ordered ones.
   return [...own, ...DEFAULT_BLOCK_ORDER.filter((b) => !own.includes(b))]
 }

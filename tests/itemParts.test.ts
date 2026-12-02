@@ -40,7 +40,7 @@ describe('normalizeParts — a stored list is untrusted', () => {
       { key: 'program', show: true, head: true }, { key: 'evil' }, { key: 'program', show: false },
       { key: 'constructor' }, 'junk', null,
     ], 'courses', 'full')!
-    expect(out[0]).toEqual({ key: 'program', show: true, bold: false, head: true })
+    expect(out[0]).toEqual({ key: 'program', show: true, bold: true, head: true })
     expect(out.map((p) => p.key)).not.toContain('evil')
     expect(out.map((p) => p.key)).not.toContain('constructor')
     expect(out.filter((p) => p.key === 'program')).toHaveLength(1)
@@ -52,6 +52,15 @@ describe('normalizeParts — a stored list is untrusted', () => {
     const rest = out.slice(1)
     expect(rest.map((p) => p.key)).toEqual(['name', 'dates', 'short', 'description'])
     expect(rest.every((p) => !p.show && !p.head)).toBe(true)
+  })
+
+  it('keeps a heading part bold unless it was stored un-bolded', () => {
+    const out = normalizeParts([
+      { key: 'name', show: true, head: true }, { key: 'program', show: true, head: true, bold: false },
+    ], 'courses', 'full')!
+    expect(out[0].bold).toBe(true)
+    expect(out[1].bold).toBe(false)
+    expect(normalizeParts([{ key: 'name', show: true, head: true }], 'courses', 'summary')![0].bold).toBe(false)
   })
 
   it('never lets a block above the fold', () => {
@@ -176,6 +185,37 @@ describe('buildFull', () => {
     const certs = layout([['name', { head: true }], ['organiser'], ['date'], ['expiry']])
     expect(buildFull('certifications', { name: 'AWS', organiser: 'Amazon', date: 'Jan 2024', expiry: '(expires Jan 2027)' }, certs).date)
       .toBe('Jan 2024 (expires Jan 2027)')
+  })
+})
+
+describe('buildFull — the heading’s weight and facts between blocks', () => {
+  it('carries the heading’s parts only when one of them is plain', () => {
+    const bold = buildFull('projects', projectValues, layout([['customer', { head: true, bold: true }], ['name', { head: true, bold: true }]]))
+    expect(bold.titleSegs).toBeUndefined()
+    const mixed = buildFull('projects', projectValues, layout([['customer', { head: true, bold: false }], ['name', { head: true, bold: true }]]))
+    expect(mixed.title).toBe('Acme — Payments platform')
+    expect(mixed.titleSegs).toEqual([{ text: 'Acme', bold: false }, { text: 'Payments platform', bold: true }])
+  })
+
+  it('gives facts after a block a line of their own there, sharing it when consecutive', () => {
+    const v = buildFull('projects', projectValues, layout([
+      ['name', { head: true }], ['customer'], ['description'], ['team'], ['allocation', { bold: true }], ['skills'], ['dates'],
+    ]))
+    expect(v.meta).toEqual(['Acme'])
+    expect(v.date).toBe('')
+    expect(v.blockOrder).toEqual(['body', 'facts', 'tags', 'facts'])
+    expect(v.factLines).toEqual([
+      [{ text: 'Team of 5', bold: false }, { text: '80% allocation', bold: true }],
+      [{ text: 'Jan 2022 – Jun 2023', bold: false }],
+    ])
+  })
+
+  it('does not split the details line on a hidden or empty block', () => {
+    const v = buildFull('projects', { ...projectValues, description: '' }, layout([
+      ['name', { head: true }], ['customer'], ['description'], ['highlights', { show: false }], ['roles'],
+    ]))
+    expect(v.meta).toEqual(['Acme', 'Architect'])
+    expect(v.factLines).toBeUndefined()
   })
 })
 
