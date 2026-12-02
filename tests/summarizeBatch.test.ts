@@ -478,3 +478,20 @@ describe('summarizableSource — what counts as something to condense', () => {
     expect(summarizableSource(undefined)).toBe('')
   })
 })
+
+describe('overwrite — redoing fields the user already filled', () => {
+  it('lists filled fields only when asked to', () => {
+    const store = { ...emptyStore(), courses: [
+      makeCourse({ id: 'c1', description: { en: 'Long text' }, short_description: { en: 'Kept' } }),
+    ] }
+    expect(emptySummaryTargets(store, 'courses', ['en'])).toHaveLength(0)
+    expect(emptySummaryTargets(store, 'courses', ['en'], true)).toHaveLength(1)
+  })
+
+  it('applies over existing text by default, and keeps it when told to', () => {
+    const store = { ...emptyStore(), courses: [makeCourse({ id: 'c1', short_description: { en: 'Typed mid-run' } })] }
+    const res = [{ id: 'c1', locale: 'en', text: 'Drafted' }]
+    expect(applySummaries(store, 'courses', res).courses[0].short_description).toEqual({ en: 'Drafted' })
+    expect(applySummaries(store, 'courses', res, false).courses[0].short_description).toEqual({ en: 'Typed mid-run' })
+  })
+})

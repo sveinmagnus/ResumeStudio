@@ -147,6 +147,8 @@ export function emptySummaryTargets(
   store: ResumeStore,
   section: string,
   locales: string[],
+  /** Include fields that already have text, to be replaced (the user chose to). */
+  overwrite = false,
 ): SummaryTarget[] {
   const fields = summaryFields(section)
   if (!fields) return []
@@ -165,8 +167,9 @@ export function emptySummaryTargets(
     const source = asLocalized(item[fields.source])
     const target = asLocalized(item[fields.target])
     for (const locale of wanted) {
-      // Never overwrite a short description the user already has.
-      if ((target[locale] ?? '').trim()) continue
+      // A short description the user already has is kept unless they asked
+      // for every field to be redone.
+      if (!overwrite && (target[locale] ?? '').trim()) continue
       const text = summarizableSource(source[locale])
       if (!text) continue
       out.push({ id, locale, source: text, context: summaryContext(section, item, locale) })
@@ -189,6 +192,9 @@ export function applySummaries(
   store: ResumeStore,
   section: string,
   results: SummaryResult[],
+  /** Replace text already there. Off: a field filled in during the run (by
+   *  hand, while the batch was working) keeps what was typed. */
+  overwrite = true,
 ): ResumeStore {
   const fields = summaryFields(section)
   if (!fields || results.length === 0) return store
@@ -210,7 +216,10 @@ export function applySummaries(
     const hits = typeof id === 'string' ? byId.get(id) : undefined
     if (!hits) return item
     const merged: LocalizedString = { ...asLocalized(item[fields.target]) }
-    for (const r of hits) merged[r.locale] = r.text.trim()
+    for (const r of hits) {
+      if (!overwrite && (merged[r.locale] ?? '').trim()) continue
+      merged[r.locale] = r.text.trim()
+    }
     return { ...item, [fields.target]: merged }
   })
 

@@ -11,7 +11,7 @@ import { resetLlmAvailability } from '../../src/lib/llmClient'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeResume, makeCourse } from '../fixtures'
+import { emptyStore, makeResume, makeCourse, makeRecommendation } from '../fixtures'
 import type { ResumeStore } from '../../src/types'
 
 /** Seed the store with courses and set the visible language columns. */
@@ -59,12 +59,11 @@ describe('SummarizeAllButton — when it shows', () => {
     expect(screen.queryByRole('button', { name: /Bulk summarize/ })).not.toBeInTheDocument()
   })
 
-  it('stays hidden when every summary is already filled', async () => {
+  it('stays offered, without a count, when every summary is filled — redoing them is a choice', async () => {
     backend(true)
     seed([makeCourse({ id: 'c1', description: { no: 'Tekst' }, short_description: { no: 'Fylt' } })])
     render(<SummarizeAllButton section="courses" />)
-    await waitFor(() => expect(api.llmStatus).toHaveBeenCalled())
-    expect(screen.queryByRole('button', { name: /Bulk summarize/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Bulk summarize$/ })).toBeInTheDocument()
   })
 
   it('stays hidden when there is nothing to summarize from', async () => {
@@ -210,16 +209,42 @@ describe('SummarizeAllButton — running the batch', () => {
     expect(useStore.getState().data.courses[0].short_description).toEqual({ no: 'Håndskrevet' })
   })
 
-  it('disappears once there is nothing left to fill', async () => {
+  it('drops the count once there is nothing left to fill', async () => {
     backend(true)
     vi.spyOn(api, 'summarize').mockResolvedValue('Done')
     seed([makeCourse({ id: 'c1', description: { no: 'A' } })])
     render(<SummarizeAllButton section="courses" />)
     await userEvent.click(await screen.findByRole('button', { name: /Bulk summarize \(1\)/ }))
     await resolveConfirm('confirm')
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Bulk summarize/ })).not.toBeInTheDocument()
-    })
+    expect(await screen.findByRole('button', { name: /^Bulk summarize$/ })).toBeInTheDocument()
+  })
+
+  it('replaces existing text when the user chooses all fields', async () => {
+    backend(true)
+    const spy = vi.spyOn(api, 'summarize').mockResolvedValue('Fresh')
+    seed([
+      makeCourse({ id: 'c1', description: { no: 'A' }, short_description: { no: 'Old' } }),
+      makeCourse({ id: 'c2', description: { no: 'B' } }),
+    ])
+    render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Bulk summarize \(1\)/ }))
+    // Empty-only is the default; switch to all.
+    expect(await screen.findByRole('radio', { name: /Only empty fields — 1 field/ })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: /All fields — 2 fields/ }))
+    await resolveConfirm('confirm')
+    await waitFor(() => expect(useStore.getState().data.courses[0].short_description).toEqual({ no: 'Fresh' }))
+    expect(useStore.getState().data.courses[1].short_description).toEqual({ no: 'Fresh' })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers only "all fields" when none is empty', async () => {
+    backend(true)
+    seed([makeCourse({ id: 'c1', description: { no: 'A' }, short_description: { no: 'Old' } })])
+    render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Bulk summarize$/ }))
+    expect(await screen.findByRole('radio', { name: /Only empty fields/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /All fields — 1 field/ })).toBeChecked()
+    await resolveConfirm('cancel')
   })
 
   it('keeps what succeeded when the backend fails partway, and says so', async () => {
@@ -303,5 +328,25 @@ describe('SortBar integration', () => {
     render(<SortBar section="references" />)
     expect(screen.getByRole('button', { name: /Bulk add/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Bulk summarize/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('SummarizeAllButton — testimonials', () => {
+  it('is "Bulk extract" on recommendations, and asks the server for an extract', async () => {
+    backend(true)
+    const spy = vi.spyOn(api, 'summarize').mockResolvedValue('“a rare calm under pressure”')
+    useStore.setState({
+      data: {
+        ...emptyStore(), resume: makeResume({ id: 'r1' }),
+        recommendations: [makeRecommendation({ id: 'rec1', text: { no: 'Hun har en sjelden ro under press.' } })],
+      },
+      hasData: true, primaryLocale: 'no', secondaryLocale: null,
+    })
+    render(<SummarizeAllButton section="recommendations" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Bulk extract \(1\)/ }))
+    expect(await screen.findByText(/quoted from the testimonial itself/)).toBeInTheDocument()
+    await resolveConfirm('confirm')
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    expect(spy.mock.calls[0][3]).toBe('extract')
   })
 })
