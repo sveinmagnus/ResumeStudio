@@ -23,6 +23,7 @@ import { positionTypeLabel } from './positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from './locales'
 import { xs, xt, teamText, ongoingText } from './exportStrings'
 import { cefrLines, type CefrMap } from './cefr'
+import { isNoCountry, isMultinational } from './countries'
 import { exportHref, displayUrl } from './safeUrl'
 import {
   buildFull, buildSummary, defaultFullParts, defaultSummaryParts,
@@ -282,6 +283,8 @@ function linkOf(url: unknown, text = ''): ItemLink[] {
  */
 const countryName = (code: unknown, locale: string): string => {
   const c = str(code)
+  if (isNoCountry(c)) return ''
+  if (isMultinational(c)) return xs('multinational', locale)
   if (c.length !== 2) return c
   try {
     return new Intl.DisplayNames([bcp47(locale)], { type: 'region' }).of(c.toUpperCase()) ?? c

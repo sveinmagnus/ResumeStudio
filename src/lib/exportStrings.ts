@@ -45,6 +45,7 @@ export type ExportStringKey =
   | 'present_today'
   | 'allocation'
   | 'list_and'
+  | 'multinational'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -190,6 +191,13 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'und', fr: 'et', es: 'y', it: 'e',
     nl: 'en', pt: 'e', pl: 'i',
     fi: 'ja', is: 'og', ru: 'и', uk: 'і',
+  },
+  /** A project, job or school that spanned several countries. */
+  multinational: {
+    en: 'Multinational', no: 'Multinasjonal', se: 'Multinationell', dk: 'Multinational',
+    de: 'Multinational', fr: 'Multinational', es: 'Multinacional', it: 'Multinazionale',
+    nl: 'Multinationaal', pt: 'Multinacional', pl: 'Międzynarodowy',
+    fi: 'Monikansallinen', is: 'Fjölþjóðlegt', ru: 'Международный', uk: 'Міжнародний',
   },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {

@@ -201,4 +201,22 @@ describe('<ProjectsEditor> country picker', () => {
     await userEvent.click(await screen.findByText('Norway (home)'))
     expect(useStore.getState().data.projects.find((x) => x.id === p.id)?.location_country_code).toBeNull()
   })
+
+  it('offers "No country" and "Multinational" alongside the countries', async () => {
+    const p = seedExpandedProject()
+    useStore.setState((st) => ({
+      data: { ...st.data, resume: { ...(st.data.resume ?? {}), place_of_residence: { en: 'Oslo, Norway' } } as never },
+    }))
+    const { rerender } = render(<ProjectsEditor />)
+    const find = () => useStore.getState().data.projects.find((x) => x.id === p.id)?.location_country_code
+    await userEvent.click(screen.getByRole('combobox', { name: 'Country' }))
+    await userEvent.click(await screen.findByText('Multinational'))
+    expect(find()).toBe('MULTI')
+    rerender(<ProjectsEditor />)
+    expect(screen.getByRole('combobox', { name: 'Country' })).toHaveValue('Multinational')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Country' }))
+    await userEvent.click(await screen.findByText('No country'))
+    expect(find()).toBe('NONE')
+    expect(screen.getByRole('combobox', { name: 'Country' })).toHaveValue('No country')
+  })
 })

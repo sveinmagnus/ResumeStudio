@@ -22,6 +22,19 @@ const CODES = (
 
 export interface CountryOption { code: string; name: string }
 
+/**
+ * Stored stand-ins for the cases one country cannot name. NONE is an explicit
+ * "no country" — distinct from unset, which means home — so an item can opt
+ * out of the home default. MULTI prints as "Multinational" in the reader's
+ * language. Neither is two letters, so neither can collide with an ISO code.
+ */
+export const COUNTRY_NONE = 'NONE'
+export const COUNTRY_MULTI = 'MULTI'
+
+const isSentinel = (v: string | null | undefined, s: string) => (v ?? '').trim().toUpperCase() === s
+export const isNoCountry = (v: string | null | undefined) => isSentinel(v, COUNTRY_NONE)
+export const isMultinational = (v: string | null | undefined) => isSentinel(v, COUNTRY_MULTI)
+
 /** Every country, named in `locale` and sorted by that name. */
 export function countryOptions(locale: string): CountryOption[] {
   let names: Intl.DisplayNames | null = null
@@ -102,8 +115,10 @@ export function homeCountryCode(placeOfResidence: LocalizedString | null | undef
 export function withHomeCountry<T extends { location_country_code?: string | null }>(
   items: readonly T[], home: string | null,
 ): T[] {
-  if (!home) return [...items]
-  return items.map((p) => (p.location_country_code ? p : { ...p, location_country_code: home }))
+  return items.map((p) => {
+    if (isNoCountry(p.location_country_code)) return { ...p, location_country_code: null }
+    return p.location_country_code || !home ? p : { ...p, location_country_code: home }
+  })
 }
 
 /** When a section prints an item's country. */

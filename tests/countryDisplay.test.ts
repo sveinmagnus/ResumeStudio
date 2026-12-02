@@ -32,6 +32,13 @@ describe('applyCountryDisplay', () => {
     expect(normalizeCountryDisplay(undefined)).toBe('always')
   })
 
+  it('turns an explicit "No country" into none, home or not', () => {
+    const none = [{ location_country_code: 'NONE' }, { location_country_code: 'MULTI' }]
+    expect(applyCountryDisplay(none, 'NO', 'always').map((i) => i.location_country_code)).toEqual([null, 'MULTI'])
+    expect(applyCountryDisplay(none, 'NO', 'foreign').map((i) => i.location_country_code)).toEqual([null, 'MULTI'])
+    expect(applyCountryDisplay(none, null, 'always').map((i) => i.location_country_code)).toEqual([null, 'MULTI'])
+  })
+
   it('never writes the home country back onto the items it was given', () => {
     const src = [{ location_country_code: null }]
     withHomeCountry(src, 'NO')
@@ -74,6 +81,24 @@ describe('the country in the exports', () => {
     expect(count(always, 'Norway') - count(foreign, 'Norway')).toBe(2)
     expect(foreign).toContain('Sweden')
     expect(foreign).toContain('Switzerland')
+  })
+
+  it('prints nothing for "No country", even where home would have filled in', () => {
+    const s = store()
+    s.work_experiences = [makeWork({ id: 'w1', employer: { en: 'Nordic Co' }, location_country_code: 'NONE' })]
+    s.educations = []
+    s.projects = []
+    const text = buildViewText(s, view({}), 'en')
+    expect(text).not.toContain('NONE')
+    expect(text.split('Norway').length - 1).toBe(buildViewText({ ...s, work_experiences: [] }, view({}), 'en').split('Norway').length - 1)
+  })
+
+  it('prints "Multinational" in the export language, in both display modes', () => {
+    const s = store()
+    s.projects = [makeProject({ id: 'p1', customer: { en: 'Kunde' }, location_country_code: 'MULTI' })]
+    expect(buildViewText(s, view({}), 'en')).toContain('Multinational')
+    expect(buildViewText(s, view({ country_display: 'foreign' }), 'no')).toContain('Multinasjonal')
+    expect(buildViewHtml(s, view({}), 'en')).not.toContain('MULTI<')
   })
 
   it('prints no country at all while the part is off (the default)', () => {
