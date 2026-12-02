@@ -179,3 +179,17 @@ describe('<RichField>', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
   })
 })
+
+describe('<RichField> — focus is not an edit', () => {
+  beforeEach(() => { resetStore(); resetTranslationAvailability() })
+
+  it('does not write when a column is blurred with its text unchanged', () => {
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    const onChange = vi.fn()
+    render(<RichField label="Description" value={{ en: '<p>Hello</p>', no: '<p>Hei</p>' }} onChange={onChange} />)
+    const no = screen.getByRole('textbox', { name: 'Description (Norsk)' })
+    fireEvent.focus(no)
+    fireEvent.blur(no)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})

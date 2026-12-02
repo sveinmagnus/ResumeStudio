@@ -16,10 +16,10 @@
  * State keys off the TARGET locale so an assist can run in either direction
  * (primary→secondary or secondary→primary) without cross-talk.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { glossaryFor } from '../../lib/glossary'
-import { richTranslationUnits } from '../../lib/richText'
+import { richTranslationUnits, richToPlain } from '../../lib/richText'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../types'
 
@@ -33,11 +33,16 @@ export interface TranslationAssist {
   /** The most recent failure, scoped to the locale it happened in. */
   error: { locale: string; msg: string } | null
   /**
-   * The column the user last typed in during this session, or null. The
-   * OTHER column is then the one whose translation is out of date, so the
-   * fields make its "Update" button the prominent one.
+   * Whether `target`'s translation is out of date: `source`'s text changed
+   * since the field opened (or since the two were last brought into line by a
+   * copy or a translation) and `target`'s did not. Decided by CONTENT, so
+   * focusing, blurring or re-sanitising a column without changing its words
+   * moves nothing — "the column you last touched" flipped every time the user
+   * clicked into the other language.
    */
-  editedLocale: string | null
+  isStale: (target: string, source: string) => boolean
+  /** Locale whose re-translation came back identical to what was there. */
+  unchangedLocale: string | null
   /** Fill `to` from `from` verbatim (no network). */
   copyBetween: (from: string, to: string) => void
   /** Draft a translation of `from` into `to`. */
@@ -46,8 +51,7 @@ export interface TranslationAssist {
   summarizeInto: (locale: string, source: string, context?: string[], mode?: 'summary' | 'extract') => Promise<void>
   /**
    * Clear a locale's draft/summary/error annotations — call when the user
-   * edits that column, since they've now taken ownership of the text. Also
-   * records it as the column last edited.
+   * edits that column, since they've now taken ownership of the text.
    */
   clearAnnotations: (locale: string) => void
 }
@@ -79,10 +83,23 @@ export function useTranslationAssist(
   const [draftedLocale, setDraftedLocale] = useState<string | null>(null)
   const [summarizedLocale, setSummarizedLocale] = useState<string | null>(null)
   const [error, setError] = useState<{ locale: string; msg: string } | null>(null)
-  const [editedLocale, setEditedLocale] = useState<string | null>(null)
+  const [unchangedLocale, setUnchangedLocale] = useState<string | null>(null)
+
+  // Each column's words when the field opened, or when the columns were last
+  // brought into line. Filled lazily, so a column's baseline is its text the
+  // first time anyone asks — on the first render that offers an update.
+  const baseline = useRef<Record<string, string>>({})
+  const base = (locale: string): string => {
+    if (!(locale in baseline.current)) baseline.current[locale] = textOf(locale)
+    return baseline.current[locale]
+  }
+  /** Forget the baselines: the next render reads both columns afresh. */
+  const resync = () => { baseline.current = {} }
+  const isStale = (target: string, source: string): boolean =>
+    textOf(source) !== base(source) && textOf(target) === base(target)
 
   const clearAnnotations = (locale: string) => {
-    setEditedLocale(locale)
+    if (unchangedLocale === locale) setUnchangedLocale(null)
     if (draftedLocale === locale) setDraftedLocale(null)
     if (summarizedLocale === locale) setSummarizedLocale(null)
     setError((e) => (e?.locale === locale ? null : e))
@@ -93,8 +110,8 @@ export function useTranslationAssist(
     // The RAW value, so rich formatting survives the copy.
     set(to, value[from] || '')
     clearAnnotations(to)
-    // A copy is not the user writing in `to`, so it marks nothing out of date.
-    setEditedLocale(null)
+    // The two columns now say the same thing.
+    resync()
   }
 
   /** Shared round-trip: mark busy, run, annotate on success, report on failure. */
@@ -107,8 +124,18 @@ export function useTranslationAssist(
     if (busyLocale) return
     setBusyLocale(locale)
     setError(null)
+    setUnchangedLocale(null)
     try {
-      set(locale, await call())
+      const out = await call()
+      // A re-translation that says what the column already says changes
+      // nothing, and has to SAY so — otherwise the click looks ignored.
+      const had = value[locale] || ''
+      if (had && richToPlain(out).replace(/\s+/g, ' ').trim() === richToPlain(had).replace(/\s+/g, ' ').trim()) {
+        setUnchangedLocale(locale)
+        resync()
+        return
+      }
+      set(locale, out)
       annotate(locale)
     } catch (e) {
       setError({ locale, msg: (e as Error).message || failure })
@@ -137,7 +164,7 @@ export function useTranslationAssist(
     const call = options.rich
       ? translateRich
       : () => api.translate(source, from, to, glossary)
-    return run(to, call, (l) => { setDraftedLocale(l); setEditedLocale(null) }, 'Translation failed')
+    return run(to, call, (l) => { setDraftedLocale(l); resync() }, 'Translation failed')
   }
 
   const summarizeInto = (locale: string, source: string, context: string[] = [], mode: 'summary' | 'extract' = 'summary') => {
@@ -146,7 +173,7 @@ export function useTranslationAssist(
   }
 
   return {
-    busyLocale, draftedLocale, summarizedLocale, error, editedLocale,
+    busyLocale, draftedLocale, summarizedLocale, error, isStale, unchangedLocale,
     copyBetween, draftBetween, summarizeInto, clearAnnotations,
   }
 }

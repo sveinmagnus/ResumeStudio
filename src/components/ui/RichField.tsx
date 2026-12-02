@@ -57,11 +57,15 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
 
   // The Copy/Draft state machine — shared with DualField.
   const {
-    busyLocale, draftedLocale, error, editedLocale,
+    busyLocale, draftedLocale, error, isStale, unchangedLocale,
     copyBetween, draftBetween, clearAnnotations,
   } = useTranslationAssist(value, set, textOf, { rich: true })
 
   const commit = (locale: string, html: string) => {
+    // A blur, or the sanitiser re-reading the editor, reports text that has
+    // not changed. That is not an edit: it must not write (a spurious undo
+    // step and save) or mark the other column out of date.
+    if (sanitizeRich(html) === (value[locale] ?? '')) return
     set(locale, html)
     // Editing a column clears its own draft/error annotation.
     clearAnnotations(locale)
@@ -77,7 +81,7 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
       return (
         <UpdateTranslationButton
           sourceName={LOCALE_LABELS[source]?.name || source}
-          stale={editedLocale === source}
+          stale={isStale(target, source)}
           busy={busyLocale === target}
           available={translationAvailable && canDraftBetween(source, target)}
           onClick={() => void draftBetween(source, target)}
@@ -118,6 +122,9 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
     <>
       {draftedLocale === locale && error?.locale !== locale && (
         <span className="rf-note rf-note-draft" role="status">Machine draft — please review</span>
+      )}
+      {unchangedLocale === locale && error?.locale !== locale && (
+        <span className="rf-note rf-note-draft" role="status">Already up to date — the translation matches what is here</span>
       )}
       {error?.locale === locale && <span className="rf-note rf-note-error" role="alert">{error.msg}</span>}
     </>

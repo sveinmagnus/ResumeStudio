@@ -133,7 +133,7 @@ export function DualField({
 
   // The Copy/Draft/Summarize state machine — shared with RichField.
   const {
-    busyLocale, draftedLocale, summarizedLocale, error, editedLocale,
+    busyLocale, draftedLocale, summarizedLocale, error, isStale, unchangedLocale,
     copyBetween, draftBetween, summarizeInto, clearAnnotations,
   } = useTranslationAssist(value, set, textOf)
 
@@ -210,7 +210,7 @@ export function DualField({
       return (
         <UpdateTranslationButton
           sourceName={LOCALE_LABELS[source]?.name || source}
-          stale={editedLocale === source}
+          stale={isStale(target, source)}
           busy={busyLocale === target}
           available={translationAvailable && canDraftBetween(source, target)}
           onClick={() => void draftBetween(source, target)}
@@ -273,6 +273,9 @@ export function DualField({
       )}
       {summarizedLocale === locale && error?.locale !== locale && (
         <span className="df-note df-note-draft" role="status">AI summary — please review</span>
+      )}
+      {unchangedLocale === locale && error?.locale !== locale && (
+        <span className="df-note df-note-draft" role="status">Already up to date — the translation matches what is here</span>
       )}
       {error?.locale === locale && <span className="df-note df-note-error" role="alert">{error.msg}</span>}
     </>
@@ -384,9 +387,11 @@ export function DualField({
 /**
  * "Update translation": re-draft a FILLED column from the other one, for when
  * the user rewrote one language and the other now says something older. It
- * replaces text, so it is quiet (icon only) until this session saw the other
- * column edited — then it is labelled and tinted as the thing to do next.
- * Undoable like any edit; the result carries the usual review-required note.
+ * replaces text, so it stays quiet ("From English") until the other column's
+ * words changed and this one's did not — then it is tinted and says "Update
+ * from English", the thing to do next. Always labelled: an icon alone did not
+ * say what it would do. Undoable like any edit; the result carries the usual
+ * review-required note, or says it changed nothing.
  */
 export function UpdateTranslationButton({ sourceName, stale, busy, available, onClick, cls }: {
   sourceName: string; stale: boolean; busy: boolean; available: boolean
@@ -404,10 +409,9 @@ export function UpdateTranslationButton({ sourceName, stale, busy, available, on
         onClick={onClick}
         disabled={busy}
         title={title}
-        aria-label={stale ? undefined : `Update translation from ${sourceName}`}
       >
         {busy ? <Loader2 size={12} className={`${cls}-spin`} /> : <RefreshCw size={12} />}
-        {busy ? 'Updating…' : stale ? 'Update translation' : null}
+        {busy ? 'Updating…' : stale ? `Update from ${sourceName}` : `From ${sourceName}`}
       </button>
     </div>
   )

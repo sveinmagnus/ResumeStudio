@@ -165,23 +165,60 @@ describe('<DualField> — Update translation on a filled main-text field', () =>
   beforeEach(() => { resetStore(); resetTranslationAvailability() })
   afterEach(() => vi.restoreAllMocks())
 
+  function Wrap({ initial = { en: 'old text', no: 'gammel tekst' } }: { initial?: Record<string, string> }) {
+    const [v, setV] = useState<Record<string, string>>(initial)
+    return <DualField label="Description" multiline value={v} onChange={setV} />
+  }
+
   it('re-translates a filled column from the other one, and promotes the button once the other was edited', async () => {
     vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
     const translateSpy = vi.spyOn(api, 'translate').mockResolvedValue('ny tekst')
     useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
-    function Wrap() {
-      const [v, setV] = useState<Record<string, string>>({ en: 'old text', no: 'gammel tekst' })
-      return <DualField label="Description" multiline value={v} onChange={setV} />
-    }
     render(<Wrap />)
-    // Quiet (icon-only) until the other column is edited this session.
-    const quiet = await screen.findAllByRole('button', { name: /update translation from/i })
-    expect(quiet).toHaveLength(2)
+    // Quiet but labelled — it says where it would translate from.
+    expect(await screen.findByRole('button', { name: 'From Norsk' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'From English' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Description (English)'), ' changed')
-    const update = await screen.findByRole('button', { name: /^update translation$/i })
+    // The OTHER column is the out-of-date one.
+    const update = await screen.findByRole('button', { name: 'Update from English' })
+    expect(screen.getByRole('button', { name: 'From Norsk' })).toBeInTheDocument()
     await userEvent.click(update)
     expect(translateSpy).toHaveBeenCalledWith('old text changed', 'en', 'no', undefined)
     expect(await screen.findByDisplayValue('ny tekst')).toBeInTheDocument()
+    // In line again: nothing is promoted any more.
+    expect(screen.queryByRole('button', { name: /^Update from/ })).toBeNull()
+  })
+
+  it('does not promote anything when focus just moves between the columns', async () => {
+    vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    render(<Wrap />)
+    await screen.findByRole('button', { name: 'From Norsk' })
+    await userEvent.click(screen.getByLabelText('Description (English)'))
+    await userEvent.click(screen.getByLabelText('Description (Norsk)'))
+    await userEvent.click(screen.getByLabelText('Description (English)'))
+    expect(screen.queryByRole('button', { name: /^Update from/ })).toBeNull()
+  })
+
+  it('drops the promotion again when the edit is undone by hand', async () => {
+    vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    render(<Wrap />)
+    const en = await screen.findByLabelText('Description (English)')
+    await userEvent.type(en, 'x')
+    expect(await screen.findByRole('button', { name: 'Update from English' })).toBeInTheDocument()
+    await userEvent.type(en, '{Backspace}')
+    expect(screen.queryByRole('button', { name: /^Update from/ })).toBeNull()
+  })
+
+  it('says so when the re-translation matches what is already there', async () => {
+    vi.spyOn(api, 'translateStatus').mockResolvedValue(true)
+    vi.spyOn(api, 'translate').mockResolvedValue('gammel tekst')
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+    render(<Wrap />)
+    await userEvent.click(await screen.findByRole('button', { name: 'From English' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(/already up to date/i)
+    expect(screen.getByDisplayValue('gammel tekst')).toBeInTheDocument()
   })
 
   it('offers no update on a one-line field', async () => {
