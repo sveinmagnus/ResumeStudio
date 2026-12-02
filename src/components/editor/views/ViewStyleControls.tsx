@@ -7,6 +7,7 @@ import { RotateCcw, Download } from 'lucide-react'
 import { Select } from './Select'
 import { BULLET_STYLE_OPTIONS } from './styleOptions'
 import { DefaultPartsEditor } from './PartsEditor'
+import { CollapsibleSection } from '../../ui/CollapsibleSection'
 
 // The view-wide item sort (overrides each section editor's order; a per-section
 // sort override still wins). Same modes the per-section control offers.
@@ -190,17 +191,25 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
       })()}
       {/* The default item parts, by role: what every section takes its order,
           heading and bold from until it is arranged in its own settings. The
-          date format and skill style live on their rows here. */}
+          date format and skill style live on their rows here. Folded until the
+          view has been arranged: two sortable lists are the heaviest thing on
+          this screen and most views never change them, and a closed fold
+          mounts nothing. */}
       <div className="rv-vs-parts">
-        <p className="rv-vs-parts-lede">
-          <strong>Default item parts</strong> — every section follows these until you arrange
-          its own. Hiding a role hides it everywhere; optional facts (team size, contact
-          details…) are still switched on per section.
-        </p>
-        <div className="rv-vs-parts-grid">
-          <DefaultPartsEditor mode="full" style={style} onChange={onChange} />
-          <DefaultPartsEditor mode="summary" style={style} onChange={onChange} />
-        </div>
+        <CollapsibleSection
+          title="Default item parts"
+          defaultOpen={!!(style.default_full_parts || style.default_summary_parts)}
+        >
+          <p className="rv-vs-parts-lede">
+            Every section follows these until you arrange its own. Hiding a role hides it
+            everywhere; optional facts (team size, contact details…) are still switched on
+            per section.
+          </p>
+          <div className="rv-vs-parts-grid">
+            <DefaultPartsEditor mode="full" style={style} onChange={onChange} />
+            <DefaultPartsEditor mode="summary" style={style} onChange={onChange} />
+          </div>
+        </CollapsibleSection>
       </div>
       <button type="button" className="rv-vs-reset" onClick={resetAll}>
         <RotateCcw size={12} /> Reset to defaults
