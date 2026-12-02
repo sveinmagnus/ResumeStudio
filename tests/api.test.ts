@@ -1173,6 +1173,12 @@ describe('api — the endpoint each call addresses', () => {
     fetchMock.mockResolvedValue(ok({ text: 'answer' }))
     await api.summarize('long text', 'en')
     expect(callArgs()[0]).toBe('/api/summarize')
+    expect(JSON.parse(String((callArgs()[1] as RequestInit).body))).not.toHaveProperty('mode')
+
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValue(ok({ summary: 'x' }))
+    await api.summarize('testimonial', 'en', [], 'extract')
+    expect(JSON.parse(String((callArgs()[1] as RequestInit).body)).mode).toBe('extract')
   })
 
   it('logs out and imports a backup through fetch directly, not the JSON helper', async () => {

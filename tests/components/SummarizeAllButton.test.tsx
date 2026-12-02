@@ -144,8 +144,8 @@ describe('SummarizeAllButton — running the batch', () => {
         no: '[no] Norsk kilde', en: '[en] English source',
       })
     })
-    expect(spy).toHaveBeenCalledWith('Norsk kilde', 'no', ['Course: A Course'])
-    expect(spy).toHaveBeenCalledWith('English source', 'en', ['Course: A Course'])
+    expect(spy).toHaveBeenCalledWith('Norsk kilde', 'no', ['Course: A Course'], 'summary')
+    expect(spy).toHaveBeenCalledWith('English source', 'en', ['Course: A Course'], 'summary')
   })
 
   it('sends the item heading so the draft does not just restate it', async () => {
@@ -169,6 +169,7 @@ describe('SummarizeAllButton — running the batch', () => {
       'Three days of hands-on cluster work',
       'en',
       ['Course: Kubernetes Fundamentals', 'Programme: CNCF'],
+      'summary',
     )
   })
 

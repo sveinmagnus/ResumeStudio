@@ -75,6 +75,11 @@ interface DualFieldProps {
    */
   summarizeItem?: { section: string; item: object }
   /**
+   * 'extract' keeps the source's own words and labels the button Extract —
+   * for a testimonial, which is someone else's writing.
+   */
+  summarizeMode?: 'summary' | 'extract'
+  /**
    * A row in a list of like fields (a project's highlights): the label is for
    * screen readers only and the field sits tight against its neighbours. The
    * per-column assist buttons stay — they are why a list row is a DualField.
@@ -96,6 +101,7 @@ interface DualFieldProps {
  */
 export function DualField({
   label, value, onChange, multiline, rows = 3, placeholder, summarizeFrom, summarizeItem, compact,
+  summarizeMode = 'summary',
 }: DualFieldProps) {
   const primary = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
@@ -246,12 +252,14 @@ export function DualField({
           <button
             type="button"
             className="df-assist-btn df-summ-btn"
-            onClick={() => void summarizeInto(target, summarizeSrc(target), summarizeCtx(target))}
+            onClick={() => void summarizeInto(target, summarizeSrc(target), summarizeCtx(target), summarizeMode)}
             disabled={busy}
-            title="Draft a one-line summary from the description (review required)"
+            title={summarizeMode === 'extract'
+              ? 'Pick out the key sentence, in the recommender\'s own words (review required)'
+              : 'Draft a one-line summary from the description (review required)'}
           >
             {busy ? <Loader2 size={12} className="df-spin" /> : <Sparkles size={12} />}
-            {busy ? 'Summarizing…' : 'Summarize'}
+            {busy ? (summarizeMode === 'extract' ? 'Extracting…' : 'Summarizing…') : (summarizeMode === 'extract' ? 'Extract' : 'Summarize')}
           </button>
         )}
       </div>
@@ -303,15 +311,28 @@ export function DualField({
            instead of squeezing side by side. Container query, so it also
            applies when the field sits in a narrow pane (e.g. the view editor
            next to its preview). */
+        .df-col { display: flex; flex-direction: column; gap: 4px; position: relative; }
+        /* The assist chips sit ABOVE the input, in the label's row, out of the
+           flow: showing or hiding them on one column must not push that input
+           down out of line with its neighbour. The label row is tall enough
+           to hold them; the label itself is left-aligned and the chips right. */
+        .df-col-head {
+          display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+          position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 1;
+        }
+        .df-col-head:empty { display: none; }
+        .df-label { min-height: 16px; }
+        /* A list row has no visible label to sit beside, so the chips go INSIDE
+           the field, left of the flag — only an empty column shows them, so
+           there is no text to cover. */
+        .df-compact .df-col-head { bottom: auto; top: 5px; right: 30px; margin: 0; }
+        /* Stacked columns: above-the-field would land on the column above, so
+           the chips rejoin the flow. Alignment across columns no longer
+           applies once they are not side by side. */
         @container (max-width: 560px) {
           .df-dual { grid-template-columns: 1fr; }
+          .df-dual .df-col-head { position: static; margin: 0; }
         }
-        .df-col { display: flex; flex-direction: column; gap: 4px; position: relative; }
-        /* Only holds the assist chips now, and only while the column is empty
-           — so it collapses to nothing on a filled field instead of reserving a
-           row for a label. */
-        .df-col-head { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-        .df-col-head:empty { display: none; }
 
         /* The language flag, floated inside the field's top-right corner. */
         .df-input-wrap { position: relative; display: flex; flex-direction: column; }

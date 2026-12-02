@@ -120,10 +120,15 @@ export function ProjectsEditor() {
           <ProjectSkillsEditor project={p} />
 
           <div className="sub-block">
-            <div className="sub-head">Reference</div>
-            {/* Exports draw this as a clickable link (a view's "Links"
-                option), labelled with the link text when there is one. */}
-            <TextField label="External case-study URL" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} placeholder="https://…" />
+            <div className="sub-head">
+              Further reading{' '}
+              <span className="sub-hint">
+                a page a reader can open for more on this engagement — your own case study,
+                the client&rsquo;s write-up, a third-party article, or extended project details.
+                Shown as a clickable link when a view turns on Links.
+              </span>
+            </div>
+            <TextField label="Link address (URL)" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} placeholder="https://…" />
             <DualField label="Link text" value={p.external_url_label ?? {}}
               onChange={(v) => updateItem('projects', p.id, { external_url_label: v })}
               placeholder="e.g. Read the case study — leave blank to show the address" />

@@ -48,7 +48,9 @@ router.post('/', (req: Request, res: Response): void => {
     if (locale.length > 10) { res.status(400).json({ error: 'invalid locale code' }); return }
 
     try {
-      const summary = await summarize(trimmed, locale, cleanContext(body?.context))
+      // Anything but the one known alternative is the ordinary summary.
+      const mode = body?.mode === 'extract' ? 'extract' : 'summary'
+      const summary = await summarize(trimmed, locale, cleanContext(body?.context), undefined, mode)
       res.json({ summary })
     } catch (err) {
       if (err instanceof LlmError) { res.status(err.status).json({ error: err.message }); return }

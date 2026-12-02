@@ -145,3 +145,30 @@ describe('summarize()', () => {
     }
   })
 })
+
+describe('summarize() — the extract mode for a testimonial', () => {
+  it('asks to keep the recommender’s own words, not to rewrite them', async () => {
+    configure()
+    const fn = mockFetch(chat('Svein delivered on time and his team trusted him.'))
+    const out = await summarize('Long meandering testimonial…', 'en', [], undefined, 'extract')
+    expect(out).toBe('Svein delivered on time and his team trusted him.')
+
+    const body = JSON.parse((fn.mock.calls[0] as [string, RequestInit])[1].body as string)
+    const system: string = body.messages[0].content
+    const user: string = body.messages[1].content
+    expect(system).toMatch(/OWN words/)
+    expect(system).toMatch(/Never paraphrase/)
+    expect(system).not.toMatch(/ALREADY sees/)
+    expect(user).toContain('Testimonial:')
+    expect(user).toContain('Long meandering testimonial…')
+    expect(body.max_tokens).toBe(200)
+  })
+
+  it('leaves the ordinary summary as the default', async () => {
+    configure()
+    const fn = mockFetch(chat('x'))
+    await summarize('text', 'en')
+    const system: string = JSON.parse((fn.mock.calls[0] as [string, RequestInit])[1].body as string).messages[0].content
+    expect(system).toMatch(/ALREADY sees/)
+  })
+})

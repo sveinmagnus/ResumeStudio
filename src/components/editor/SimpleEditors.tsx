@@ -58,14 +58,20 @@ function ShortDescriptionField<K extends 'work_experiences' | 'educations' | 'co
   from: LocalizedString
 }) {
   const updateItem = useStore((s) => s.updateItem)
+  // A testimonial is someone else's words: its short form is a key EXTRACT,
+  // not a summary the CV owner rewrites.
+  const extract = section === 'recommendations'
   return (
     <DualField
-      label="Short description (summary mode)"
+      label={extract ? 'Key extract from testimonial (summary mode)' : 'Short description (summary mode)'}
       value={value ?? {}}
       onChange={(v) => updateItem(section, id, { short_description: v } as never)}
       summarizeFrom={from}
       summarizeItem={{ section, item }}
-      placeholder="One concise line shown in summary mode"
+      summarizeMode={extract ? 'extract' : 'summary'}
+      placeholder={extract
+        ? 'The core point, in the recommender\'s own words'
+        : 'One concise line shown in summary mode'}
     />
   )
 }
@@ -119,19 +125,12 @@ export function WorkEditor() {
           starred={w.starred} disabled={w.disabled}>
           <DualField label="Employer" value={w.employer} onChange={(v) => updateItem('work_experiences', w.id, { employer: v })} />
           <DualField label="Position title" value={w.role_title} onChange={(v) => updateItem('work_experiences', w.id, { role_title: v })} placeholder="Your title as held at this company" />
-          <RoleTypeLinks roleIds={w.role_ids} hint="— the general role held, for summarising experience across positions (independent of the title above)"
-            onChange={(ids) => updateItem('work_experiences', w.id, { role_ids: ids })} />
-          <RichField label="Description" value={w.long_description} onChange={(v) => updateItem('work_experiences', w.id, { long_description: v })} />
-          <WritingAssist
-            section="work_experiences" item={w} source={w.long_description ?? {}} locale={primaryLocale} noun="description"
-            onApply={(html) => updateItem('work_experiences', w.id, { long_description: { ...w.long_description, [primaryLocale]: html } })}
-          />
-          <ShortDescriptionField section="work_experiences" id={w.id} item={w} value={w.short_description} from={w.long_description} />
+          {/* Same order as a project card: who and when, then the prose, then
+              the registry links — so the description sits next to the title
+              it describes. */}
           <FieldRow>
             <DateField label="Start" value={w.start} onChange={(v) => updateItem('work_experiences', w.id, { start: v })} />
             <DateField label="End" value={w.end} onChange={(v) => updateItem('work_experiences', w.id, { end: v })} allowOngoing />
-          </FieldRow>
-          <FieldRow>
             <label className="pf-wrap">
               <span className="pf-label">Employment type</span>
               <select className="pf-input" value={w.employment_type || ''}
@@ -142,8 +141,16 @@ export function WorkEditor() {
                 ))}
               </select>
             </label>
-            <TextField label="Company URL" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} />
           </FieldRow>
+          <RichField label="Description" value={w.long_description} onChange={(v) => updateItem('work_experiences', w.id, { long_description: v })} />
+          <WritingAssist
+            section="work_experiences" item={w} source={w.long_description ?? {}} locale={primaryLocale} noun="description"
+            onApply={(html) => updateItem('work_experiences', w.id, { long_description: { ...w.long_description, [primaryLocale]: html } })}
+          />
+          <ShortDescriptionField section="work_experiences" id={w.id} item={w} value={w.short_description} from={w.long_description} />
+          <RoleTypeLinks roleIds={w.role_ids} hint="— the general role held, for summarising experience across positions (independent of the title above)"
+            onChange={(ids) => updateItem('work_experiences', w.id, { role_ids: ids })} />
+          <TextField label="Company URL" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} placeholder="https://…" />
           <FieldRow>
             <TextField label="Headcount — local company" value={w.company_size_local || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_size_local: v })} placeholder="e.g. ~50" />
             <TextField label="National / regional division" value={w.company_size_national || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_size_national: v })} placeholder="e.g. 1,200" />
@@ -197,8 +204,20 @@ function RoleTypeLinks({ roleIds, onChange, hint }: {
   return (
     <div className="erl-wrap">
       <label className="erl-label">Role type(s) <span className="erl-hint">{hint}</span></label>
-      {linked.length > 0 && (
-        <div className="erl-chips">
+      {/* Search first, pills after it on one line — the same compact row as a
+          project's roles and industries. */}
+      <div className="erl-chips">
+        <div className="erl-search">
+          <Autocomplete
+            options={data.roles
+              .filter((r) => !r.disabled && !roleIds.includes(r.id))
+              .map((r) => ({ id: r.id, label: resolve(r.name, primaryLocale) || '(unnamed)' }))}
+            onPick={add}
+            onAddNew={createAndAdd}
+            addLabel="role type"
+            placeholder="Add a role type…"
+          />
+        </div>
           {linked.map((r) => (
             <span key={r.id} className="erl-chip">
               <button type="button" className="erl-chip-name" onClick={() => setEditingId((o) => (o === r.id ? null : r.id))} title="Edit translation in both languages">
@@ -209,17 +228,7 @@ function RoleTypeLinks({ roleIds, onChange, hint }: {
               </button>
             </span>
           ))}
-        </div>
-      )}
-      <Autocomplete
-        options={data.roles
-          .filter((r) => !r.disabled && !roleIds.includes(r.id))
-          .map((r) => ({ id: r.id, label: resolve(r.name, primaryLocale) || '(unnamed)' }))}
-        onPick={add}
-        onAddNew={createAndAdd}
-        addLabel="role type"
-        placeholder="Add a role type from the registry…"
-      />
+      </div>
       {editing && (
         <TranslationPopover
           title={`Edit “${resolve(editing.name, primaryLocale) || 'role'}” translation`}
@@ -237,7 +246,10 @@ function RoleTypeLinks({ roleIds, onChange, hint }: {
           text-transform: uppercase; color: var(--ink-faint); margin-bottom: 7px;
         }
         .erl-hint { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-faint); margin-left: 2px; }
-        .erl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        .erl-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .erl-search { flex: 0 1 25ch; min-width: 0; }
+        .erl-search .ac-input { min-width: 0; }
+        .erl-search .ac-pop { right: auto; min-width: 100%; width: max-content; max-width: min(24rem, 80vw); }
         .erl-chip {
           display: inline-flex; align-items: center; gap: 2px;
           background: var(--accent-wash); color: var(--accent);
@@ -431,14 +443,6 @@ export function PositionsEditor() {
           starred={p.starred} disabled={p.disabled}>
           <DualField label="Position / role" value={p.name} onChange={(v) => updateItem('positions', p.id, { name: v })} />
           <DualField label="Organisation" value={p.organisation} onChange={(v) => updateItem('positions', p.id, { organisation: v })} />
-          <RoleTypeLinks roleIds={p.role_ids ?? []} hint="— link a registry role type so this engagement feeds that role's years of experience"
-            onChange={(ids) => updateItem('positions', p.id, { role_ids: ids })} />
-          <RichField label="Description" value={p.description} onChange={(v) => updateItem('positions', p.id, { description: v })} />
-          <WritingAssist
-            section="positions" item={p} source={p.description ?? {}} locale={primaryLocale} noun="description"
-            onApply={(html) => updateItem('positions', p.id, { description: { ...p.description, [primaryLocale]: html } })}
-          />
-          <ShortDescriptionField section="positions" id={p.id} item={p} value={p.short_description} from={p.description} />
           <FieldRow>
             <label className="pf-wrap">
               <span className="pf-label">Type</span>
@@ -453,6 +457,14 @@ export function PositionsEditor() {
             <DateField label="Start" value={p.start} onChange={(v) => updateItem('positions', p.id, { start: v })} />
             <DateField label="End" value={p.end} onChange={(v) => updateItem('positions', p.id, { end: v })} allowOngoing />
           </FieldRow>
+          <RichField label="Description" value={p.description} onChange={(v) => updateItem('positions', p.id, { description: v })} />
+          <WritingAssist
+            section="positions" item={p} source={p.description ?? {}} locale={primaryLocale} noun="description"
+            onApply={(html) => updateItem('positions', p.id, { description: { ...p.description, [primaryLocale]: html } })}
+          />
+          <ShortDescriptionField section="positions" id={p.id} item={p} value={p.short_description} from={p.description} />
+          <RoleTypeLinks roleIds={p.role_ids ?? []} hint="— link a registry role type so this engagement feeds that role's years of experience"
+            onChange={(ids) => updateItem('positions', p.id, { role_ids: ids })} />
         </EditorCard>
       ))}
       </SortableList>
@@ -1067,11 +1079,9 @@ export function RecommendationsEditor() {
             <TextField label="Source" value={r.source || ''} onChange={(v) => updateItem('recommendations', r.id, { source: v || null })} placeholder="e.g. LinkedIn" />
             <TextField label="Link" value={r.contact_url || ''} onChange={(v) => updateItem('recommendations', r.id, { contact_url: v || null })} />
           </FieldRow>
+          {/* No writing assist: a received testimonial is the recommender's
+              words, and the recipient should not rewrite it. */}
           <RichField label="Testimonial" value={r.text} onChange={(v) => updateItem('recommendations', r.id, { text: v })} />
-          <WritingAssist
-            section="recommendations" item={r} source={r.text ?? {}} locale={primaryLocale} noun="testimonial"
-            onApply={(html) => updateItem('recommendations', r.id, { text: { ...r.text, [primaryLocale]: html } })}
-          />
           <ShortDescriptionField section="recommendations" id={r.id} item={r} value={r.short_description} from={r.text} />
           <FieldRow>
             <TextField label="Recommender" value={r.recommender_name} onChange={(v) => updateItem('recommendations', r.id, { recommender_name: v })} />

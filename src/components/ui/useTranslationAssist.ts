@@ -43,7 +43,7 @@ export interface TranslationAssist {
   /** Draft a translation of `from` into `to`. */
   draftBetween: (from: string, to: string) => Promise<void>
   /** Summarize `source` into `locale`, telling the model what the heading already says. */
-  summarizeInto: (locale: string, source: string, context?: string[]) => Promise<void>
+  summarizeInto: (locale: string, source: string, context?: string[], mode?: 'summary' | 'extract') => Promise<void>
   /**
    * Clear a locale's draft/summary/error annotations — call when the user
    * edits that column, since they've now taken ownership of the text. Also
@@ -140,9 +140,9 @@ export function useTranslationAssist(
     return run(to, call, (l) => { setDraftedLocale(l); setEditedLocale(null) }, 'Translation failed')
   }
 
-  const summarizeInto = (locale: string, source: string, context: string[] = []) => {
+  const summarizeInto = (locale: string, source: string, context: string[] = [], mode: 'summary' | 'extract' = 'summary') => {
     if (!source) return Promise.resolve()
-    return run(locale, () => api.summarize(source, locale, context), setSummarizedLocale, 'Summarize failed')
+    return run(locale, () => api.summarize(source, locale, context, mode), setSummarizedLocale, 'Summarize failed')
   }
 
   return {

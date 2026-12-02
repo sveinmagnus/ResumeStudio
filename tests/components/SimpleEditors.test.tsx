@@ -331,4 +331,17 @@ describe('RecommendationsEditor', () => {
     render(<RecommendationsEditor />)
     expect(screen.getByText('CFO, Acme')).toBeInTheDocument()
   })
+
+  it('calls the short field a key extract and offers no rewrite of the testimonial', () => {
+    const data = emptyStore()
+    const r = makeRecommendation({ recommender_name: 'Jane Doe', text: { en: '<p>She was great to work with.</p>' } })
+    data.recommendations.push(r)
+    seed(data)
+    useStore.setState({ expandedItemId: r.id })
+    render(<RecommendationsEditor />)
+    expect(screen.getByText(/Key extract from testimonial/)).toBeInTheDocument()
+    expect(screen.queryByText(/Short description \(summary mode\)/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /strengthen this testimonial/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /use another ai/i })).toBeNull()
+  })
 })

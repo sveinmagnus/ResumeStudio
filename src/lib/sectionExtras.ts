@@ -39,7 +39,7 @@ export const SECTION_EXTRAS: Record<string, ExtraGroup[]> = {
     { key: 'lead', label: 'Lead-in line', hint: 'The one-line short description above the full description' },
     { key: 'metrics', label: 'Team & allocation', hint: 'Team size and percentage allocated' },
     { key: 'highlights', label: 'Highlights', hint: 'The project’s highlight bullets' },
-    { key: 'links', label: 'Links', hint: 'External case-study URL' },
+    { key: 'links', label: 'Links', hint: 'The further-reading link (case study, article), clickable' },
     { key: 'location', label: 'Location', hint: 'The project’s country' },
   ],
   work_experiences: [

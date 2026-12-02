@@ -168,8 +168,15 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
         .rf-single { grid-template-columns: 1fr; }
         /* Reflow (WCAG 1.4.10): stack the locale columns when the field is
            narrow — same container query as DualField. */
+        /* As in DualField: the assist chips sit above the column in the label
+           row, out of the flow, so they never push one column's editor down
+           out of line with the other's. Stacked, they rejoin the flow. */
+        .rf-col-head {
+          position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 1;
+        }
         @container (max-width: 560px) {
           .rf-dual { grid-template-columns: 1fr; }
+          .rf-dual .rf-col-head { position: static; margin: 0; }
         }
         .rf-sec-col { display: flex; flex-direction: column; gap: 4px; }
         .rf-actions { display: flex; align-items: center; gap: 4px; }

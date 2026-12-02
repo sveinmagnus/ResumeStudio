@@ -29,6 +29,11 @@ export interface SummaryFieldPair {
   source: string
   /** The single-line field the summary lands IN. */
   target: string
+  /**
+   * 'extract' keeps the source's own words (a testimonial is someone else's
+   * writing); absent → the ordinary rewritten summary.
+   */
+  mode?: 'extract'
 }
 
 /**
@@ -52,7 +57,7 @@ export const SUMMARY_FIELDS: Readonly<Record<string, SummaryFieldPair>> = {
   publications: { source: 'abstract', target: 'short_description' },
   honor_awards: { source: 'description', target: 'short_description' },
   key_competencies: { source: 'description', target: 'short_description' },
-  recommendations: { source: 'text', target: 'short_description' },
+  recommendations: { source: 'text', target: 'short_description', mode: 'extract' },
 }
 
 /** The field pair for a section, or undefined when it has no summary field. */

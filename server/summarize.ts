@@ -88,6 +88,30 @@ const SYSTEM_PROMPT = [
   '- Write it in {LANGUAGE}. {DIRECTIVE}',
 ].join('\n')
 
+/**
+ * The EXTRACT variant, for a testimonial. A recommendation is someone else's
+ * words: the CV owner may shorten it but must not put a sentence in the
+ * recommender's mouth. So the model picks the phrases that carry the core
+ * point and joins them, adding only connecting words — no paraphrase, no
+ * upgraded adjectives, no claim the recommender did not make.
+ */
+const EXTRACT_PROMPT = [
+  'You shorten a testimonial (a recommendation someone wrote about a person) into its key extract for a CV.',
+  '',
+  'Rules:',
+  '- Answer with the extract itself: no preamble, no label, no quotes, no markdown.',
+  '- One sentence, at most ~30 words.',
+  '- Keep the recommender\'s OWN words. Choose the phrases that carry the core point and join them; '
+    + 'you may add only small connecting words ("and", "who", commas) and drop filler.',
+  '- Never paraphrase, never strengthen ("good" must not become "outstanding"), never add a claim, '
+    + 'a number or a quality the testimonial does not state.',
+  '- Write it in {LANGUAGE}; if the testimonial is in another language, translate the chosen phrases '
+    + 'faithfully, word for word where possible. {DIRECTIVE}',
+].join('\n')
+
+/** Which instruction set a summarize call uses. */
+export type SummarizeMode = 'summary' | 'extract'
+
 /** The heading block: the words already on screen, which the line must not spend itself on. */
 function contextBlock(context: readonly string[]): string {
   const lines = context
@@ -111,6 +135,7 @@ function contextBlock(context: readonly string[]): string {
  */
 export async function summarize(
   text: string, locale: string, context: readonly string[] = [], config?: LlmConfig,
+  mode: SummarizeMode = 'summary',
 ): Promise<string> {
   const language = languageName(locale)
   // The task is restated in the USER turn, after the source, for the same
@@ -118,14 +143,18 @@ export async function summarize(
   // model reads LAST is what it follows, and a system message on its own leaves
   // the reply drifting back into restating the heading.
   const directive = languageDirective(locale)
-  const user = `${contextBlock(context)}Entry description:\n"""\n${text}\n"""\n\n`
+  const user = mode === 'extract'
+    ? `Testimonial:\n"""\n${text}\n"""\n\n`
+      + `Write its key extract in ${language}, keeping the recommender's own words. `
+      + `Output only the sentence.${directive ? ` ${directive}` : ''}`
+    : `${contextBlock(context)}Entry description:\n"""\n${text}\n"""\n\n`
     + `Write the one-line short description of that entry in ${language}, `
     + `saying what it actually involved. Output only the line.${directive ? ` ${directive}` : ''}`
   const content = await chatComplete(
     [
       {
         role: 'system',
-        content: SYSTEM_PROMPT
+        content: (mode === 'extract' ? EXTRACT_PROMPT : SYSTEM_PROMPT)
           .replace('{LANGUAGE}', language)
           .replace('{DIRECTIVE}', directive)
           .trimEnd(),
@@ -135,7 +164,7 @@ export async function summarize(
     // 120 rather than 80: a hard cut mid-line is indistinguishable from a bad
     // summary, and ~18 words of Norwegian or Finnish is more tokens than of
     // English. Low temperature — this is extraction, not composition.
-    { maxTokens: 120, temperature: 0.2 },
+    { maxTokens: mode === 'extract' ? 200 : 120, temperature: 0.2 },
     config,
   )
   const line = tidyLine(content)

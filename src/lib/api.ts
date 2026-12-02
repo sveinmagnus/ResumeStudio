@@ -1293,8 +1293,8 @@ export const api = {
    * reader already sees, and therefore what the summary must not restate. See
    * `lib/summarizeBatch → summaryContext`.
    */
-  async summarize(text: string, locale: string, context: string[] = []): Promise<string> {
-    const res = await request('POST', '/api/summarize', { text, locale, context })
+  async summarize(text: string, locale: string, context: string[] = [], mode: 'summary' | 'extract' = 'summary'): Promise<string> {
+    const res = await request('POST', '/api/summarize', { text, locale, context, ...(mode === 'extract' ? { mode } : {}) })
     if (!res.ok) {
       await fail(res, 'Summarize failed')
     }
