@@ -105,6 +105,20 @@ export function Styles() {
         font-size: 12.5px; font-weight: 600; color: var(--ink-soft); transition: color .13s, background .13s, border-color .13s, box-shadow .13s;
       }
       .rv-prev-ctrl:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
+      /* Docked in the sticky app header: one tight row under the page title. */
+      .rv-editor-header-docked {
+        margin: 12px 0 0; padding: 0; border-bottom: none; gap: 8px; row-gap: 6px;
+      }
+      .rv-editor-header-docked .rv-back-btn,
+      .rv-editor-header-docked .rv-prev-ctrl,
+      .rv-editor-header-docked .rv-del-view,
+      .rv-editor-header-docked .rv-export-trigger { padding: 4px 9px; font-size: 12px; }
+      .rv-editor-header-docked .rv-locale-select { padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
+      /* The controls lead and flow; the count and Delete sit at the far end,
+         so a narrow window wraps into two rows rather than three. */
+      .rv-editor-header-docked .rv-preview-controls { display: contents; }
+      .rv-editor-header-docked .rv-editor-stats { flex: 0 1 auto; order: 2; margin-left: auto; font-size: 12px; }
+      .rv-editor-header-docked .rv-del-view { order: 3; }
 
       /* ── Field blocks ── */
       .rv-section-block {

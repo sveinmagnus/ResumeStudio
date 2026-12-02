@@ -20,6 +20,7 @@ import {
 // ResumeViewsEditor.test.tsx for why pdfmake must not load here.
 vi.mock('../../src/lib/pdfExporter', () => ({
   countPdfPages: vi.fn().mockResolvedValue(1),
+  fitPdfLayout: vi.fn().mockResolvedValue({ pages: 1, fit: {} }),
   exportPdf: vi.fn().mockResolvedValue(undefined),
 }))
 

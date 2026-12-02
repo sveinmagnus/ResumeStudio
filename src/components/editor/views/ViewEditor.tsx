@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
 import { DualField } from '../../ui/DualField'
 import { SECTIONS } from '../../../lib/sections'
@@ -328,10 +330,14 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   }, 0)
   const visibleItems = totalItems - view.excluded_item_ids.length
 
-  return (
-    <div className="rv-pane">
-      {/* ── Header ── */}
-      <div className="rv-editor-header">
+  // The toolbar docks in the sticky app header when the header offers a slot
+  // for it (always, in the app), so hiding the preview or exporting never
+  // needs a scroll back to the top. Rendered in place otherwise.
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => { setToolbarSlot(document.getElementById(HEADER_TOOLBAR_SLOT_ID)) }, [])
+
+  const toolbar = (
+      <div className={`rv-editor-header${toolbarSlot ? ' rv-editor-header-docked' : ''}`}>
         <button className="rv-back-btn" onClick={onBack}>
           <ArrowLeft size={15} /> All views
         </button>
@@ -399,6 +405,12 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           <Trash2 size={14} /> Delete view
         </button>
       </div>
+  )
+
+  return (
+    <div className="rv-pane">
+      {/* ── Header ── */}
+      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
 
       {notice && (
         <div className="rv-export-error rv-export-error-top" role="alert">

@@ -13,6 +13,7 @@ import { Link, navigate } from '../lib/router'
 import { useStore } from '../store/useStore'
 import { AccountMenu } from './account/AccountMenu'
 import type { SectionDef } from '../lib/sections'
+import { HEADER_TOOLBAR_SLOT_ID } from './layout/headerSlot'
 
 interface AppHeaderProps {
   resumeId: string
@@ -197,7 +198,13 @@ export function AppHeader({
         <AccountMenu />
       </div>
 
+      {/* A page's own toolbar docks here (see layout/headerSlot) — above the
+          header's bottom rule, so it stays in view while the page scrolls. */}
+      {section?.key === 'views' && <div id={HEADER_TOOLBAR_SLOT_ID} className="ah-toolbar-slot" />}
+
       <style>{`
+        .ah-toolbar-slot { flex-basis: 100%; min-width: 0; }
+        .ah-toolbar-slot:empty { display: none; }
         .app-header {
           display: flex; align-items: flex-end; justify-content: space-between;
           gap: 16px 20px; row-gap: 14px;

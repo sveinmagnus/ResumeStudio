@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { ResumeViewsEditor } from '../../src/components/editor/ResumeViewsEditor'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
+import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
 import { emptyStore, makeView } from '../fixtures'
 import { buildViewHtml, buildViewSections } from '../../src/lib/viewFilter'
 
@@ -26,6 +27,7 @@ import { buildViewHtml, buildViewSections } from '../../src/lib/viewFilter'
  */
 vi.mock('../../src/lib/pdfExporter', () => ({
   countPdfPages: vi.fn().mockResolvedValue(1),
+  fitPdfLayout: vi.fn().mockResolvedValue({ pages: 1, fit: {} }),
   exportPdf: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -87,6 +89,22 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     seed()
     render(<ResumeViewsEditor />)
     expect(screen.getByText(/no views yet/i)).toBeInTheDocument()
+  })
+
+  it('docks the toolbar in the app header’s slot, so it stays in view while the page scrolls', async () => {
+    seed()
+    useStore.setState({ data: { ...emptyStore(), views: [makeView({ id: 'v1', name: 'Board CV' })] }, activeViewId: 'v1' })
+    const slot = document.createElement('div')
+    slot.id = HEADER_TOOLBAR_SLOT_ID
+    document.body.appendChild(slot)
+    try {
+      render(<ResumeViewsEditor />)
+      const back = await screen.findByRole('button', { name: /all views/i })
+      expect(slot).toContainElement(back)
+      expect(within(slot).getByRole('button', { name: /hide preview/i })).toBeInTheDocument()
+    } finally {
+      slot.remove()
+    }
   })
 
   it('creates a view and opens the editor', async () => {
