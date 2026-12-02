@@ -54,6 +54,11 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
   // Show only when an update is available (or an install is mid-flight).
   if (!status.updateAvailable && !busy) return null
   if (dismissed && !busy) return null
+  // The latest release can lack this platform's build (it is published before
+  // every build finishes); an older release in between then installs in one
+  // click while the latest stays a manual download.
+  const installVersion = status.installVersion ?? status.latestVersion
+  const interim = status.downloadable && installVersion !== status.latestVersion
 
   return (
     <div className="ub-banner">
@@ -73,6 +78,12 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
           <>
             <strong>Resume Studio v{status.latestVersion} is available.</strong>{' '}
             <span className="ub-cur">You have {status.versionLabel || `v${status.currentVersion}`}.</span>
+            {interim && (
+              <div className="ub-interim">
+                It has no build for this computer yet — download it from GitHub, or install
+                v{installVersion} now.
+              </div>
+            )}
           </>
         )}
         {err && <div className="ub-err" role="alert"><AlertCircle size={12} /> {err}</div>}
@@ -82,12 +93,13 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
         <div className="ub-actions">
           {status.htmlUrl && (
             <a className="ub-link" href={status.htmlUrl} target="_blank" rel="noopener noreferrer">
-              {status.downloadable ? 'Release notes' : 'Download from GitHub'}
+              {!status.downloadable ? 'Download from GitHub'
+                : interim ? `Download v${status.latestVersion}` : 'Release notes'}
             </a>
           )}
           {status.downloadable && (
             <button className="ub-install" onClick={() => void onInstall()}>
-              <Download size={14} /> Install update
+              <Download size={14} /> {interim ? `Install v${installVersion}` : 'Install update'}
             </button>
           )}
           <button className="ub-x" onClick={() => setDismissed(true)} aria-label="Dismiss" title="Dismiss">
@@ -110,6 +122,7 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
         }
         .ub-text { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; }
         .ub-cur { color: var(--ink-faint); }
+        .ub-interim { margin-top: 2px; font-size: 12.5px; color: var(--ink-soft); }
         .ub-err { display: flex; align-items: center; gap: 5px; margin-top: 4px;
           font-size: 12px; color: #b91c1c; }
         .ub-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }

@@ -15,6 +15,7 @@ const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   latestVersion: '0.2.0',
   updateAvailable: true,
   downloadable: true,
+  installVersion: '0.2.0',
   progress: 0,
   lastCheckedAt: null,
   notes: '',
@@ -47,6 +48,17 @@ describe('<UpdateBanner>', () => {
     expect(screen.getByText(/You have v0\.1\.0/i)).toBeInTheDocument()
     const link = screen.getByRole('link', { name: /release notes/i })
     expect(link).toHaveAttribute('href', 'https://github.com/sveinmagnus/resumestudio/releases/tag/v0.2.0')
+  })
+
+  it('offers an older release in one click when the latest has no build here yet', async () => {
+    vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ latestVersion: '0.3.0', installVersion: '0.2.0' }))
+    const installSpy = vi.spyOn(api, 'installUpdate').mockResolvedValue(undefined)
+    render(<UpdateBanner onUnauthorized={() => {}} />)
+    expect(await screen.findByText(/v0\.3\.0 is available/i)).toBeInTheDocument()
+    expect(screen.getByText(/no build for this computer yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Download v0.3.0' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /install v0\.2\.0/i }))
+    await waitFor(() => expect(installSpy).toHaveBeenCalled())
   })
 
   it('"Install update" calls the API', async () => {

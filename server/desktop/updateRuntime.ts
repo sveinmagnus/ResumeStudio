@@ -22,7 +22,7 @@ import path from 'path'
 import { spawn } from 'child_process'
 import { resolvePaths } from '../config.js'
 import {
-  checkForUpdate, stageUpdate, nodeBinaryName, installBlocker, ChecksumError,
+  checkForUpdate, stageUpdate, nodeBinaryName, installBlocker, installTarget, ChecksumError,
   type UpdateInfo, type StagedUpdate,
 } from './updater.js'
 import { APP_VERSION, APP_VERSION_LABEL } from '../version.js'
@@ -78,6 +78,10 @@ export interface UpdateStatusView {
    *  can be available (newer version) yet not downloadable (no matching asset on
    *  the release) — then the UI points the user at the release page instead. */
   downloadable: boolean
+  /** The version Install puts in place. Usually `latestVersion`; an OLDER one
+   *  when the latest has no build here yet but a release in between does, so
+   *  the UI offers that in one click beside the manual download of the latest. */
+  installVersion: string | null
   progress: number
   lastCheckedAt: string | null
   notes: string
@@ -142,9 +146,12 @@ export function trayView(): UpdateTrayView {
       view.installTitle = 'Installing — restarting…'
       break
     case 'available':
-    case 'staged':
-      if (info && !installBlocker(info)) {
-        view.installTitle = `Install update (v${info.latestVersion})`
+    case 'staged': {
+      const target = info && installTarget(info)
+      if (target) {
+        // Names the version it installs, which is an older one than the latest
+        // when only that one has a build for this platform.
+        view.installTitle = `Install update (v${target.latestVersion})`
         view.installEnabled = true
       } else if (info) {
         // Newer version exists but we can't install it (no asset for this
@@ -153,6 +160,7 @@ export function trayView(): UpdateTrayView {
         view.installEnabled = false
       }
       break
+    }
     // uptodate / error / idle → defaults (Check enabled, Install disabled)
   }
   return view
@@ -179,7 +187,8 @@ export function getUpdateStatus(): UpdateStatusView {
     updateAvailable: info?.updateAvailable ?? false,
     // "Can we install it for you?" — an asset we couldn't verify is not
     // downloadable as far as the UI is concerned (runInstall would refuse it).
-    downloadable: !!info && !installBlocker(info),
+    downloadable: !!info && !!installTarget(info),
+    installVersion: (info && installTarget(info)?.latestVersion) ?? null,
     progress,
     lastCheckedAt,
     notes: info?.notes ?? '',
@@ -243,17 +252,22 @@ let autoOfferedVersion: string | null = null
 async function offerInstall(manual: boolean): Promise<void> {
   if (!cfg || !info) return
   const blocked = installBlocker(info)
-  if (blocked) {
+  const target = installTarget(info)
+  if (!target) {
     // Newer version exists but we won't auto-install it — say why, and point at
     // the release page rather than leaving a dead Install button.
     cfg.notify?.(POPUP_TITLE, `Version ${info.latestVersion} is available, but ${blocked}. Download it from the release page.`)
     return
   }
   if (!manual) {
-    if (autoOfferedVersion === info.latestVersion) return
-    autoOfferedVersion = info.latestVersion
+    // Keyed on the pair, so the latest gaining its build re-offers.
+    const key = `${info.latestVersion}>${target.latestVersion}`
+    if (autoOfferedVersion === key) return
+    autoOfferedVersion = key
   }
-  const message = `New version ${info.latestVersion} available`
+  const message = target === info
+    ? `New version ${info.latestVersion} available`
+    : `Version ${info.latestVersion} is available, but ${blocked}. Version ${target.latestVersion} can be installed now`
   if (cfg.confirmInstall) {
     const ok = await cfg.confirmInstall(POPUP_TITLE, message)
     if (ok) void runInstall()
@@ -270,8 +284,9 @@ async function offerInstall(manual: boolean): Promise<void> {
 export async function runInstall(): Promise<void> {
   if (!cfg || !info || !info.updateAvailable) return
   if (BUSY.includes(state)) return
-  const blocked = installBlocker(info)
-  if (blocked) {
+  const target = installTarget(info)
+  if (!target) {
+    const blocked = installBlocker(info)
     // Nothing installable/verifiable — surface it rather than no-op'ing
     // silently (the UI offers the release page link).
     errorMsg = `Cannot install automatically: ${blocked}. Open the release page to update manually.`
@@ -283,7 +298,7 @@ export async function runInstall(): Promise<void> {
   setState('downloading')
   try {
     const stagingRoot = path.join(resolvePaths().dataDir, 'updates')
-    staged = await stageUpdate(info, stagingRoot, (f) => {
+    staged = await stageUpdate(target, stagingRoot, (f) => {
       progress = f
       // Keeps the download percentage live in the tray title.
       trayRefresher?.(trayView())

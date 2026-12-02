@@ -282,7 +282,7 @@ describe('probes that must never throw', () => {
     // report, and every display site falls back on its own (`versionLabel ||
     // …`) rather than showing a version this build can't vouch for.
     supported: false, state: 'idle', currentVersion: '0.0.0', versionLabel: '', latestVersion: null,
-    updateAvailable: false, downloadable: false, progress: 0, lastCheckedAt: null,
+    updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
     notes: '', htmlUrl: null, error: null,
   }
 

@@ -83,12 +83,13 @@ export function VersionTab() {
             {upd.updateAvailable && upd.downloadable && (
               <button className="sm-btn sm-primary" onClick={() => void onInstallUpdate()} disabled={updBusy !== null}>
                 {updBusy === 'install' ? <Loader2 size={13} className="sm-spin" /> : <Download size={13} />}
-                Install v{upd.latestVersion}
+                Install v{upd.installVersion ?? upd.latestVersion}
               </button>
             )}
-            {upd.updateAvailable && !upd.downloadable && upd.htmlUrl && (
+            {upd.updateAvailable && upd.htmlUrl
+              && (!upd.downloadable || (upd.installVersion ?? upd.latestVersion) !== upd.latestVersion) && (
               <a className="sm-btn" href={upd.htmlUrl} target="_blank" rel="noopener noreferrer">
-                <Download size={13} /> Download from GitHub
+                <Download size={13} /> Download v{upd.latestVersion} from GitHub
               </a>
             )}
           </div>
@@ -98,7 +99,10 @@ export function VersionTab() {
           {upd.updateAvailable && !['downloading', 'applying'].includes(upd.state) && (
             <div className="sm-inline sm-warn">
               <AlertCircle size={13} /> Version v{upd.latestVersion} is available
-              {upd.downloadable ? '.' : ' (manual download for this platform).'}
+              {!upd.downloadable ? ' (manual download for this platform).'
+                : (upd.installVersion ?? upd.latestVersion) !== upd.latestVersion
+                  ? ` (manual download for this platform; v${upd.installVersion} installs now).`
+                  : '.'}
             </div>
           )}
           {(upd.state === 'downloading' || upd.state === 'applying') && (

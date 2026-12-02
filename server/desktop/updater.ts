@@ -125,6 +125,22 @@ export interface UpdateInfo {
   notes: string
   /** The release page on github.com (for the "Release notes" link). */
   htmlUrl: string
+  /**
+   * The newest release that IS installable here, when the latest is not — a
+   * release is published before every platform's build finishes, and a build
+   * can fail on one runner alone. Newer than the running version, older than
+   * the latest; null when the latest is installable or nothing in between is.
+   */
+  fallback: InstallableRelease | null
+}
+
+/** One release this machine can install in place: a build and its digest. */
+export interface InstallableRelease {
+  version: string
+  assetUrl: string
+  checksumUrl: string
+  notes: string
+  htmlUrl: string
 }
 
 type FetchLike = typeof fetch
@@ -140,6 +156,26 @@ export function installBlocker(info: UpdateInfo): string | null {
   return null
 }
 
+/**
+ * What one click installs: the latest release when it is installable, else the
+ * fallback, as an UpdateInfo `stageUpdate` takes as is. Null when neither is.
+ */
+export function installTarget(info: UpdateInfo): UpdateInfo | null {
+  if (!info.updateAvailable) return null
+  if (!installBlocker(info)) return info
+  const f = info.fallback
+  if (!f) return null
+  return {
+    ...info,
+    latestVersion: f.version,
+    assetUrl: f.assetUrl,
+    checksumUrl: f.checksumUrl,
+    notes: f.notes,
+    htmlUrl: f.htmlUrl,
+    fallback: null,
+  }
+}
+
 // ── Check GitHub for the latest release ──────────────────────────────────────
 
 interface GithubAsset { name?: unknown; browser_download_url?: unknown }
@@ -148,6 +184,85 @@ interface GithubRelease {
   body?: unknown
   html_url?: unknown
   assets?: unknown
+  draft?: unknown
+  prerelease?: unknown
+}
+
+const GITHUB_HEADERS = {
+  Accept: 'application/vnd.github+json',
+  'User-Agent': 'ResumeStudio',
+  'X-GitHub-Api-Version': '2022-11-28',
+}
+
+interface ParsedRelease {
+  version: string
+  assetUrl: string | null
+  checksumUrl: string | null
+  notes: string
+  htmlUrl: string
+}
+
+/** A GitHub release reduced to what the updater reads, every URL host-checked. */
+function parseRelease(rel: GithubRelease): ParsedRelease {
+  const tag = typeof rel.tag_name === 'string' ? rel.tag_name : ''
+  if (!tag) throw new Error('Release has no tag')
+  const version = tag.replace(/^v/i, '')
+  // SECURITY: the version becomes a path segment AND is embedded in the
+  // generated swap script. Reject anything outside a strict version charset so a
+  // crafted tag can't inject path traversal or break out of the script's quoting
+  // (defense-in-depth — the release repo is the trust boundary, but cheap).
+  if (!/^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(version)) {
+    throw new Error('Release tag is not a valid version')
+  }
+
+  const wantName = assetNameFor()
+  const assets = Array.isArray(rel.assets) ? (rel.assets as GithubAsset[]) : []
+  const urlOf = (name: string): string | null => {
+    const match = assets.find((a) => typeof a.name === 'string' && a.name === name)
+    const raw = match && typeof match.browser_download_url === 'string'
+      ? match.browser_download_url
+      : null
+    return raw && isAllowedHost(raw) ? raw : null
+  }
+  return {
+    version,
+    assetUrl: urlOf(wantName),
+    checksumUrl: urlOf(checksumNameFor(wantName)),
+    notes: (typeof rel.body === 'string' ? rel.body : '').slice(0, 2000),
+    htmlUrl: typeof rel.html_url === 'string' && isAllowedHost(rel.html_url)
+      ? rel.html_url
+      : `https://github.com/${updateRepo()}/releases`,
+  }
+}
+
+/**
+ * The newest published release strictly between `current` and `latest` that
+ * carries this platform's build and its checksum. Best-effort: a failed or
+ * malformed listing means no fallback, never a failed check — the latest
+ * release was already found, and that answer stands on its own.
+ */
+async function findFallback(current: string, latest: string, fetchImpl: FetchLike): Promise<InstallableRelease | null> {
+  const listUrl = `https://api.github.com/repos/${updateRepo()}/releases?per_page=20`
+  if (!isAllowedHost(listUrl)) return null
+  try {
+    const res = await fetchImpl(listUrl, { headers: GITHUB_HEADERS })
+    if (!res.ok) return null
+    const list = (await res.json()) as unknown
+    if (!Array.isArray(list)) return null
+    let best: InstallableRelease | null = null
+    for (const raw of list as GithubRelease[]) {
+      if (!raw || typeof raw !== 'object' || raw.draft === true || raw.prerelease === true) continue
+      let r: ParsedRelease
+      try { r = parseRelease(raw) } catch { continue }
+      if (!r.assetUrl || !r.checksumUrl) continue
+      if (compareVersions(r.version, current) <= 0 || compareVersions(r.version, latest) >= 0) continue
+      if (best && compareVersions(r.version, best.version) <= 0) continue
+      best = { version: r.version, assetUrl: r.assetUrl, checksumUrl: r.checksumUrl, notes: r.notes, htmlUrl: r.htmlUrl }
+    }
+    return best
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -162,54 +277,25 @@ export async function checkForUpdate(
   const apiUrl = `https://api.github.com/repos/${updateRepo()}/releases/latest`
   if (!isAllowedHost(apiUrl)) throw new Error('Update host not allowed')
 
-  const res = await fetchImpl(apiUrl, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'ResumeStudio',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-  })
+  const res = await fetchImpl(apiUrl, { headers: GITHUB_HEADERS })
   if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
-  const rel = (await res.json()) as GithubRelease
+  const latest = parseRelease((await res.json()) as GithubRelease)
 
-  const tag = typeof rel.tag_name === 'string' ? rel.tag_name : ''
-  if (!tag) throw new Error('Release has no tag')
-  const latestVersion = tag.replace(/^v/i, '')
-  // SECURITY: latestVersion becomes a path segment AND is embedded in the
-  // generated swap script. Reject anything outside a strict version charset so a
-  // crafted tag can't inject path traversal or break out of the script's quoting
-  // (defense-in-depth — the release repo is the trust boundary, but cheap).
-  if (!/^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(latestVersion)) {
-    throw new Error('Release tag is not a valid version')
-  }
-
-  const wantName = assetNameFor()
-  const assets = Array.isArray(rel.assets) ? (rel.assets as GithubAsset[]) : []
-  const urlOf = (name: string): string | null => {
-    const match = assets.find((a) => typeof a.name === 'string' && a.name === name)
-    const raw = match && typeof match.browser_download_url === 'string'
-      ? match.browser_download_url
-      : null
-    return raw && isAllowedHost(raw) ? raw : null
-  }
-  const assetUrl = urlOf(wantName)
-  const checksumUrl = urlOf(checksumNameFor(wantName))
-
-  const notes = (typeof rel.body === 'string' ? rel.body : '').slice(0, 2000)
-  const htmlUrl = typeof rel.html_url === 'string' && isAllowedHost(rel.html_url)
-    ? rel.html_url
-    : `https://github.com/${updateRepo()}/releases`
-
-  return {
+  const info: UpdateInfo = {
     currentVersion,
-    latestVersion,
-    updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
-    assetUrl,
-    assetName: wantName,
-    checksumUrl,
-    notes,
-    htmlUrl,
+    latestVersion: latest.version,
+    updateAvailable: compareVersions(latest.version, currentVersion) > 0,
+    assetUrl: latest.assetUrl,
+    assetName: assetNameFor(),
+    checksumUrl: latest.checksumUrl,
+    notes: latest.notes,
+    htmlUrl: latest.htmlUrl,
+    fallback: null,
   }
+  if (info.updateAvailable && installBlocker(info)) {
+    info.fallback = await findFallback(currentVersion, latest.version, fetchImpl)
+  }
+  return info
 }
 
 // ── Checksum verification ────────────────────────────────────────────────────

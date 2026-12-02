@@ -533,6 +533,9 @@ export interface UpdateStatus {
    *  can be available but not downloadable (no matching asset) — then the UI
    *  links to the release page instead of offering Install. */
   downloadable: boolean
+  /** The version Install puts in place: `latestVersion`, or an older release
+   *  that has a build here when the latest does not have one yet. */
+  installVersion: string | null
   /** Download progress 0..1 while state === 'downloading'. */
   progress: number
   lastCheckedAt: string | null
@@ -558,7 +561,7 @@ export interface UpdateCheck {
 
 const UPDATE_UNSUPPORTED: UpdateStatus = {
   supported: false, state: 'idle', currentVersion: '0.0.0', versionLabel: '', latestVersion: null,
-  updateAvailable: false, downloadable: false, progress: 0, lastCheckedAt: null,
+  updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
   notes: '', htmlUrl: null, error: null,
 }
 

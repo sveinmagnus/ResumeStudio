@@ -56,7 +56,7 @@ describe('<SettingsModal>', () => {
     vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
     vi.spyOn(api, 'updateStatus').mockResolvedValue({
       supported: true, state: 'idle', currentVersion: '1.2.3', versionLabel: 'v1.2.3', latestVersion: null,
-      updateAvailable: false, downloadable: false, progress: 0, lastCheckedAt: null,
+      updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
       notes: '', htmlUrl: null, error: null,
     })
     render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
@@ -374,7 +374,7 @@ describe('<SettingsModal>', () => {
     /** What `/api/update/status` reports anywhere but the desktop launcher. */
     const hosted = () => ({
       supported: false, state: 'idle' as const, currentVersion: '1.0.2', versionLabel: 'v1.0.2',
-      latestVersion: null, updateAvailable: false, downloadable: false, progress: 0,
+      latestVersion: null, updateAvailable: false, downloadable: false, installVersion: null, progress: 0,
       lastCheckedAt: null, notes: '', htmlUrl: null, error: null,
     })
 

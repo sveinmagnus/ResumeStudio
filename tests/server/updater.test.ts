@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import { createHash } from 'crypto'
 import {
-  parseVersion, compareVersions, assetNameFor, isAllowedHost, checkForUpdate,
+  parseVersion, compareVersions, assetNameFor, isAllowedHost, checkForUpdate, installTarget,
   checksumNameFor, parseChecksum, sha256File, fetchChecksum, installBlocker,
   stageUpdate, ChecksumError, type UpdateInfo,
 } from '../../server/desktop/updater'
@@ -182,6 +182,77 @@ describe('checkForUpdate', () => {
   })
 })
 
+// Answers /releases/latest with `latest` and the release listing with `list`.
+function releaseFetch(latest: unknown, list: unknown, listStatus = 200) {
+  const calls: string[] = []
+  const f = (async (url: string) => {
+    calls.push(String(url))
+    return String(url).includes('/releases/latest')
+      ? new Response(JSON.stringify(latest), { status: 200 })
+      : new Response(JSON.stringify(list), { status: listStatus })
+  }) as unknown as typeof fetch
+  return { f, calls }
+}
+
+const rel = (tag: string, over: Record<string, unknown> = {}, withBuild = true) => ({
+  tag_name: tag,
+  html_url: `https://github.com/x/y/releases/tag/${tag}`,
+  assets: withBuild
+    ? [
+        { name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}` },
+        { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256` },
+      ]
+    : [],
+  ...over,
+})
+
+describe('checkForUpdate — an older installable release when the latest has no build here', () => {
+  it('finds the newest release between current and latest that has a verified build', async () => {
+    const { f } = releaseFetch(rel('v1.2.6', {}, false), [
+      rel('v1.2.6', {}, false), rel('v1.2.5'), rel('v1.2.4'),
+    ])
+    const info = await checkForUpdate('1.2.3', f)
+    expect(info.latestVersion).toBe('1.2.6')
+    expect(installBlocker(info)).not.toBeNull()
+    expect(info.fallback?.version).toBe('1.2.5')
+    const target = installTarget(info)!
+    expect(target.latestVersion).toBe('1.2.5')
+    expect(target.assetUrl).toContain('/v1.2.5/')
+    expect(target.checksumUrl).toContain('/v1.2.5/')
+    expect(installBlocker(target)).toBeNull()
+  })
+
+  it('never offers the running version, an older one, a draft, a prerelease or an unverifiable build', async () => {
+    const { f } = releaseFetch(rel('v2.0.0', {}, false), [
+      rel('v1.9.0', { draft: true }),
+      rel('v1.8.0', { prerelease: true }),
+      rel('v1.7.0', { assets: [{ name: asset, browser_download_url: `https://github.com/x/y/releases/download/v1.7.0/${asset}` }] }),
+      rel('v1.5.0'), rel('v1.4.0'),
+      rel('v1.0.0; rm -rf /'),
+    ])
+    const info = await checkForUpdate('1.5.0', f)
+    expect(info.fallback).toBeNull()
+    expect(installTarget(info)).toBeNull()
+  })
+
+  it('does not look further back when the latest is installable', async () => {
+    const { f, calls } = releaseFetch(rel('v1.2.6'), [rel('v1.2.5')])
+    const info = await checkForUpdate('1.2.3', f)
+    expect(info.fallback).toBeNull()
+    expect(installTarget(info)).toBe(info)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('treats a failed or malformed listing as no fallback, not a failed check', async () => {
+    for (const [list, code] of [[{}, 200], [[rel('v1.2.5')], 500], ['nonsense', 200]] as const) {
+      const { f } = releaseFetch(rel('v1.2.6', {}, false), list, code)
+      const info = await checkForUpdate('1.2.3', f)
+      expect(info.updateAvailable).toBe(true)
+      expect(info.fallback).toBeNull()
+    }
+  })
+})
+
 describe('checksumNameFor', () => {
   it('is the asset name plus .sha256 (must match build-desktop.mjs)', () => {
     expect(checksumNameFor('resume-studio-linux-x64.tar.gz')).toBe('resume-studio-linux-x64.tar.gz.sha256')
@@ -256,7 +327,7 @@ describe('installBlocker', () => {
   const base: UpdateInfo = {
     currentVersion: '1.0.0', latestVersion: '2.0.0', updateAvailable: true,
     assetUrl: 'https://github.com/x/y/a.tar.gz', assetName: 'a.tar.gz',
-    checksumUrl: 'https://github.com/x/y/a.tar.gz.sha256', notes: '', htmlUrl: 'https://github.com/x/y',
+    checksumUrl: 'https://github.com/x/y/a.tar.gz.sha256', notes: '', htmlUrl: 'https://github.com/x/y', fallback: null,
   }
   it('passes a complete release', () => {
     expect(installBlocker(base)).toBeNull()
@@ -332,7 +403,7 @@ describe('stageUpdate verification', () => {
   const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
     currentVersion: '1.0.0', latestVersion: '9.9.9', updateAvailable: true,
     assetUrl, assetName: 'pkg.tar.gz', checksumUrl: sumUrl,
-    notes: '', htmlUrl: 'https://github.com/x/y', ...over,
+    notes: '', htmlUrl: 'https://github.com/x/y', fallback: null, ...over,
   })
 
   it('refuses to stage a release with no checksum (fails closed)', async () => {

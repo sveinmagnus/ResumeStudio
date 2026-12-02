@@ -289,6 +289,31 @@ describe('trayView — every state the user can see', () => {
     expect(trayView().installTitle).toMatch(/download manually/)
   })
 
+  it('enables Install for an OLDER release when only that one has a build here', async () => {
+    initUpdateRuntime({
+      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
+      requestShutdown: () => {}, confirmInstall: () => Promise.resolve(false),
+    })
+    const asset = assetNameFor()
+    const withBuild = (tag: string) => ({
+      tag_name: tag,
+      assets: [
+        { name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}` },
+        { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256` },
+      ],
+    })
+    vi.stubGlobal('fetch', (async (url: string) => new Response(JSON.stringify(
+      String(url).includes('/releases/latest')
+        ? { tag_name: 'v9.9.9', assets: [] }
+        : [{ tag_name: 'v9.9.9', assets: [] }, withBuild('v9.9.8')],
+    ), { status: 200 })) as unknown as typeof fetch)
+    await runCheck(false)
+    expect(trayView()).toMatchObject({ installTitle: 'Install update (v9.9.8)', installEnabled: true })
+    expect(getUpdateStatus()).toMatchObject({
+      latestVersion: '9.9.9', installVersion: '9.9.8', downloadable: true, updateAvailable: true,
+    })
+  })
+
   it('disables Check while a check is in flight, and re-enables after', async () => {
     // The refresher observes every transition, so the mid-flight view is
     // captured without racing the check.
