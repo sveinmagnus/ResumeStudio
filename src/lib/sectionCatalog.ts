@@ -68,6 +68,8 @@ export interface CatalogCtx {
    * `'{and}'` token asks for a natural list in `locale`. Absent → ', '.
    */
   roleSep?: string
+  /** Heading joiner (viewStyle.normalizeHeadingSeparator). Absent → ' • '. */
+  headSep?: string
   /** Team-size wording (viewStyle.normalizeTeamFormat). Absent → "Team of 5". */
   teamFormat?: string
   /** Ongoing-end wording (viewStyle.normalizeOngoingLabel). Absent → "Present". */
@@ -148,6 +150,8 @@ export interface ItemView {
   factLines?: Array<Array<{ text: string; bold: boolean }>>
   /** The heading's parts with their weight, present only when one is NOT bold. */
   titleSegs?: Array<{ text: string; bold: boolean }>
+  /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
+  headSep?: string
 }
 
 /**
@@ -188,6 +192,8 @@ export interface SummaryView {
   ordered?: boolean
   trail?: string
   below?: string
+  /** The joiner after the title, and before `trail`. Absent → ' • '. */
+  headSep?: string
 }
 
 /**
@@ -393,13 +399,13 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
       const layout = layoutFor(key, 'summary', ctx)
       const values = s.values(it, ctx, 'summary', layout)
       if (s.skip?.(it, values, 'summary')) return null
-      return buildSummary(key, values, layout, ctx.detail === 'tabulated')
+      return buildSummary(key, values, layout, ctx.detail === 'tabulated', ctx.headSep)
     },
     full(it, ctx) {
       const layout = layoutFor(key, 'full', ctx)
       const values = s.values(it, ctx, 'full', layout)
       if (s.skip?.(it, values, 'full')) return null
-      return buildFull(key, values, layout, s.base?.(ctx))
+      return buildFull(key, values, layout, s.base?.(ctx), ctx.headSep)
     },
   }
 }

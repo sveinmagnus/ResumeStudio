@@ -74,15 +74,15 @@ describe('summarySegments', () => {
 
   it('leaves out the slots a view hides', () => {
     expect(line(full, 'title-org-date' as SummaryLayout))
-      .toBe('Payments platform \u2014 Tech lead \u00b7 Acme \u00b7 2021 \u2013 2023')
+      .toBe('Payments platform \u2022 Tech lead \u00b7 Acme \u00b7 2021 \u2013 2023')
     expect(summarySegments(full, 'title-org-date', new Set(['role', 'date'])).map((s) => s.text))
       .toEqual(['Payments platform', 'Acme'])
     expect(summaryColumns([full], 'title-org-date', new Set(['title']))).toEqual(['role', 'org', 'start', 'end'])
   })
 
   it('reads the same facts in whichever order the layout asks for', () => {
-    expect(line(full, 'title-org-date')).toBe('Payments platform — Tech lead · Acme · 2021 – 2023')
-    expect(line(full, 'title-date-org')).toBe('Payments platform — 2021 – 2023 · Tech lead · Acme')
+    expect(line(full, 'title-org-date')).toBe('Payments platform • Tech lead · Acme · 2021 – 2023')
+    expect(line(full, 'title-date-org')).toBe('Payments platform • 2021 – 2023 · Tech lead · Acme')
     expect(line(full, 'org-title-date')).toBe('Tech lead · Acme · Payments platform · 2021 – 2023')
     expect(line(full, 'date-org-title')).toBe('2021 – 2023 · Tech lead · Acme · Payments platform')
   })
@@ -101,7 +101,7 @@ describe('summarySegments', () => {
 
   it('uses the em-dash lead-in only for the segment that follows a leading title', () => {
     expect(summarySegments(full, 'title-org-date').map((s) => s.joiner))
-      .toEqual(['', ' \u2014 ', ' \u00b7 ', ' \u00b7 '])
+      .toEqual(['', ' \u2022 ', ' \u00b7 ', ' \u00b7 '])
   })
 
   it('honours the descriptor separator when the title leads', () => {
@@ -125,7 +125,7 @@ describe('summarySegments', () => {
       { key: 'title', value: 'Norwegian' },
       { key: 'org', value: 'Native' },
     ])
-    expect(line(language, 'date-title-org')).toBe('Norwegian — Native')
+    expect(line(language, 'date-title-org')).toBe('Norwegian • Native')
   })
 
   it('drops a slot whose parts are all empty', () => {
@@ -136,7 +136,7 @@ describe('summarySegments', () => {
       { key: 'date', value: '2023' },
     ])
     expect(summarySegments(noOrg, 'title-org-date').map((s) => s.slot)).toEqual(['title', 'date'])
-    expect(line(noOrg, 'title-org-date')).toBe('Payments platform — 2023')
+    expect(line(noOrg, 'title-org-date')).toBe('Payments platform • 2023')
   })
 
   it('returns nothing at all for a summary with no values', () => {

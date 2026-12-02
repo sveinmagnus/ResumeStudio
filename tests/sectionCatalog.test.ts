@@ -1581,6 +1581,7 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
       metaBold: [],
       blockOrder: ['body'],
       metaFirst: false,
+      headSep: ' • ',
     })
   })
 })

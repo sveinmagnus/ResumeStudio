@@ -7,6 +7,7 @@ import { resolve, bcp47 } from './locales'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink } from './sectionCatalog'
 import type { SummaryLayout } from '../types'
 import {
+  headingSep,
   tabulatedColumns, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
   type Slot, type DrawBlock,
 } from './itemLayout'
@@ -315,10 +316,10 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
     .map((g) => {
       const cls = g.anchor ? '' : ' class="ve-meta-inline"'
       const tag = g.bold ? 'strong' : 'span'
-      return `${g.joiner}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
+      return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
-  if (trail) html += `${html ? ' — ' : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
+  if (trail) html += `${html ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
   const belowHtml = below ? `<div class="ve-summary-short ve-summary-short-below">${escapeHtml(below)}</div>` : ''
   return `<div class="ve-item ve-item-line">${html}${belowHtml}</div>`
 }
@@ -327,7 +328,7 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
 function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
   return {
     locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
-    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label,
+    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label,
     ...(detail ? { detail } : {}),
     kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.style.full_parts ?? undefined,
@@ -412,7 +413,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
     const extra = v.extraLines.filter(Boolean)
       .map((l) => `<div class="ve-inline-extra">${escapeHtml(l)}</div>`).join('')
     return `<div class="ve-item ve-inline"><div><strong>${escapeHtml(v.title)}</strong>${
-      metaTxt ? ` — ${escapeHtml(metaTxt)}` : ''
+      metaTxt ? `${escapeHtml(headingSep(v))}${escapeHtml(metaTxt)}` : ''
     }</div>${extra}</div>`
   }
 
@@ -439,7 +440,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   // A heading part the view un-bolded drops to the body weight in place.
   const titleHtml = !v.title ? ''
     : v.titleSegs
-      ? `<h3>${v.titleSegs.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(' — ')}</h3>`
+      ? `<h3>${v.titleSegs.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(escapeHtml(headingSep(v)))}</h3>`
       : `<h3>${escapeHtml(v.title)}</h3>`
   const metaLine = metaHtml ? `<div class="ve-meta">${metaHtml}</div>` : ''
   // `lead-*` puts the details line above the title.

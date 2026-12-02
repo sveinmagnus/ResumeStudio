@@ -36,6 +36,7 @@ import {
   type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
+  headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
   type SummarySegment, type Slot,
 } from './itemLayout'
@@ -235,7 +236,7 @@ function topSpacer(beforeTwips: number): Paragraph {
 /**
  * Emit a single-line summary paragraph: bold title plus an inline meta tail.
  */
-function summaryLine(segments: SummarySegment[], trail: string, ctx: ExportCtx): Paragraph {
+function summaryLine(segments: SummarySegment[], trail: string, sep: string, ctx: ExportCtx): Paragraph {
   const size = ctx.tokens.smallFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
   const children: TextRun[] = []
@@ -249,7 +250,7 @@ function summaryLine(segments: SummarySegment[], trail: string, ctx: ExportCtx):
   }
   if (trail) {
     children.push(new TextRun({
-      text: `${children.length ? ' — ' : ''}${trail}`, color: SUBTLE_HEX, size, font,
+      text: `${children.length ? sep : ''}${trail}`, color: SUBTLE_HEX, size, font,
     }))
   }
   return new Paragraph({
@@ -731,7 +732,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   if (!desc || (!desc.full && !desc.summary)) return []
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label,
+    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
@@ -757,7 +758,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        out.push(summaryLine(segments, (s.trail ?? '').trim(), ctx))
+        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx))
         const below = (s.below ?? '').trim()
         if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60 }))
       }
@@ -793,7 +794,7 @@ function renderItemDocx(
       spacing: { after: 30 },
       children: [
         new TextRun({ text: v.title, bold: true, font, size: sz }),
-        ...(v.meta.length ? [new TextRun({ text: ` — ${v.meta.join(' · ')}`, font, size: sz })] : []),
+        ...(v.meta.length ? [new TextRun({ text: `${headingSep(v)}${v.meta.join(' · ')}`, font, size: sz })] : []),
       ],
     }))
     return out
@@ -838,7 +839,7 @@ function renderItemDocx(
         ...(bullet ? [new TextRun({ text: `${bullet}\t`, bold: true, size: titleSize, font })] : []),
         ...(v.titleSegs
           ? v.titleSegs.flatMap((t, i) => [
-            ...(i ? [new TextRun({ text: ' — ', bold: true, size: titleSize, font })] : []),
+            ...(i ? [new TextRun({ text: headingSep(v), bold: true, size: titleSize, font })] : []),
             new TextRun({ text: t.text, bold: t.bold, size: titleSize, font }),
           ])
           : [new TextRun({ text: v.title, bold: true, size: titleSize, font })]),

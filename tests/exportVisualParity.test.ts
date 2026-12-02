@@ -259,6 +259,31 @@ describe('export visual parity — every style control reaches every target', ()
     expect(await movedSection('projects', 'summary', {}, { role_separator: '{and}' })).toEqual([...ALL])
   })
 
+  it('joins the heading with the chosen separator in every target, a bullet by default', async () => {
+    // A summary line shows it only where the title leads the line.
+    const titleFirst = { summary_layout: 'title-org-date' }
+    expect(await movedSection('projects', 'summary', titleFirst, { ...titleFirst, heading_separator: ' | ' })).toEqual([...ALL])
+    // A full heading shows it once a second part joins the heading row.
+    const twoPartHead = { full_parts: [
+      { key: 'customer', show: true, head: true, bold: true },
+      { key: 'name', show: true, head: true, bold: true },
+    ] }
+    expect(await movedSection('projects', 'full', twoPartHead, { ...twoPartHead, heading_separator: ' | ' })).toEqual([...ALL])
+    // Choosing the default by name changes nothing.
+    expect(await movedSection('projects', 'full', twoPartHead, { ...twoPartHead, heading_separator: ' • ' })).toEqual([])
+  })
+
+  it('takes the view-wide heading separator when the section sets none', async () => {
+    const store = populatedStore()
+    const view = (style: Partial<ViewStyle>) => makeView({
+      style: { ...DEFAULT_VIEW_STYLE, ...style },
+      sections: [{ key: 'projects', detail: 'summary', sort_order: 0 }],
+    }) as ResumeView
+    const before = await renderAll(store, view({ summary_layout: 'title-org-date' }))
+    const after = await renderAll(store, view({ summary_layout: 'title-org-date', heading_separator: ' – ' }))
+    expect(ALL.filter((t) => before[t] !== after[t])).toEqual([...ALL])
+  })
+
   it('draws a section page break in every paged target, and says nothing different in the text', async () => {
     // A break is layout, not content: the ATS text has no pages to break.
     expect(await movedSection('educations', 'full', {}, { page_break_before: true })).toEqual([...PAGED])

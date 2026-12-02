@@ -636,7 +636,7 @@ describe('renderItemPdf — the item layouts', () => {
       sections: [{ key: 'spoken_languages', detail: 'full', sort_order: 0 } as never],
     }), 'en'))
     expect(t).toContain('Norwegian')
-    expect(t.some((x) => x.startsWith(' — ') && x.includes('Native'))).toBe(true)
+    expect(t.some((x) => x.startsWith(' • ') && x.includes('Native'))).toBe(true)
   })
 
   it('omits the inline meta run when a language has no level', async () => {
@@ -1684,7 +1684,7 @@ describe('pdfExporter - the section dispatcher', () => {
     const row = pdfNodes(dd.content)
       .filter((n) => Array.isArray(n.text))
       .find((n) => (n.text as Record<string, unknown>[])[0]?.text === 'Architect')!
-    expect((row.text as Record<string, unknown>[])[1].text).toBe(' — Ran the platform.')
+    expect((row.text as Record<string, unknown>[])[1].text).toBe(' • Ran the platform.')
   })
 
   it('prints no heading for a section whose every item opts out of exports', async () => {

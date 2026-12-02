@@ -134,7 +134,7 @@ describe('buildFull', () => {
     const v = buildFull('projects', projectValues, layout([
       ['customer', { head: true }], ['name', { head: true }], ['roles'], ['dates'], ['description'],
     ]))
-    expect(v.title).toBe('Acme — Payments platform')
+    expect(v.title).toBe('Acme • Payments platform')
     expect(v.meta).toEqual(['Architect'])
     expect(v.date).toBe('Jan 2022 – Jun 2023')
   })
@@ -198,7 +198,7 @@ describe('buildFull — the heading’s weight and facts between blocks', () => 
     const bold = buildFull('projects', projectValues, layout([['customer', { head: true, bold: true }], ['name', { head: true, bold: true }]]))
     expect(bold.titleSegs).toBeUndefined()
     const mixed = buildFull('projects', projectValues, layout([['customer', { head: true, bold: false }], ['name', { head: true, bold: true }]]))
-    expect(mixed.title).toBe('Acme — Payments platform')
+    expect(mixed.title).toBe('Acme • Payments platform')
     expect(mixed.titleSegs).toEqual([{ text: 'Acme', bold: false }, { text: 'Payments platform', bold: true }])
   })
 

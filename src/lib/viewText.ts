@@ -17,7 +17,7 @@ import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'
 import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink } from './sectionCatalog'
 import { displayUrl } from './safeUrl'
-import { fullItemLayout, lineSegments, blockOrderOf, type SummarySegment } from './itemLayout'
+import { fullItemLayout, headingSep, lineSegments, blockOrderOf, type SummarySegment } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from './viewStyle'
@@ -68,12 +68,12 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
-function summaryLine(segments: SummarySegment[], trail: string, fmt: Format): string {
+function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format): string {
   const body = segments
     .map((g) => `${g.joiner}${fmt === 'markdown' && g.bold ? `**${g.text}**` : g.text}`)
     .join('')
   if (!trail) return `- ${body}`
-  return `- ${body}${body ? ' — ' : ''}${trail}`
+  return `- ${body}${body ? sep : ''}${trail}`
 }
 
 /**
@@ -99,7 +99,7 @@ function renderItemLines(
   const metaTxt = metaSegs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
 
   if (v.layout === 'inline') {
-    lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? ` — ${metaTxt}` : ''}`)
+    lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? `${headingSep(v)}${metaTxt}` : ''}`)
     for (const l of v.extraLines) if (l) lines.push(l)
     return lines
   }
@@ -226,7 +226,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
     const cctx: CatalogCtx = {
       locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
-      extras: resolved.extras, roleSep: resolved.role_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
+      extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
       kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
       fullParts: resolved.full_parts ?? undefined,
       summaryParts: resolved.summary_parts ?? undefined,
@@ -238,7 +238,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         const sum = desc.summary?.(item, cctx)
         if (sum) {
           const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
-          body.push(summaryLine(segments, (sum.trail ?? '').trim(), fmt))
+          body.push(summaryLine(segments, (sum.trail ?? '').trim(), headingSep(sum), fmt))
           const below = (sum.below ?? '').trim()
           if (below) body.push(`  ${below}`)
         }

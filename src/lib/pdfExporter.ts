@@ -35,6 +35,7 @@ import {
   type SummaryView, type ItemLink,
 } from './sectionCatalog'
 import {
+  headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
   type SummarySegment, type Slot,
 } from './itemLayout'
@@ -177,7 +178,7 @@ function linkNode(l: ItemLink): PdfNode {
   return { text: l.text, link: l.href, color: SUBTLE, decoration: 'underline' }
 }
 
-function summaryLine(segments: SummarySegment[], trail: string, tokens: StyleTokens): PdfNode {
+function summaryLine(segments: SummarySegment[], trail: string, sep: string, tokens: StyleTokens): PdfNode {
   const runs: PdfNode[] = []
   for (const g of segments) {
     if (g.joiner) runs.push({ text: g.joiner })
@@ -187,7 +188,7 @@ function summaryLine(segments: SummarySegment[], trail: string, tokens: StyleTok
       ...(g.anchor ? {} : { color: SUBTLE }),
     })
   }
-  if (trail) runs.push({ text: `${runs.length ? ' — ' : ''}${trail}`, color: SUBTLE })
+  if (trail) runs.push({ text: `${runs.length ? sep : ''}${trail}`, color: SUBTLE })
   return { text: runs, fontSize: tokens.smallFontSizePt, margin: [0, 0, 0, 2] as Margin }
 }
 
@@ -201,7 +202,7 @@ function renderItemPdf(
 
   if (v.layout === 'inline') {
     const runs: PdfNode[] = [{ text: v.title, bold: true }]
-    if (v.meta.length) runs.push({ text: ` — ${v.meta.join(' · ')}` })
+    if (v.meta.length) runs.push({ text: `${headingSep(v)}${v.meta.join(' · ')}` })
     out.push({ text: runs, fontSize: fs, color: INK, margin: [0, 0, 0, 3] as Margin })
     return out
   }
@@ -230,7 +231,7 @@ function renderItemPdf(
     head.push({
       text: v.titleSegs
         ? v.titleSegs.flatMap((t, i) => [
-          ...(i ? [{ text: ' — ', bold: true, fontSize: titleSize }] : []),
+          ...(i ? [{ text: headingSep(v), bold: true, fontSize: titleSize }] : []),
           { text: t.text, bold: t.bold, fontSize: titleSize },
         ])
         : [{ text: v.title, bold: true, fontSize: titleSize }],
@@ -428,7 +429,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   if (!desc || (!desc.full && !desc.summary)) return []
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label,
+    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
@@ -457,7 +458,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        body.push(summaryLine(segments, (s.trail ?? '').trim(), ctx.tokens))
+        body.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens))
         const below = (s.below ?? '').trim()
         if (below) body.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
       }

@@ -100,7 +100,7 @@ describe('buildViewText', () => {
 
     const titleFirst = makeView({ sections, style: { ...DEFAULT_VIEW_STYLE, summary_layout: 'title-org-date' } })
     expect(buildViewText(sampleStore(), titleFirst, 'en'))
-      .toMatch(/- Lead Developer — .*AcmeCo.*Mar 2022/)
+      .toMatch(/- Lead Developer • .*AcmeCo.*Mar 2022/)
   })
 
   it('respects exclusions and off sections', () => {
@@ -136,7 +136,7 @@ describe('buildViewText', () => {
       s.key === 'spoken_languages' ? { ...s, detail: 'summary' as const } : s,
     )
     const txt = buildViewText(store, makeView({ sections }), 'en')
-    expect(txt).toContain('Norwegian — Native')
+    expect(txt).toContain('Norwegian • Native')
     expect(txt).toContain('"Excellent work"')
     expect(txt).toContain('— Jane Boss')
   })
@@ -819,7 +819,7 @@ describe('viewText — no dangling separators or prefixes', () => {
     // The real artefact is a DOUBLED dash mid-line ("AWS SA —  — One line."),
     // not a leading one: the empty meta slot is joined in as its own part.
     const line = lines.find((l) => l.includes('One line.'))!
-    expect(line).toBe('- AWS SA — One line.')
+    expect(line).toBe('- AWS SA • One line.')
   })
 
   it('emits no empty line where an item has no title of its own', () => {
@@ -895,8 +895,8 @@ describe('buildViewText — blank lines, empty blocks and the trailing edge', ()
     })
     const plain = buildViewText(s, v, 'en')
     const md = buildViewMarkdown(s, v, 'en')
-    expect(plain).toMatch(/Norwegian — Native/)
-    expect(md).toMatch(/\*\*Norwegian\*\* — Native/)
+    expect(plain).toMatch(/Norwegian • Native/)
+    expect(md).toMatch(/\*\*Norwegian\*\* • Native/)
   })
 
   it('omits a section the catalog cannot render rather than printing its heading', () => {

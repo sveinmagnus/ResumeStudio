@@ -817,6 +817,10 @@ export interface ViewStyle {
   /** View-wide default separator between a project's roles (default ', ');
    *  a section's own choice wins. Untrusted: normalised at the render boundary. */
   role_separator?: string
+  /** View-wide default joiner between the parts of an item's heading (and
+   *  before a summary's trailing short description); default ' • '. A
+   *  section's own choice wins. Untrusted: normalised at the render boundary. */
+  heading_separator?: string
   /** Show the section's icon before its heading, view-wide (default false). */
   section_icons?: boolean
   /**
@@ -962,6 +966,10 @@ export interface SectionStyle {
    * Untrusted-import surface — sanitised in `viewStyle.normalizeRoleSeparator`.
    */
   role_separator?: string
+  /** Joiner between the parts of an item's heading — "Name • Customer" — and
+   *  between a summary's title and what follows it. Absent → the view's, then
+   *  ' • '. Untrusted — sanitised in `viewStyle.normalizeHeadingSeparator`. */
+  heading_separator?: string
   /** Show/hide the section icon before its heading (overrides the view default). */
   show_icon?: boolean
   // ── Professional-summary (key_qualifications) part toggles ──

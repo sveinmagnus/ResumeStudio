@@ -879,7 +879,7 @@ describe('exportDocx — item layouts', () => {
     }), 'en')
     const para = paragraphWith(await documentXml(lastBlob!), 'Norwegian')
     expect(para).toContain('Native')
-    expect(para).toContain('—')
+    expect(para).toContain('•')
   })
 
   it('omits the inline meta run when a language has no level', async () => {
@@ -2598,7 +2598,7 @@ describe('exportDocx — sections and items that render nothing', () => {
     await exportDocx(talkStore('One line.'), onlySection('presentations', 'summary', { short_desc_line: 'inline' }), 'en')
     const xml = await documentXml(lastBlob!)
     expect(bodyParas(xml)).toHaveLength(2)
-    expect(textsOf(xml)).toEqual(['PRESENTATIONS', 'A talk about testing', ' — One line.'])
+    expect(textsOf(xml)).toEqual(['PRESENTATIONS', 'A talk about testing', ' • One line.'])
   })
 
   it('puts a below-the-line short description in its own subdued paragraph', async () => {

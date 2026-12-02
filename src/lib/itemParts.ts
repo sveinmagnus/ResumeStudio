@@ -28,7 +28,7 @@
 
 import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../types'
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart } from './sectionCatalog'
-import { slotsFor } from './itemLayout'
+import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from './lookup'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
@@ -688,6 +688,7 @@ export interface FullBase {
  */
 export function buildFull(
   renderKey: string, values: PartValues, layout: PartLayout, base: FullBase = {},
+  headSep: string = DEFAULT_HEADING_SEPARATOR,
 ): ItemView {
   const sp = sectionParts(renderKey)!
   const shape = sp.shape ?? 'default'
@@ -766,7 +767,8 @@ export function buildFull(
   for (const x of asLines(details)) view.extraLines = [...view.extraLines, ...(x.value as string[])]
   const onLine = details.filter((x) => !asLines(details).includes(x))
 
-  view.title = head.map((h) => h.text).join(' — ')
+  view.title = head.map((h) => h.text).join(headSep)
+  view.headSep = headSep
   if (shape === 'inline') {
     view.meta = onLine.map((x) => x.text)
     view.metaBold = onLine.map((x) => x.bold)
@@ -801,6 +803,7 @@ export function buildFull(
  */
 export function buildSummary(
   renderKey: string, values: PartValues, layout: PartLayout, tabulated: boolean,
+  headSep: string = DEFAULT_HEADING_SEPARATOR,
 ): SummaryView {
   const sp = sectionParts(renderKey)!
   const a = anchored(layout.parts, values, sp.summaryAnchor)
@@ -837,7 +840,7 @@ export function buildSummary(
   let below = ''
   const lead = (ps: Array<Required<PartSetting>>) =>
     ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead').map((p) => textOf(a.values[p.key])).filter(Boolean)
-  if (!tabulated) trail = lead(headParts).join(' — ')
+  if (!tabulated) trail = lead(headParts).join(headSep)
 
   const belowInline = inlineRun(sp, belowParts, a.values, 'summary')
   if (tabulated) {
@@ -845,5 +848,5 @@ export function buildSummary(
   } else {
     below = [...lead(belowParts), ...belowInline.map((x) => x.text)].filter(Boolean).join(' · ')
   }
-  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below }
+  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep }
 }

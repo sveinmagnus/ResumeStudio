@@ -65,6 +65,25 @@ describe('<PartsEditor>', () => {
     expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 
+  it('chooses the heading separator beside the heading zone, a bullet by default', async () => {
+    const { onChange } = setup('projects', 'full')
+    const sel = screen.getByLabelText('Heading separator')
+    expect(sel).toHaveValue('')
+    expect(screen.getByRole('option', { name: 'View default (•)' })).toBeInTheDocument()
+    await userEvent.selectOptions(sel, ' | ')
+    expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' | ' })
+  })
+
+  it('offers the heading separator on a summary line too, but not where the section draws none', () => {
+    setup('projects', 'summary')
+    expect(screen.getByLabelText(/^Line 1 .* separator$/)).toBeInTheDocument()
+  })
+
+  it('offers no heading separator on a quote or a showcase line', () => {
+    setup('recommendations', 'full')
+    expect(screen.queryByLabelText(/Heading separator/)).toBeNull()
+  })
+
   it('flips the details line above the heading', async () => {
     const { onChange } = setup('projects', 'full')
     await userEvent.click(screen.getByRole('checkbox', { name: /details line above the heading/i }))
@@ -112,6 +131,13 @@ describe('<DefaultPartsEditor>', () => {
     const patch = onChange.mock.calls[0][0] as { default_full_parts: Array<{ role: string; show: boolean }> }
     expect(patch.default_full_parts.find((r) => r.role === 'date')!.show).toBe(false)
     expect(patch.default_full_parts.length).toBeGreaterThan(8)
+  })
+
+  it('offers a view-wide heading separator', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await userEvent.selectOptions(screen.getByLabelText('Heading separator'), ' – ')
+    expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' – ' })
   })
 
   it('offers a view-wide role separator on the Sub-title row', async () => {

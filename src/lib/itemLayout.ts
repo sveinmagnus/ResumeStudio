@@ -21,6 +21,17 @@ import type { SummaryPartKey, SummaryView } from './sectionCatalog'
 import { lookup } from './lookup'
 
 /**
+ * The joiner between the parts of a heading ("Name • Customer") and between a
+ * summary's title and what follows it, when the view chose none. One constant
+ * because every adapter draws it, and a view that says nothing must read the
+ * same in all of them.
+ */
+export const DEFAULT_HEADING_SEPARATOR = ' • '
+
+/** The heading joiner an item or summary carries, else the default. */
+export const headingSep = (v: { headSep?: string }): string => v.headSep ?? DEFAULT_HEADING_SEPARATOR
+
+/**
  * The ordered groups a summary line is built from. `role` is its own slot:
  * a project line carries a name, the role held, the client and a date, and
  * folding the role into the org slot meant it could neither be placed nor
@@ -124,7 +135,7 @@ export function summarySegments(
     ...g,
     // Keep the classic "Title — meta" / "Category: skills" look when the title
     // leads; otherwise a neutral middot between reordered slots.
-    joiner: i === 0 ? '' : i === 1 && titleFirst ? (v.sep === ':' ? ': ' : ' — ') : ' · ',
+    joiner: i === 0 ? '' : i === 1 && titleFirst ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
   }))
 }
 
@@ -221,7 +232,7 @@ export function orderedSegments(v: SummaryView): SummarySegment[] {
     text: g.text,
     bold: g.bold,
     anchor: g.anchor,
-    joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : ' — ') : ' · ',
+    joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
   }))
 }
 

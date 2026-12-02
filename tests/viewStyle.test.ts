@@ -5,7 +5,7 @@ import {
   resolveSectionStyle, sectionHeadingText,
   normalizeFullLayout, kqVisibility, bulletGlyph, DEFAULT_SUMMARY_LAYOUT,
   dividerSpec, flattenOnWhite, tagChipHex,
-  normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator, normalizeHiddenSlots,
+  normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator, normalizeHeadingSeparator, normalizeHiddenSlots,
 } from '../src/lib/viewStyle'
 import { PARA_GAP_LINES } from '../src/lib/richText'
 import type { ViewStyle } from '../src/types'
@@ -635,6 +635,21 @@ describe('render-boundary normalisers for the summary/role controls', () => {
     expect(normalizeRoleSeparator('   ')).toBe(', ')
     expect(normalizeRoleSeparator('x'.repeat(40))).toHaveLength(12)
     expect(normalizeRoleSeparator(42)).toBe(', ')
+  })
+
+  it('makes a heading separator safe the same way, a bullet by default', () => {
+    expect(normalizeHeadingSeparator(undefined)).toBe(' • ')
+    expect(normalizeHeadingSeparator(' | ')).toBe(' | ')
+    expect(normalizeHeadingSeparator(`a${String.fromCharCode(10)}b`)).toBe('ab')
+    expect(normalizeHeadingSeparator('   ')).toBe(' • ')
+    expect(normalizeHeadingSeparator('x'.repeat(40))).toHaveLength(12)
+    expect(normalizeHeadingSeparator({})).toBe(' • ')
+  })
+
+  it('resolves the heading separator section → view → bullet', () => {
+    expect(resolveSectionStyle(DEFAULT_VIEW_STYLE, {}, 'projects').heading_separator).toBe(' • ')
+    expect(resolveSectionStyle({ ...DEFAULT_VIEW_STYLE, heading_separator: ' – ' }, {}, 'projects').heading_separator).toBe(' – ')
+    expect(resolveSectionStyle({ ...DEFAULT_VIEW_STYLE, heading_separator: ' – ' }, { heading_separator: ' | ' }, 'projects').heading_separator).toBe(' | ')
   })
 })
 

@@ -5,7 +5,7 @@ import { useDialog } from '../../ui/useDialog'
 import { applyView, viewProfileTagLine } from '../../../lib/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/viewSectionPlan'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/sectionCatalog'
-import { lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/itemLayout'
+import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/viewStyle'
@@ -125,7 +125,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
               if (!desc) return null
               const cctx: CatalogCtx = {
                 locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
-                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
+                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
                 kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
                 fullParts: resolved.full_parts ?? undefined,
                 summaryParts: resolved.summary_parts ?? undefined,
@@ -418,7 +418,7 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
         <h3 className="rt-item-title">
           {v.titleSegs
             ? v.titleSegs.map((t, i) => (
-              <span key={i}>{i > 0 && ' — '}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>
+              <span key={i}>{i > 0 && headingSep(v)}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>
             ))
             : v.title}
         </h3>

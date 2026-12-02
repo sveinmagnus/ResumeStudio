@@ -28,6 +28,7 @@ import { PARA_GAP_LINES, paraGapEm } from './richText'
 import { normalizeExtras, NO_EXTRAS } from './sectionExtras'
 import { lookup } from './lookup'
 import { resolveParts, type PartLayout } from './itemParts'
+import { DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
 
@@ -305,6 +306,8 @@ export interface ResolvedSectionStyle extends ViewStyle {
   hidden_slots: ReadonlySet<SummarySlot>
   /** Joiner between a project's roles (sanitised; '{and}' = localized list). */
   role_separator: string
+  /** Joiner between heading parts (resolved: section → view → ' • '; sanitised). */
+  heading_separator: string
   /** The section's item parts in full mode (lib/itemParts), or null for a
    *  section without parts (the skill matrix). */
   full_parts: PartLayout | null
@@ -402,6 +405,20 @@ export function normalizeRoleSeparator(v: unknown): string {
     return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
   }).join('').slice(0, ROLE_SEPARATOR_MAX)
   return clean.trim() ? clean : DEFAULT_ROLE_SEPARATOR
+}
+
+/**
+ * A stored heading separator, made safe to print — the same rule as the role
+ * separator (no control characters, capped), since it is literal text between
+ * every pair of heading parts. Empty after that → the bullet default.
+ */
+export function normalizeHeadingSeparator(v: unknown): string {
+  if (typeof v !== 'string') return DEFAULT_HEADING_SEPARATOR
+  const clean = Array.from(v).filter((ch) => {
+    const c = ch.charCodeAt(0)
+    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
+  }).join('').slice(0, ROLE_SEPARATOR_MAX)
+  return clean.trim() ? clean : DEFAULT_HEADING_SEPARATOR
 }
 
 /** The default full-item layout when nothing is set (title first, org then date). */
@@ -608,6 +625,7 @@ export function resolveSectionStyle(
     bold_slots: normalizeBoldSlots(section?.bold_slots),
     hidden_slots: normalizeHiddenSlots(section?.hidden_slots),
     role_separator: normalizeRoleSeparator(section?.role_separator ?? view.role_separator),
+    heading_separator: normalizeHeadingSeparator(section?.heading_separator ?? view.heading_separator),
     show_icon: section?.show_icon ?? view.section_icons ?? false,
     // Strict comparisons: these arrive from imported view JSON.
     page_break_before: section?.page_break_before === true,

@@ -761,7 +761,7 @@ describe('buildViewHtml()', () => {
     it('summary keeps the classic "Name — level" dash despite the date-first layout', () => {
       // The default layout leads with the date slot, but Languages has no
       // dates — so the title still renders first and must read as a title.
-      expect(render('summary')).toContain('<strong>German</strong> — ')
+      expect(render('summary')).toContain('<strong>German</strong> • ')
     })
 
     it('full puts a single passport value on the line', () => {
@@ -924,6 +924,31 @@ describe('buildViewHtml()', () => {
       ;(footer as { separator: unknown }).separator = 'line"><img src=x onerror=alert(1)><footer class="'
       const html = buildViewHtml(store, makeView({ sections: buildViewSections(), footer }), 'en')
       expect(html).not.toMatch(/<img\s+src=x\s+onerror=/i)
+    })
+
+    it('neutralises a breakout payload in heading_separator (between heading parts)', () => {
+      const store = emptyStore()
+      store.projects.push(makeProject({ id: 'p1', description: { en: 'Platform' }, customer: { en: 'Acme' } }))
+      const payload = '<img src=x onerror=alert(1)>'
+      // Two parts in the heading row, and a title-led summary, so the
+      // separator is actually printed in both modes.
+      const style = {
+        heading_separator: payload,
+        summary_layout: 'title-org-date' as const,
+        full_parts: [
+          { key: 'customer', show: true, head: true, bold: true },
+          { key: 'name', show: true, head: true, bold: true },
+        ],
+      }
+      for (const detail of ['full', 'summary'] as const) {
+        const view = makeView({
+          style: { ...DEFAULT_VIEW_STYLE, heading_separator: payload },
+          sections: [{ key: 'projects', detail, sort_order: 0, style }],
+        })
+        const html = buildViewHtml(store, view, 'en')
+        expect(html).toContain('&lt;img src=x')
+        expect(html).not.toMatch(/<img\s+src=x\s+onerror=/i)
+      }
     })
 
     it('does not throw on out-of-enum style values from a crafted import', () => {
@@ -2198,7 +2223,7 @@ describe('buildViewHtml — the inline summary joiners', () => {
     // The default layout is date-title-org, so the dash appears under a
     // title-leading layout and a middot under the default.
     const titleFirst = summaryHtml(workStore(), 'work_experiences', { summary_layout: 'title-org-date' })
-    expect(titleFirst).toContain('</strong> — ')
+    expect(titleFirst).toContain('</strong> • ')
 
     const dateFirst = summaryHtml(workStore(), 'work_experiences')
     expect(dateFirst).not.toContain('</strong> — ')
@@ -2396,7 +2421,7 @@ describe('buildViewHtml — the inline and quote item layouts', () => {
       sections: [{ key: 'spoken_languages', detail: 'full', sort_order: 0 } as never],
     }), 'en'))
     expect(html).toContain('ve-inline')
-    expect(html).toContain('<strong>Norwegian</strong> — Native')
+    expect(html).toContain('<strong>Norwegian</strong> • Native')
   })
 
   it('omits the em-dash when a language has no level', () => {
@@ -2630,7 +2655,7 @@ describe('buildViewHtml — the summary line, in detail', () => {
     // headings on one line.
     const line = /<div class="ve-item ve-item-line">([\s\S]*?)<\/div>/
       .exec(summaryHtml(workStore(), 'work_experiences', { summary_layout: 'title-org-date' }))?.[1] ?? ''
-    expect(line.match(/ \u2014 /g)).toHaveLength(1)
+    expect(line.match(/ \u2022 /g)).toHaveLength(1)
     expect(line.match(/ \u00b7 /g)).toHaveLength(1)
   })
 

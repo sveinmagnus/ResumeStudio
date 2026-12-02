@@ -38,7 +38,7 @@ interface OptionValues {
  * (the heading in a full item, line one of a summary), the eye to show or hide,
  * B for bold, and the row's own option.
  */
-function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel }: {
+function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep }: {
   title: string
   items: ListItem[]
   settings: ListSetting[]
@@ -49,6 +49,9 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   onOption: (patch: OptionValues) => void
   /** What an empty option select falls back to ("View default" / "App default"). */
   defaultLabel: string
+  /** The heading separator control, beside the heading zone; absent where the
+   *  section draws no separator of its own (a quote, the showcase's colon). */
+  headSep?: { value: string | undefined; onChange: (v: string | undefined) => void }
 }) {
   const headId = useId()
   const sensors = useSensors(
@@ -92,7 +95,19 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   return (
     <div className="rv-parts">
       <span className="rv-parts-head" id={headId}>{title}</span>
-      {!tabulated && <span className="rv-parts-zone">{foldLabels.above}</span>}
+      {!tabulated && (
+        <div className="rv-parts-zone">
+          <span>{foldLabels.above}</span>
+          {headSep && (
+            <WordingOption
+              name={`${foldLabels.above} separator`}
+              title="The mark between the parts of the heading line"
+              value={headSep.value} presets={HEAD_SEPS} customSeed=" ~ " defaultLabel={`${defaultLabel} (•)`} maxLength={12}
+              onChange={headSep.onChange}
+            />
+          )}
+        </div>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="rv-parts-list" aria-labelledby={headId}>
@@ -116,7 +131,8 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
       <style>{`
         .rv-parts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
         .rv-parts-head { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-faint); }
-        .rv-parts-zone { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
+        .rv-parts-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
+        .rv-parts-zone > span { flex: 1 1 auto; }
         .rv-parts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
         .rv-part {
           display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 2px 4px; min-height: 28px;
@@ -221,6 +237,9 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         defaultLabel="View default"
         onWrite={write}
         onOption={onChange}
+        headSep={shape !== 'quote' && sp.sep !== ':'
+          ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
+          : undefined}
       />
       {mode === 'full' && hasDetailsLine && (
         <label className="rv-toggle rv-parts-flip">
@@ -281,6 +300,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
         defaultLabel="App default"
         onWrite={write}
         onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
+        headSep={{ value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }}
       />
       {mode === 'full' && (
         <label className="rv-toggle rv-parts-flip">
@@ -307,6 +327,11 @@ function FoldRow({ label }: { label: string }) {
     </li>
   )
 }
+
+const HEAD_SEPS: Array<[string, string]> = [
+  [' • ', 'A • B'], [' · ', 'A · B'], [' – ', 'A – B'], [' — ', 'A — B'],
+  [' | ', 'A | B'], [', ', 'A, B'], [' / ', 'A / B'],
+]
 
 const ROLE_SEPS: Array<[string, string]> = [
   [', ', 'A, B'], [ROLE_SEPARATOR_AND, 'A and B'], [' / ', 'A / B'], [' & ', 'A & B'],
