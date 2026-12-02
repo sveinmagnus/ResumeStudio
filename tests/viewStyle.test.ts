@@ -649,3 +649,13 @@ describe('normalizeHiddenSlots', () => {
     expect([...normalizeBoldSlots(['role'])]).toEqual(['role'])
   })
 })
+
+describe('resolveSectionStyle — role separator', () => {
+  it('inherits the view-wide separator, a section’s own winning, both normalised', () => {
+    const view = { ...DEFAULT_VIEW_STYLE, role_separator: ' / ' }
+    expect(resolveSectionStyle(view, undefined, 'projects').role_separator).toBe(' / ')
+    expect(resolveSectionStyle(view, { role_separator: ' & ' }, 'projects').role_separator).toBe(' & ')
+    expect(resolveSectionStyle(DEFAULT_VIEW_STYLE, undefined, 'projects').role_separator).toBe(', ')
+    expect(resolveSectionStyle({ ...DEFAULT_VIEW_STYLE, role_separator: '\u0000' }, undefined, 'projects').role_separator).toBe(', ')
+  })
+})

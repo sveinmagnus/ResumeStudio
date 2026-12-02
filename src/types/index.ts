@@ -804,6 +804,9 @@ export interface ViewStyle {
   tabulate?: boolean
   /** View-wide default date format (default 'month-year'). */
   date_format?: DateFormat
+  /** View-wide default separator between a project's roles (default ', ');
+   *  a section's own choice wins. Untrusted: normalised at the render boundary. */
+  role_separator?: string
   /** Show the section's icon before its heading, view-wide (default false). */
   section_icons?: boolean
   /**

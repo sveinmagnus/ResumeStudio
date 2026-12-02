@@ -115,7 +115,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
         .rv-parts-zone { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
         .rv-parts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
         .rv-part {
-          display: flex; align-items: center; gap: 6px; padding: 2px 4px; min-height: 28px;
+          display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 2px 4px; min-height: 28px;
           border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
         }
         .rv-part.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
@@ -124,7 +124,9 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
           display: grid; place-items: center; width: 20px; height: 22px; cursor: grab;
           color: var(--ink-faint); background: none; border: none; padding: 0; touch-action: none;
         }
-        .rv-part-name { flex: 1; min-width: 0; color: var(--ink); }
+        /* A floor before the row wraps: in a narrow column the option drops
+           to a line of its own rather than squeezing the name to a letter. */
+        .rv-part-name { flex: 1 1 8rem; min-width: 0; color: var(--ink); }
         .rv-part.is-hidden .rv-part-name { color: var(--ink-faint); text-decoration: line-through; }
         .rv-part-opt {
           max-width: 9.5rem; font-size: 11px; padding: 1px 4px;
@@ -229,7 +231,9 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   )
 }
 
-const ROLE_OPTION: Partial<Record<PartRole, ListItem['option']>> = { date: 'date_format', tags: 'tag_style' }
+const ROLE_OPTION: Partial<Record<PartRole, ListItem['option']>> = {
+  date: 'date_format', role: 'role_separator', tags: 'tag_style',
+}
 
 /**
  * The view-wide default: one list of part ROLES (title, organisation, dates,
@@ -261,7 +265,9 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
   return (
     <>
       <PartList
-        title={mode === 'full' ? 'Full items' : 'Summary lines'}
+        // Named after the section detail levels they serve, which is how the
+        // view editor's per-section toggle names them.
+        title={mode === 'full' ? 'Sections set to Full' : 'Sections set to Summary or Tabulated'}
         items={items}
         settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head }))}
         mode={mode}
@@ -312,7 +318,8 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.key })
   const name = item.label
-  const sepPreset = opts.role_separator === undefined ? ', '
+  // Empty is "inherit": the view's separator for a section, ', ' for the view.
+  const sepPreset = opts.role_separator === undefined ? ''
     : ROLE_SEPS.some(([v]) => v === opts.role_separator) ? opts.role_separator : 'custom'
   return (
     <li
@@ -336,8 +343,9 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
           <select className="rv-part-opt" aria-label={`${name} separator`} value={sepPreset}
             onChange={(e) => {
               const v = e.target.value
-              onOption({ role_separator: v === 'custom' ? ' og ' : v === ', ' ? undefined : v })
+              onOption({ role_separator: v === 'custom' ? ' og ' : v === '' ? undefined : v })
             }}>
+            <option value="">{defaultLabel}</option>
             {ROLE_SEPS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             <option value="custom">Custom…</option>
           </select>

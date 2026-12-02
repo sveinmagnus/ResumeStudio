@@ -197,11 +197,18 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
           mounts nothing. */}
       <div className="rv-vs-parts">
         <CollapsibleSection
-          title="Default item parts"
+          title={(
+            <span className="rv-vs-parts-title">
+              <strong>Default item parts</strong>
+              <span className="rv-vs-parts-sub">The order, heading and bold of each item’s facts, for every section</span>
+            </span>
+          )}
           defaultOpen={!!(style.default_full_parts || style.default_summary_parts)}
         >
           <p className="rv-vs-parts-lede">
-            Every section follows these until you arrange its own. Hiding a role hides it
+            Every section follows these until you arrange its own. The left list is for
+            sections set to <strong>Full</strong>, the right for sections set to
+            <strong> Summary</strong> or <strong>Tabulated</strong>. Hiding a role hides it
             everywhere; optional facts (team size, contact details…) are still switched on
             per section.
           </p>

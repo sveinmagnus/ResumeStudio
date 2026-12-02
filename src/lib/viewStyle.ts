@@ -550,7 +550,7 @@ export function resolveSectionStyle(
     short_desc_line: normalizeShortDescLine(section?.short_desc_line),
     bold_slots: normalizeBoldSlots(section?.bold_slots),
     hidden_slots: normalizeHiddenSlots(section?.hidden_slots),
-    role_separator: normalizeRoleSeparator(section?.role_separator),
+    role_separator: normalizeRoleSeparator(section?.role_separator ?? view.role_separator),
     show_icon: section?.show_icon ?? view.section_icons ?? false,
     kq_show_tagline: section?.kq_show_tagline,
     // Without a section key there is nothing to validate the stored keys

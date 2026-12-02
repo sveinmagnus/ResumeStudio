@@ -114,6 +114,15 @@ describe('<DefaultPartsEditor>', () => {
     expect(patch.default_full_parts.length).toBeGreaterThan(8)
   })
 
+  it('offers a view-wide role separator on the Sub-title row', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    const sel = screen.getByLabelText(/^Sub-title .* separator$/)
+    expect(sel).toHaveValue('')
+    await userEvent.selectOptions(sel, ' / ')
+    expect(onChange).toHaveBeenLastCalledWith({ role_separator: ' / ' })
+  })
+
   it('keeps the view-wide date format and skill style on their rows', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)

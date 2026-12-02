@@ -297,10 +297,17 @@ export function Styles() {
       .rv-secstyle-heading { margin-top: 12px; }
 
       /* View-wide default item parts: two lists side by side, stacked when narrow. */
-      .rv-vs-parts { margin-top: 14px; container-type: inline-size; }
+      /* Framed so the fold reads as a block of its own, not as a link beside
+         the Reset button. */
+      .rv-vs-parts {
+        margin-top: 18px; padding: 10px 12px; container-type: inline-size;
+        border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--paper-raised);
+      }
+      .rv-vs-parts-title { display: flex; flex-direction: column; gap: 1px; }
+      .rv-vs-parts-title strong { font-size: 13px; color: var(--ink); }
+      .rv-vs-parts-sub { font-size: 12px; color: var(--ink-soft); font-weight: 400; }
       .rv-vs-parts-lede { margin: 0 0 8px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
       .rv-vs-parts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; align-items: start; }
-      @container (max-width: 560px) { .rv-vs-parts-grid { grid-template-columns: minmax(0, 1fr); } }
 
       /* ── View styling block ── */
       .rv-vs-grid {
@@ -330,7 +337,7 @@ export function Styles() {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 7px 12px; border-radius: var(--r-sm);
         background: var(--paper-sunken); color: var(--ink-soft);
-        font-size: 12px; font-weight: 600; transition: color .13s, background .13s, border-color .13s, box-shadow .13s; margin-top: 10px;
+        font-size: 12px; font-weight: 600; transition: color .13s, background .13s, border-color .13s, box-shadow .13s; margin-top: 18px;
       }
       .rv-vs-reset:hover { color: var(--accent); background: var(--accent-wash); }
       .rv-vs-fonthint { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; }
