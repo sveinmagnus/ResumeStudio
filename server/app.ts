@@ -3,7 +3,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import rateLimit from 'express-rate-limit'
 import { authMiddleware, setAccountsStore } from './auth.js'
-import { getAccounts } from './db.js'
+import { getAccounts, getDefaultDb } from './db.js'
 import { isDesktop } from './settings.js'
 import { isLoopbackHostname } from './localHost.js'
 import { csrfMiddleware } from './csrf.js'
@@ -18,6 +18,9 @@ import llmRouter from './routes/llm.js'
 import backupRouter from './routes/backup.js'
 import settingsRouter from './routes/settings.js'
 import updateRouter from './routes/update.js'
+import agentsRouter from './routes/agents.js'
+import { createMcpRouter } from './mcp/protocol.js'
+import { createOAuthRouter } from './mcp/oauth.js'
 
 // import.meta.url is this module's file URL under tsx/ESM (dev + the VPS
 // `tsx` entry), but esbuild emits "" for it in the desktop CJS bundle. Guard so
@@ -354,6 +357,16 @@ export function createApp(): Express {
 
   // ── Auto-update (auth-gated) — desktop build only; reports unsupported on VPS ─
   app.use('/api/update', apiLimiter, authMiddleware, updateRouter)
+
+  // ── External agents (MCP) ─────────────────────────────────────────────────
+  // The person's side — tokens, inbox, decisions — is ordinary session-auth API.
+  app.use('/api/agents', apiLimiter, authMiddleware, agentsRouter)
+  // The agent's side authenticates ONLY an agent token (see mcp/protocol.ts),
+  // so it sits outside /api: no session middleware, no CSRF cookie semantics.
+  // apiLimiter still brakes a flood of bad tokens (it counts failures).
+  app.use('/mcp', apiLimiter, createMcpRouter(getDefaultDb))
+  // OAuth 2.1 for MCP clients that connect by URL (hosted connectors).
+  app.use(createOAuthRouter(getDefaultDb, apiLimiter))
 
   // ── JSON error handler for the API ─────────────────────────────────────────
   // Express's default handler renders an HTML error page; for /api that breaks

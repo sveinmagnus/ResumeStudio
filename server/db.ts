@@ -10,9 +10,12 @@ import {
 import { localIdentity } from './auth.js'
 import { createAccountsStore, type AccountsStore, type Viewer } from './accounts.js'
 import {
-  canRead, canWrite, canReshare, isUnrestricted, normaliseVisibility,
+  canRead, canWrite, canReshare, canSetAgentAccess, isUnrestricted, normaliseVisibility,
   readableWhere, writableWhere, type OwnedRow, type Visibility,
 } from './access.js'
+import { createAgentTokenStore, type AgentTokenStore } from './agentTokens.js'
+import { createAgentStore, type AgentStore } from './agentStore.js'
+import { createOAuthStore, type OAuthStore } from './oauthStore.js'
 
 // See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
 // CJS bundle, so guard against fileURLToPath(""). DATA_DIR is only consulted
@@ -25,6 +28,18 @@ const DATA_DIR = path.join(__dirname, '..', 'data')
 
 /** How many recent snapshots to retain per resume. Older ones are pruned on each save. */
 export const MAX_SNAPSHOTS = 50
+
+/**
+ * Snapshots written by AGENT saves, kept under their own cap. An agent can save
+ * far more often than a person, and under the shared cap a busy afternoon of
+ * agent edits would have pushed every one of the person's own snapshots out of
+ * History. Pruning counts each kind separately, so agent work never evicts a
+ * human snapshot.
+ */
+export const MAX_AGENT_SNAPSHOTS = 20
+
+/** Who wrote a snapshot: a person's save, or an agent's (`server/mcp`). */
+export type SnapshotSource = 'human' | 'agent'
 
 /**
  * The viewer for work no request initiated: the backup scheduler, the folder
@@ -90,6 +105,12 @@ export interface ResumeMeta {
   owner_id: string | null
   /** Who else may read it. See `server/access.ts`. */
   visibility: Visibility
+  /**
+   * Whether external AI agents (MCP) may touch this resume at all. Set by its
+   * owner; an agent can neither see nor change it. A blocked resume answers an
+   * agent exactly as a nonexistent one does.
+   */
+  agents: 'allowed' | 'blocked'
   /**
    * The person's email as the CV's header states it (`data.resume.email`),
    * surfaced into the LIST so the client can derive each resume's readable
@@ -183,6 +204,8 @@ export interface SnapshotMeta {
   size: number
   /** Who made this save (named-token attribution, F10). */
   saved_by: string | null
+  /** 'agent' for a save an external agent made; pruned under its own cap. */
+  source: SnapshotSource
 }
 
 /** Per-resume payload weight — the A4 "measure first" readout. */
@@ -238,6 +261,12 @@ export interface LocaleUpdate {
 export interface ResumeDb extends RegistryStore {
   /** Users, sessions, grants and recovery codes on this same connection. */
   accounts: AccountsStore
+  /** Agent (MCP) credentials. */
+  agentTokens: AgentTokenStore
+  /** Agent changesets + audit log. */
+  agents: AgentStore
+  /** OAuth clients and codes for MCP connectors (they issue agent tokens). */
+  oauth: OAuthStore
   listResumes(viewer: Viewer): ResumeMeta[]
   createResume(viewer: Viewer, input: CreateResumeInput): ResumeMeta
   getResume(viewer: Viewer, id: string): ResumeFull | null
@@ -256,6 +285,7 @@ export interface ResumeDb extends RegistryStore {
     locales?: LocaleUpdate,
     expectedVersion?: number,
     savedBy?: string | null,
+    opts?: { source?: SnapshotSource },
   ): SaveResult
   deleteResume(viewer: Viewer, id: string): boolean
   renameResume(viewer: Viewer, id: string, name: string): boolean
@@ -263,6 +293,8 @@ export interface ResumeDb extends RegistryStore {
   setVisibility(viewer: Viewer, id: string, visibility: Visibility): boolean
   /** Hand a resume to another account. Owner only; null returns it to unowned. */
   setOwner(viewer: Viewer, id: string, ownerId: string | null): boolean
+  /** Allow or refuse external agents on one resume. The resume's owner (or an owner), never an agent. */
+  setAgentAccess(viewer: Viewer, id: string, access: 'allowed' | 'blocked'): boolean
   listSnapshots(viewer: Viewer, resumeId: string): SnapshotMeta[]
   getSnapshot(viewer: Viewer, resumeId: string, snapshotId: number): Record<string, unknown> | null
   /**
@@ -387,22 +419,33 @@ export function createResumeDb(dbPath: string): ResumeDb {
   if (!columns.some((c) => c.name === 'visibility')) {
     db.exec("ALTER TABLE resumes ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'")
   }
+  // Additive migration: per-resume agent opt-out (MCP). Default allowed, so
+  // nothing changes until an owner refuses agents on a resume.
+  if (!columns.some((c) => c.name === 'agents')) {
+    db.exec("ALTER TABLE resumes ADD COLUMN agents TEXT NOT NULL DEFAULT 'allowed'")
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_resumes_owner ON resumes(owner_id)')
 
   // Accounts share this connection: `owner_id` points into `users`, and the two
   // have to be consistent within one transaction (the bootstrap creates the
   // first user and claims every unowned resume in one go).
   const accounts = createAccountsStore(db)
+  const agentTokens = createAgentTokenStore(db)
+  const agents = createAgentStore(db)
+  const oauth = createOAuthStore(db)
   const snapColumns = db.prepare('PRAGMA table_info(resume_snapshots)').all() as { name: string }[]
   if (!snapColumns.some((c) => c.name === 'saved_by')) {
     db.exec('ALTER TABLE resume_snapshots ADD COLUMN saved_by TEXT')
+  }
+  if (!snapColumns.some((c) => c.name === 'source')) {
+    db.exec("ALTER TABLE resume_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'human'")
   }
 
   // ─── Prepared statements ───────────────────────────────────────────────────
   // `email` is extracted from the JSON document on read (see ResumeMeta.email)
   // — one source of truth, no column to keep in step with the data blob.
   const META_COLS =
-    'id, name, primary_locale, secondary_locale, saved_at, created_at, version, saved_by, owner_id, visibility, '
+    'id, name, primary_locale, secondary_locale, saved_at, created_at, version, saved_by, owner_id, visibility, agents, '
     + "json_extract(data, '$.resume.email') AS email"
 
   /**
@@ -430,9 +473,10 @@ export function createResumeDb(dbPath: string): ResumeDb {
     ORDER BY saved_at DESC
   `)
   const selectResumeVersion = db.prepare(
-    'SELECT version, owner_id, visibility FROM resumes WHERE id = ?',
+    'SELECT id, version, owner_id, visibility, agents FROM resumes WHERE id = ?',
   )
-  const selectResumeAccess = db.prepare('SELECT owner_id, visibility FROM resumes WHERE id = ?')
+  const selectResumeAccess = db.prepare('SELECT id, owner_id, visibility, agents FROM resumes WHERE id = ?')
+  const updateAgentAccess = db.prepare('UPDATE resumes SET agents = ? WHERE id = ?')
   const selectResumeFull = db.prepare(`
     SELECT ${META_COLS}, data
     FROM resumes WHERE id = ?
@@ -485,19 +529,20 @@ export function createResumeDb(dbPath: string): ResumeDb {
     WHERE resume_id = ? ORDER BY id DESC LIMIT 1
   `)
   const insertSnapshot = db.prepare(`
-    INSERT INTO resume_snapshots (resume_id, data, saved_at, saved_by) VALUES (?, ?, ?, ?)
+    INSERT INTO resume_snapshots (resume_id, data, saved_at, saved_by, source) VALUES (?, ?, ?, ?, ?)
   `)
+  // Each source is pruned against its own cap (see MAX_AGENT_SNAPSHOTS).
   const pruneSnapshots = db.prepare(`
     DELETE FROM resume_snapshots
-    WHERE resume_id = ?
+    WHERE resume_id = ? AND source = ?
       AND id NOT IN (
         SELECT id FROM resume_snapshots
-        WHERE resume_id = ?
+        WHERE resume_id = ? AND source = ?
         ORDER BY id DESC LIMIT ?
       )
   `)
   const selectSnapshotList = db.prepare(`
-    SELECT id, saved_at, LENGTH(data) AS size, saved_by
+    SELECT id, saved_at, LENGTH(data) AS size, saved_by, source
     FROM resume_snapshots WHERE resume_id = ?
     ORDER BY id DESC
   `)
@@ -525,11 +570,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
     saved_by: string | null
     owner_id: string | null
     visibility: string
+    agents: string
     /** json_extract answers whatever the JSON holds — narrowed in metaOf. */
     email: unknown
   }
   interface FullRow extends MetaRow { data: string }
-  interface DumpRow extends Omit<MetaRow, 'saved_by' | 'visibility'> { data: string }
+  interface DumpRow extends Omit<MetaRow, 'saved_by' | 'visibility' | 'agents'> { data: string }
 
   /** The row's access columns, or null when there is no such resume. */
   const accessOf = (id: string): OwnedRow | null =>
@@ -546,6 +592,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     saved_by: row.saved_by,
     owner_id: row.owner_id,
     visibility: normaliseVisibility(row.visibility),
+    agents: row.agents === 'blocked' ? 'blocked' : 'allowed',
     // Imported JSON can hold anything at that path — a non-string is no email.
     email: typeof row.email === 'string' && row.email.trim() ? row.email : null,
   })
@@ -579,6 +626,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       saved_by: null,
       owner_id: viewer.userId,
       visibility: 'private',
+      agents: 'allowed',
       email: typeof carried === 'string' && carried.trim() ? carried : null,
     }
   }
@@ -611,6 +659,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     locales?: LocaleUpdate,
     expectedVersion?: number,
     savedBy?: string | null,
+    opts?: { source?: SnapshotSource },
   ): SaveResult => {
     const row = selectResumeVersion.get(id) as
       | (OwnedRow & { version: number })
@@ -644,8 +693,9 @@ export function createResumeDb(dbPath: string): ResumeDb {
       }
       const last = lastSnapshotData.get(id) as { data: string } | undefined
       if (!last || last.data !== snapJson) {
-        insertSnapshot.run(id, snapJson, saved_at, by)
-        pruneSnapshots.run(id, id, MAX_SNAPSHOTS)
+        const source: SnapshotSource = opts?.source ?? 'human'
+        insertSnapshot.run(id, snapJson, saved_at, by, source)
+        pruneSnapshots.run(id, source, id, source, source === 'agent' ? MAX_AGENT_SNAPSHOTS : MAX_SNAPSHOTS)
       }
     })
     tx()
@@ -691,6 +741,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
     // member and editable by none of them, which is not a state a UI can undo.
     if (ownerId !== null && !accounts.getUser(ownerId)) return false
     return updateOwner.run(ownerId, id).changes > 0
+  }
+
+  const setAgentAccess = (viewer: Viewer, id: string, access: 'allowed' | 'blocked'): boolean => {
+    const row = accessOf(id)
+    if (!row || !canRead(viewer, row) || !canSetAgentAccess(viewer, row)) return false
+    return updateAgentAccess.run(access === 'blocked' ? 'blocked' : 'allowed', id).changes > 0
   }
 
   const listSnapshots = (viewer: Viewer, resumeId: string): SnapshotMeta[] => {
@@ -821,8 +877,8 @@ export function createResumeDb(dbPath: string): ResumeDb {
       // pile up history. Restores carry no author → saved_by null.
       const last = lastSnapshotData.get(id) as { data: string } | undefined
       if (!last || last.data !== json) {
-        insertSnapshot.run(id, json, savedAt, null)
-        pruneSnapshots.run(id, id, MAX_SNAPSHOTS)
+        insertSnapshot.run(id, json, savedAt, null, 'human')
+        pruneSnapshots.run(id, 'human', id, 'human', MAX_SNAPSHOTS)
       }
     }
     const tx = db.transaction(() => {
@@ -906,7 +962,11 @@ export function createResumeDb(dbPath: string): ResumeDb {
 
   return {
     accounts,
+    agentTokens,
+    agents,
+    oauth,
     setOwner,
+    setAgentAccess,
     listResumes, createResume, getResume, saveResume,
     deleteResume, renameResume, setVisibility, listSnapshots, getSnapshot,
     storageStats, dumpResumes, restoreResumes, claimUnownedResumes, close,
@@ -1005,6 +1065,10 @@ export const restoreResumes = (
 
 /** The accounts store on the default connection — what `routes/auth.ts` signs people in against. */
 export const getAccounts = (): AccountsStore => defaultDb().accounts
+export const getAgentTokens = (): AgentTokenStore => defaultDb().agentTokens
+export const getAgentStore = (): AgentStore => defaultDb().agents
+export const setAgentAccess = (viewer: Viewer, id: string, access: 'allowed' | 'blocked'): boolean =>
+  defaultDb().setAgentAccess(viewer, id, access)
 /**
  * The ONE resume method without a `Viewer`, and a deliberate exception.
  *

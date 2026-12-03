@@ -22,6 +22,7 @@ import { TranslationTab } from './settings/TranslationTab'
 import { AiAssistTab } from './settings/AiAssistTab'
 import { SyncTab } from './settings/SyncTab'
 import { AddressTab } from './settings/AddressTab'
+import { AgentsTab } from './settings/AgentsTab'
 import { DefaultFontsSection } from './settings/sections'
 
 /**
@@ -35,6 +36,7 @@ const TABS: TabDef[] = [
   { id: 'ai', label: 'AI assist' },
   { id: 'sync', label: 'Sync & backup' },
   { id: 'address', label: 'Local address' },
+  { id: 'agents', label: 'AI agents' },
   { id: 'appearance', label: 'Appearance' },
 ]
 
@@ -458,6 +460,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
                 {tab === 'ai' && <AiAssistTab />}
                 {tab === 'sync' && <SyncTab />}
                 {tab === 'address' && <AddressTab />}
+                {tab === 'agents' && <AgentsTab />}
                 {tab === 'appearance' && <DefaultFontsSection />}
               </SettingsFormProvider>
 

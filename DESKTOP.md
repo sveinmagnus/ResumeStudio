@@ -435,6 +435,39 @@ background check and the install action entirely.
 
 ---
 
+## 6a. AI agents (MCP)
+
+Settings → **AI agents** turns on an MCP endpoint at `<app address>/mcp` and
+issues **agent tokens** — named, expiring, revocable, scoped to your resumes
+(or a list of them, or one view read-only), and **propose-only by default**.
+Agents may add to a resume on their own (with the right token); anything that
+rewrites or removes your text waits in the **Agent inbox** (the robot button in
+the editor header). Every call an agent makes is listed under the token's
+**Activity**. Full rules: CLAUDE.md §17.
+
+Connecting a client:
+
+- **Claude Code** — Settings shows the exact `claude mcp add --transport http …`
+  line, with the token, when you create one.
+- **Clients that connect by URL (OAuth)** — give them `<app address>/mcp`; they
+  open a page in Resume Studio asking what to allow. Hosted connectors (e.g.
+  claude.ai) can only reach a server on the internet, not this machine.
+- **Clients that can only launch a command (stdio)** — use the bundled bridge,
+  run by the bundled node:
+
+  ```json
+  {
+    "command": "<install folder>/node",
+    "args": ["<install folder>/mcp-bridge.mjs"],
+    "env": { "RESUME_MCP_URL": "http://resumestudio.localhost:1923/mcp", "RESUME_MCP_TOKEN": "rsa_…" }
+  }
+  ```
+
+  (On Windows the runtime is `node.exe`.) The bridge holds no logic; it
+  forwards each message to `/mcp`, so the app must be running.
+
+---
+
 ## 7. Configuration reference
 
 Most users never touch these — **Settings** (§4) covers translation and the sync
@@ -459,6 +492,7 @@ first run, then overrides them.
 | `RESUME_LOCAL_HOSTNAME` | The `.local`/`.localhost` name the app opens at and accepts as `Host` (usually set via Settings → Local address) | `resumestudio.localhost` |
 | `RESUME_NO_BROWSER` | Don't auto-open a browser (headless/CI) | unset |
 | `RESUME_API_TOKEN` | Require a bearer token (not needed for loopback-only) | unset |
+| `RESUME_MCP_ENABLED` | Let AI agents connect over MCP at `/mcp` (usually set via Settings → AI agents; see §6a) | unset (off) |
 | `RESUME_NO_UPDATE` | Disable the auto-updater (background check + install) | unset (updates on) |
 | `RESUME_UPDATE_REPO` | GitHub `owner/repo` to check for releases | `sveinmagnus/resumestudio` |
 | `RESUME_INSTALL_DIR` | The portable build root to swap on update (set by the shim) | derived from `RESUME_CLIENT_DIR` |

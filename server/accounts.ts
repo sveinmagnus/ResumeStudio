@@ -31,6 +31,7 @@
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { SqliteDatabase } from './sqlite.js'
+import { AGENT_TOKENS_DDL } from './agentTokens.js'
 
 export type Role = 'owner' | 'member'
 
@@ -48,6 +49,27 @@ export interface Viewer {
   role: Role
   /** Display name for `saved_by`. */
   name: string | null
+  /**
+   * Present when the request is an external AI agent acting on this person's
+   * behalf (`/mcp`). It NARROWS what the person may do, never widens it —
+   * `access.ts` intersects the two.
+   */
+  grant?: AgentGrant
+}
+
+export type AgentTier = 'read' | 'propose' | 'apply'
+
+/** What an agent token allows. See `server/agentTokens.ts`. */
+export interface AgentGrant {
+  tokenId: string
+  tokenName: string
+  tier: AgentTier
+  /** Explicit allowlist, or 'own' = the issuer's own resumes (all of them on desktop). */
+  resumeIds: string[] | 'own'
+  /** Read through this one view only (what it exports, anonymization included). */
+  viewId: string | null
+  /** Locale slots it may write; null = every supported locale. */
+  locales: string[] | null
 }
 
 export interface UserRow {
@@ -241,6 +263,9 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     );
     CREATE INDEX IF NOT EXISTS idx_recovery_user ON recovery_codes(user_id);
   `)
+  // Agent tokens are a credential a person issued, so they end with the same
+  // events that end that person's sessions — in the same transaction.
+  db.exec(AGENT_TOKENS_DDL)
 
   const USER_COLS =
     'id, username, display_name, email, email_verified_at, role, created_at, last_login_at, disabled_at'
@@ -307,6 +332,10 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
       'SELECT code_hash FROM recovery_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL',
     ),
     useCode: db.prepare('UPDATE recovery_codes SET used_at = ? WHERE code_hash = ?'),
+
+    revokeAgentTokens: db.prepare(
+      'UPDATE agent_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+    ),
   }
 
   const now = (): string => new Date().toISOString()
@@ -495,6 +524,9 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
         // still worked after the victim had changed their password and believed
         // the incident closed.
         stmt.clearCodes.run(userId)
+        // Agent tokens too: one handed to a tool before the incident would
+        // otherwise outlive the remedy, exactly like a recovery code.
+        stmt.revokeAgentTokens.run(now(), userId)
       })()
     },
 
@@ -513,7 +545,10 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     setDisabled(userId: string, disabled: boolean): void {
       db.transaction(() => {
         stmt.setDisabled.run(disabled ? now() : null, userId)
-        if (disabled) stmt.deleteUserSessions.run(userId)
+        if (disabled) {
+          stmt.deleteUserSessions.run(userId)
+          stmt.revokeAgentTokens.run(now(), userId)
+        }
       })()
     },
 

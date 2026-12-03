@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { useStore } from '../../store/useStore'
 import { useReorderGuard } from '../../store/useReorderGuard'
+import { useAgentInbox } from '../../store/useAgentInbox'
 import {
   ChevronDown, Star, Eye, EyeOff, ArrowUp, ArrowDown, Trash2, GripVertical,
 } from 'lucide-react'
@@ -46,6 +47,8 @@ export function EditorCard({
   const secondaryLocale = useStore((s) => s.secondaryLocale)
   const guard = useReorderGuard(section)
   const open = expandedItemId === id
+  // An AI agent added this and nobody has reviewed it yet (see AgentInbox).
+  const byAgent = useAgentInbox((s) => s.unreviewed.has(id))
 
   // Scroll a newly-opened card into view. This matters when expansion is
   // triggered programmatically — jumping from a registry usage link, or the
@@ -134,6 +137,7 @@ export function EditorCard({
             {title || <span className="ec-untitled">Untitled</span>}
           </span>
           {subtitle && <span className="ec-subtitle">{subtitle}</span>}
+          {byAgent && <span className="ec-agent">Added by an AI agent — not yet reviewed</span>}
         </button>
         {meta && <div className="ec-meta">{meta}</div>}
         <div className="ec-actions" onClick={(e) => e.stopPropagation()}>
@@ -213,6 +217,10 @@ export function EditorCard({
         .ec-grip:hover { color: var(--accent); }
         .ec-chev { color: var(--ink-faint); transition: transform .2s; display: grid; place-items: center; }
         .ec.open .ec-chev { transform: rotate(180deg); }
+        .ec-agent {
+          align-self: flex-start; margin-top: 3px; font-size: 11px; font-weight: 600;
+          padding: 1px 7px; border-radius: 8px; background: var(--warn-wash); color: var(--warn-ink);
+        }
         .ec-titles {
           flex: 1; min-width: 0; text-align: left; padding: 0; cursor: pointer;
         }

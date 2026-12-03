@@ -68,8 +68,10 @@ describe('a damaged database refuses to open rather than starting fresh', () => 
     const copy = Buffer.from(realDbBytes(dir))
     // Past the header, so the failure is damaged CONTENT rather than an
     // unrecognisable file — the case a naive "is the header right?" check
-    // would wave through.
-    for (let i = 200; i < Math.min(copy.length, 4000); i += 7) copy[i] ^= 0xff
+    // would wave through. Across the whole file rather than page 1 alone: once
+    // the schema outgrows one page, page 1 is an interior node whose middle is
+    // free space SQLite never reads, and damage there is genuinely harmless.
+    for (let i = 200; i < copy.length; i += 7) copy[i] ^= 0xff
     const file = path.join(dir, 'flipped.db')
     fs.writeFileSync(file, copy)
 

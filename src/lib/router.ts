@@ -58,6 +58,8 @@ export type Route =
   | { name: 'picker' }
   | { name: 'editor'; id: string; section?: string; viewId?: string }
   | { name: 'account'; screen: AccountScreen }
+  /** An MCP client asking the signed-in person to approve it (server/mcp/oauth.ts). */
+  | { name: 'oauth' }
   | { name: 'not-found'; path: string }
 
 // ─── URL ↔ Route ─────────────────────────────────────────────────────────────
@@ -68,6 +70,7 @@ export function parseRoute(pathname: string): Route {
   if (ACCOUNT_SCREENS.includes(account)) {
     return { name: 'account', screen: account as AccountScreen }
   }
+  if (account === 'oauth/authorize') return { name: 'oauth' }
   const m = /^\/r\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?\/?$/.exec(pathname)
   if (m) {
     // decodeURIComponent throws URIError on malformed escapes (e.g. "/r/%").
@@ -105,6 +108,7 @@ export function pathFor(route: Route): string {
       return base
     }
     case 'account': return `/${route.screen}`
+    case 'oauth': return '/oauth/authorize'
     case 'not-found': return route.path
   }
 }

@@ -10,7 +10,7 @@
  * header subscribes; anyone may fire.
  */
 
-export type SettingsTabId = 'version' | 'translation' | 'ai' | 'sync' | 'appearance'
+export type SettingsTabId = 'version' | 'translation' | 'ai' | 'sync' | 'appearance' | 'agents'
 
 type Listener = (tab: SettingsTabId | undefined) => void
 

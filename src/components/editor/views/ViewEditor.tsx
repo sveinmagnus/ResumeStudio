@@ -51,6 +51,8 @@ import { Styles } from './Styles'
 import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
 import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
 import { lookup } from '../../../lib/lookup'
+import { useAgentInbox } from '../../../store/useAgentInbox'
+import { unreviewedInView } from '../../../lib/agentInbox'
 
 // ─── Content sections (excludes non-content + the skill/role registries) ─────
 const CONTENT_SECTIONS = SECTIONS.filter(isExportableSection)
@@ -146,6 +148,10 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
 }) {
   const { data, primaryLocale } = useStore()
   const sectionSort = useStore((s) => s.sectionSort)
+  // Items an AI agent added that no person has looked at yet, which this view
+  // would export. Said before an export, never discovered in one.
+  const agentUnreviewed = useAgentInbox((s) => s.unreviewed)
+  const unreviewedHere = useMemo(() => unreviewedInView(data, view, agentUnreviewed), [data, view, agentUnreviewed])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -416,6 +422,21 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         <div className="rv-export-error rv-export-error-top" role="alert">
           {notice}
           <button className="rv-export-error-x" onClick={dismissNotice} aria-label="Dismiss">×</button>
+        </div>
+      )}
+
+      {unreviewedHere > 0 && (
+        <div className="rv-agent-warn" role="status">
+          {unreviewedHere === 1 ? '1 item' : `${unreviewedHere} items`} in this view {unreviewedHere === 1 ? 'was' : 'were'} added
+          by an AI agent and {unreviewedHere === 1 ? "hasn't" : "haven't"} been reviewed yet. Check them in the Agent inbox
+          (the robot button at the top) before you send this CV.
+          <style>{`
+            .rv-agent-warn {
+              margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-md);
+              background: var(--warn-wash); color: var(--warn-ink); font-size: 13px; line-height: 1.5;
+              border: 1px solid var(--warn-ink);
+            }
+          `}</style>
         </div>
       )}
 

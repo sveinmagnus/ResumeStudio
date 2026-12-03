@@ -1,0 +1,322 @@
+/**
+ * PURE: the browser half of agent changes — applying a proposal the person
+ * accepted, reverting an applied one, and the shapes the inbox renders.
+ *
+ * MIRROR of `server/mcp/patches.ts`. The server resolves an agent's op into
+ * patches (before/after against the resume as it stood) and stores them; the
+ * browser applies the accepted ones through `replaceData`, so a whole accepted
+ * changeset is ONE undo step and saves through the ordinary path with its
+ * conflict handling. The two trees are kept apart on purpose (CLAUDE.md §3),
+ * so `tests/mcpMirrors.test.ts` runs both appliers over the same fixtures.
+ *
+ * Every patch is compare-and-swap: one whose before-value the resume no longer
+ * holds is reported STALE and skipped, never forced — the person's newer edit
+ * always wins over a proposal written against older text.
+ */
+
+type Rec = Record<string, unknown>
+export type LocalizedString = Record<string, string>
+
+export type Patch =
+  | { kind: 'set_text'; section: string; itemId: string; field: string; locale: string; index?: number; before: string; after: string }
+  | { kind: 'add_list_entry'; section: string; itemId: string; field: string; value: LocalizedString }
+  | { kind: 'remove_list_entry'; section: string; itemId: string; field: string; value: LocalizedString }
+  | { kind: 'insert_item'; section: string; item: Rec; keepOrder?: boolean }
+  | { kind: 'remove_item'; section: string; itemId: string; before: Rec; loose?: boolean }
+  | { kind: 'add_link'; section: string; itemId: string; field: string; link: Rec; registry?: { section: string; entry: Rec } }
+  | { kind: 'remove_link'; section: string; itemId: string; field: string; link: Rec; registry?: { section: string; entry: Rec } }
+  | { kind: 'set_starred'; section: string; itemId: string; before: boolean; after: boolean }
+  | { kind: 'set_dates'; section: string; itemId: string; before: Rec; after: Rec }
+  | { kind: 'insert_view'; view: Rec }
+  | { kind: 'remove_view'; viewId: string; before: Rec }
+  | { kind: 'update_view'; viewId: string; before: Rec; after: Rec }
+
+/** JSON with sorted keys, so two equal values compare equal whatever their key order. */
+export function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Rec
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v ?? null)
+}
+
+export function sameValue(a: unknown, b: unknown): boolean {
+  return stableJson(a) === stableJson(b)
+}
+
+function without(o: Rec, key: string): Rec {
+  const c = { ...o }
+  delete c[key]
+  return c
+}
+
+function arr(data: Rec, section: string): Rec[] | null {
+  const v = data[section]
+  return Array.isArray(v) ? (v as Rec[]) : null
+}
+
+function slot(item: Rec, field: string, locale: string, index?: number): string {
+  const holder = index === undefined
+    ? item[field]
+    : (Array.isArray(item[field]) ? (item[field] as unknown[])[index] : undefined)
+  if (!holder || typeof holder !== 'object') return ''
+  const v = (holder as Rec)[locale]
+  return typeof v === 'string' ? v : ''
+}
+
+/** Every place a registry entry id can be referenced from inside one resume. */
+function registryReferenced(data: Rec, section: string, id: string): boolean {
+  const linkField = section === 'skills' ? 'skills' : section === 'roles' ? 'roles' : 'industries'
+  const idKey = section === 'skills' ? 'skill_id' : section === 'roles' ? 'role_id' : 'industry_id'
+  for (const p of arr(data, 'projects') ?? []) {
+    const links = p[linkField]
+    if (Array.isArray(links) && links.some((l) => (l as Rec | null)?.[idKey] === id)) return true
+  }
+  const idLists: Array<[string, string]> = section === 'skills'
+    ? [['courses', 'skill_ids'], ['certifications', 'skill_ids']]
+    : section === 'roles' ? [['work_experiences', 'role_ids'], ['positions', 'role_ids']] : []
+  for (const [s, k] of idLists) {
+    for (const it of arr(data, s) ?? []) {
+      const ids = it[k]
+      if (Array.isArray(ids) && ids.includes(id)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Apply one patch to `data` (a shallow-copied resume), mutating only copies.
+ * Returns false when the resume no longer matches what the patch expects.
+ */
+function applyOne(data: Rec, p: Patch): boolean {
+  switch (p.kind) {
+    case 'set_text': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      const item = list[idx]
+      if (slot(item, p.field, p.locale, p.index) !== p.before) return false
+      // Writing '' (a revert of a fill) removes the slot rather than leaving an
+      // empty key behind, so a revert restores the exact shape it found.
+      const put = (ls: Rec | undefined): Rec => {
+        const next: Rec = { ...(ls ?? {}), [p.locale]: p.after }
+        if (p.after === '') delete next[p.locale]
+        return next
+      }
+      let nextField: unknown
+      if (p.index === undefined) {
+        nextField = put(item[p.field] as Rec | undefined)
+      } else {
+        const entries = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
+        if (p.index < 0 || p.index >= entries.length) return false
+        entries[p.index] = put(entries[p.index])
+        nextField = entries
+      }
+      const copy = [...list]
+      copy[idx] = { ...item, [p.field]: nextField }
+      data[p.section] = copy
+      return true
+    }
+    case 'add_list_entry':
+    case 'remove_list_entry': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      const item = list[idx]
+      const entries = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
+      if (p.kind === 'add_list_entry') {
+        // Already there means already applied (a retried accept): stale, not a duplicate.
+        if (entries.some((e) => sameValue(e, p.value))) return false
+        entries.push({ ...p.value })
+      } else {
+        let at = -1
+        for (let i = entries.length - 1; i >= 0; i--) if (sameValue(entries[i], p.value)) { at = i; break }
+        if (at < 0) return false
+        entries.splice(at, 1)
+      }
+      const copy = [...list]
+      copy[idx] = { ...item, [p.field]: entries }
+      data[p.section] = copy
+      return true
+    }
+    case 'insert_item': {
+      const list = arr(data, p.section) ?? []
+      if (list.some((it) => it.id === p.item.id)) return false
+      let item = { ...p.item }
+      // Top of the custom order, exactly as `addItem` places a new item in the editor.
+      if (!p.keepOrder && 'sort_order' in item) {
+        const min = list.reduce((m, it) => Math.min(m, typeof it.sort_order === 'number' ? it.sort_order : 0), 0)
+        item = { ...item, sort_order: min - 1 }
+      }
+      data[p.section] = [...list, item]
+      return true
+    }
+    case 'remove_item': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      const current = list[idx]
+      const match = p.loose
+        ? sameValue(without(current, 'sort_order'), without(p.before, 'sort_order'))
+        : sameValue(current, p.before)
+      if (!match) return false
+      data[p.section] = list.filter((_, i) => i !== idx)
+      return true
+    }
+    case 'add_link':
+    case 'remove_link': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      const item = list[idx]
+      const links = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
+      if (p.kind === 'add_link') {
+        if (links.some((l) => l.id === p.link.id)) return false
+        if (p.registry) {
+          const reg = arr(data, p.registry.section) ?? []
+          if (!reg.some((e) => e.id === p.registry!.entry.id)) {
+            data[p.registry.section] = [...reg, { ...p.registry.entry }]
+          }
+        }
+        links.push({ ...p.link, sort_order: links.length })
+      } else {
+        const at = links.findIndex((l) => l.id === p.link.id)
+        if (at < 0) return false
+        links.splice(at, 1)
+      }
+      const copy = [...list]
+      copy[idx] = { ...item, [p.field]: links }
+      data[p.section] = copy
+      if (p.kind === 'remove_link' && p.registry) {
+        const regId = p.registry.entry.id as string
+        if (!registryReferenced(data, p.registry.section, regId)) {
+          const reg = arr(data, p.registry.section) ?? []
+          data[p.registry.section] = reg.filter((e) => e.id !== regId)
+        }
+      }
+      return true
+    }
+    case 'set_starred': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      if ((list[idx].starred === true) !== p.before) return false
+      const copy = [...list]
+      copy[idx] = { ...list[idx], starred: p.after }
+      data[p.section] = copy
+      return true
+    }
+    case 'set_dates': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      const item = list[idx]
+      for (const k of Object.keys(p.before)) if (!sameValue(item[k] ?? null, p.before[k])) return false
+      const copy = [...list]
+      copy[idx] = { ...item, ...p.after }
+      data[p.section] = copy
+      return true
+    }
+    case 'insert_view': {
+      const views = arr(data, 'views') ?? []
+      if (views.some((v) => v.id === p.view.id)) return false
+      data.views = [...views, { ...p.view }]
+      return true
+    }
+    case 'remove_view': {
+      const views = arr(data, 'views') ?? []
+      const idx = views.findIndex((v) => v.id === p.viewId)
+      if (idx < 0) return false
+      if (!sameValue(without(views[idx], 'updated_at'), without(p.before, 'updated_at'))) return false
+      data.views = views.filter((_, i) => i !== idx)
+      return true
+    }
+    case 'update_view': {
+      const views = arr(data, 'views') ?? []
+      const idx = views.findIndex((v) => v.id === p.viewId)
+      if (idx < 0) return false
+      const view = views[idx]
+      for (const k of Object.keys(p.before)) if (!sameValue(view[k] ?? null, p.before[k])) return false
+      const copy = [...views]
+      copy[idx] = { ...view, ...p.after, updated_at: new Date().toISOString() }
+      data.views = copy
+      return true
+    }
+  }
+}
+
+export interface ApplyResult {
+  data: Rec
+  /** Indexes (into the given list) that were applied. */
+  applied: number[]
+  /** Indexes skipped because the resume no longer matched. */
+  stale: number[]
+}
+
+/** Apply patches in order. A stale one is skipped and reported; the rest still apply. */
+export function applyPatches(data: Rec, patches: readonly Patch[]): ApplyResult {
+  const next: Rec = { ...data }
+  const applied: number[] = []
+  const stale: number[] = []
+  patches.forEach((p, i) => {
+    if (applyOne(next, p)) applied.push(i)
+    else stale.push(i)
+  })
+  return { data: next, applied, stale }
+}
+
+/** The patch that undoes `p`, given how it was applied. */
+export function invertPatch(p: Patch): Patch {
+  switch (p.kind) {
+    case 'set_text': return { ...p, before: p.after, after: p.before }
+    case 'add_list_entry': return { ...p, kind: 'remove_list_entry' }
+    case 'remove_list_entry': return { ...p, kind: 'add_list_entry' }
+    case 'insert_item': return { kind: 'remove_item', section: p.section, itemId: String(p.item.id), before: p.item, loose: true }
+    case 'remove_item': return { kind: 'insert_item', section: p.section, item: p.before, keepOrder: true }
+    case 'add_link': return { ...p, kind: 'remove_link' }
+    case 'remove_link': return { ...p, kind: 'add_link' }
+    case 'set_starred': return { ...p, before: p.after, after: p.before }
+    case 'set_dates': return { ...p, before: p.after, after: p.before }
+    case 'insert_view': return { kind: 'remove_view', viewId: String(p.view.id), before: p.view }
+    case 'remove_view': return { kind: 'insert_view', view: p.before }
+    case 'update_view': return { ...p, before: p.after, after: p.before }
+  }
+}
+
+/** Ids of items and views a patch creates — what an "unreviewed addition" marker points at. */
+export function createdIds(p: Patch): string[] {
+  if (p.kind === 'insert_item') return [String(p.item.id)]
+  if (p.kind === 'insert_view') return [String(p.view.id)]
+  return []
+}
+
+/** The item (or view) a patch touches, for markers and labels. */
+export function touchedId(p: Patch): string {
+  switch (p.kind) {
+    case 'insert_item': return String(p.item.id)
+    case 'insert_view': return String(p.view.id)
+    case 'remove_view':
+    case 'update_view': return p.viewId
+    default: return p.itemId
+  }
+}
+
+
+/** Apply each entry as a unit: an entry with any stale patch applies none of them. */
+export function applyEntries(data: Rec, groups: readonly Patch[][]): { data: Rec; applied: number[]; stale: number[] } {
+  let cur = data
+  const applied: number[] = []
+  const stale: number[] = []
+  groups.forEach((g, i) => {
+    const r = applyPatches(cur, g)
+    if (r.stale.length) stale.push(i)
+    else { cur = r.data; applied.push(i) }
+  })
+  return { data: cur, applied, stale }
+}
+
+/** The patches that undo one entry, in reverse order. */
+export function invertEntry(patches: readonly Patch[]): Patch[] {
+  return [...patches].reverse().map(invertPatch)
+}

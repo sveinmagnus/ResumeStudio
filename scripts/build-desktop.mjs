@@ -252,6 +252,11 @@ if (fs.existsSync(composeSrc)) {
   log('(docker-compose.yml absent — managed-translate will be unavailable)')
 }
 
+// ── 5b'. The MCP stdio bridge (scripts/mcp-bridge.mjs) ───────────────────────
+// For AI clients that can only launch a local command. Plain ESM with no
+// dependencies, run by the bundled node — see Settings → AI agents.
+fs.copyFileSync(path.join(root, 'scripts', 'mcp-bridge.mjs'), path.join(release, 'mcp-bridge.mjs'))
+
 // ── 5c. Copy the legal texts ────────────────────────────────────────────────
 // A desktop build is a REDISTRIBUTION, and several bundled components require
 // their licence and attribution to travel with it: Apache-2.0 (the Quadim
@@ -460,6 +465,12 @@ Backup & sync across computers (optional):
   and, on every launch, merges in anything newer from it. Open the app on a
   second computer pointed at the same folder to get your CVs there too.
   (The live database itself stays local — only the safe JSON backup syncs.)
+
+AI agents (optional):
+  Settings -> AI agents lets tools such as Claude Code connect over MCP and
+  propose changes, which wait in the app's Agent inbox. Clients that can only
+  start a local command use the bundled bridge: run mcp-bridge.mjs with this
+  folder's node, with RESUME_MCP_URL and RESUME_MCP_TOKEN set.
 
 See DESKTOP.md in the source repo for full details.
 `)

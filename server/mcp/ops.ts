@@ -1,0 +1,683 @@
+/**
+ * Agent ops: validate, resolve into patches, classify. Pure.
+ *
+ * THE RULE (plans/mcp-server.md §3): an agent may ADD; only a person may
+ * REPLACE or REMOVE. Every op is resolved against the resume as it stands and
+ * classified:
+ *
+ *  - `add` — fills an EMPTY prose slot, appends a highlight, creates an item,
+ *    a link or a view, or edits something this same token added that nobody
+ *    has reviewed yet.
+ *  - `replace` — overwrites non-empty text, touches an identity field or a
+ *    date, stars/unstars, removes, or edits an existing view.
+ *
+ * The tier (`policy.ts`) decides what each class may do; this module never
+ * writes anything. A malformed op is an ERROR with a message the model can act
+ * on — never silently ignored, because an agent that thinks its edit landed
+ * will build on it.
+ */
+
+import { randomUUID } from 'node:crypto'
+import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
+import { itemSpecOf } from './itemSpecs.js'
+import { rev, storedText, itemLabel, MAX_LINE } from './digest.js'
+import { sameValue, type Patch, type LocalizedString } from './patches.js'
+
+type Rec = Record<string, unknown>
+
+export type OpClass = 'add' | 'replace'
+
+export interface ResolvedOp {
+  /** The op name the agent sent. */
+  op: string
+  label: string
+  why: string
+  cls: OpClass
+  patches: Patch[]
+}
+
+export type OpResult = { ok: true; resolved: ResolvedOp } | { ok: false; error: string }
+
+export interface OpContext {
+  data: Rec
+  /** The resume's supported locales — the only slots an agent may write. */
+  locales: readonly string[]
+  primary: string
+  /** Locales this token may write (grant), or null for all supported ones. */
+  writableLocales: readonly string[] | null
+  /** Item/view ids this token created in changesets nobody has reviewed yet. */
+  ownUnreviewed: ReadonlySet<string>
+}
+
+/** View keys a view's section list may name — mirrors `isExportableSection` over SECTIONS. */
+export const VIEW_SECTION_KEYS: readonly string[] = [
+  'key_qualifications', 'key_competencies', 'projects', 'promoted_projects', 'work_experiences',
+  'positions', 'educations', 'courses', 'certifications', 'technology_categories', 'industries',
+  'spoken_languages', 'presentations', 'publications', 'honor_awards', 'recommendations',
+  'references', 'skill_matrix',
+]
+
+const DETAILS = ['off', 'summary', 'full'] as const
+
+/** Fields of a view an agent may change, and nothing else (no style, header, images). */
+export const VIEW_EDITABLE = ['name', 'purpose', 'introduction', 'sections', 'excluded_item_ids', 'starred_only', 'page_limit'] as const
+
+const MAX_ITEMS_IN_SECTION = 500
+
+function isRec(v: unknown): v is Rec {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+function norm(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function items(data: Rec, section: string): Rec[] {
+  const v = data[section]
+  return Array.isArray(v) ? (v as Rec[]).filter(isRec) : []
+}
+
+function findItem(data: Rec, section: string, id: unknown): Rec | null {
+  if (typeof id !== 'string' || !id) return null
+  return items(data, section).find((it) => it.id === id) ?? null
+}
+
+function why(op: Rec): string {
+  return str(op.why).replace(/\s+/g, ' ').trim().slice(0, 400)
+}
+
+function canWriteLocale(ctx: OpContext, locale: unknown): locale is string {
+  if (typeof locale !== 'string' || !ctx.locales.includes(locale)) return false
+  return !ctx.writableLocales || ctx.writableLocales.includes(locale)
+}
+
+function localeError(ctx: OpContext, locale: unknown): string {
+  return `locale ${JSON.stringify(locale)} is not writable here; writable locales: ${(ctx.writableLocales ?? ctx.locales).join(', ')}`
+}
+
+/** "2024-03" | "2024" | {year, month} | null → YearMonth | null, or undefined when invalid. */
+export function parseYearMonth(v: unknown): { year: number; month: number | null } | null | undefined {
+  if (v === null) return null
+  let year: number, month: number | null
+  if (typeof v === 'string') {
+    const m = /^(\d{4})(?:-(\d{1,2}))?$/.exec(v.trim())
+    if (!m) return undefined
+    year = Number(m[1])
+    month = m[2] ? Number(m[2]) : null
+  } else if (isRec(v) && typeof v.year === 'number') {
+    year = v.year
+    month = typeof v.month === 'number' ? v.month : null
+  } else {
+    return undefined
+  }
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) return undefined
+  if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) return undefined
+  return { year, month }
+}
+
+function safeUrl(v: unknown): string | null | undefined {
+  if (v === null || v === '') return null
+  if (typeof v !== 'string' || v.length > 2000) return undefined
+  try {
+    const u = new URL(v.trim())
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A localized value from `string | {locale: text}`, every slot stored via `storedText`. */
+function localizedInput(
+  ctx: OpContext,
+  field: { key: string; rich?: boolean; prose: boolean },
+  v: unknown,
+): { value: LocalizedString } | { error: string } {
+  const out: LocalizedString = {}
+  const entries: Array<[string, unknown]> = typeof v === 'string' || (isRec(v) && ('paragraphs' in v || 'bullets' in v))
+    ? [[ctx.primary, v]]
+    : isRec(v) ? Object.entries(v) : []
+  if (!entries.length) return { error: `${field.key}: expected text or {locale: text}` }
+  for (const [locale, text] of entries) {
+    if (!canWriteLocale(ctx, locale)) return { error: `${field.key}: ${localeError(ctx, locale)}` }
+    const r = storedText({ key: field.key, label: field.key, prose: field.prose, rich: field.rich }, text)
+    if ('error' in r) return { error: `${field.key}.${locale}: ${r.error}` }
+    out[locale] = r.value
+  }
+  return { value: out }
+}
+
+// ─── Registry interning (project links) ──────────────────────────────────────
+
+const LINK_KINDS = {
+  skill: { field: 'skills', registry: 'skills', idKey: 'skill_id' },
+  role: { field: 'roles', registry: 'roles', idKey: 'role_id' },
+  industry: { field: 'industries', registry: 'industries', idKey: 'industry_id' },
+} as const
+
+type LinkKind = keyof typeof LINK_KINDS
+
+function registryEntry(ctx: OpContext, kind: LinkKind, name: string, pendingCount: number): Rec {
+  const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
+  const id = randomUUID()
+  const n = { [ctx.primary]: name }
+  if (kind === 'skill') {
+    return {
+      id, resume_id: resumeId, name: n, category_id: null, total_duration_in_years: 0,
+      proficiency: 0, is_highlighted: false, created_at: new Date().toISOString(),
+    }
+  }
+  const order = items(ctx.data, LINK_KINDS[kind].registry).length + pendingCount
+  if (kind === 'role') {
+    return {
+      id, resume_id: resumeId, name: n, years_of_experience: 0, years_of_experience_offset: 0,
+      starred: false, sort_order: order, disabled: false,
+    }
+  }
+  return { id, resume_id: resumeId, name: n, sort_order: order, disabled: false }
+}
+
+/** Find a registry entry by any locale of its name, case-insensitively. */
+function findRegistry(ctx: OpContext, kind: LinkKind, name: string): Rec | null {
+  const key = norm(name)
+  for (const e of items(ctx.data, LINK_KINDS[kind].registry)) {
+    if (isRec(e.name) && Object.values(e.name).some((v) => typeof v === 'string' && norm(v) === key)) return e
+  }
+  return null
+}
+
+function linkPatch(
+  ctx: OpContext, project: Rec, kind: LinkKind, rawName: unknown, created: Map<string, Rec>,
+): { patch: Patch } | { error: string } | { skip: true } {
+  const name = str(rawName).replace(/\s+/g, ' ').trim()
+  if (!name || name.length > 120) return { error: `${kind} name must be 1-120 characters` }
+  const spec = LINK_KINDS[kind]
+  const ck = `${kind}:${norm(name)}`
+  let entry = findRegistry(ctx, kind, name) ?? created.get(ck) ?? null
+  let registry: { section: string; entry: Rec } | undefined
+  if (!entry) {
+    entry = registryEntry(ctx, kind, name, created.size)
+    created.set(ck, entry)
+    registry = { section: spec.registry, entry }
+  }
+  const existing = Array.isArray(project[spec.field]) ? (project[spec.field] as Rec[]) : []
+  if (existing.some((l) => isRec(l) && l[spec.idKey] === entry.id)) return { skip: true }
+  const link: Rec = kind === 'skill'
+    ? { id: randomUUID(), skill_id: entry.id, name: entry.name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }
+    : kind === 'role'
+      ? { id: randomUUID(), role_id: entry.id, name: entry.name, sort_order: 0, disabled: false }
+      : { id: randomUUID(), industry_id: entry.id, name: entry.name, sort_order: 0 }
+  return {
+    patch: {
+      kind: 'add_link', section: 'projects', itemId: String(project.id), field: spec.field, link,
+      ...(registry ? { registry } : {}),
+    },
+  }
+}
+
+// ─── The ops ─────────────────────────────────────────────────────────────────
+
+function setText(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  if (!isAgentSection(section)) return { ok: false, error: `unknown section ${JSON.stringify(op.section)}` }
+  const field = agentFieldOf(section, op.field)
+  if (!field) {
+    return { ok: false, error: `unknown field ${JSON.stringify(op.field)} for ${section}; fields: ${agentFieldsOf(section).map((f) => f.key).join(', ')}` }
+  }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  if (!canWriteLocale(ctx, op.locale)) return { ok: false, error: localeError(ctx, op.locale) }
+  const locale = op.locale as string
+
+  let index: number | undefined
+  let before: string
+  if (field.list) {
+    if (typeof op.index !== 'number' || !Number.isInteger(op.index)) {
+      return { ok: false, error: `${field.key} is a list: give "index" to change an entry, or use add_highlight to append one` }
+    }
+    const list = Array.isArray(item[field.key]) ? (item[field.key] as unknown[]) : []
+    if (op.index < 0 || op.index >= list.length) return { ok: false, error: `index ${op.index} is out of range (0-${list.length - 1})` }
+    index = op.index
+    const entry = list[index]
+    before = isRec(entry) ? str(entry[locale]) : ''
+  } else {
+    before = isRec(item[field.key]) ? str((item[field.key] as Rec)[locale]) : ''
+  }
+
+  const stored = storedText(field.list ? { ...field, rich: false } : field, op.text)
+  if ('error' in stored) return { ok: false, error: stored.error }
+  if (stored.value === before) return { ok: false, error: 'the text is unchanged' }
+
+  // Replacing text requires having read it: the rev proves which version the
+  // agent is replacing, and a mismatch means someone changed it since.
+  if (before !== '' && op.expect_rev !== rev(before)) {
+    return {
+      ok: false,
+      error: op.expect_rev === undefined
+        ? 'this slot already has text; send expect_rev (from get_items) to propose replacing it'
+        : 'stale: the text changed since you read it (expect_rev does not match); read it again',
+    }
+  }
+
+  const own = ctx.ownUnreviewed.has(String(item.id))
+  const cls: OpClass = own || (before === '' && field.prose) ? 'add' : 'replace'
+  return {
+    ok: true,
+    resolved: {
+      op: 'set_text',
+      label: `${before ? 'Rewrite' : 'Fill'} ${field.label} (${locale}${index !== undefined ? `, #${index + 1}` : ''}) — ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls,
+      patches: [{
+        kind: 'set_text', section, itemId: String(item.id), field: field.key, locale,
+        ...(index !== undefined ? { index } : {}), before, after: stored.value,
+      }],
+    },
+  }
+}
+
+function addHighlight(ctx: OpContext, op: Rec): OpResult {
+  const project = findItem(ctx.data, 'projects', op.item_id)
+  if (!project) return { ok: false, error: `no project with id ${JSON.stringify(op.item_id)}` }
+  const r = localizedInput(ctx, { key: 'highlights', prose: true }, op.text)
+  if ('error' in r) return { ok: false, error: r.error }
+  const existing = Array.isArray(project.highlights) ? (project.highlights as unknown[]) : []
+  if (existing.length >= 30) return { ok: false, error: 'this project already has 30 highlights' }
+  if (existing.some((h) => sameValue(h, r.value))) return { ok: false, error: 'that highlight already exists' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'add_highlight',
+      label: `Add highlight — ${itemLabel('projects', project, ctx.primary)}`,
+      why: why(op),
+      cls: 'add',
+      patches: [{ kind: 'add_list_entry', section: 'projects', itemId: String(project.id), field: 'highlights', value: r.value }],
+    },
+  }
+}
+
+function addItem(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  const spec = itemSpecOf(section)
+  if (!spec || !isAgentSection(section)) return { ok: false, error: `add_item does not support section ${JSON.stringify(op.section)}` }
+  if (items(ctx.data, section).length >= MAX_ITEMS_IN_SECTION) return { ok: false, error: `${section} is full` }
+  if (!isRec(op.fields)) return { ok: false, error: 'add_item needs "fields": an object of field values' }
+  const fields = op.fields
+
+  const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
+  const item: Rec = { id: randomUUID(), resume_id: resumeId, ...structuredClone(spec.template) }
+  const allowed = new Set<string>([
+    ...agentFieldsOf(section).map((f) => f.key),
+    ...spec.scalars.map((s) => s.key),
+    ...(section === 'projects' ? ['skills', 'roles', 'industries'] : []),
+  ])
+  for (const k of Object.keys(fields)) {
+    if (!allowed.has(k)) return { ok: false, error: `${section} has no field "${k}"; allowed: ${[...allowed].join(', ')}` }
+  }
+
+  for (const f of agentFieldsOf(section)) {
+    if (!(f.key in fields)) continue
+    if (f.list) {
+      const raw = fields[f.key]
+      if (!Array.isArray(raw) || raw.length > 30) return { ok: false, error: `${f.key} must be a list (max 30) of text or {locale: text}` }
+      const list: LocalizedString[] = []
+      for (const entry of raw) {
+        const r = localizedInput(ctx, { key: f.key, prose: true }, entry)
+        if ('error' in r) return { ok: false, error: r.error }
+        list.push(r.value)
+      }
+      item[f.key] = list
+      continue
+    }
+    const r = localizedInput(ctx, f, fields[f.key])
+    if ('error' in r) return { ok: false, error: r.error }
+    item[f.key] = r.value
+  }
+
+  for (const s of spec.scalars) {
+    if (!(s.key in fields)) continue
+    const v = fields[s.key]
+    if (s.kind === 'date') {
+      const d = parseYearMonth(v)
+      if (d === undefined) return { ok: false, error: `${s.key}: use "YYYY-MM", "YYYY" or null` }
+      item[s.key] = d
+    } else if (s.kind === 'url') {
+      const u = safeUrl(v)
+      if (u === undefined) return { ok: false, error: `${s.key}: must be an http(s) URL or null` }
+      item[s.key] = u
+    } else if (s.kind === 'enum') {
+      if (v !== null && !(typeof v === 'string' && s.values?.includes(v))) {
+        return { ok: false, error: `${s.key}: one of ${s.values?.join(', ')} or null` }
+      }
+      item[s.key] = v
+    } else if (s.kind === 'bool') {
+      if (typeof v !== 'boolean') return { ok: false, error: `${s.key}: true or false` }
+      item[s.key] = v
+    } else {
+      if (v !== null && typeof v !== 'string') return { ok: false, error: `${s.key}: text or null` }
+      const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE) : null
+      item[s.key] = t || (s.key === 'recommender_name' ? '' : null)
+    }
+  }
+
+  const label = itemLabel(section, item, ctx.primary)
+  if (label === item.id) return { ok: false, error: 'a new item needs at least its name/title field' }
+
+  // Refuse a duplicate: same name in any language and the same start. An agent
+  // retrying a batch is the commonest way the same project gets added twice.
+  const startKey = JSON.stringify(item.start ?? item.date ?? item.issued ?? null)
+  const names = new Set<string>()
+  for (const f of agentFieldsOf(section)) {
+    if (f.prose || f.list || !isRec(item[f.key])) continue
+    for (const v of Object.values(item[f.key] as Rec)) if (typeof v === 'string' && v) names.add(norm(v))
+    break
+  }
+  for (const existing of items(ctx.data, section)) {
+    const first = agentFieldsOf(section).find((f) => !f.prose && !f.list)
+    if (!first || !isRec(existing[first.key])) continue
+    const theirs = Object.values(existing[first.key] as Rec).filter((v): v is string => typeof v === 'string').map(norm)
+    const theirStart = JSON.stringify(existing.start ?? existing.date ?? existing.issued ?? null)
+    if (theirStart === startKey && theirs.some((n) => names.has(n))) {
+      return { ok: false, error: `looks like a duplicate of existing item ${String(existing.id)} ("${itemLabel(section, existing, ctx.primary)}")` }
+    }
+  }
+
+  const patches: Patch[] = []
+  const linkPatches: Patch[] = []
+  if (section === 'projects') {
+    const created = new Map<string, Rec>()
+    for (const kind of ['skill', 'role', 'industry'] as const) {
+      const key = LINK_KINDS[kind].field
+      if (!(key in fields)) continue
+      const names = fields[key]
+      if (!Array.isArray(names) || names.length > 40) return { ok: false, error: `${key} must be a list of names (max 40)` }
+      // "Kubernetes" and "kubernetes" are one skill: link each entry once.
+      const linked = new Set<unknown>()
+      for (const n of names) {
+        const r = linkPatch(ctx, item, kind, n, created)
+        if ('error' in r) return { ok: false, error: r.error }
+        if (!('patch' in r) || r.patch.kind !== 'add_link') continue
+        const entryId = r.patch.link[LINK_KINDS[kind].idKey]
+        if (linked.has(entryId)) continue
+        linked.add(entryId)
+        linkPatches.push(r.patch)
+      }
+    }
+  }
+  patches.push({ kind: 'insert_item', section, item }, ...linkPatches)
+  return {
+    ok: true,
+    resolved: { op: 'add_item', label: `Add ${section.replace(/_/g, ' ')}: ${label}`, why: why(op), cls: 'add', patches },
+  }
+}
+
+function link(ctx: OpContext, op: Rec): OpResult {
+  const project = findItem(ctx.data, 'projects', op.item_id)
+  if (!project) return { ok: false, error: `no project with id ${JSON.stringify(op.item_id)}` }
+  const kind = op.kind
+  if (kind !== 'skill' && kind !== 'role' && kind !== 'industry') return { ok: false, error: 'kind must be skill, role or industry' }
+  const r = linkPatch(ctx, project, kind, op.name, new Map())
+  if ('error' in r) return { ok: false, error: r.error }
+  if ('skip' in r) return { ok: false, error: `the project already has that ${kind}` }
+  return {
+    ok: true,
+    resolved: {
+      op: 'link',
+      label: `Link ${kind} "${str(op.name).trim()}" — ${itemLabel('projects', project, ctx.primary)}`,
+      why: why(op),
+      cls: 'add',
+      patches: [r.patch],
+    },
+  }
+}
+
+function setStarred(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  if (!hasStarred(section)) return { ok: false, error: `${JSON.stringify(op.section)} has no starred flag` }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  if (typeof op.starred !== 'boolean') return { ok: false, error: 'starred must be true or false' }
+  const before = item.starred === true
+  if (before === op.starred) return { ok: false, error: `already ${op.starred ? 'starred' : 'not starred'}` }
+  return {
+    ok: true,
+    resolved: {
+      op: 'set_starred',
+      label: `${op.starred ? 'Star' : 'Unstar'} — ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls: ctx.ownUnreviewed.has(String(item.id)) ? 'add' : 'replace',
+      patches: [{ kind: 'set_starred', section, itemId: String(item.id), before, after: op.starred }],
+    },
+  }
+}
+
+function setDates(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  const keys = dateFieldsOf(section)
+  if (!keys.length) return { ok: false, error: `${JSON.stringify(op.section)} has no dates` }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  if (!isRec(op.dates)) return { ok: false, error: `dates must be an object with any of: ${keys.join(', ')}` }
+  const before: Rec = {}
+  const after: Rec = {}
+  for (const [k, v] of Object.entries(op.dates)) {
+    if (!keys.includes(k)) return { ok: false, error: `${section} dates are: ${keys.join(', ')}` }
+    const d = parseYearMonth(v)
+    if (d === undefined) return { ok: false, error: `${k}: use "YYYY-MM", "YYYY" or null` }
+    before[k] = item[k] ?? null
+    after[k] = d
+  }
+  if (!Object.keys(after).length || sameValue(before, after)) return { ok: false, error: 'no date changes' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'set_dates',
+      label: `Change dates — ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls: ctx.ownUnreviewed.has(String(item.id)) ? 'add' : 'replace',
+      patches: [{ kind: 'set_dates', section, itemId: String(item.id), before, after }],
+    },
+  }
+}
+
+function removeItem(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  if (!isAgentSection(section)) return { ok: false, error: `unknown section ${JSON.stringify(op.section)}` }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  // A removal always says why: it is drawn in red in the inbox with this text.
+  if (why(op).length < 10) return { ok: false, error: 'remove_item needs a "why" a person can judge (10+ characters)' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'remove_item',
+      label: `Remove ${section.replace(/_/g, ' ')}: ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls: 'replace',
+      patches: [{ kind: 'remove_item', section, itemId: String(item.id), before: item }],
+    },
+  }
+}
+
+/** Every item id a view could exclude, by section. */
+function sectionItemIds(data: Rec, key: string): string[] {
+  const store = key === 'promoted_projects' ? 'projects' : key
+  return items(data, store).map((it) => String(it.id))
+}
+
+function viewSections(input: unknown): { value: Rec[] } | { error: string } {
+  if (!Array.isArray(input) || !input.length) return { error: 'sections must be a non-empty list of {key, detail}' }
+  const seen = new Set<string>()
+  const out: Rec[] = []
+  for (const s of input) {
+    const key = isRec(s) ? str(s.key) : str(s)
+    const detail = isRec(s) && s.detail !== undefined ? s.detail : 'full'
+    if (!VIEW_SECTION_KEYS.includes(key)) return { error: `unknown view section ${JSON.stringify(key)}; one of ${VIEW_SECTION_KEYS.join(', ')}` }
+    if (!(DETAILS as readonly unknown[]).includes(detail)) return { error: `detail must be off, summary or full` }
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ key, detail, sort_order: out.length })
+  }
+  // Sections the agent did not list are OFF, said explicitly: left out, the
+  // editor would append them with their default detail and show them.
+  for (const key of VIEW_SECTION_KEYS) {
+    if (!seen.has(key)) out.push({ key, detail: 'off', sort_order: out.length })
+  }
+  return { value: out }
+}
+
+/** Shared by create_view/update_view: the editable view fields from an op. */
+function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec } | { error: string } {
+  const out: Rec = {}
+  if ('name' in op) {
+    const name = str(op.name).replace(/\s+/g, ' ').trim()
+    if (!name || name.length > 120) return { error: 'name must be 1-120 characters' }
+    out.name = name
+  }
+  if ('purpose' in op) out.purpose = str(op.purpose).trim().slice(0, 1000)
+  if ('introduction' in op) {
+    const r = localizedInput(ctx, { key: 'introduction', prose: true, rich: false }, op.introduction)
+    if ('error' in r) return { error: r.error }
+    out.introduction = { ...(isRec(current?.introduction) ? current.introduction : {}), ...r.value }
+  }
+  if ('sections' in op) {
+    const r = viewSections(op.sections)
+    if ('error' in r) return { error: r.error }
+    out.sections = r.value
+  }
+  if ('starred_only' in op) {
+    if (typeof op.starred_only !== 'boolean') return { error: 'starred_only must be true or false' }
+    out.starred_only = op.starred_only
+  }
+  if ('page_limit' in op) {
+    const p = op.page_limit
+    if (p !== null && !(typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 20)) return { error: 'page_limit must be 1-20 or null' }
+    out.page_limit = p
+  }
+  const sections = (out.sections ?? current?.sections ?? []) as Rec[]
+  const shown = sections.filter((s) => s.detail !== 'off').map((s) => String(s.key))
+  if ('include_item_ids' in op || 'profile_id' in op) {
+    const include = 'include_item_ids' in op ? op.include_item_ids : null
+    if (include !== null && (!Array.isArray(include) || include.some((x) => typeof x !== 'string'))) {
+      return { error: 'include_item_ids must be a list of item ids' }
+    }
+    const keep = new Set(include as string[] | null ?? [])
+    const excluded = new Set<string>(Array.isArray(current?.excluded_item_ids) ? (current.excluded_item_ids as string[]) : [])
+    if (include) {
+      const known = new Set<string>()
+      for (const key of shown) {
+        if (key === 'key_qualifications') continue
+        for (const id of sectionItemIds(ctx.data, key)) {
+          known.add(id)
+          if (keep.has(id)) excluded.delete(id)
+          else excluded.add(id)
+        }
+      }
+      const unknown = [...keep].filter((id) => !known.has(id) && !sectionItemIds(ctx.data, 'key_qualifications').includes(id))
+      if (unknown.length) return { error: `include_item_ids names items not in the view's sections: ${unknown.slice(0, 5).join(', ')}` }
+    }
+    if ('profile_id' in op) {
+      const profiles = sectionItemIds(ctx.data, 'key_qualifications')
+      if (!profiles.includes(str(op.profile_id))) return { error: `no profile with id ${JSON.stringify(op.profile_id)}` }
+      // A view presents the first non-excluded profile, so choosing one is
+      // excluding the others.
+      for (const id of profiles) {
+        if (id === op.profile_id) excluded.delete(id)
+        else excluded.add(id)
+      }
+    }
+    out.excluded_item_ids = [...excluded]
+  }
+  return { value: out }
+}
+
+function createView(ctx: OpContext, op: Rec): OpResult {
+  const views = items(ctx.data, 'views')
+  if (views.length >= 100) return { ok: false, error: 'this resume already has 100 views' }
+  if (!str(op.name).trim()) return { ok: false, error: 'create_view needs a name' }
+  const base = 'base_view_id' in op ? views.find((v) => v.id === op.base_view_id) : views[0]
+  if ('base_view_id' in op && !base) return { ok: false, error: `no view with id ${JSON.stringify(op.base_view_id)}` }
+  const r = viewFields(ctx, op, null)
+  if ('error' in r) return { ok: false, error: r.error }
+  const now = new Date().toISOString()
+  const defaults = viewSections(VIEW_SECTION_KEYS.filter((k) => k !== 'promoted_projects' && k !== 'skill_matrix'))
+  const view: Rec = {
+    id: randomUUID(),
+    name: '',
+    purpose: '',
+    introduction: {},
+    sections: base?.sections ?? ('value' in defaults ? defaults.value : []),
+    excluded_item_ids: [],
+    include_photo: base?.include_photo ?? false,
+    starred_only: false,
+    force_anonymized: base?.force_anonymized ?? false,
+    page_limit: null,
+    template_id: base?.template_id ?? null,
+    export_locale: base?.export_locale ?? null,
+    // Look and letterhead come from the base view: an agent picks CONTENT, and
+    // styling is not something it can see the result of.
+    ...(base?.style ? { style: structuredClone(base.style) } : {}),
+    ...(base?.header ? { header: structuredClone(base.header) } : {}),
+    ...(base?.footer ? { footer: structuredClone(base.footer) } : {}),
+    last_exported_at: null,
+    created_at: now,
+    updated_at: now,
+    ...r.value,
+  }
+  return {
+    ok: true,
+    resolved: { op: 'create_view', label: `Create view "${String(view.name)}"`, why: why(op), cls: 'add', patches: [{ kind: 'insert_view', view }] },
+  }
+}
+
+function updateView(ctx: OpContext, op: Rec): OpResult {
+  const view = items(ctx.data, 'views').find((v) => v.id === op.view_id)
+  if (!view) return { ok: false, error: `no view with id ${JSON.stringify(op.view_id)}` }
+  if (op.expect_rev !== rev(view)) {
+    return { ok: false, error: op.expect_rev === undefined ? 'update_view needs expect_rev (the view rev from get_view)' : 'stale: the view changed since you read it' }
+  }
+  const r = viewFields(ctx, op, view)
+  if ('error' in r) return { ok: false, error: r.error }
+  const before: Rec = {}
+  const after: Rec = {}
+  for (const [k, v] of Object.entries(r.value)) {
+    if (sameValue(view[k] ?? null, v)) continue
+    before[k] = view[k] ?? null
+    after[k] = v
+  }
+  if (!Object.keys(after).length) return { ok: false, error: 'no view changes' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'update_view',
+      label: `Change view "${str(view.name)}" (${Object.keys(after).join(', ')})`,
+      why: why(op),
+      cls: ctx.ownUnreviewed.has(String(view.id)) ? 'add' : 'replace',
+      patches: [{ kind: 'update_view', viewId: String(view.id), before, after }],
+    },
+  }
+}
+
+const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
+  set_text: setText,
+  add_highlight: addHighlight,
+  add_item: addItem,
+  link,
+  set_starred: setStarred,
+  set_dates: setDates,
+  remove_item: removeItem,
+  create_view: createView,
+  update_view: updateView,
+}
+
+export const OP_NAMES = Object.keys(OPS)
+
+export function resolveOp(ctx: OpContext, op: unknown): OpResult {
+  if (!isRec(op)) return { ok: false, error: 'each op must be an object' }
+  const name = str(op.op)
+  if (!Object.hasOwn(OPS, name)) return { ok: false, error: `unknown op ${JSON.stringify(op.op)}; one of ${OP_NAMES.join(', ')}` }
+  return OPS[name](ctx, op)
+}

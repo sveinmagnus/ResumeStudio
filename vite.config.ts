@@ -108,6 +108,13 @@ export default defineConfig({
         target: `http://localhost:${process.env.RESUME_SERVER_PORT ?? 3001}`,
         changeOrigin: true,
       },
+      // External agents (MCP + its OAuth). The Host is kept as the CLIENT's, so
+      // the discovery links the server builds point back here, where the
+      // consent page (an SPA route) is actually served in dev.
+      ...Object.fromEntries(['/mcp', '/.well-known/oauth-', '/oauth/register', '/oauth/token'].map((p) => [p, {
+        target: `http://localhost:${process.env.RESUME_SERVER_PORT ?? 3001}`,
+        changeOrigin: false,
+      }])),
     },
   },
   test: {

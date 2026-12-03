@@ -121,6 +121,23 @@ to think hardest about.
 The **copy-prompt / paste-result** import path sends nothing: it produces text
 for you to paste into whatever tool you choose.
 
+### 3.2a External AI agents over MCP (off until you turn them on)
+
+Settings → AI agents can let an AI tool you use — Claude Code, Claude Desktop, a
+hosted connector — connect to this app and read the resumes you grant it.
+Whatever such a tool reads is then sent to the AI service **that tool** uses,
+under that service's terms; Resume Studio does not choose or see that service.
+
+- **Off by default.** Nothing connects until you (or, on a server, its owner)
+  turn agents on and you issue a token or approve a connection.
+- **You choose the reach**: which resumes, read-only or proposals, optionally
+  only what one view exports (anonymization included). A resume's owner can
+  refuse agents on it entirely.
+- **Every call is logged** — tool, resume, counts, never CV text — and shown per
+  token in Settings, where any token can be revoked at once.
+- An agent cannot rewrite or remove anything on its own: those changes wait for
+  you in the Agent inbox.
+
 ### 3.3 Translation (off until you configure it)
 
 Same shape: the field being translated is sent to the configured backend.

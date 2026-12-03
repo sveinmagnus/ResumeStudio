@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Undo2, Redo2, History, ChevronDown, FileText, Menu, Settings, Search } from 'lucide-react'
+import { Undo2, Redo2, History, ChevronDown, FileText, Menu, Settings, Search, Bot } from 'lucide-react'
 import { useUndoRedo } from '../store/useUndoRedo'
 import { SaveStatus, type SaveState } from './layout/SaveStatus'
 import { LanguageSwitcher } from './layout/LanguageSwitcher'
@@ -14,6 +14,8 @@ import { useStore } from '../store/useStore'
 import { AccountMenu } from './account/AccountMenu'
 import type { SectionDef } from '../lib/sections'
 import { HEADER_TOOLBAR_SLOT_ID } from './layout/headerSlot'
+import { AgentInbox } from './ui/AgentInbox'
+import { useAgentInbox, useAgentInboxPoll } from '../store/useAgentInbox'
 
 interface AppHeaderProps {
   resumeId: string
@@ -62,6 +64,10 @@ export function AppHeader({
     setShowSettings(true)
   }), [])
   const [showSearch, setShowSearch] = useState(false)
+  const [showInbox, setShowInbox] = useState(false)
+  useAgentInboxPoll(resumeId)
+  const agentsOn = useAgentInbox((s) => s.enabled || !!s.state?.changesets.length)
+  const agentAttention = useAgentInbox((s) => s.attention)
   const headerRef = useRef<HTMLElement>(null)
 
   // Publish the sticky header's live height as `--app-header-h` so sticky
@@ -98,6 +104,7 @@ export function AppHeader({
   return (
     <header className="app-header" ref={headerRef}>
       {showSearch && <GlobalSearch onClose={() => setShowSearch(false)} />}
+      {showInbox && <AgentInbox onClose={() => setShowInbox(false)} />}
       {showHistory && (
         <SnapshotHistory
           resumeId={resumeId}
@@ -175,6 +182,20 @@ export function AppHeader({
           <Search size={16} />
         </button>
 
+        {agentsOn && (
+          <button
+            className="ah-settings ah-agents"
+            onClick={() => setShowInbox(true)}
+            title="Agent inbox — changes from AI agents"
+            aria-label={agentAttention
+              ? `Agent inbox, ${agentAttention} waiting for you`
+              : 'Agent inbox'}
+          >
+            <Bot size={16} />
+            {agentAttention > 0 && <span className="ah-agent-count" aria-hidden="true">{agentAttention}</span>}
+          </button>
+        )}
+
         {!readOnly && (
           <button
             className="ah-btn-secondary"
@@ -204,6 +225,12 @@ export function AppHeader({
 
       <style>{`
         .ah-toolbar-slot { flex-basis: 100%; min-width: 0; }
+        .ah-agents { position: relative; }
+        .ah-agent-count {
+          position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px;
+          padding: 0 5px; border-radius: 9px; background: var(--err-ink); color: #fff;
+          font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+        }
         .ah-toolbar-slot:empty { display: none; }
         .app-header {
           display: flex; align-items: flex-end; justify-content: space-between;

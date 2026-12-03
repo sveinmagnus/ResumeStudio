@@ -24,6 +24,7 @@ import { ConflictModal } from './components/ConflictModal'
 import { NewerDataNotice } from './components/NewerDataNotice'
 import { ReadOnlyNotice } from './components/ReadOnlyNotice'
 import { RemoteUpdateNotice } from './components/RemoteUpdateNotice'
+import { OAuthConsent } from './components/OAuthConsent'
 import { RegistryConflictNotice } from './components/RegistryConflictNotice'
 // The account screens are lazy for the same reason the exporters are: they are
 // four rarely-visited routes, and the initial payload is a budget CI enforces.
@@ -108,6 +109,10 @@ export default function App() {
         onUnauthorized={onUnauthorized}
       />
     )
+  }
+
+  if (route.name === 'oauth') {
+    return <OAuthConsent key={`oauth:${authEpoch}`} onUnauthorized={onUnauthorized} />
   }
 
   if (route.name === 'not-found') {

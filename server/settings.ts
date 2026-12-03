@@ -123,6 +123,12 @@ export interface AppSettings {
    * Declared rather than sniffed — see LlmConfig.highEnd.
    */
   llm_high_end: boolean
+  /**
+   * Whether external AI agents may connect over MCP (`/mcp`). Off by default:
+   * turning it on is a decision to let software outside this app read — and
+   * propose changes to — the resumes a token is issued for.
+   */
+  mcp_enabled: boolean
   // ── Outbound email (optional; see server/mail.ts) ──
   //
   // Off by default, and the only feature it unlocks is self-service password
@@ -187,6 +193,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   llm_mistral_api_key: '',
   llm_model: '',
   llm_high_end: false,
+  mcp_enabled: false,
   mail_transport: 'off',
   mail_from: '',
   sendmail_path: DEFAULT_SENDMAIL_PATH,
@@ -298,6 +305,8 @@ const FIELDS: readonly FieldSpec[] = [
   { key: 'llm_mistral_api_key',   kind: 'secret', env: 'LLM_MISTRAL_API_KEY',   legacyKey: 'summarize_mistral_api_key' },
   { key: 'llm_model',             kind: 'text',   env: 'LLM_MODEL',             legacyKey: 'summarize_model' },
   { key: 'llm_high_end',          kind: 'bool',   env: 'LLM_HIGH_END' },
+  // ── External agents (MCP) ──
+  { key: 'mcp_enabled',           kind: 'bool',   env: 'RESUME_MCP_ENABLED' },
   // ── Outbound email (see server/mail.ts) ──
   // The SMTP_* / MAIL_* names are the conventional ones every relay's docs use;
   // app_base_url is the app's own configuration, hence the RESUME_ prefix.
@@ -740,6 +749,7 @@ export const OWNER_EDITABLE_KEYS: readonly (keyof AppSettings)[] = [
   'smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'smtp_pass',
   'app_base_url',
   'user_username', 'user_display_name', 'user_email',
+  'mcp_enabled',
 ]
 
 /**
@@ -824,6 +834,7 @@ export interface SettingsView {
   llm_mistral_api_key_set: boolean
   llm_model: string
   llm_high_end: boolean
+  mcp_enabled: boolean
   mail_transport: MailTransport
   mail_from: string
   sendmail_path: string

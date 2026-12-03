@@ -744,7 +744,7 @@ describe('createResumeDb — upgrading an existing database file', () => {
     expect(db.listResumes(V)).toEqual([{
       id: 'r1', name: 'My CV', primary_locale: 'no', secondary_locale: 'en',
       saved_at: '2026-01-01', created_at: '2026-01-01', version: 1, saved_by: null,
-      owner_id: null, visibility: 'private', email: null,
+      owner_id: null, visibility: 'private', agents: 'allowed', email: null,
     }])
     expect(db.getResume(V, 'r1')?.data).toEqual({ shape_version: 9 })
     expect(db.listSnapshots(V, 'r1')).toHaveLength(1)
