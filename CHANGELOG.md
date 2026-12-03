@@ -6,6 +6,23 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## 1.2.12 — 2026-12-03
+
+### Added
+
+- **Bulk summarize can be continued.** A run that stops partway — a provider
+  quota, an error, or Stop — keeps what finished and remembers the fields it
+  did not reach; the button then reads "Continue bulk summarize (N left)". This
+  works for a pass that *replaces* existing text too, where no field is empty
+  to show where it stopped. A field edited by hand since the run started is left
+  alone, and one that failed twice is skipped.
+- **Bulk runs are paced for the provider's limits.** Settings → AI assist →
+  "Pause between requests in a bulk run": Auto waits about 4.5 s between
+  requests on Google Gemini (whose free tier refuses past about 15 a minute) and
+  not elsewhere. A rate-limited answer is waited out, using the provider's own
+  suggested wait, instead of ending the run; a wait over two minutes — a daily
+  quota — stops it so it can be continued later.
+
 ## 1.2.11 — 2026-12-03
 
 ### Added
