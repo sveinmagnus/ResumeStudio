@@ -37,6 +37,7 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  segmentColumns, tabStopsEm,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -178,18 +179,33 @@ function linkNode(l: ItemLink): PdfNode {
   return { text: l.text, link: l.href, color: SUBTLE, decoration: 'underline' }
 }
 
-function summaryLine(segments: SummarySegment[], trail: string, sep: string, tokens: StyleTokens): PdfNode {
-  const runs: PdfNode[] = []
-  for (const g of segments) {
-    if (g.joiner) runs.push({ text: g.joiner })
-    runs.push({
-      text: g.text,
-      ...(g.bold ? { bold: true } : {}),
-      ...(g.anchor ? {} : { color: SUBTLE }),
-    })
+function summaryLine(
+  segments: SummarySegment[], trail: string, sep: string, tokens: StyleTokens,
+  tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
+): PdfNode {
+  const runsOf = (segs: readonly SummarySegment[]): PdfNode[] => segs.flatMap((g): PdfNode[] => [
+    ...(g.joiner ? [{ text: g.joiner }] : []),
+    { text: g.text, ...(g.bold ? { bold: true } : {}), ...(g.anchor ? {} : { color: SUBTLE }) },
+  ])
+  const withTrail = (runs: PdfNode[]): PdfNode[] =>
+    (trail ? [...runs, { text: `${runs.length ? sep : ''}${trail}`, color: SUBTLE }] : runs)
+  const fs = tokens.smallFontSizePt
+  // Tab stops: each column a fixed width up to the next stop, the last one
+  // the rest of the line, so a column starts at the same x in every item.
+  const cols = tabs?.stopsEm ? segmentColumns(tabs.view, segments) : null
+  if (cols && tabs?.stopsEm) {
+    const stops = tabs.stopsEm
+    return {
+      columns: cols.map((c, i) => {
+        const runs = i === cols.length - 1 ? withTrail(runsOf(c)) : runsOf(c)
+        const text = runs.length ? runs : ''
+        if (i >= stops.length) return { width: '*', text }
+        return { width: (stops[i] - (i ? stops[i - 1] : 0)) * fs, text }
+      }),
+      columnGap: 0, fontSize: fs, margin: [0, 0, 0, 2] as Margin,
+    }
   }
-  if (trail) runs.push({ text: `${runs.length ? sep : ''}${trail}`, color: SUBTLE })
-  return { text: runs, fontSize: tokens.smallFontSizePt, margin: [0, 0, 0, 2] as Margin }
+  return { text: withTrail(runsOf(segments)), fontSize: fs, margin: [0, 0, 0, 2] as Margin }
 }
 
 // ─── Item rendering (mirrors renderItemDocx) ────────────────────────────────
@@ -452,13 +468,17 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   // One item's nodes per entry, so a divider can go BETWEEN items rather
   // than after every paragraph.
   const blocks: PdfNode[][] = []
+  // The section's tab stops, from every summary line it will draw.
+  const stopsEm = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary
+    ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
+    : null
   for (const it of list) {
     const body: PdfNode[] = []
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        body.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens))
+        body.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens, { view: s, stopsEm }))
         const below = (s.below ?? '').trim()
         if (below) body.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
       }

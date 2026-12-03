@@ -873,6 +873,14 @@ because sections share roles — title, organisation, dates, description — not
 parts: precedence is the section's own list, then the view's role list, then
 the derivation from the old settings. The role list may hide a role
 everywhere but never switches on an optional fact a section keeps off.
+A summary's line-one part can also carry a **tab stop** (`tab`, off by
+default): what follows starts in a column that lines up across the section's
+items. Columns come from the LIST, not the item, so an item missing a part
+still lands the next one in the right column. It is visual only — the ATS
+text is unchanged (`tests/summaryTabStops.test.ts` pins that). The preview
+lays the columns out for real (a CSS subgrid); the PDF and Word need a number
+before layout, so `itemLayout.tabStopsEm` estimates each stop from the widest
+entry, erring wide.
 Design and open questions: `plans/item-parts.md`.
 
 `tests/exportVisualParity.test.ts` holds the line: flip each control and assert

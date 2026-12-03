@@ -283,17 +283,25 @@ export function sectionParts(renderKey: string): SectionParts | null {
 
 // ─── Stored settings ────────────────────────────────────────────────────────
 
-/** One part's place in a view's list. `head` = above the fold. */
+/**
+ * One part's place in a view's list. `head` = above the fold. `tab` (summary
+ * line one only) sets a tab stop after the part: what follows starts in a
+ * column that lines up down the section. Display only — off unless set.
+ */
 export interface PartSetting {
   key: string
   show: boolean
   bold?: boolean
   head?: boolean
+  tab?: boolean
 }
+
+/** A part as a resolved list holds it: every flag decided except the optional tab. */
+export type ResolvedPart = Required<Omit<PartSetting, 'tab'>> & { tab?: boolean }
 
 /** A resolved list: every part of the section, in order, fully specified. */
 export interface PartLayout {
-  parts: Array<Required<PartSetting>>
+  parts: Array<ResolvedPart>
   /** Full mode: draw the details line above the heading row. */
   detailsFirst: boolean
 }
@@ -329,6 +337,7 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
       // heading parts, and they rendered bold.
       bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
       head,
+      ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
     })
   }
   if (!out.length) return null
@@ -368,7 +377,7 @@ export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): 
   if (!sp) return null
   const pos = legacy.datePosition ?? ''
   const dateFirst = pos.endsWith('date-org')
-  const parts: Array<Required<PartSetting>> = sp.parts.map((d) => {
+  const parts: Array<ResolvedPart> = sp.parts.map((d) => {
     let show = groupOn(d, legacy) && !d.fullOff
     if (d.slot === 'date' && legacy.hideDates) show = false
     if (d.key === 'tagline') show = !!legacy.kqTagline
@@ -394,7 +403,7 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
   const defs = offered(sp, 'summary')
   const bold = legacy.boldSlots ?? new Set(['title'])
   const hidden = legacy.hiddenSlots ?? new Set<string>()
-  const head: Array<Required<PartSetting>> = []
+  const head: Array<ResolvedPart> = []
   for (const slot of slotsFor(legacy.summaryLayout)) {
     for (const d of defs.filter((x) => x.slot === slot)) {
       let show = groupOn(d, legacy) && !hidden.has(slot)
@@ -403,7 +412,7 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
     }
   }
   const placed = new Set(head.map((p) => p.key))
-  const below: Array<Required<PartSetting>> = []
+  const below: Array<ResolvedPart> = []
   for (const d of defs) {
     if (placed.has(d.key)) continue
     if (d.kind === 'lead') {
@@ -440,7 +449,7 @@ export function resolveParts(
   const stored = normalizeParts(mode === 'full' ? style?.full_parts : style?.summary_parts, renderKey, mode)
   if (stored) {
     return {
-      parts: stored.map((p) => ({ key: p.key, show: p.show, bold: !!p.bold, head: !!p.head })),
+      parts: stored.map((p) => ({ key: p.key, show: p.show, bold: !!p.bold, head: !!p.head, ...(p.tab ? { tab: true } : {}) })),
       detailsFirst: mode === 'full' && style?.details_first === true,
     }
   }
@@ -534,6 +543,7 @@ export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Array<Re
       show: o.show !== false,
       bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
       head,
+      ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
     })
   }
   if (!out.length) return null
@@ -580,7 +590,7 @@ export function partsFromRoles(
   if (!sp) return null
   const baseShow = new Map(base.parts.map((p) => [p.key, p.show]))
   const defs = offered(sp, mode)
-  const parts: Array<Required<PartSetting>> = []
+  const parts: Array<ResolvedPart> = []
   for (const r of roles) {
     for (const d of defs.filter((x) => roleOf(x) === r.role)) {
       // A short description on line one of a summary trails the line; in a
@@ -627,8 +637,8 @@ const hasValue = (v: PartValue | undefined): boolean =>
  * the view HID is never promoted — hiding the name means no name.
  */
 function anchored(
-  order: Array<Required<PartSetting>>, values: PartValues, anchor: Anchor | undefined,
-): { order: Array<Required<PartSetting>>; values: PartValues; anchorKey: string | null } {
+  order: Array<ResolvedPart>, values: PartValues, anchor: Anchor | undefined,
+): { order: Array<ResolvedPart>; values: PartValues; anchorKey: string | null } {
   if (!anchor?.chain.length) return { order, values, anchorKey: null }
   const first = order.find((p) => p.key === anchor.chain[0])
   if (!first?.show) return { order, values, anchorKey: null }
@@ -651,7 +661,7 @@ interface InlineOut { key: string; text: string; bold: boolean; value: PartValue
 
 /** Shown inline parts with a value, glue applied (merged into the part before). */
 function inlineRun(
-  sp: SectionParts, parts: Array<Required<PartSetting>>, values: PartValues, mode: 'full' | 'summary',
+  sp: SectionParts, parts: Array<ResolvedPart>, values: PartValues, mode: 'full' | 'summary',
 ): InlineOut[] {
   const out: InlineOut[] = []
   for (const p of parts) {
@@ -710,11 +720,11 @@ export function buildFull(
   // Where the drawn blocks fall in the list splits the inline facts: the run
   // before the first block is the details line; a run AFTER a block is a line
   // of its own at that point (consecutive facts share it).
-  const drawn = (p: Required<PartSetting>) => {
+  const drawn = (p: ResolvedPart) => {
     const d = lookupDef(sp, p.key)
     return !!d && d.kind !== 'inline' && p.show && hasValue(a.values[p.key])
   }
-  const runs: Array<Array<Required<PartSetting>>> = [[]]
+  const runs: Array<Array<ResolvedPart>> = [[]]
   for (const p of belowParts) {
     if (drawn(p)) runs.push([])
     else runs[runs.length - 1].push(p)
@@ -812,6 +822,8 @@ export function buildSummary(
   // columns it under the title and a reader of the parts finds the title.
   const anchorDef = sp.summaryAnchor ? lookupDef(sp, sp.summaryAnchor.chain[0]) : undefined
   const emit = (x: InlineOut) => {
+    const c = colOf.get(x.key)
+    const inCol = c ? { col: c } : {}
     const d = x.key === a.anchorKey && anchorDef ? anchorDef : lookupDef(sp, x.key)
     const slotKey = d?.slot === 'date'
       ? undefined
@@ -819,26 +831,40 @@ export function buildSummary(
     if (d?.slot === 'date') {
       const v = x.value
       if (isRange(v)) {
-        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, bold: x.bold })
-        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, bold: x.bold })
-        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, bold: x.bold })
+        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, bold: x.bold, ...inCol })
+        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, bold: x.bold, ...inCol })
+        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, bold: x.bold, ...inCol })
       } else {
-        parts.push({ key: 'date', value: x.text, part: x.key, bold: x.bold })
+        parts.push({ key: 'date', value: x.text, part: x.key, bold: x.bold, ...inCol })
       }
       return
     }
     parts.push({
       key: slotKey ?? x.key, value: x.text, part: x.key, bold: x.bold,
       anchor: x.key === a.anchorKey,
+      ...inCol,
     })
   }
   const headParts = a.order.filter((p) => p.head)
   const belowParts = a.order.filter((p) => !p.head)
+  // Tab stops: each line-one part's column, decided by the LIST, not by which
+  // parts this item happens to have — an item missing a part still puts the
+  // next one in the column the other items put it in.
+  const colOf = new Map<string, number>()
+  let col = 0
+  let lastCol = 0
+  for (const p of headParts) {
+    const d = lookupDef(sp, p.key)
+    if (tabulated || !p.show || !d || !(d.kind === 'inline' || d.kind === 'tags')) continue
+    colOf.set(p.key, col)
+    lastCol = col
+    if (p.tab) col += 1
+  }
   for (const x of inlineRun(sp, headParts, a.values, 'summary')) emit(x)
 
   let trail = ''
   let below = ''
-  const lead = (ps: Array<Required<PartSetting>>) =>
+  const lead = (ps: Array<ResolvedPart>) =>
     ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead').map((p) => textOf(a.values[p.key])).filter(Boolean)
   if (!tabulated) trail = lead(headParts).join(headSep)
 
@@ -848,5 +874,5 @@ export function buildSummary(
   } else {
     below = [...lead(belowParts), ...belowInline.map((x) => x.text)].filter(Boolean).join(' · ')
   }
-  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep }
+  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep, ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}) }
 }

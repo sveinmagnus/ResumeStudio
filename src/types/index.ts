@@ -956,7 +956,7 @@ export interface SectionStyle {
    */
   full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
   /** As `full_parts`, for summary and tabulated mode (`head` = line one). */
-  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
+  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean; tab?: boolean }>
   /** Full mode: draw the details line above the heading row. */
   details_first?: boolean
   /**

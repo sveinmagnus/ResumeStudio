@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
+import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
 import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
@@ -24,7 +24,7 @@ interface ListItem {
   boldable: boolean
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
 }
-interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean }
+interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean; tab?: boolean }
 /** The style fields a row's option reads and writes. */
 interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
@@ -38,7 +38,7 @@ interface OptionValues {
  * (the heading in a full item, line one of a summary), the eye to show or hide,
  * B for bold, and the row's own option.
  */
-function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep }: {
+function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, tabStops = false }: {
   title: string
   items: ListItem[]
   settings: ListSetting[]
@@ -52,6 +52,8 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   /** The heading separator control, beside the heading zone; absent where the
    *  section draws no separator of its own (a quote, the showcase's colon). */
   headSep?: { value: string | undefined; onChange: (v: string | undefined) => void }
+  /** Offer a tab stop after each line-one part (a section's summary list). */
+  tabStops?: boolean
 }) {
   const headId = useId()
   const sensors = useSensors(
@@ -76,7 +78,9 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
       const head = order.indexOf(k) < fold
       // Crossing the fold in full mode takes on that side's weight: into the
       // heading reads as heading (bold), out of it as a detail (plain).
-      return mode === 'full' && head !== p.head ? { ...p, head, bold: head } : { ...p, head }
+      // A tab stop belongs to line one; leaving it drops the stop.
+      const moved = head ? { ...p, head } : { ...p, head, tab: false }
+      return mode === 'full' && head !== p.head ? { ...moved, bold: head } : moved
     })
     // A block (description, highlights…) takes lines of its own: it can never
     // join the heading or the summary line. A summary's short description can
@@ -122,6 +126,9 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
                   defaultLabel={defaultLabel}
                   onShow={(show) => update(id, { show })}
                   onBold={(bold) => update(id, { bold })}
+                  onTab={tabStops && !tabulated && rows.find((p) => p.key === id)?.head && byKey.get(id)!.boldable
+                    ? (tab) => update(id, { tab })
+                    : undefined}
                   onOption={onOption}
                 />
               ))}
@@ -222,6 +229,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
       key: p.key, show: p.show,
       bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
       head: p.head || undefined,
+      tab: (mode === 'summary' && p.head && p.tab) || undefined,
     })),
   })
 
@@ -237,6 +245,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         defaultLabel="View default"
         onWrite={write}
         onOption={onChange}
+        tabStops={mode === 'summary'}
         headSep={shape !== 'quote' && sp.sep !== ':'
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
           : undefined}
@@ -383,13 +392,15 @@ function WordingOption({ name, title, value, presets, customSeed, defaultLabel, 
   )
 }
 
-function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
+function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOption }: {
   item: ListItem
   part: ListSetting
   opts: OptionValues
   defaultLabel: string
   onShow: (show: boolean) => void
   onBold: (bold: boolean) => void
+  /** Present where a tab stop after this part means something. */
+  onTab?: (tab: boolean) => void
   onOption: (patch: OptionValues) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.key })
@@ -475,6 +486,16 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onOption }: {
           </button>
         )
         : <span className="rv-part-btn is-spacer" aria-hidden="true" />}
+      {onTab && (
+        <button type="button" className="rv-part-btn" aria-pressed={!!part.tab}
+          aria-label={`Tab stop after ${name}`}
+          title={part.tab
+            ? `Tab stop after ${name}: what follows starts in a column lined up across the items`
+            : `No tab stop after ${name} — click to line up what follows across the items`}
+          onClick={() => onTab(!part.tab)}>
+          <ArrowRightToLine size={13} />
+        </button>
+      )}
     </li>
   )
 }

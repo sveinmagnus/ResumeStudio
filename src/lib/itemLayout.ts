@@ -94,6 +94,8 @@ export interface SummarySegment {
   /** The line's anchor (the title, or whatever stands in for it): drawn in
    *  the ink colour where the other segments are subtle. */
   anchor?: boolean
+  /** The tab column it sits in (see SummaryView.tabCols); 0 when absent. */
+  col?: number
 }
 
 /** The block order every adapter draws when an item does not carry its own. */
@@ -217,12 +219,15 @@ export function fullItemLayout(
  * is the line's anchor — the rule `summarySegments` keeps for slot layouts.
  */
 export function orderedSegments(v: SummaryView): SummarySegment[] {
-  const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean }> = []
+  const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number }> = []
   for (const p of v.parts) {
     const part = p.part ?? p.key
     const last = groups[groups.length - 1]
     if (last && last.part === part) { last.texts.push(p.value); continue }
-    groups.push({ part, texts: [p.value], bold: !!p.bold, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end' })
+    groups.push({
+      part, texts: [p.value], bold: !!p.bold, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end',
+      col: p.col ?? 0,
+    })
   }
   const segs = groups
     .map((g) => ({ ...g, text: g.texts.filter(Boolean).join(g.range ? ' – ' : ' · ') }))
@@ -233,7 +238,78 @@ export function orderedSegments(v: SummaryView): SummarySegment[] {
     bold: g.bold,
     anchor: g.anchor,
     joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
+    ...(g.col ? { col: g.col } : {}),
   }))
+}
+
+// ─── Tab stops in a summary line ────────────────────────────────────────────
+
+/**
+ * A summary line split at its tab stops: one list of segments per column, or
+ * null when the line has none. The tab replaces the joiner where a column
+ * starts, and each column joins its own segments as a line would — so a
+ * column that opens with the title still reads "Title • Client". The text
+ * export keeps the flat line (`lineSegments`): a tab is a visual choice and a
+ * reader of plain text, or an ATS, gains nothing from it.
+ */
+export function segmentColumns(v: SummaryView, segments: readonly SummarySegment[]): SummarySegment[][] | null {
+  const n = v.tabCols ?? 1
+  if (!(n > 1)) return null
+  const cols: SummarySegment[][] = Array.from({ length: n }, () => [])
+  for (const g of segments) cols[Math.min(Math.max(g.col ?? 0, 0), n - 1)].push(g)
+  return cols.map((c) => c.map((g, i) => ({
+    ...g,
+    joiner: i === 0 ? '' : i === 1 && c[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
+  })))
+}
+
+/** Rough advance widths, in em, by character class — see `estimateTextWidthEm`. */
+const NARROW = new Set("iljtfrI.,;:!|'`()[]/- ")
+const WIDE = new Set('mwMW@%')
+
+/**
+ * The width of a run of text in em, estimated from its characters. The PDF
+ * and the Word file need a tab position as a number before anything is laid
+ * out, and neither offers a way to measure; the HTML preview lays the columns
+ * out for real. Errs wide on purpose: a stop a little far out costs a little
+ * space, one too close breaks the alignment it exists for.
+ */
+export function estimateTextWidthEm(text: string, bold = false): number {
+  let w = 0
+  for (const ch of text) {
+    if (NARROW.has(ch)) w += 0.3
+    else if (WIDE.has(ch)) w += 0.85
+    else if (/[0-9]/.test(ch)) w += 0.56
+    else if (ch !== ch.toLowerCase()) w += 0.68
+    else w += 0.53
+  }
+  return bold ? w * 1.08 : w
+}
+
+/** The space between a column's widest entry and the next tab stop, in em. */
+export const TAB_GAP_EM = 1
+
+/**
+ * Where a section's tab stops fall, in em from the line start: one per column
+ * boundary, each past the widest entry of every column before it. Null when the
+ * section's summaries carry no stops.
+ */
+export function tabStopsEm(summaries: readonly SummaryView[]): number[] | null {
+  const n = Math.max(1, ...summaries.map((s) => s.tabCols ?? 1))
+  if (n < 2) return null
+  const widths = new Array<number>(n - 1).fill(0)
+  for (const s of summaries) {
+    const cols = segmentColumns({ ...s, tabCols: n }, orderedSegments(s))
+    if (!cols) continue
+    for (let c = 0; c < n - 1; c++) {
+      const w = cols[c].reduce((sum, g) => sum + estimateTextWidthEm(g.joiner) + estimateTextWidthEm(g.text, !!g.bold), 0)
+      widths[c] = Math.max(widths[c], w)
+    }
+  }
+  const stops: number[] = []
+  let at = 0
+  for (const w of widths) { at += w + TAB_GAP_EM; stops.push(at) }
+  return stops
 }
 
 /** A summary's segments: the part-list order when it has one, else the slot layout. */

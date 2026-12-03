@@ -21,7 +21,7 @@ import {
   Document, Packer, Paragraph, TextRun, AlignmentType,
   PageOrientation, BorderStyle, ImageRun, Table, TableRow, TableCell,
   TableBorders, WidthType, VerticalAlign, LineRuleType, ShadingType, TableLayoutType,
-  ExternalHyperlink,
+  ExternalHyperlink, Tab, TabStopType,
 } from 'docx'
 import type {
   ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
@@ -38,6 +38,7 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  segmentColumns, tabStopsEm,
   type SummarySegment, type Slot,
 } from './itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from './skillMatrix'
@@ -236,25 +237,46 @@ function topSpacer(beforeTwips: number): Paragraph {
 /**
  * Emit a single-line summary paragraph: bold title plus an inline meta tail.
  */
-function summaryLine(segments: SummarySegment[], trail: string, sep: string, ctx: ExportCtx): Paragraph {
+function summaryLine(
+  segments: SummarySegment[], trail: string, sep: string, ctx: ExportCtx,
+  tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
+): Paragraph {
   const size = ctx.tokens.smallFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
   const children: TextRun[] = []
-  for (const g of segments) {
-    if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
-    children.push(new TextRun({
-      text: g.text, size, font,
-      bold: g.bold || undefined,
-      color: g.anchor ? undefined : SUBTLE_HEX,
-    }))
+  const pushSegs = (segs: readonly SummarySegment[]) => {
+    for (const g of segs) {
+      if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
+      children.push(new TextRun({
+        text: g.text, size, font,
+        bold: g.bold || undefined,
+        color: g.anchor ? undefined : SUBTLE_HEX,
+      }))
+    }
+  }
+  // Tab stops are Word's own: a left stop per column boundary, and a tab
+  // character where each column starts, so Word lines the columns up.
+  const cols = tabs?.stopsEm ? segmentColumns(tabs.view, segments) : null
+  const stops = cols && tabs?.stopsEm ? tabs.stopsEm : null
+  if (cols && stops) {
+    cols.forEach((c, i) => {
+      if (i) children.push(new TextRun({ children: [new Tab()], size, font }))
+      pushSegs(c)
+    })
+  } else {
+    pushSegs(segments)
   }
   if (trail) {
+    const lead = children.length && !(cols && cols[cols.length - 1].length === 0)
     children.push(new TextRun({
-      text: `${children.length ? sep : ''}${trail}`, color: SUBTLE_HEX, size, font,
+      text: `${lead ? sep : ''}${trail}`, color: SUBTLE_HEX, size, font,
     }))
   }
   return new Paragraph({
     spacing: { after: Math.max(30, ctx.tokens.itemGapTwips / 3) },
+    ...(stops ? {
+      tabStops: stops.map((em) => ({ type: TabStopType.LEFT, position: Math.round(em * ctx.tokens.smallFontSizePt * 20) })),
+    } : {}),
     children,
   })
 }
@@ -752,13 +774,17 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   // One item's paragraphs per entry, so a divider can go BETWEEN items
   // rather than after every paragraph.
   const blocks: Paragraph[][] = []
+  // The section's tab stops, from every summary line it will draw.
+  const stopsEm = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary
+    ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
+    : null
   for (const it of list) {
     const out: Paragraph[] = []
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx))
+        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx, { view: s, stopsEm }))
         const below = (s.below ?? '').trim()
         if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60 }))
       }

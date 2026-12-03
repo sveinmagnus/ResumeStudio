@@ -199,3 +199,44 @@ describe('<PartsEditor> — country', () => {
     expect(onChange).toHaveBeenLastCalledWith({ country_display: undefined })
   })
 })
+
+describe('<PartsEditor> — tab stops', () => {
+  const lineOne = [
+    { key: 'dates', show: true, head: true },
+    { key: 'name', show: true, head: true, bold: true },
+    { key: 'program', show: true, head: false },
+  ]
+
+  it('offers a stop after each line-one part of a summary, off by default', async () => {
+    const { onChange } = setup('courses', 'summary', { summary_parts: lineOne })
+    const btn = screen.getByRole('button', { name: 'Tab stop after Dates' })
+    expect(btn).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Tab stop after Course' })).toBeInTheDocument()
+    // Line two is not a line of columns.
+    expect(screen.queryByRole('button', { name: 'Tab stop after Programme' })).toBeNull()
+    await userEvent.click(btn)
+    const patch = onChange.mock.calls[0][0] as SectionStyle
+    expect(patch.summary_parts!.find((p) => p.key === 'dates')!.tab).toBe(true)
+    expect(patch.summary_parts!.find((p) => p.key === 'name')!.tab).toBeUndefined()
+  })
+
+  it('shows a stored stop as on', () => {
+    setup('courses', 'summary', { summary_parts: [{ ...lineOne[0], tab: true }, ...lineOne.slice(1)] })
+    expect(screen.getByRole('button', { name: 'Tab stop after Dates' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('offers none in a full item', () => {
+    setup('courses', 'full')
+    expect(screen.queryByRole('button', { name: /^Tab stop after/ })).toBeNull()
+  })
+
+  it('offers none in a tabulated grid', () => {
+    setup('courses', 'summary', { summary_parts: lineOne }, true)
+    expect(screen.queryByRole('button', { name: /^Tab stop after/ })).toBeNull()
+  })
+
+  it('offers none in the view-wide default list', () => {
+    render(<DefaultPartsEditor mode="summary" style={DEFAULT_VIEW_STYLE} onChange={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /^Tab stop after/ })).toBeNull()
+  })
+})

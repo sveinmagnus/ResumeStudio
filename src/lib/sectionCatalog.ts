@@ -180,6 +180,8 @@ export interface SummaryPart {
   bold?: boolean
   /** The line's anchor: a following segment is introduced with the title separator. */
   anchor?: boolean
+  /** Which tab column of line one this part sits in (0 when absent). */
+  col?: number
 }
 /**
  * `sep` only affects the HTML adapter ('—' vs ':'). `ordered` views carry
@@ -194,6 +196,12 @@ export interface SummaryView {
   below?: string
   /** The joiner after the title, and before `trail`. Absent → ' • '. */
   headSep?: string
+  /**
+   * Line one's column count when the view set tab stops in it (absent = one
+   * flowing line). Every item of a section carries the same count, so the
+   * paged adapters can line the columns up across items.
+   */
+  tabCols?: number
 }
 
 /**

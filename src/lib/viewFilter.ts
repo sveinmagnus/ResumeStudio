@@ -9,7 +9,8 @@ import type { SummaryLayout } from '../types'
 import {
   headingSep,
   tabulatedColumns, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
-  type Slot, type DrawBlock,
+  segmentColumns, TAB_GAP_EM,
+  type Slot, type DrawBlock, type SummarySegment,
 } from './itemLayout'
 
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
@@ -312,16 +313,44 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
   const trail = (s.trail ?? '').trim()
   const below = (s.below ?? '').trim()
   if (!segments.length && !trail && !below) return ''
-  let html = segments
+  const segsHtml = (segs: readonly SummarySegment[]) => segs
     .map((g) => {
       const cls = g.anchor ? '' : ' class="ve-meta-inline"'
       const tag = g.bold ? 'strong' : 'span'
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
-  if (trail) html += `${html ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
+  const trailHtml = (before: string) => (trail
+    ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
+    : '')
   const belowHtml = below ? `<div class="ve-summary-short ve-summary-short-below">${escapeHtml(below)}</div>` : ''
+  // Tab stops: one cell per column, laid into the section's grid (see
+  // `.ve-tabstops`), so every item's columns start at the same place.
+  const cols = segmentColumns(s, segments)
+  if (cols) {
+    const cells = cols.map((c, i) => {
+      let html = segsHtml(c)
+      if (i === cols.length - 1) html += trailHtml(html)
+      return `<span class="ve-tcol">${html}</span>`
+    }).join('')
+    return `<div class="ve-item ve-item-line ve-tabbed">${cells}${belowHtml}</div>`
+  }
+  let html = segsHtml(segments)
+  html += trailHtml(html)
   return `<div class="ve-item ve-item-line">${html}${belowHtml}</div>`
+}
+
+/**
+ * The column count of a summary section's tab stops (1 = none). Asked of the
+ * summaries themselves, so it agrees with what renderSummaryInline draws.
+ */
+function sectionTabCols(renderKey: string, items: readonly unknown[], ctx: RenderCtx): number {
+  const desc = SECTION_CATALOG[renderKey]
+  if (ctx.detail !== 'summary' || !desc?.summary || desc.alwaysFull) return 1
+  const cctx = htmlCtx(ctx)
+  let n = 1
+  for (const it of items) n = Math.max(n, desc.summary(it as AnyItem, cctx)?.tabCols ?? 1)
+  return Math.min(n, 24)
 }
 
 /** The catalog context for a section, with the view's part lists. */
@@ -584,9 +613,16 @@ export function buildViewHtml(
       // Per-section density/divider CSS applies to BOTH the regular item list and
       // the tabulated grid (the rules target `.ve-item` and `.ve-tab-row`).
       perSectionCss.push(sectionStyleCss(s.key, resolved, tokens))
-      const itemsHtml = tabulated
+      const tabCols = tabulated ? 1 : sectionTabCols(renderKey, items, ctx)
+      const lines = tabulated
         ? renderTabulatedSummary(renderKey, items, ctx)
         : items.map((item) => renderItem(renderKey, item, ctx)).filter(Boolean).join('\n')
+      // A summary line with tab stops is a row of the section's own grid: the
+      // columns before the last size to their widest entry, the last takes
+      // what is left. `tabCols` is a bounded integer from the code, not data.
+      const itemsHtml = tabCols > 1 && lines
+        ? `<div class="ve-tabstops" style="grid-template-columns:repeat(${tabCols - 1}, max-content) minmax(0, 1fr)">${lines}</div>`
+        : lines
       if (!itemsHtml) return ''
       // s.label is a hardcoded constant from SECTIONS; the custom heading is
       // untrusted view config. Both go through escapeHtml here.
@@ -808,6 +844,13 @@ export function buildViewHtml(
        the summary view), independent of the density's column gap. */
     .ve-tab-sep { color: #9CA3AF; text-align: center; white-space: nowrap; margin: 0 -8px; }
     .ve-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    /* Tab stops in a summary line: the section's lines share one grid, each a
+       subgrid row, so a column starts at the same place in every item. */
+    .ve-tabstops { display: grid; column-gap: ${TAB_GAP_EM}em; }
+    .ve-tabstops > .ve-tabbed { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
+    .ve-tcol { white-space: nowrap; }
+    .ve-tcol:last-of-type { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+    .ve-tabbed > .ve-summary-short-below { grid-column: 1 / -1; }
     .ve-item-line { padding-bottom: 0; border-bottom: none; margin-bottom: 4px; font-size: ${tokens.smallFontSizePt}pt; }
     .ve-summary-short { color: #6B7280; }
     .ve-summary-short-below { margin-top: 1px; font-size: ${tokens.metaFontSizePt}pt; }
