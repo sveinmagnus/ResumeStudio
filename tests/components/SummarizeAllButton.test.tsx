@@ -263,7 +263,8 @@ describe('SummarizeAllButton — running the batch', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Model not found')
-    expect(alert).toHaveTextContent('kept the 1 that succeeded')
+    expect(alert).toHaveTextContent('Kept the 1 that finished')
+    expect(alert).toHaveTextContent('2 fields are left')
     expect(useStore.getState().data.courses[0].short_description).toEqual({ no: 'First one' })
     expect(useStore.getState().data.courses[1].short_description ?? {}).toEqual({})
   })
@@ -278,7 +279,7 @@ describe('SummarizeAllButton — running the batch', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Backend down')
-    expect(alert).not.toHaveTextContent('succeeded')
+    expect(alert).not.toHaveTextContent('Kept')
     // Nothing applied
     expect(useStore.getState().mutationCount).toBe(0)
   })
@@ -307,6 +308,69 @@ describe('SummarizeAllButton — running the batch', () => {
       expect(useStore.getState().data.courses[0].short_description).toEqual({ no: 'First one' })
       expect(useStore.getState().data.courses[1].short_description ?? {}).toEqual({})
     })
+  })
+})
+
+describe('SummarizeAllButton — continuing an interrupted pass', () => {
+  beforeEach(() => localStorage.clear())
+
+  function seedFilled() {
+    seed([
+      makeCourse({ id: 'c1', description: { no: 'A' }, short_description: { no: 'Old A' } }),
+      makeCourse({ id: 'c2', description: { no: 'B' }, short_description: { no: 'Old B' } }),
+      makeCourse({ id: 'c3', description: { no: 'C' }, short_description: { no: 'Old C' } }),
+    ])
+    useStore.setState({ currentResumeId: 'r1' })
+  }
+
+  it('resumes a REPLACE pass over only the fields it did not reach', async () => {
+    // Every field had text before the pass and still does after it, so nothing
+    // about the CV can say where it stopped — the stored remainder does.
+    backend(true)
+    const spy = vi.spyOn(api, 'summarize')
+      .mockResolvedValueOnce('New A')
+      .mockRejectedValueOnce(new Error('Quota exhausted'))
+    seedFilled()
+    const { unmount } = render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Bulk summarize$/ }))
+    await resolveConfirm('confirm')
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 fields are left')
+    expect(useStore.getState().data.courses[0].short_description).toEqual({ no: 'New A' })
+    unmount()
+
+    // A reload later: the button says there is a pass to finish, and the
+    // dialog defaults to finishing it.
+    spy.mockReset().mockImplementation(async (text: string) => `New ${text}`)
+    render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Continue bulk summarize \(2 left\)/ }))
+    expect(await screen.findByRole('radio', { name: /Continue the unfinished replace pass — 2 fields left/ })).toBeChecked()
+    await resolveConfirm('confirm')
+
+    await waitFor(() => expect(useStore.getState().data.courses[2].short_description).toEqual({ no: 'New C' }))
+    expect(spy.mock.calls.map((c) => c[0])).toEqual(['B', 'C'])
+    expect(useStore.getState().data.courses[1].short_description).toEqual({ no: 'New B' })
+    expect(await screen.findByRole('button', { name: /^Bulk summarize$/ })).toBeInTheDocument()
+    expect(localStorage.getItem('rs.bulkRun.r1.courses')).toBeNull()
+  })
+
+  it('starting a new pass instead discards the unfinished one', async () => {
+    backend(true)
+    vi.spyOn(api, 'summarize').mockResolvedValueOnce('New A').mockRejectedValueOnce(new Error('Quota exhausted'))
+    seedFilled()
+    const { unmount } = render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Bulk summarize$/ }))
+    await resolveConfirm('confirm')
+    await screen.findByRole('alert')
+    unmount()
+
+    const spy = vi.mocked(api.summarize)
+    spy.mockReset().mockResolvedValue('Fresh')
+    render(<SummarizeAllButton section="courses" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Continue bulk summarize/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: /All fields — 3 fields/ }))
+    await resolveConfirm('confirm')
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(3))
+    expect(await screen.findByRole('button', { name: /^Bulk summarize$/ })).toBeInTheDocument()
   })
 })
 

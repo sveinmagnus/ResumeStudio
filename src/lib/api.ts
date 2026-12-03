@@ -26,7 +26,12 @@ export class UnauthorizedError extends Error {
 }
 
 export class ServerError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    /** On a 429: the wait the server (or the AI provider behind it) asked for. */
+    public retryAfterMs?: number,
+  ) {
     super(message)
     this.name = 'ServerError'
   }
@@ -161,7 +166,12 @@ async function serverMessage(res: Response, fallback: string): Promise<string> {
 
 /** Throw a ServerError carrying the server's message (or `fallback`). */
 async function fail(res: Response, fallback: string): Promise<never> {
-  throw new ServerError(res.status, await serverMessage(res, `${fallback} (${res.status})`))
+  const after = Number(res.headers?.get?.('retry-after') ?? '')
+  throw new ServerError(
+    res.status,
+    await serverMessage(res, `${fallback} (${res.status})`),
+    res.status === 429 && Number.isFinite(after) && after >= 0 ? after * 1000 : undefined,
+  )
 }
 
 /**

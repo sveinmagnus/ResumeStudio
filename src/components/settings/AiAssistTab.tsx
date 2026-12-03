@@ -4,9 +4,45 @@
  * `llm`) translation too.
  */
 
+import { useId, useState } from 'react'
 import { Loader2, Check, AlertCircle, Server, Box, Power, Sparkles, Gauge } from 'lucide-react'
 import { useSettingsForm, type LlmUiProvider } from './context'
 import { ModelField } from './ModelField'
+import { getBulkPacing, setBulkPacing, BULK_PACING_CHOICES, type BulkPacing } from '../../lib/appPrefs'
+
+/**
+ * The pause between requests in a bulk run. Saved at once, in this browser:
+ * the browser is what paces the run, so it is not a server setting and needs
+ * no Save. 'Auto' paces a free Gemini key under its per-minute limit.
+ */
+function BulkPacingField() {
+  const id = useId()
+  const [value, setValue] = useState<BulkPacing>(getBulkPacing)
+  return (
+    <div className="sm-pacing">
+      <label className="sm-field-label" htmlFor={id}>Pause between requests in a bulk run</label>
+      <select id={id} className="sm-input" value={String(value)}
+        onChange={(e) => {
+          const v: BulkPacing = e.target.value === 'auto' ? 'auto' : Number(e.target.value)
+          setBulkPacing(v)
+          setValue(v)
+        }}>
+        <option value="auto">Auto — paced for the provider (recommended)</option>
+        {BULK_PACING_CHOICES.map((n) => (
+          <option key={n} value={String(n)}>{n === 0 ? 'None' : `${n} seconds`}</option>
+        ))}
+      </select>
+      <p className="sm-help">
+        Bulk summarize sends one request per field. Auto waits about 4.5 seconds
+        between them on Google Gemini, whose free tier refuses more than about 15
+        a minute, and does not wait on other providers. Whatever you pick, a
+        &ldquo;rate-limited&rdquo; answer is waited out and retried, and a run
+        that still stops can be continued later. Saved in this browser.
+      </p>
+      <style>{'.sm-pacing { margin-top: 10px; }'}</style>
+    </div>
+  )
+}
 
 export function AiAssistTab() {
   const {
@@ -33,6 +69,7 @@ export function AiAssistTab() {
             {status?.llm?.configured ? 'Configured' : 'Off'}
           </span>
         </div>
+        {status?.llm?.configured && <BulkPacingField />}
       </section>
     )
   }
@@ -95,6 +132,8 @@ export function AiAssistTab() {
             (roughly under 30B), which answer confidently and wrongly rather than
             admitting they can&rsquo;t.
           </p>
+
+          <BulkPacingField />
 
           <style>{`
             .sm-highend { margin-top: 4px; }

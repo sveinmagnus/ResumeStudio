@@ -53,7 +53,11 @@ router.post('/', (req: Request, res: Response): void => {
       const summary = await summarize(trimmed, locale, cleanContext(body?.context), undefined, mode)
       res.json({ summary })
     } catch (err) {
-      if (err instanceof LlmError) { res.status(err.status).json({ error: err.message }); return }
+      if (err instanceof LlmError) {
+        if (err.retryAfterMs !== undefined) res.setHeader('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)))
+        res.status(err.status).json({ error: err.message })
+        return
+      }
       res.status(500).json({ error: 'Summarize failed' })
     }
   })()

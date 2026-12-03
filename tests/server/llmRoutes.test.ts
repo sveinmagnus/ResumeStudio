@@ -187,7 +187,7 @@ describe('POST /api/llm/complete', () => {
 
   it('maps an upstream failure to a safe error without leaking internals', async () => {
     configureLocal()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
     const res = await request(app).post('/api/llm/complete').send({ prompt: 'p' })
     expect(res.status).toBe(502)
     expect(JSON.stringify(res.body)).not.toContain('11434')

@@ -321,10 +321,41 @@ export function languageDirective(locale: string): string {
 
 /** Raised for any upstream/LLM failure; carries a safe HTTP status. */
 export class LlmError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    /** For a quota/rate refusal: how long the provider asked us to wait. */
+    public retryAfterMs?: number,
+  ) {
     super(message)
     this.name = 'LlmError'
   }
+}
+
+/** The longest provider-requested wait we pass on; beyond it, it is a daily cap, not a pause. */
+const MAX_RETRY_AFTER_MS = 5 * 60_000
+
+/**
+ * How long a 429 asks us to wait, in ms, or undefined. Read from the standard
+ * `Retry-After` header (seconds or an HTTP date) or, failing that, Google's
+ * `RetryInfo.retryDelay` ("37s") in the body — Gemini's OpenAI-compatible
+ * endpoint sends only the latter. Only a NUMBER leaves this function: upstream
+ * text is never echoed to the client.
+ */
+export function retryAfterMs(header: string | null, body: string, now = Date.now()): number | undefined {
+  let ms: number | undefined
+  const h = (header ?? '').trim()
+  if (/^\d+(\.\d+)?$/.test(h)) ms = Number(h) * 1000
+  else if (h) {
+    const at = Date.parse(h)
+    if (!Number.isNaN(at)) ms = at - now
+  }
+  if (ms === undefined) {
+    const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body)
+    if (m) ms = Number(m[1]) * 1000
+  }
+  if (ms === undefined || !Number.isFinite(ms) || ms < 0) return undefined
+  return Math.min(Math.ceil(ms), MAX_RETRY_AFTER_MS)
 }
 
 export interface ChatMessage { role: 'system' | 'user'; content: string }
@@ -369,12 +400,21 @@ export async function chatComplete(
  * returned an error", which tells the user nothing about which of those they
  * are looking at — and on a busy provider the retryable one is the common case.
  */
-function mapUpstreamError(status: number): LlmError {
+function mapUpstreamError(status: number, retryAfter?: number): LlmError {
   if (status === 401 || status === 403) return new LlmError(502, 'The AI provider rejected the API key')
   if (status === 404) return new LlmError(502, 'Model or endpoint not found — check the model name / URL')
-  if (status === 429) return new LlmError(502, 'The AI provider is rate-limited or out of quota — wait a moment, or check the plan for this model')
+  // 429 passes through AS a 429, so a batch can tell "slow down" from "broken".
+  if (status === 429) return new LlmError(429, 'The AI provider is rate-limited or out of quota — wait a moment, or check the plan for this model', retryAfter)
   if (status >= 500) return new LlmError(502, 'The AI provider is busy or temporarily unavailable — try again in a moment')
   return new LlmError(502, 'The AI model returned an error')
+}
+
+/** The LlmError for a non-OK upstream response; reads the body only for a 429's wait hint. */
+async function upstreamError(res: Response): Promise<LlmError> {
+  if (res.status !== 429) return mapUpstreamError(res.status)
+  const body = await Promise.resolve().then(() => res.text()).catch(() => '')
+  const header = typeof res.headers?.get === 'function' ? res.headers.get('retry-after') : null
+  return mapUpstreamError(429, retryAfterMs(header, String(body).slice(0, 20_000)))
 }
 
 const UNREACHABLE = 'The AI model is unreachable (is it running / the URL correct?)'
@@ -457,7 +497,7 @@ async function openAIChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: C
   } catch {
     throw new LlmError(502, UNREACHABLE)
   }
-  if (!res.ok) throw mapUpstreamError(res.status)
+  if (!res.ok) throw await upstreamError(res)
   const json = await res.json().catch(() => null) as {
     choices?: { message?: { content?: string }; finish_reason?: string }[]
   } | null
@@ -495,7 +535,7 @@ async function anthropicChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts
   } catch {
     throw new LlmError(502, UNREACHABLE)
   }
-  if (!res.ok) throw mapUpstreamError(res.status)
+  if (!res.ok) throw await upstreamError(res)
   const json = await res.json().catch(() => null) as {
     content?: { type?: string; text?: string }[]; stop_reason?: string
   } | null

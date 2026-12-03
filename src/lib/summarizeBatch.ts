@@ -225,3 +225,204 @@ export function applySummaries(
 
   return { ...store, [section]: next } as ResumeStore
 }
+
+// ─── Interrupted runs: what a pass has not reached yet ──────────────────────
+
+/**
+ * A bulk pass that stopped before the end — a quota, a dropped connection, or
+ * the user pressing Stop. It holds the fields the pass has NOT reached, so the
+ * pass can be continued without redoing (and re-paying for) the ones it did.
+ *
+ * This is the only reliable marker for a REPLACE pass: every field already has
+ * text, so "still empty" says nothing about what the new pass covered.
+ *
+ * `before` is each field's text when the pass started. A field that no longer
+ * matches it was edited by hand since, and a continue leaves it alone — the
+ * same apply-time re-check `assistProposals` makes.
+ *
+ * Kept in localStorage per (resume, section): it is a record of a tool run, not
+ * CV content, so it must never be saved, synced, snapshotted or undone. It
+ * lives until the pass finishes or a new one replaces it.
+ */
+export interface BulkRun {
+  v: 1
+  overwrite: boolean
+  locales: string[]
+  startedAt: string
+  pending: Array<{ id: string; locale: string; before: string; failures?: number }>
+}
+
+/** After this many failed attempts at one field, a continue skips it. */
+export const MAX_FIELD_FAILURES = 2
+
+const runKey = (resumeId: string, section: string) => `rs.bulkRun.${resumeId}.${section}`
+
+/** The interrupted pass for this section, or null. Tolerates anything stored. */
+export function loadBulkRun(resumeId: string, section: string): BulkRun | null {
+  try {
+    const raw = localStorage.getItem(runKey(resumeId, section))
+    if (!raw) return null
+    const o = JSON.parse(raw) as Partial<BulkRun>
+    if (o?.v !== 1 || !Array.isArray(o.pending) || !Array.isArray(o.locales)) return null
+    const pending = o.pending.filter((p): p is BulkRun['pending'][number] =>
+      !!p && typeof p.id === 'string' && typeof p.locale === 'string' && typeof p.before === 'string')
+    if (!pending.length) return null
+    return {
+      v: 1, overwrite: o.overwrite === true, locales: o.locales.filter((l) => typeof l === 'string'),
+      startedAt: typeof o.startedAt === 'string' ? o.startedAt : '', pending,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Store the pass's remainder; an empty remainder clears it (the pass is done). */
+export function saveBulkRun(resumeId: string, section: string, run: BulkRun | null): void {
+  try {
+    if (!run || run.pending.length === 0) localStorage.removeItem(runKey(resumeId, section))
+    else localStorage.setItem(runKey(resumeId, section), JSON.stringify(run))
+  } catch { /* storage disabled or full: the pass simply cannot be continued */ }
+}
+
+/** A fresh record for a pass about to start over `list`. */
+export function startBulkRun(
+  store: ResumeStore, section: string, list: SummaryTarget[], locales: string[], overwrite: boolean, now = new Date(),
+): BulkRun {
+  return {
+    v: 1, overwrite, locales: [...locales], startedAt: now.toISOString(),
+    pending: list.map((t) => ({ id: t.id, locale: t.locale, before: targetText(store, section, t.id, t.locale) })),
+  }
+}
+
+function targetText(store: ResumeStore, section: string, id: string, locale: string): string {
+  const fields = summaryFields(section)
+  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
+  if (!fields || !Array.isArray(items)) return ''
+  const item = items.find((it) => it && typeof it === 'object' && it['id'] === id)
+  return (asLocalized(item?.[fields.target])[locale] ?? '').trim()
+}
+
+/**
+ * What continuing `run` would do against the CV as it is NOW: the targets
+ * still worth running, and the fields left out because a person changed them,
+ * they disappeared, or they kept failing.
+ */
+export function continueTargets(store: ResumeStore, section: string, run: BulkRun): {
+  targets: SummaryTarget[]
+  edited: number
+  gone: number
+  failing: Array<{ id: string; locale: string }>
+} {
+  const fields = summaryFields(section)
+  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
+  const out = { targets: [] as SummaryTarget[], edited: 0, gone: 0, failing: [] as Array<{ id: string; locale: string }> }
+  if (!fields || !Array.isArray(items)) return out
+  const byId = new Map(items.filter((it) => it && typeof it === 'object').map((it) => [it['id'], it]))
+  for (const p of run.pending) {
+    const item = byId.get(p.id)
+    const text = item ? summarizableSource(asLocalized(item[fields.source])[p.locale]) : ''
+    if (!item || item['disabled'] === true || !text) { out.gone += 1; continue }
+    if (targetText(store, section, p.id, p.locale) !== p.before) { out.edited += 1; continue }
+    if ((p.failures ?? 0) >= MAX_FIELD_FAILURES) { out.failing.push({ id: p.id, locale: p.locale }); continue }
+    out.targets.push({ id: p.id, locale: p.locale, source: text, context: summaryContext(section, item, p.locale) })
+  }
+  return out
+}
+
+/** The remainder after a pass over `attempted`: drop the done, count a failure on the one that failed. */
+export function remainderAfter(
+  run: BulkRun, done: ReadonlyArray<{ id: string; locale: string }>, failed: { id: string; locale: string } | null,
+): BulkRun {
+  const key = (x: { id: string; locale: string }) => `${x.id}\u0000${x.locale}`
+  const finished = new Set(done.map(key))
+  const failedKey = failed ? key(failed) : null
+  return {
+    ...run,
+    pending: run.pending
+      .filter((p) => !finished.has(key(p)))
+      .map((p) => (key(p) === failedKey ? { ...p, failures: (p.failures ?? 0) + 1 } : p)),
+  }
+}
+
+// ─── Pacing: staying under a provider's request limit ───────────────────────
+
+/**
+ * Seconds between requests when the pacing preference is 'auto'. Google's free
+ * Gemini tier allows about 15 requests a minute, and a bulk pass hit it after
+ * roughly fifteen calls every time; just over four seconds keeps under it. The
+ * other providers bill rather than throttle at this volume, and a local model
+ * paces itself by being slow, so they run unpaced — a 429 still waits out.
+ */
+export function autoPacingMs(provider: string): number {
+  return provider === 'gemini' ? 4_500 : 0
+}
+
+/** The longest provider-asked wait a run sits through before it stops instead. */
+export const MAX_QUOTA_WAIT_MS = 2 * 60_000
+/** Waits after a 429 that names none, one per retry of the same field. */
+export const QUOTA_BACKOFF_MS = [15_000, 30_000, 60_000] as const
+
+export interface BatchCallError { status?: number; retryAfterMs?: number; message?: string }
+
+export interface BatchHooks {
+  call: (t: SummaryTarget) => Promise<string>
+  /** Resolves after `ms`, early if the run is cancelled. */
+  sleep: (ms: number) => Promise<void>
+  cancelled: () => boolean
+  paceMs: number
+  onDone?: (n: number) => void
+  /** A quota wait began (`ms` long) or ended (0). */
+  onWait?: (ms: number) => void
+}
+
+export interface BatchOutcome {
+  results: SummaryResult[]
+  /** Every field the pass finished, including ones whose reply was empty. */
+  done: Array<{ id: string; locale: string }>
+  failed: { id: string; locale: string } | null
+  failure: string | null
+}
+
+/**
+ * Run `list` one field at a time, paced, waiting out a provider's quota
+ * refusal (as long as it asks for a pause, not a new day), and stopping on any
+ * other failure. Pure apart from the hooks, so the rules are testable without a
+ * model or a clock.
+ */
+export async function runSummaryBatch(list: SummaryTarget[], hooks: BatchHooks): Promise<BatchOutcome> {
+  const out: BatchOutcome = { results: [], done: [], failed: null, failure: null }
+  let first = true
+  for (const t of list) {
+    if (hooks.cancelled()) break
+    if (!first && hooks.paceMs > 0) {
+      await hooks.sleep(hooks.paceMs)
+      if (hooks.cancelled()) break
+    }
+    first = false
+    let attempt = 0
+    for (;;) {
+      try {
+        const text = await hooks.call(t)
+        if (text.trim()) out.results.push({ id: t.id, locale: t.locale, text })
+        out.done.push({ id: t.id, locale: t.locale })
+        hooks.onDone?.(out.done.length)
+        break
+      } catch (e) {
+        const err = (e ?? {}) as BatchCallError
+        const wait = err.status === 429 ? (err.retryAfterMs ?? QUOTA_BACKOFF_MS[attempt]) : undefined
+        if (wait !== undefined && attempt < QUOTA_BACKOFF_MS.length && wait <= MAX_QUOTA_WAIT_MS && !hooks.cancelled()) {
+          attempt += 1
+          hooks.onWait?.(wait)
+          await hooks.sleep(wait)
+          hooks.onWait?.(0)
+          if (hooks.cancelled()) return out
+          continue
+        }
+        out.failed = { id: t.id, locale: t.locale }
+        out.failure = err.message || 'Summarize failed'
+        return out
+      }
+    }
+  }
+  return out
+}

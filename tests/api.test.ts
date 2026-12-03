@@ -1042,6 +1042,18 @@ describe('api — the AI endpoints', () => {
     await expect(api.summarize('long text', 'en')).rejects.toThrow(/model gone/)
   })
 
+  it('summarize carries a quota refusal\'s Retry-After to the caller, in ms', async () => {
+    // The bulk run waits this long rather than ending the pass.
+    fetchMock.mockResolvedValue({
+      ...mockRes({ status: 429, body: { error: 'Rate-limited' } }),
+      headers: new Headers({ 'retry-after': '37' }),
+    })
+    const err = await api.summarize('long text', 'en').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ServerError)
+    expect((err as ServerError).status).toBe(429)
+    expect((err as ServerError).retryAfterMs).toBe(37_000)
+  })
+
   it('testLlm sends an empty body when given no pending values', async () => {
     fetchMock.mockResolvedValue(mockRes({ status: 200, body: { ok: true } }))
     await api.testLlm()

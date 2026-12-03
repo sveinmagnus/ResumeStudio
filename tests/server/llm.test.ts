@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   resolveConfig, isLlmConfigured, isHighEndConfigured, llmInfo, chatComplete, LlmError,
-  languageNameOf, languageName, languageDirective,
+  languageNameOf, languageName, languageDirective, retryAfterMs,
   type LlmConfig,
 } from '../../server/llm'
 
@@ -304,6 +304,23 @@ describe('chatComplete()', () => {
     mockFetch({ ok: false, status: 429 })
     const err = await chatComplete(ASK, { maxTokens: 50 }).catch((e: unknown) => e)
     expect((err as LlmError).message).toMatch(/rate-limited or out of quota/i)
+    // Passed on AS a 429, so a batch can tell "slow down" from "broken".
+    expect((err as LlmError).status).toBe(429)
+  })
+
+  it('carries the provider’s wait hint on a quota refusal, as a number only', async () => {
+    vi.stubEnv('LLM_PROVIDER', 'gemini')
+    vi.stubEnv('LLM_GEMINI_API_KEY', 'k')
+    vi.stubEnv('LLM_MODEL', 'gemini-x')
+    const body = JSON.stringify([{ error: { code: 429, message: 'secret upstream detail', details: [
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }] } }])
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 429, headers: new Headers(), text: () => Promise.resolve(body),
+    }))
+    const err = await chatComplete(ASK, { maxTokens: 50 }).catch((e: unknown) => e) as LlmError
+    expect(err.status).toBe(429)
+    expect(err.retryAfterMs).toBe(37_000)
+    expect(err.message).not.toContain('secret')
   })
 
   it('still reports an unclassified 4xx plainly', async () => {
@@ -338,5 +355,33 @@ describe('the language table — inherited keys', () => {
   it('languageDirective is empty for an unknown locale', () => {
     for (const key of INHERITED) expect(languageDirective(key), key).toBe('')
     expect(languageDirective('no')).toContain('bokm')
+  })
+})
+
+describe('retryAfterMs() — how long a provider asked us to wait', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z')
+
+  it('reads a Retry-After header in seconds', () => {
+    expect(retryAfterMs('30', '', now)).toBe(30_000)
+    expect(retryAfterMs('1.5', '', now)).toBe(1_500)
+  })
+
+  it('reads a Retry-After header given as an HTTP date', () => {
+    expect(retryAfterMs('Thu, 03 Dec 2026 12:00:20 GMT', '', now)).toBe(20_000)
+  })
+
+  it("falls back to Gemini's retryDelay in the body", () => {
+    expect(retryAfterMs(null, '{"error":{"details":[{"retryDelay":"12s"}]}}', now)).toBe(12_000)
+  })
+
+  it('prefers the header over the body', () => {
+    expect(retryAfterMs('5', '"retryDelay":"50s"', now)).toBe(5_000)
+  })
+
+  it('caps an absurd wait and ignores garbage or a date in the past', () => {
+    expect(retryAfterMs('86400', '', now)).toBe(5 * 60_000)
+    expect(retryAfterMs('soon', '', now)).toBeUndefined()
+    expect(retryAfterMs('Thu, 03 Dec 2026 11:00:00 GMT', '', now)).toBeUndefined()
+    expect(retryAfterMs(null, '', now)).toBeUndefined()
   })
 })
