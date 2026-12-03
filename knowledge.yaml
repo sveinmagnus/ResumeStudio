@@ -305,7 +305,7 @@ units:
     intent: "What does Resume Studio do today, feature by feature? (Most current end-user feature list.) Its privacy/security section now points at PRIVACY.md and SECURITY.md for the detail."
     scope: global
     audience: [human, agent]
-    validated: "2026-09-01"
+    validated: "2026-12-03"
     update_frequency: monthly
     triggers: [features, capabilities, what-shipped]
     not_for: ["architecture", "implementation detail"]
@@ -506,7 +506,7 @@ units:
     intent: "What changed in each release, newest first? Full detail per release from 1.0.0 onward (including the 1.2.x line); earlier 0.x lines summarised by wave with dates."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-09-02"
+    validated: "2026-12-03"
     update_frequency: as-needed
     depends_on: [feature-map]
     triggers: [changelog, release-notes, history, what-changed, version]

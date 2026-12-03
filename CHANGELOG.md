@@ -6,6 +6,24 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## 1.2.11 — 2026-12-03
+
+### Added
+
+- **AI agents over MCP.** An AI tool (Claude Code, Claude Desktop, any MCP
+  client) can connect to the app and read, search and change résumés directly
+  — off until turned on in Settings → AI agents. The rule it works under: an
+  agent may **add** on its own, and only a person may **replace or remove**.
+  Rewrites, identity and date changes, stars and removals always wait in the new
+  **Agent inbox**, applied as one undo step; additions from a token allowed to
+  make them land at once and stay flagged — on the item and in the view
+  editor's export warning — until reviewed or reverted. Tokens are scoped (own
+  résumés, a list, or one view read-only), propose-only by default, expiring,
+  revocable, and revoked with a password change; every call is audited without
+  storing CV text. Connect with a token, by URL through OAuth with in-app
+  consent, or through the stdio bridge the desktop build now ships. A résumé's
+  owner can refuse agents on it. See CLAUDE.md §17 and PRIVACY.md §3.2a.
+
 ## 1.2.3 — 2026-09-02
 
 ### Added

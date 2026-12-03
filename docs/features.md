@@ -155,6 +155,37 @@ With the box unticked they are simply not there.
 Runs survive you walking away from them: results are kept per CV, so you can go
 and fix the thing a finding just told you about and come back to the rest.
 
+## AI agents (MCP) — let your own AI work on your CV
+
+Turn it on under **Settings → AI agents** and an AI tool you already use —
+Claude Code, Claude Desktop, any MCP client — can read your résumés and propose
+changes directly, instead of you copying prompts back and forth.
+
+- **It may add; only you may replace or remove.** Filling an empty field,
+  adding a project from your notes, a highlight, a skill, or a tailored view
+  are additions. Rewriting your text, changing a customer, employer or date,
+  starring, and removing anything always wait in the **Agent inbox** (the robot
+  button at the top of the editor), where you tick what to keep — applied as one
+  undo step.
+- **Proposals only, unless you choose otherwise.** A token can also be
+  read-only, or allowed to make additions directly; those are flagged on the
+  item and in the view editor until you have looked at them, so nothing an
+  agent invented reaches an exported CV without you being told.
+- **You choose the reach.** All your résumés, a few of them, or only what one
+  view exports (anonymization included) — the right grant for letting someone
+  else's agent ask about your CV. Any résumé can refuse agents altogether.
+- **It cannot overwrite what it did not read**, and it cannot overwrite an edit
+  you made after it read: changed text is skipped, never forced.
+- **Every call is listed** under the token's Activity, and any token can be
+  revoked at once. Tokens expire.
+- **Connect by token or by URL.** Settings shows the exact line for Claude Code;
+  tools that connect by URL ask you to approve them in the app instead. The
+  desktop build also ships a small bridge for tools that can only launch a
+  local command.
+
+What an agent reads is sent to the AI service that tool uses, under that
+service's terms. It is off until you turn it on.
+
 ## Teams and accounts (self-hosted)
 
 The desktop app never asks you to sign in — it is your machine, and a login
