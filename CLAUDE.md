@@ -409,6 +409,8 @@ src/
 │   │     social header label and JSON Resume's network), richText (allowlist;
 │   │   SECURITY-CRITICAL), image (canvas downscale; rejects SVG), sectionSort,
 │   │   viewItemSelect (editor type Filter + view item selection), pageFit,
+│   │   duration (the "(3y 2m)" after a date range — inclusive months,
+│   │     Intl year/month units in the export language; view default, section wins),
 │   │   viewOrder ("Custom (this view)": a view section's own item order —
 │   │     ids on the ViewSection, new items placed by master neighbour),
 │   │   pageBreaks (section "start on a new page" + the spill fit: tightens the

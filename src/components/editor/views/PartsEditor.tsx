@@ -10,6 +10,7 @@ import {
 } from '../../../lib/itemParts'
 import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
+import { OptionMenu } from './OptionMenu'
 
 const FOLD = '__fold'
 
@@ -28,7 +29,7 @@ interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean
 /** The style fields a row's option reads and writes. */
 interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
-  team_format?: string; ongoing_label?: string
+  team_format?: string; ongoing_label?: string; duration?: string
   country_display?: 'always' | 'foreign'
 }
 
@@ -104,7 +105,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
           <span>{foldLabels.above}</span>
           {headSep && (
             <WordingOption
-              name={`${foldLabels.above} separator`}
+              label="Separator" name={`${foldLabels.above} separator`}
               title="The mark between the parts of the heading line"
               value={headSep.value} presets={HEAD_SEPS} customSeed=" ~ " defaultLabel={`${defaultLabel} (•)`} maxLength={12}
               onChange={headSep.onChange}
@@ -351,6 +352,9 @@ const ROLE_SEPS: Array<[string, string]> = [
 const TEAM_OPTIONS: Array<[string, string]> = [
   ['{team_of}', 'Team of 5'], ['{team_size}', 'Team size: 5'], ['{people}', '5 people'],
 ]
+const DURATION_OPTIONS: Array<[string, string]> = [
+  ['off', 'No duration'], ['compact', '(3y 2m)'], ['mid', '(3 yrs 2 mths)'], ['full', '(3 years 2 months)'],
+]
 const ONGOING_OPTIONS: Array<[string, string]> = [
   ['{present}', '– Present / Nå'], ['{today}', '– Today / d.d.'], ['{ongoing}', '– Ongoing / Pågående'],
   ['{open}', '2021 – (open)'],
@@ -361,7 +365,9 @@ const ONGOING_OPTIONS: Array<[string, string]> = [
  * reveals a text field. Empty is "inherit" (the view's wording for a section,
  * the first preset for the view).
  */
-function WordingOption({ name, title, value, presets, customSeed, defaultLabel, maxLength, onChange }: {
+function WordingOption({ label, name, title, value, presets, customSeed, defaultLabel, maxLength, onChange }: {
+  /** The menu's short visible label. */
+  label: string
   name: string
   title: string
   value: string | undefined
@@ -375,15 +381,9 @@ function WordingOption({ name, title, value, presets, customSeed, defaultLabel, 
   const preset = value === undefined ? '' : presets.some(([v]) => v === value) ? value : 'custom'
   return (
     <>
-      <select className="rv-part-opt" aria-label={name} title={title} value={preset}
-        onChange={(e) => {
-          const v = e.target.value
-          onChange(v === 'custom' ? customSeed : v === '' ? undefined : v)
-        }}>
-        <option value="">{defaultLabel}</option>
-        {presets.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        <option value="custom">Custom…</option>
-      </select>
+      <OptionMenu label={label} name={name} title={title} value={preset}
+        options={[['', defaultLabel], ...presets, ['custom', 'Custom…']]}
+        onChange={(v) => onChange(v === 'custom' ? customSeed : v === '' ? undefined : v)} />
       {preset === 'custom' && (
         <input type="text" className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
           maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
@@ -420,44 +420,37 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
       <span className="rv-part-name">{name}</span>
       {item.option === 'date_format' && (
         <>
-          <select className="rv-part-opt" aria-label={`${name} format`} value={opts.date_format ?? ''}
-            onChange={(e) => onOption({ date_format: (e.target.value || undefined) as DateFormat | undefined })}>
-            <option value="">{defaultLabel}</option>
-            {DATE_FORMAT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
+          <OptionMenu label="Format" name={`${name} format`} value={opts.date_format ?? ''}
+            options={[['', defaultLabel], ...DATE_FORMAT_OPTIONS]}
+            onChange={(v) => onOption({ date_format: (v || undefined) as DateFormat | undefined })} />
+          <OptionMenu label="Duration" name={`${name} duration`} title="Write how long each item lasted after its dates"
+            value={opts.duration ?? ''} options={[['', defaultLabel], ...DURATION_OPTIONS]}
+            onChange={(v) => onOption({ duration: v || undefined })} />
           <WordingOption
-            name={`${name} ongoing`} title="How an ongoing end date reads"
+            label="Ongoing" name={`${name} ongoing`} title="How an ongoing end date reads"
             value={opts.ongoing_label} presets={ONGOING_OPTIONS} customSeed="d.d." defaultLabel={defaultLabel} maxLength={24}
             onChange={(v) => onOption({ ongoing_label: v })}
           />
         </>
       )}
       {item.option === 'country_display' && (
-        <select className="rv-part-opt" aria-label={`${name} shown`} value={opts.country_display ?? ''}
+        <OptionMenu label="Shown" name={`${name} shown`}
           title="Print every country, or only those that are not your home country (Place of residence)"
-          onChange={(e) => onOption({ country_display: e.target.value === 'foreign' ? 'foreign' : undefined })}>
-          <option value="">Always</option>
-          <option value="foreign">Only if not home country</option>
-        </select>
+          value={opts.country_display ?? ''} options={[['', 'Always'], ['foreign', 'Only if not home country']]}
+          onChange={(v) => onOption({ country_display: v === 'foreign' ? 'foreign' : undefined })} />
       )}
       {item.option === 'team_format' && (
         <WordingOption
-          name={`${name} wording`} title="How the team size reads — your own text uses {n} for the number"
+          label="Wording" name={`${name} wording`} title="How the team size reads — your own text uses {n} for the number"
           value={opts.team_format} presets={TEAM_OPTIONS} customSeed="{n} konsulenter" defaultLabel={defaultLabel} maxLength={40}
           onChange={(v) => onOption({ team_format: v })}
         />
       )}
       {item.option === 'role_separator' && (
         <>
-          <select className="rv-part-opt" aria-label={`${name} separator`} value={sepPreset}
-            onChange={(e) => {
-              const v = e.target.value
-              onOption({ role_separator: v === 'custom' ? ' og ' : v === '' ? undefined : v })
-            }}>
-            <option value="">{defaultLabel}</option>
-            {ROLE_SEPS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-            <option value="custom">Custom…</option>
-          </select>
+          <OptionMenu label="Separator" name={`${name} separator`} value={sepPreset}
+            options={[['', defaultLabel], ...ROLE_SEPS, ['custom', 'Custom…']]}
+            onChange={(v) => onOption({ role_separator: v === 'custom' ? ' og ' : v === '' ? undefined : v })} />
           {sepPreset === 'custom' && (
             <input type="text" className="rv-part-sep" aria-label={`${name} custom separator`} maxLength={12}
               value={opts.role_separator ?? ''} onChange={(e) => onOption({ role_separator: e.target.value })} />
@@ -465,12 +458,9 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
         </>
       )}
       {item.option === 'tag_style' && (
-        <select className="rv-part-opt" aria-label={`${name} style`} value={opts.tag_style ?? ''}
-          onChange={(e) => onOption({ tag_style: (e.target.value || undefined) as TagStyle | undefined })}>
-          <option value="">{defaultLabel}</option>
-          <option value="chips">Chips</option>
-          <option value="inline">Inline list</option>
-        </select>
+        <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}
+          options={[['', defaultLabel], ['chips', 'Chips'], ['inline', 'Inline list']]}
+          onChange={(v) => onOption({ tag_style: (v || undefined) as TagStyle | undefined })} />
       )}
       <button type="button" className="rv-part-btn" aria-pressed={!part.show}
         aria-label={`Hide ${name}`} title={part.show ? `Hide ${name}` : `Show ${name}`}

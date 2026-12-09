@@ -14,6 +14,7 @@
  * exporter (DOCX).
  */
 
+import { resolveDuration, type DurationStyle } from './duration'
 import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from './exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
@@ -325,6 +326,8 @@ export interface ResolvedSectionStyle extends ViewStyle {
   team_format?: string
   /** Ongoing-end wording (normalised: section → view; undefined = "Present"). */
   ongoing_label?: string
+  /** Duration after dates (lib/duration; section → view; undefined = none). */
+  duration?: DurationStyle
   /** Profile tag-line toggle (see SectionStyle.kq_show_tagline). The deprecated
    *  kq_show_label / kq_show_short / kq_show_long stay on SectionStyle for parse
    *  tolerance but are never resolved — label is gone (the tag line is the
@@ -633,6 +636,7 @@ export function resolveSectionStyle(
     fit_step: 0,
     team_format: normalizeTeamFormat(section?.team_format),
     ongoing_label: normalizeOngoingLabel(section?.ongoing_label ?? view.ongoing_label),
+    duration: resolveDuration(section?.duration, view.duration),
     kq_show_tagline: section?.kq_show_tagline,
     // Without a section key there is nothing to validate the stored keys
     // against, so the safe reading is "nothing enabled" — matching the default.

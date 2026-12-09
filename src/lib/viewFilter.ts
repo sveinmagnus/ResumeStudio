@@ -357,7 +357,7 @@ function sectionTabCols(renderKey: string, items: readonly unknown[], ctx: Rende
 function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
   return {
     locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
-    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label,
+    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label, duration: ctx.style.duration,
     ...(detail ? { detail } : {}),
     kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
     fullParts: ctx.style.full_parts ?? undefined,

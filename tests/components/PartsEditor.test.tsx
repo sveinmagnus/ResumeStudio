@@ -8,6 +8,19 @@ import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/vie
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
 import type { SectionStyle } from '../../src/types'
 
+/** The option menu button whose accessible name starts with `name` (then ": <current>"). */
+const menu = (name: string | RegExp) => screen.getByRole('button', {
+  name: typeof name === 'string' ? (n: string) => n.startsWith(`${name}:`) : name,
+})
+
+/** Open that menu and choose the option with `value`. */
+async function pick(name: string | RegExp, value: string) {
+  await userEvent.click(menu(name))
+  const item = screen.getAllByRole('menuitemradio').find((el) => el.getAttribute('data-value') === value)
+  if (!item) throw new Error(`no option ${JSON.stringify(value)} in ${String(name)}`)
+  await userEvent.click(item)
+}
+
 function setup(renderKey: string, mode: 'full' | 'summary', style: SectionStyle = {}, tabulated = false) {
   const onChange = vi.fn()
   render(
@@ -57,26 +70,24 @@ describe('<PartsEditor>', () => {
 
   it('puts each part’s own option on its row', async () => {
     const { onChange } = setup('projects', 'full')
-    await userEvent.selectOptions(screen.getByLabelText('Dates format'), 'year-only')
+    await pick('Dates format', 'year-only')
     expect(onChange).toHaveBeenLastCalledWith({ date_format: 'year-only' })
-    await userEvent.selectOptions(screen.getByLabelText('Roles separator'), ' / ')
+    await pick('Roles separator', ' / ')
     expect(onChange).toHaveBeenLastCalledWith({ role_separator: ' / ' })
-    await userEvent.selectOptions(screen.getByLabelText('Skills style'), 'inline')
+    await pick('Skills style', 'inline')
     expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 
   it('chooses the heading separator beside the heading zone, a bullet by default', async () => {
     const { onChange } = setup('projects', 'full')
-    const sel = screen.getByLabelText('Heading separator')
-    expect(sel).toHaveValue('')
-    expect(screen.getByRole('option', { name: 'View default (•)' })).toBeInTheDocument()
-    await userEvent.selectOptions(sel, ' | ')
+    expect(menu('Heading separator')).toHaveAccessibleName('Heading separator: View default (•)')
+    await pick('Heading separator', ' | ')
     expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' | ' })
   })
 
   it('offers the heading separator on a summary line too, but not where the section draws none', () => {
     setup('projects', 'summary')
-    expect(screen.getByLabelText(/^Line 1 .* separator$/)).toBeInTheDocument()
+    expect(menu(/^Line 1 .* separator:/)).toBeInTheDocument()
   })
 
   it('offers no heading separator on a quote or a showcase line', () => {
@@ -136,25 +147,24 @@ describe('<DefaultPartsEditor>', () => {
   it('offers a view-wide heading separator', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    await userEvent.selectOptions(screen.getByLabelText('Heading separator'), ' – ')
+    await pick('Heading separator', ' – ')
     expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' – ' })
   })
 
   it('offers a view-wide role separator on the Sub-title row', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    const sel = screen.getByLabelText(/^Sub-title .* separator$/)
-    expect(sel).toHaveValue('')
-    await userEvent.selectOptions(sel, ' / ')
+    expect(menu(/^Sub-title .* separator: App default$/)).toBeInTheDocument()
+    await pick(/^Sub-title .* separator:/, ' / ')
     expect(onChange).toHaveBeenLastCalledWith({ role_separator: ' / ' })
   })
 
   it('keeps the view-wide date format and skill style on their rows', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    await userEvent.selectOptions(screen.getByLabelText('Dates format'), 'year-only')
+    await pick('Dates format', 'year-only')
     expect(onChange).toHaveBeenLastCalledWith({ date_format: 'year-only' })
-    await userEvent.selectOptions(screen.getByLabelText('Skills style'), 'inline')
+    await pick('Skills style', 'inline')
     expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 })
@@ -162,15 +172,15 @@ describe('<DefaultPartsEditor>', () => {
 describe('<PartsEditor> — wording options', () => {
   it('words the team size from a preset or the user’s own text', async () => {
     const { onChange } = setup('projects', 'full')
-    await userEvent.selectOptions(screen.getByLabelText('Team size wording'), '{people}')
+    await pick('Team size wording', '{people}')
     expect(onChange).toHaveBeenLastCalledWith({ team_format: '{people}' })
-    await userEvent.selectOptions(screen.getByLabelText('Team size wording'), 'custom')
+    await pick('Team size wording', 'custom')
     expect(onChange).toHaveBeenLastCalledWith({ team_format: '{n} konsulenter' })
   })
 
   it('words an ongoing end date on the Dates row', async () => {
     const { onChange } = setup('projects', 'full')
-    await userEvent.selectOptions(screen.getByLabelText('Dates ongoing'), '{today}')
+    await pick('Dates ongoing', '{today}')
     expect(onChange).toHaveBeenLastCalledWith({ ongoing_label: '{today}' })
   })
 
@@ -184,7 +194,7 @@ describe('<DefaultPartsEditor> — ongoing wording', () => {
   it('sets the view-wide ongoing wording on the Dates role', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    await userEvent.selectOptions(screen.getByLabelText('Dates ongoing'), '{open}')
+    await pick('Dates ongoing', '{open}')
     expect(onChange).toHaveBeenLastCalledWith({ ongoing_label: '{open}' })
   })
 })
@@ -193,9 +203,9 @@ describe('<PartsEditor> — country', () => {
   it('offers the employment country, and printing it only outside the home country', async () => {
     const { onChange } = setup('work_experiences', 'full')
     expect(screen.getByRole('button', { name: 'Hide Country' })).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.selectOptions(screen.getByLabelText('Country shown'), 'foreign')
+    await pick('Country shown', 'foreign')
     expect(onChange).toHaveBeenLastCalledWith({ country_display: 'foreign' })
-    await userEvent.selectOptions(screen.getByLabelText('Country shown'), '')
+    await pick('Country shown', '')
     expect(onChange).toHaveBeenLastCalledWith({ country_display: undefined })
   })
 })
@@ -238,5 +248,20 @@ describe('<PartsEditor> — tab stops', () => {
   it('offers none in the view-wide default list', () => {
     render(<DefaultPartsEditor mode="summary" style={DEFAULT_VIEW_STYLE} onChange={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /^Tab stop after/ })).toBeNull()
+  })
+})
+
+describe('<PartsEditor> — duration after dates', () => {
+  it('chooses a duration style on the Dates row', async () => {
+    const { onChange } = setup('projects', 'full')
+    await pick('Dates duration', 'mid')
+    expect(onChange).toHaveBeenLastCalledWith({ duration: 'mid' })
+  })
+
+  it('sets the view-wide duration on the Dates role', async () => {
+    const onChange = vi.fn()
+    render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await pick('Dates duration', 'compact')
+    expect(onChange).toHaveBeenLastCalledWith({ duration: 'compact' })
   })
 })

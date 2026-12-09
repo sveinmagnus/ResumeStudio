@@ -226,7 +226,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
     const cctx: CatalogCtx = {
       locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
-      extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
+      extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
       kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
       fullParts: resolved.full_parts ?? undefined,
       summaryParts: resolved.summary_parts ?? undefined,

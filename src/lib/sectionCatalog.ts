@@ -22,6 +22,7 @@ import { publicationTypeLabel } from './publicationTypes'
 import { positionTypeLabel } from './positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from './locales'
 import { xs, xt, teamText, ongoingText } from './exportStrings'
+import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from './cefr'
 import { isNoCountry, isMultinational } from './countries'
 import { exportHref, displayUrl } from './safeUrl'
@@ -74,6 +75,8 @@ export interface CatalogCtx {
   teamFormat?: string
   /** Ongoing-end wording (viewStyle.normalizeOngoingLabel). Absent → "Present". */
   ongoing?: string
+  /** Duration written after a date range (lib/duration). Absent → none. */
+  duration?: DurationStyle
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
   kq?: { tagline: boolean; short: boolean; long: boolean }
@@ -261,8 +264,11 @@ export interface SectionDescriptor {
 const ls = (it: AnyItem, field: string, locale: string): string =>
   resolve(it[field] as LocalizedString | undefined, locale)
 
-const range = (it: AnyItem, ctx: CatalogCtx): string =>
-  ctx.hideDates ? '' : fmtRange(it.start as YM, it.end as YM, ctx.dateFormat, ctx.locale, ongoingText(ctx.ongoing, ctx.locale))
+const range = (it: AnyItem, ctx: CatalogCtx): string => {
+  if (ctx.hideDates) return ''
+  const r = fmtRange(it.start as YM, it.end as YM, ctx.dateFormat, ctx.locale, ongoingText(ctx.ongoing, ctx.locale))
+  return r ? r + durationSuffix(it.start, it.end, ctx.duration, ctx.locale) : ''
+}
 
 const dateAt = (it: AnyItem, field: string, ctx: CatalogCtx): string =>
   ctx.hideDates ? '' : fmtDate(it[field] as YM, ctx.dateFormat, ctx.locale)
@@ -272,7 +278,9 @@ const rangeParts = (it: AnyItem, ctx: CatalogCtx): { start: string; end: string 
   if (ctx.hideDates) return { start: '', end: '' }
   const start = fmtDate(it.start as YM, ctx.dateFormat, ctx.locale)
   const end = it.end ? fmtDate(it.end as YM, ctx.dateFormat, ctx.locale) : (start ? ongoingText(ctx.ongoing, ctx.locale) : '')
-  return { start, end }
+  // In columns the duration closes the range, after the end date.
+  const dur = durationSuffix(it.start, it.end, ctx.duration, ctx.locale)
+  return { start, end: end && dur ? `${end}${dur}` : end || dur.trim() }
 }
 
 const rawRange = (it: AnyItem): string => fmtRange(it.start as YM, it.end as YM)

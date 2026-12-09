@@ -814,6 +814,10 @@ export interface ViewStyle {
    *  '{today}', '{ongoing}', '{open}', or the user's own text). A section's own
    *  choice wins. Untrusted: normalised at the render boundary. */
   ongoing_label?: string
+  /** View-wide default: write each dated item's duration after its dates —
+   *  'compact' (3y 2m), 'mid' (3 yrs 2 mths) or 'full'; absent = none. A
+   *  section's own setting wins. Untrusted: normalised at the render boundary. */
+  duration?: string
   /** View-wide default separator between a project's roles (default ', ');
    *  a section's own choice wins. Untrusted: normalised at the render boundary. */
   role_separator?: string
@@ -875,6 +879,8 @@ export interface SectionStyle {
   team_format?: string
   /** This section's wording of an ongoing end date (see ViewStyle.ongoing_label). */
   ongoing_label?: string
+  /** This section's duration after dates (see ViewStyle.duration); 'off' overrides a view default. */
+  duration?: string
   /** When an item's country prints: 'always' (default) or only when it is
    *  not the home country ('foreign'). Untrusted: normalised at the boundary. */
   country_display?: 'always' | 'foreign'

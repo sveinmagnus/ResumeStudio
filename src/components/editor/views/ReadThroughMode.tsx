@@ -125,7 +125,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
               if (!desc) return null
               const cctx: CatalogCtx = {
                 locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
-                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label,
+                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
                 kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
                 fullParts: resolved.full_parts ?? undefined,
                 summaryParts: resolved.summary_parts ?? undefined,
