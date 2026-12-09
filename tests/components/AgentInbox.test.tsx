@@ -92,6 +92,35 @@ describe('<AgentInbox>', () => {
     expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built it.</p>' })
   })
 
+  it('accepts one item whole, leaving another item\u2019s changes from the same call waiting', async () => {
+    const cs = pending()
+    cs.entries.push({ op: 'set_text', label: 'Fill Description (en) — Beta', why: '', cls: 'add', state: 'pending',
+      patches: [{ kind: 'set_text', section: 'projects', itemId: 'p2', field: 'long_description', locale: 'en', before: '', after: '<p>Beta</p>' }] })
+    seed([cs])
+    const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})
+    render(<AgentInbox onClose={() => {}} />)
+    const beta = screen.getByRole('region', { name: /Beta/ })
+    await userEvent.click(within(beta).getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [], rejected: [3], stale: [] }))
+  })
+
+  it('asks before accepting everything when that rewrites the person\u2019s text', async () => {
+    seed([pending()])
+    const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Accept all/ }))
+    await resolveConfirm('cancel')
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('shows an item\u2019s languages together, the primary one first', () => {
+    useStore.setState({ primaryLocale: 'no', secondaryLocale: 'en' })
+    seed([pending()])
+    render(<AgentInbox onClose={() => {}} />)
+    const boxes = screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))
+    expect(boxes.slice(0, 2)).toEqual(['Apply: Fill Description (no) — Acme', 'Apply: Rewrite Description (en) — Acme'])
+  })
+
   it('offers no decisions on a resume the person may only read', () => {
     seed([pending()], false)
     render(<AgentInbox onClose={() => {}} />)
