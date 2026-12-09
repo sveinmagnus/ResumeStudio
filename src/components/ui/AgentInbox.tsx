@@ -1,21 +1,30 @@
-import { useMemo, useState } from 'react'
-import { Bot, X, Check, RotateCcw, Loader2, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bot, X, Check, CheckCheck, RotateCcw, Loader2, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
 import { useDialog } from './useDialog'
 import { confirmDialog } from './ConfirmDialog'
 import { useStore } from '../../store/useStore'
 import { useAgentInbox } from '../../store/useAgentInbox'
 import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agentApi'
-import { acceptEntries, revertEntries, entryPreview, isPending, isRemoval, isUnreviewed } from '../../lib/agentInbox'
+import {
+  revertEntries, entryPreview, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
+  entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef,
+} from '../../lib/agentInbox'
+import { SECTIONS } from '../../lib/sections'
+import { LOCALE_LABELS } from '../../lib/locales'
 import { fmtRelativeTime } from '../../lib/locales'
 
 /**
  * The person's side of an external agent's work on this resume.
  *
  * Proposals wait here; nothing an agent proposed is in the resume until it is
- * ticked and applied. Replacements and removals are never pre-ticked — a
- * person reads each one — while additions are, since adding is the thing the
- * agent was asked to do. Applying goes through `replaceData`, so the whole batch
- * is one undo step and saves like any other edit.
+ * accepted. They are grouped by the ITEM they touch, across every changeset the
+ * agent sent, with each field's languages side by side in reading order — a
+ * person decides per item, not per agent call. Each item accepts or rejects as a
+ * whole, everything does at once, and ticks pick single changes. Replacements
+ * and removals are never pre-ticked — a person reads each one — while additions
+ * are, since adding is the thing the agent was asked to do. Applying goes
+ * through `replaceData`, so one decision is one undo step and saves like any
+ * other edit. A change nobody decided stays waiting.
  *
  * Applied-but-unreviewed additions (an apply-tier agent) are listed too, with
  * "Looks right" and "Revert". Revert is compare-and-swap: anything edited since
@@ -31,7 +40,36 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
 
   const changesets = useMemo(() => inbox?.changesets ?? [], [inbox])
+  const primary = useStore((s) => s.primaryLocale)
+  const secondary = useStore((s) => s.secondaryLocale)
+  const supported = useStore((s) => s.data.resume?.supported_locales)
   const pending = changesets.filter(isPending)
+  const groups = useMemo(
+    () => groupPending(changesets, localeOrder(primary, secondary, supported ?? [])),
+    [changesets, primary, secondary, supported],
+  )
+  const allRefs = useMemo(() => groups.flatMap(groupRefs), [groups])
+  // Ticks per waiting entry. Additions start ticked; a change the person has
+  // not seen before gets its default once, so a refresh keeps their choices.
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const seen = useRef(new Set<string>())
+  useEffect(() => {
+    const fresh = allRefs.filter((r) => !seen.current.has(refKey(r)))
+    if (!fresh.length) return
+    for (const r of fresh) seen.current.add(refKey(r))
+    setTicked((t) => {
+      const n = new Set(t)
+      for (const r of fresh) if (r.entry.cls === 'add') n.add(refKey(r))
+      return n
+    })
+  }, [allRefs])
+  const toggle = (r: PendingRef) => setTicked((t) => {
+    const n = new Set(t)
+    const k = refKey(r)
+    if (n.has(k)) n.delete(k)
+    else n.add(k)
+    return n
+  })
   const unreviewed = changesets.filter(isUnreviewed)
   const history = changesets.filter((c) => !isPending(c) && !isUnreviewed(c)).slice(0, 15)
   const canAct = !!inbox?.can_write && !readOnly
@@ -49,21 +87,41 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const accept = (cs: Changeset, ticked: number[]) => run(cs.id, async () => {
+  /**
+   * Accept and reject waiting changes, however many changesets they come from:
+   * the accepted ones land in the resume as ONE store change, and each
+   * changeset is told only about its own entries.
+   */
+  const decide = (key: string, accept: PendingRef[], reject: PendingRef[]) => run(key, async () => {
     const { data, replaceData } = useStore.getState()
-    const r = acceptEntries(data, cs, ticked)
-    if (r.applied.length) replaceData(r.data)
-    const rejected = cs.entries.map((_, i) => i).filter((i) => !ticked.includes(i))
-    await agentApi.resolve(cs.id, { accepted: r.applied, rejected, stale: r.stale })
-    const parts = [`Applied ${r.applied.length} of ${cs.entries.length}.`]
-    if (r.stale.length) parts.push(`${r.stale.length} skipped — the text changed since the agent read it.`)
+    const r = decideAcross(data, accept, reject)
+    if (r.decisions.some((d) => d.accepted.length)) replaceData(r.data)
+    for (const d of r.decisions) {
+      await agentApi.resolve(d.cs.id, { accepted: d.accepted, rejected: d.rejected, stale: d.stale })
+    }
+    const applied = r.decisions.reduce((n, d) => n + d.accepted.length, 0)
+    const stale = r.decisions.reduce((n, d) => n + d.stale.length, 0)
+    const parts: string[] = []
+    if (accept.length) parts.push(`Applied ${applied} of ${accept.length}.`)
+    if (stale) parts.push(`${stale} skipped — the text changed since the agent read it.`)
+    if (reject.length) parts.push(`Rejected ${reject.length}; the agent will see that.`)
     return parts.join(' ')
   })
 
-  const rejectAll = (cs: Changeset) => run(cs.id, async () => {
-    await agentApi.resolve(cs.id, { accepted: [], rejected: cs.entries.map((_, i) => i), stale: [] })
-    return 'Rejected. The agent will see that it was declined.'
-  })
+  const replacing = (refs: PendingRef[]) => refs.filter((r) => r.entry.cls !== 'add').length
+  const acceptAll = async () => {
+    const n = replacing(allRefs)
+    if (n) {
+      const ok = await confirmDialog({
+        title: `Accept all ${allRefs.length} changes?`,
+        message: `${n} of them ${n === 1 ? 'rewrites or removes' : 'rewrite or remove'} text you wrote. You can undo the whole batch with Ctrl+Z.`,
+        confirmLabel: 'Accept all',
+      })
+      if (!ok) return
+    }
+    await decide('all', allRefs, [])
+  }
+  const tickedRefs = allRefs.filter((r) => ticked.has(refKey(r)))
 
   const revert = (cs: Changeset) => run(cs.id, async () => {
     const ok = await confirmDialog({
@@ -128,10 +186,31 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
             <div className="ai-state">Nothing waiting. Proposals from your AI tools appear here.</div>
           )}
 
-          {pending.length > 0 && <h3 className="ai-h">Waiting for your decision</h3>}
-          {pending.map((cs) => (
-            <PendingCard key={cs.id} cs={cs} canAct={canAct} busy={busy === cs.id}
-              onAccept={(t) => void accept(cs, t)} onReject={() => void rejectAll(cs)} />
+          {pending.length > 0 && groups.length > 0 && (
+            <div className="ai-bar">
+              <h3 className="ai-h">
+                Waiting for your decision — {allRefs.length} {allRefs.length === 1 ? 'change' : 'changes'} to {groups.length} {groups.length === 1 ? 'item' : 'items'}
+              </h3>
+              {canAct && (
+                <div className="ai-actions">
+                  <button className="ai-btn" onClick={() => void acceptAll()} disabled={busy !== null}>
+                    {busy === 'all' ? <Loader2 size={13} className="ai-spin" /> : <CheckCheck size={13} />} Accept all
+                  </button>
+                  <button className="ai-btn ai-btn-quiet" onClick={() => void decide('none', [], allRefs)} disabled={busy !== null}>
+                    Reject all
+                  </button>
+                  <button className="ai-btn ai-btn-quiet" onClick={() => void decide('ticked', tickedRefs, [])}
+                    disabled={busy !== null || tickedRefs.length === 0}>
+                    <Check size={13} /> Apply {tickedRefs.length} selected
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {groups.map((g) => (
+            <ItemCard key={g.key} g={g} canAct={canAct} busy={busy} ticked={ticked} onToggle={toggle}
+              onAccept={() => void decide(g.key, groupRefs(g), [])}
+              onReject={() => void decide(g.key, [], groupRefs(g))} />
           ))}
 
           {unreviewed.length > 0 && <h3 className="ai-h">Added by agents — not yet reviewed</h3>}
@@ -217,13 +296,35 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
         .ai-tag.is-add { background: var(--ok-wash); color: var(--ok-ink); }
         .ai-tag.is-replace { background: var(--accent-wash); color: var(--accent); }
         .ai-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .ai-bar { display: flex; flex-direction: column; gap: 2px; }
+        .ai-bar .ai-actions { margin-top: 4px; }
+        .ai-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        .ai-item-title { font-size: 14px; font-weight: 600; color: var(--ink); flex: 1 1 12rem; min-width: 0; }
+        .ai-section { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+          color: var(--ink-soft); background: var(--paper-sunken); padding: 1px 7px; border-radius: 8px; }
+        .ai-item-head .ai-actions { margin-top: 0; }
+        .ai-item-head .ai-btn { padding: 5px 10px; font-size: 12.5px; }
+        .ai-field { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+        .ai-field:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+        .ai-field-head { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+        .ai-field.is-removal .ai-field-head { color: var(--err-ink); }
+        .ai-langs { display: flex; flex-direction: column; gap: 8px; }
+        .ai-lang { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: start; }
+        .ai-lang-name { font-size: 12px; font-weight: 700; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+        .ai-lang-body { grid-column: 2; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .ai-box { font-size: 12.5px; line-height: 1.5; padding: 6px 9px; border-radius: var(--r-sm);
+          white-space: pre-wrap; word-break: break-word; }
+        .ai-box-k { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+        .ai-box.is-now { background: var(--paper-sunken); color: var(--ink-soft); }
+        .ai-box.is-new { background: var(--paper-raised); color: var(--ink); border-left: 3px solid var(--accent); }
+        .ai-box.is-gone { background: var(--err-wash); color: var(--err-ink); }
         .ai-btn {
           display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
           background: var(--accent); color: #fff; border-radius: var(--r-sm); font-size: 13px; font-weight: 600;
           transition: background .13s;
         }
         .ai-btn:hover:not(:disabled) { background: var(--accent-bright); }
-        .ai-btn:disabled { opacity: .55; cursor: default; }
+        .ai-btn:disabled { background: var(--line-strong); color: var(--ink-soft); cursor: default; }
         .ai-btn-quiet { background: var(--paper-raised); color: var(--ink); border: 1px solid var(--line-strong); }
         .ai-btn-quiet:hover:not(:disabled) { background: var(--paper-sunken); }
         .ai-history summary { cursor: pointer; font-size: 13px; color: var(--ink-soft); }
@@ -269,41 +370,84 @@ function EntryRow({ e, control }: { e: ChangesetEntry; control?: React.ReactNode
   )
 }
 
-function PendingCard({ cs, canAct, busy, onAccept, onReject }: {
-  cs: Changeset
+function sectionLabel(key: string | null): string {
+  if (!key) return 'View'
+  return SECTIONS.find((x) => x.key === key)?.label ?? key.replace(/_/g, ' ')
+}
+
+/** One waiting change to an item, in one language or none. */
+function LangChange({ r, canAct, checked, onToggle }: {
+  r: PendingRef
   canAct: boolean
-  busy: boolean
-  onAccept: (ticked: number[]) => void
+  checked: boolean
+  onToggle: () => void
+}) {
+  const e = r.entry
+  const locale = entryLocale(e)
+  const lang = locale ? LOCALE_LABELS[locale] : undefined
+  const p = entryPreview(e)
+  const removal = isRemoval(e)
+  return (
+    <div className="ai-lang">
+      <span className="ai-lang-name">
+        {canAct && <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Apply: ${e.label}`} />}
+        {locale && <>{lang?.flag} {lang?.name ?? locale}</>}
+        <span className={`ai-tag is-${e.cls}`}>{removal ? 'removes' : e.cls === 'add' ? 'adds' : 'replaces'}</span>
+      </span>
+      <div className="ai-lang-body">
+        {e.why && <span className="ai-why">{e.why}</span>}
+        {p.before && (
+          <div className={`ai-box ${removal ? 'is-gone' : 'is-now'}`}>
+            <span className="ai-box-k">{removal ? 'Removed' : 'Now'}</span>{p.before}
+          </div>
+        )}
+        {p.after && (
+          <div className="ai-box is-new"><span className="ai-box-k">New</span>{p.after}</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Every waiting change to one item: accept or reject it whole, or tick single changes. */
+function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject }: {
+  g: ItemGroup
+  canAct: boolean
+  busy: string | null
+  ticked: ReadonlySet<string>
+  onToggle: (r: PendingRef) => void
+  onAccept: () => void
   onReject: () => void
 }) {
-  // Additions start ticked; anything that replaces or removes starts unticked.
-  const [ticked, setTicked] = useState<Set<number>>(
-    () => new Set(cs.entries.map((e, i) => (e.cls === 'add' ? i : -1)).filter((i) => i >= 0)),
-  )
-  const toggle = (i: number) => setTicked((s) => {
-    const n = new Set(s)
-    if (n.has(i)) n.delete(i)
-    else n.add(i)
-    return n
-  })
+  const n = groupRefs(g).length
   return (
-    <section className="ai-card">
-      <CardHead cs={cs} />
-      <ul className="ai-entries">
-        {cs.entries.map((e, i) => (
-          <EntryRow key={i} e={e} control={canAct ? (
-            <input type="checkbox" checked={ticked.has(i)} onChange={() => toggle(i)} aria-label={`Apply: ${e.label}`} />
-          ) : undefined} />
-        ))}
-      </ul>
-      {canAct && (
-        <div className="ai-actions">
-          <button className="ai-btn" onClick={() => onAccept([...ticked])} disabled={busy || ticked.size === 0}>
-            {busy ? <Loader2 size={13} className="ai-spin" /> : <Check size={13} />} Apply {ticked.size} selected
-          </button>
-          <button className="ai-btn ai-btn-quiet" onClick={onReject} disabled={busy}>Reject all</button>
+    <section className="ai-card" aria-label={`${sectionLabel(g.section)}: ${g.title}`}>
+      <div className="ai-item-head">
+        <span className="ai-section">{sectionLabel(g.section)}</span>
+        <span className="ai-item-title">{g.title}</span>
+        {canAct && (
+          <div className="ai-actions">
+            <button className="ai-btn" onClick={onAccept} disabled={busy !== null}>
+              {busy === g.key ? <Loader2 size={13} className="ai-spin" /> : <Check size={13} />}
+              {n === 1 ? 'Accept' : `Accept ${n}`}
+            </button>
+            <button className="ai-btn ai-btn-quiet" onClick={onReject} disabled={busy !== null}>Reject</button>
+          </div>
+        )}
+      </div>
+      {g.changes.map((f) => (
+        <div key={f.key} className={`ai-field${f.refs.some((r) => isRemoval(r.entry)) ? ' is-removal' : ''}`}>
+          <div className="ai-field-head">
+            {f.refs.some((r) => isRemoval(r.entry)) && <TriangleAlert size={13} aria-hidden="true" />}
+            {f.heading}
+          </div>
+          <div className="ai-langs">
+            {f.refs.map((r) => (
+              <LangChange key={refKey(r)} r={r} canAct={canAct} checked={ticked.has(refKey(r))} onToggle={() => onToggle(r)} />
+            ))}
+          </div>
         </div>
-      )}
+      ))}
     </section>
   )
 }

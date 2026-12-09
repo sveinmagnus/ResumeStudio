@@ -192,9 +192,14 @@ router.put('/resumes/:id/access', (req: Request<{ id: string }>, res: Response):
 })
 
 /**
- * POST /api/agents/changesets/:id/resolve — record the person's decision on a
+ * POST /api/agents/changesets/:id/resolve — record the person's decisions on a
  * pending changeset, after the browser applied the accepted entries.
  * Body: { accepted: number[], rejected: number[], stale: number[] }
+ *
+ * Decisions may be PARTIAL: the inbox groups changes by the item they touch,
+ * so accepting one item decides only that item's entries of a changeset that
+ * also touched others. Entries not named stay pending, and so does the
+ * changeset until every entry is decided. Only a pending entry can be decided.
  */
 router.post('/changesets/:id/resolve', (req: Request<{ id: string }>, res: Response): void => {
   const cs = changesetFor(res, req.params.id, 'write')
@@ -205,22 +210,33 @@ router.post('/changesets/:id/resolve', (req: Request<{ id: string }>, res: Respo
   const rejected = indexList(body.rejected, cs.entries.length)
   const stale = indexList(body.stale, cs.entries.length)
   if (!accepted || !rejected || !stale) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
+  const named = [...accepted, ...rejected, ...stale]
+  if (named.some((i) => cs.entries[i].state !== 'pending')) {
+    res.status(409).json({ error: 'An entry named here was already decided' })
+    return
+  }
   const state = new Map<number, EntryState>()
   for (const i of rejected) state.set(i, 'rejected')
   for (const i of stale) state.set(i, 'stale')
   for (const i of accepted) state.set(i, 'applied')
-  const entries = cs.entries.map((e, i) => ({ ...e, state: state.get(i) ?? 'rejected' }))
-  const nApplied = entries.filter((e) => e.state === 'applied').length
+  const entries = cs.entries.map((e, i) => ({ ...e, state: state.get(i) ?? e.state }))
   const now = new Date().toISOString()
+  if (entries.some((e) => e.state === 'pending')) {
+    getDefaultDb().agents.updateChangeset(cs.id, { entries })
+    res.json({ ok: true, status: 'pending' })
+    return
+  }
+  const nApplied = entries.filter((e) => e.state === 'applied').length
+  const status = nApplied === 0 ? 'rejected' : nApplied === entries.length ? 'applied' : 'partial'
   getDefaultDb().agents.updateChangeset(cs.id, {
     entries,
-    status: nApplied === 0 ? 'rejected' : nApplied === entries.length ? 'applied' : 'partial',
+    status,
     resolved_at: now,
     resolved_by: viewerOf(res).name ?? 'you',
-    // The person just read every accepted entry; nothing here is unreviewed.
+    // The person read every accepted entry; nothing here is unreviewed.
     reviewed_at: now,
   })
-  res.json({ ok: true })
+  res.json({ ok: true, status })
 })
 
 /** POST /api/agents/changesets/:id/review — "looks right" on an applied changeset. */

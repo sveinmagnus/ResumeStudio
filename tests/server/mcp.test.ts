@@ -397,9 +397,9 @@ describe('proposing', () => {
     expect(db.agents.getChangeset(id)!.status).toBe('withdrawn')
   })
 
-  it('stops accepting proposals while 20 wait for review', async () => {
+  it('stops accepting proposals while 50 wait for review', async () => {
     const t = mint(kari)
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 50; i++) {
       const [ok] = await call(t, 'propose_changes', { resume_id: karis, summary: `batch ${i}`, ops: [{ op: 'add_highlight', item_id: 'p1', text: `h${i}` }] })
       expect(ok).toBe(true)
     }

@@ -26,7 +26,7 @@ import { applyPatches, createdIds, type Patch } from './patches.js'
 type Rec = Record<string, unknown>
 
 export const MAX_OPS_PER_CALL = 50
-export const MAX_PENDING_CHANGESETS = 20
+export const MAX_PENDING_CHANGESETS = 50
 export const MAX_OPS_PER_DAY = 500
 
 export type SubmitMode = 'propose' | 'apply'

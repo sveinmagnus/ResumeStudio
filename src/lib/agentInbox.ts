@@ -149,3 +149,179 @@ export function revertEntries(
     stale: r.stale.map((k) => order[k]),
   }
 }
+
+// ─── Waiting changes, grouped by the item they touch ─────────────────────────
+//
+// An agent sends changesets in the order it worked, and one call can touch
+// several items and several languages of one field, each as its own entry. Read
+// as sent, the inbox interleaved them: an item's Norwegian rewrite three rows
+// from its English one, another item between. A person decides per ITEM, so the
+// inbox shows one group per item — across every changeset — with each field's
+// languages side by side in a fixed order: primary, secondary, then the rest.
+
+/** One waiting entry and where it lives, so a decision can be recorded. */
+export interface PendingRef {
+  cs: Changeset
+  index: number
+  entry: ChangesetEntry
+}
+
+/** One field of one item (all its languages), or one non-text change. */
+export interface FieldChange {
+  key: string
+  /** What happens, without the item's name or the language ("Rewrite Description"). */
+  heading: string
+  refs: PendingRef[]
+}
+
+/** Every waiting change to one item (or to one new item, or one view). */
+export interface ItemGroup {
+  key: string
+  /** The section the item lives in, for its label; null for a view. */
+  section: string | null
+  /** The item's name as the agent's request named it. */
+  title: string
+  changes: FieldChange[]
+}
+
+/** The language a text entry writes, or null for an entry that is not per-language. */
+export function entryLocale(e: ChangesetEntry): string | null {
+  const p = e.patches[0]
+  return p && p.kind === 'set_text' ? p.locale : null
+}
+
+/** Locales in reading order: the two the person edits in first, then the rest A–Z. */
+export function localeOrder(primary: string, secondary: string | null, locales: readonly string[]): string[] {
+  const lead = [primary, secondary].filter((l): l is string => !!l)
+  return [...lead, ...[...new Set(locales)].filter((l) => !lead.includes(l)).sort()]
+}
+
+/** "Rewrite Description (no, #2) — Acme" → "Rewrite Description #2". */
+export function entryHeading(e: ChangesetEntry): string {
+  const head = e.label.split(' — ')[0]
+  const locale = entryLocale(e)
+  if (!locale) return head.split(': ')[0]
+  const plain = ` (${locale})`
+  if (head.endsWith(plain)) return head.slice(0, -plain.length)
+  // A list entry's language is written with its position: " (no, #2)".
+  const at = head.lastIndexOf(` (${locale}, #`)
+  if (at >= 0 && head.endsWith(')')) return `${head.slice(0, at)} ${head.slice(at + locale.length + 4, -1)}`
+  return head
+}
+
+function groupOf(cs: Changeset, index: number, e: ChangesetEntry): { key: string; section: string | null; title: string } {
+  const p = e.patches[0]
+  const after = e.label.split(' — ').slice(1).join(' — ')
+  if (!p) return { key: `entry:${cs.id}:${index}`, section: null, title: e.label }
+  switch (p.kind) {
+    case 'insert_item':
+      // A new item has no id the resume knows yet: it is its own group.
+      return { key: `new:${cs.id}:${index}`, section: p.section, title: e.label }
+    case 'insert_view':
+      return { key: `new-view:${cs.id}:${index}`, section: null, title: e.label }
+    case 'update_view':
+    case 'remove_view':
+      return { key: `view:${p.viewId}`, section: null, title: e.label }
+    default:
+      // "Rewrite Description (en) — Acme" names the item after the dash;
+      // "Remove projects: Acme" after the colon.
+      return {
+        key: `${p.section}:${p.itemId}`,
+        section: p.section,
+        title: after || e.label.split(': ').slice(1).join(': ') || e.label,
+      }
+  }
+}
+
+function fieldKey(e: ChangesetEntry, cs: Changeset, index: number): string {
+  const p = e.patches[0]
+  if (p && p.kind === 'set_text') return `text:${p.field}:${p.index ?? ''}`
+  return `entry:${cs.id}:${index}`
+}
+
+/**
+ * The waiting entries of every pending changeset, grouped by item, each item's
+ * text changes merged per field with their languages in `order`. Groups and
+ * fields keep the order the agent first touched them in; a field's languages
+ * follow `order`, unknown ones last.
+ */
+export function groupPending(list: readonly Changeset[], order: readonly string[]): ItemGroup[] {
+  const groups = new Map<string, ItemGroup & { fields: Map<string, FieldChange> }>()
+  const oldestFirst = [...list].filter(isPending).sort((a, b) => a.created_at.localeCompare(b.created_at))
+  for (const cs of oldestFirst) {
+    cs.entries.forEach((entry, index) => {
+      if (entry.state !== 'pending') return
+      const g = groupOf(cs, index, entry)
+      let group = groups.get(g.key)
+      if (!group) {
+        group = { ...g, changes: [], fields: new Map() }
+        groups.set(g.key, group)
+      }
+      const fk = fieldKey(entry, cs, index)
+      let field = group.fields.get(fk)
+      if (!field) {
+        field = { key: fk, heading: entryHeading(entry), refs: [] }
+        group.fields.set(fk, field)
+        group.changes.push(field)
+      }
+      field.refs.push({ cs, index, entry })
+    })
+  }
+  const rank = (ref: PendingRef) => {
+    const l = entryLocale(ref.entry)
+    const i = l ? order.indexOf(l) : -1
+    return i < 0 ? order.length : i
+  }
+  return [...groups.values()].map(({ fields: _fields, ...g }) => ({
+    ...g,
+    changes: g.changes.map((f) => ({ ...f, refs: [...f.refs].sort((a, b) => rank(a) - rank(b)) })),
+  }))
+}
+
+/** Every ref of a group, in display order. */
+export function groupRefs(g: ItemGroup): PendingRef[] {
+  return g.changes.flatMap((f) => f.refs)
+}
+
+/** A stable id for one waiting entry, for ticks and decisions. */
+export function refKey(r: PendingRef): string {
+  return `${r.cs.id}#${r.index}`
+}
+
+/** What a decision across several changesets does, per changeset. */
+export interface Decision {
+  cs: Changeset
+  accepted: number[]
+  rejected: number[]
+  stale: number[]
+}
+
+/**
+ * Accept `accept` and reject `reject`, across however many changesets they come
+ * from: the accepted entries are applied to `data` changeset by changeset (one
+ * result, so the caller makes it ONE undo step), and each changeset gets the
+ * decisions that belong to it — nothing about entries it was not asked about.
+ */
+export function decideAcross(
+  data: ResumeStore,
+  accept: readonly PendingRef[],
+  reject: readonly PendingRef[],
+): { data: ResumeStore; decisions: Decision[] } {
+  const byCs = new Map<string, { cs: Changeset; accept: number[]; reject: number[] }>()
+  const slot = (r: PendingRef) => {
+    let d = byCs.get(r.cs.id)
+    if (!d) { d = { cs: r.cs, accept: [], reject: [] }; byCs.set(r.cs.id, d) }
+    return d
+  }
+  for (const r of accept) slot(r).accept.push(r.index)
+  for (const r of reject) slot(r).reject.push(r.index)
+  let next = data
+  const decisions: Decision[] = []
+  for (const d of byCs.values()) {
+    const r = d.accept.length ? acceptEntries(next, d.cs, d.accept) : { data: next, applied: [], stale: [] }
+    next = r.data
+    const asc = (xs: readonly number[]) => [...xs].sort((a, b) => a - b)
+    decisions.push({ cs: d.cs, accepted: asc(r.applied), rejected: asc(d.reject), stale: asc(r.stale) })
+  }
+  return { data: next, decisions }
+}

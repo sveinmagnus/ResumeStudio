@@ -417,11 +417,16 @@ export const TOOLS: readonly ToolDef[] = [
       // Another token's changeset, or one on a resume out of reach, answers as absent.
       if (!cs || cs.token_id !== g.tokenId || !ctx.db.getResume(ctx.viewer, cs.resume_id)) throw new ToolError('changeset not found')
       if (cs.status !== 'pending') throw new ToolError(`changeset is ${cs.status}, not pending`)
+      // Only what the person has not decided yet is taken back: an entry they
+      // already accepted is in the resume, and the record must keep saying so.
+      const entries = cs.entries.map((e) => (e.state === 'pending' ? { ...e, state: 'rejected' as const } : e))
+      const kept = entries.some((e) => e.state === 'applied')
       ctx.db.agents.updateChangeset(cs.id, {
-        status: 'withdrawn',
+        status: kept ? 'partial' : 'withdrawn',
         resolved_at: new Date().toISOString(),
         resolved_by: `${g.tokenName} (agent)`,
-        entries: cs.entries.map((e) => ({ ...e, state: 'rejected' })),
+        entries,
+        ...(kept ? { reviewed_at: new Date().toISOString() } : {}),
       })
       ctx.db.agents.audit({ token_id: g.tokenId, resume_id: cs.resume_id, tool: 'withdraw_changeset', outcome: 'ok', ops: 0, detail: cs.id })
       return { withdrawn: cs.id }

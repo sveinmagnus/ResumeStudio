@@ -1707,7 +1707,7 @@ nothing.
 
 A runaway loop SUCCEEDS, so failure-counted limiters never see it: 120 calls per
 token per minute, 50 ops per call, 500 ops per day, and no new proposals while
-20 wait for review. Every call, reads included, goes in `agent_audit` (ids,
+50 wait for review. Every call, reads included, goes in `agent_audit` (ids,
 tool names, counts — never CV text), kept 90 days, shown per token in Settings.
 
 ### The mirrors

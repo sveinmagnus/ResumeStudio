@@ -61,7 +61,7 @@ describe('<AgentInbox>', () => {
     render(<AgentInbox onClose={() => {}} />)
     await userEvent.click(screen.getByRole('checkbox', { name: /Apply: Rewrite Description/ }))
     await userEvent.click(screen.getByRole('button', { name: /Apply 2 selected/ }))
-    await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [0, 1], rejected: [2], stale: [] }))
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [0, 1], rejected: [], stale: [] }))
     expect(useStore.getState().mutationCount).toBe(before + 1)
     expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built the whole thing.</p>', no: '<p>Bygde det.</p>' })
     expect(useStore.getState().data.projects).toHaveLength(1)
