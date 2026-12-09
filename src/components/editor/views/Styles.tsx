@@ -513,6 +513,16 @@ export function Styles() {
 
       /* ── Item list ── */
       .rv-item-list { display: flex; flex-direction: column; gap: 1px; margin-top: 10px; }
+      /* "Custom (this view)": the rows drag into the view's own order. */
+      .rv-order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        font-size: 12px; color: var(--ink-soft); margin: 2px 0 6px; }
+      .rv-link { color: var(--accent); font-size: 12px; text-decoration: underline; background: none; border: none; padding: 0; cursor: pointer; }
+      .rv-order-row { display: flex; align-items: center; gap: 4px; background: var(--paper-raised); }
+      .rv-order-row.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
+      .rv-order-row > .rv-item-row { flex: 1; min-width: 0; }
+      .rv-order-grip { display: grid; place-items: center; width: 22px; height: 26px; cursor: grab;
+        color: var(--ink-faint); background: none; border: none; padding: 0; touch-action: none; flex-shrink: 0; }
+      .rv-order-grip:hover { color: var(--accent); }
       .rv-item-row {
         display: flex; align-items: center; gap: 10px; padding: 5px 8px;
         border-radius: var(--r-sm); cursor: pointer; transition: background .1s;

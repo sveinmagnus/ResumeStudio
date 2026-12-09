@@ -407,6 +407,8 @@ src/
 │   │     social header label and JSON Resume's network), richText (allowlist;
 │   │   SECURITY-CRITICAL), image (canvas downscale; rejects SVG), sectionSort,
 │   │   viewItemSelect (editor type Filter + view item selection), pageFit,
+│   │   viewOrder ("Custom (this view)": a view section's own item order —
+│   │     ids on the ViewSection, new items placed by master neighbour),
 │   │   pageBreaks (section "start on a new page" + the spill fit: tightens the
 │   │     sections before a break, spacing only, when they spill a few lines —
 │   │     measured on the real PDF layout, the same steps handed to HTML + Word),
@@ -891,6 +893,20 @@ raster fallback is blank, because an older Word cannot draw a vector glyph and
 a missing icon beats a wrong bitmap), and the ATS text has no chips, so it
 keeps the "Skills:" label the chip drops — pick "Inline list" if a Word file
 headed for an ATS needs that label too.
+
+**A view can order a section its own way (December 2026).** Sort mode
+`'view'` ("Custom (this view)", views only — the editor never offers it)
+reads `ViewSection.order`, a list of the section's item ids (`lib/viewOrder.ts`).
+The master order (`sort_order`) stays the default every view inherits, and it
+is still needed: Profiles, Key competencies, Languages, References and the
+Showcase have no dates to sort by. The list holds every item, excluded ones
+too, so re-including one restores its place; an item it does not know goes
+right after its nearest master-order neighbour, and a stale id is ignored. It
+is untrusted (`normalizeOrder`), and on a section that cannot be hand-arranged
+(the bundle- or category-ordered ones) `'view'` reads as the master order.
+Arranging a view moves no `sort_order`, so it never renumbers a section the
+way a master drag does. `sectionItems` is the one place it applies, so every
+export follows it.
 
 **Page breaks and the spill fit (December 2026).** A section can start on a new
 page (`SectionStyle.page_break_before`); the text exports have no pages and

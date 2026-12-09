@@ -5,6 +5,8 @@ import { useStore } from '../../../store/useStore'
 import { DualField } from '../../ui/DualField'
 import { SECTIONS } from '../../../lib/sections'
 import { sortItems } from '../../../lib/sectionSort'
+import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/viewOrder'
+import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -219,13 +221,27 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
     })
   }
 
-  const setSectionSort = (key: string, sort: SortMode) => {
+  /**
+   * `seed`: the order on screen when switching to the view's own order, so
+   * arranging starts from what the person was looking at rather than from the
+   * master order. A stored order is kept when switching away, so switching back
+   * restores it.
+   */
+  const setSectionSort = (key: string, sort: SortMode, seed?: string[]) => {
     onUpdate({
       // Drop the field when it's the default so the view stays lean.
-      sections: sections.map((s) =>
-        s.key === key ? { ...s, sort: sort === 'custom' ? undefined : sort } : s
-      ),
+      sections: sections.map((s) => {
+        if (s.key !== key) return s
+        const next = { ...s, sort: sort === 'custom' ? undefined : sort }
+        if (sort === VIEW_ORDER && !s.order?.length && seed?.length) next.order = seed
+        return next
+      }),
     })
+  }
+
+  /** The view's own order for a section's items; undefined goes back to the master order. */
+  const setSectionOrder = (key: string, order: string[] | undefined) => {
+    onUpdate({ sections: sections.map((s) => (s.key === key ? { ...s, order } : s)) })
   }
 
   const setSectionStyle = (key: string, patch: SectionStyle | null) => {
@@ -606,6 +622,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             // Honour the section's chosen sort mode so this list matches the
             // editor's order (and, for date modes, the export order). The
             // Skills Showcase AND the Skill Matrix are toggled by CATEGORY.
+            // In "Custom (this view)" the list shows, and drags into, the view's own order.
+            const ordering = vs.sort === VIEW_ORDER && supportsViewOrder(vs.key)
             const storeItems = (vs.key === 'technology_categories' || vs.key === 'skill_matrix')
               ? skillCategoryList(data).map((c) => ({ id: c.id, name: c.name, disabled: false, starred: false }))
               : vs.key === 'key_competencies'
@@ -616,6 +634,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                     .map((cid) => compById.get(cid))
                     .filter((c): c is (typeof data.key_competencies)[number] => !!c && !c.disabled)
                 })()
+              : ordering
+              ? applyViewOrder(
+                  data[def.storeKey] as unknown as Array<{ id: string; sort_order: number; disabled?: boolean; starred?: boolean }>,
+                  vs.order,
+                )
               : sortItems(
                   vs.key,
                   data[def.storeKey] as unknown as Array<{ id: string; sort_order: number; disabled?: boolean; starred?: boolean }>,
@@ -716,7 +739,10 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                           onReset={() => setSectionStyle(vs.key, null)}
                           hasStyle={hasStyle}
                           sort={vs.sort ?? 'custom'}
-                          onSortChange={(m) => setSectionSort(vs.key, m)}
+                          onSortChange={(m) => setSectionSort(vs.key, m, m === VIEW_ORDER
+                            ? sortItems(vs.key, storeItems as Array<{ id: string; sort_order: number }>,
+                                vs.sort ?? view.style?.sort ?? 'custom', primaryLocale).map((it) => it.id)
+                            : undefined)}
                           viewStyle={viewStyle}
                           alwaysFull={vs.key === 'key_qualifications'}
                         />
@@ -743,12 +769,12 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             const single = isSingleSelectSection(vs.key)
                             const includedIds = storeItems.filter((it) => !view.excluded_item_ids.includes(it.id)).map((it) => it.id)
                             const radioSelected = single ? (includedIds[0] ?? storeItems[0]?.id) : null
-                            return storeItems.map((item) => {
+                            const rows = storeItems.map((item) => {
                             const excluded = view.excluded_item_ids.includes(item.id)
                             const title = getItemTitle(vs.key, item, primaryLocale)
                             const subtitle = getItemSubtitle(vs.key, item, primaryLocale)
                             const checked = single ? item.id === radioSelected : !excluded
-                            return (
+                            const row = (
                               <label key={item.id} className={`rv-item-row ${checked ? '' : 'rv-item-hidden'}`}>
                                 <input
                                   type={single ? 'radio' : 'checkbox'}
@@ -764,7 +790,25 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                                 </span>
                               </label>
                             )
+                            return ordering
+                              ? <ViewOrderRow key={item.id} id={item.id} label={title}>{row}</ViewOrderRow>
+                              : row
                             })
+                            if (!ordering) return rows
+                            const ids = storeItems.map((it) => it.id)
+                            return (
+                              <>
+                                <div className="rv-order-head">
+                                  <span>Drag to arrange this view’s order — the master order is unchanged.</span>
+                                  <button type="button" className="rv-link" onClick={() => setSectionOrder(vs.key, undefined)}>
+                                    Reset to master order
+                                  </button>
+                                </div>
+                                <ViewOrderList ids={ids} onMove={(id, overId) => setSectionOrder(vs.key, moveId(ids, id, overId))}>
+                                  {rows}
+                                </ViewOrderList>
+                              </>
+                            )
                           })()}
                         </div>
                         </>

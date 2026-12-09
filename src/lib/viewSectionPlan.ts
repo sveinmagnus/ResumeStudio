@@ -32,6 +32,7 @@ import type { SectionDef } from './sections'
 import { SECTIONS } from './sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from './sectionSort'
+import { applyViewOrder, supportsViewOrder, VIEW_ORDER } from './viewOrder'
 import { lookup } from './lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from './countries'
 
@@ -142,6 +143,8 @@ export interface PlannedSection extends SectionDef {
   sectionStyle: SectionStyle | undefined
   /** Per-section sort override → view-wide sort → the resume's arranged order. */
   sort: SortMode
+  /** The view's own item order, read when `sort` is 'view' (lib/viewOrder). */
+  order?: unknown
   /** Position in the view's order. */
   sort_order: number
 }
@@ -165,6 +168,7 @@ export function planViewSections(view: ResumeView): PlannedSection[] {
         detail: vs?.detail ?? defaultViewDetail(s.key),
         sectionStyle: vs?.style as SectionStyle | undefined,
         sort: vs?.sort ?? view.style?.sort ?? 'custom',
+        order: vs?.order,
       }
     })
     .filter((s) => s.detail !== 'off')
@@ -191,22 +195,21 @@ export function sectionItems(
   locale: string,
 ): unknown[] {
   if (section.key === 'promoted_projects') {
-    return sortItems(
-      renderKeyFor(section.key),
-      promotedProjectItems(store, view) as Array<{ id: string; sort_order: number }>,
-      section.sort,
-      locale,
-    )
+    const promoted = promotedProjectItems(store, view) as Array<{ id: string; sort_order: number }>
+    return section.sort === VIEW_ORDER
+      ? applyViewOrder(promoted, section.order)
+      : sortItems(renderKeyFor(section.key), promoted, section.sort, locale)
   }
   // The Skills Showcase arrives pre-grouped by category — that IS its order.
   if (section.key === 'technology_categories') {
     return showcaseGroups(store, view, locale)
   }
   if (!section.storeKey) return []
-  return sortItems(
-    renderKeyFor(section.key),
-    filtered[section.storeKey] as unknown as Array<{ id: string; sort_order: number }>,
-    section.sort,
-    locale,
-  )
+  const items = filtered[section.storeKey] as unknown as Array<{ id: string; sort_order: number }>
+  // The view's own order applies only where a section can be hand-arranged;
+  // anywhere else (a crafted import) it reads as the master order.
+  if (section.sort === VIEW_ORDER) {
+    return supportsViewOrder(section.key) ? applyViewOrder(items, section.order) : sortItems(renderKeyFor(section.key), items, 'custom', locale)
+  }
+  return sortItems(renderKeyFor(section.key), items, section.sort, locale)
 }

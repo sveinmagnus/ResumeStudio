@@ -8,7 +8,7 @@ import { ResumeViewsEditor } from '../../src/components/editor/ResumeViewsEditor
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
-import { emptyStore, makeView } from '../fixtures'
+import { emptyStore, makeView, makeCourse } from '../fixtures'
 import { buildViewHtml, buildViewSections } from '../../src/lib/viewFilter'
 
 /**
@@ -495,6 +495,26 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
 
     const summaryCount = useStore.getState().data.views[0].sections.filter((s) => s.detail === 'summary').length
     expect(summaryCount).toBe(1)
+  })
+
+  it('arranges a section in this view only, starting from the order on screen', async () => {
+    seed()
+    useStore.setState({ data: { ...emptyStore(), courses: [
+      makeCourse({ id: 'c1', sort_order: 0, name: { en: 'Alpha' } }),
+      makeCourse({ id: 'c2', sort_order: 1, name: { en: 'Beta' } }),
+    ] } })
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Expand Courses settings' }))
+    await userEvent.selectOptions(screen.getByLabelText('Section item sort'), 'view')
+    const courses = () => useStore.getState().data.views[0].sections.find((s) => s.key === 'courses')!
+    expect(courses().sort).toBe('view')
+    expect(courses().order).toEqual(['c1', 'c2'])
+    // The master order is untouched, and the rows can be dragged.
+    expect(useStore.getState().data.courses.map((c) => c.sort_order)).toEqual([0, 1])
+    expect(screen.getByRole('button', { name: 'Move Alpha in this view' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Reset to master order' }))
+    expect(courses().order).toBeUndefined()
   })
 
   it('changes view-level density via the styling controls', async () => {

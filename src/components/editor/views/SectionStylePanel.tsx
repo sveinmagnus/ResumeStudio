@@ -1,6 +1,7 @@
 import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle } from '../../../types'
 import { Sliders, RotateCcw } from 'lucide-react'
 import { availableSortModes, SORT_LABELS } from '../../../lib/sectionSort'
+import { supportsViewOrder, VIEW_ORDER } from '../../../lib/viewOrder'
 import { renderKeyFor } from '../../../lib/viewSectionPlan'
 import { sectionParts } from '../../../lib/itemParts'
 import { DualField } from '../../ui/DualField'
@@ -88,7 +89,8 @@ export function SectionStylePanel({
 }: SectionStylePanelProps) {
   const s: SectionStyle = style ?? {}
   const renderKey = renderKeyFor(sectionKey)
-  const sortModes = availableSortModes(sectionKey)
+  // "Custom (this view)" only where a view can arrange the items by hand.
+  const sortModes = [...availableSortModes(sectionKey), ...(supportsViewOrder(sectionKey) ? [VIEW_ORDER] : [])]
   const hasParts = !!sectionParts(renderKey)
   const mode = detail === 'summary' && !alwaysFull ? 'summary' : 'full'
   // Rendered inline whenever its section row is expanded — the row is the

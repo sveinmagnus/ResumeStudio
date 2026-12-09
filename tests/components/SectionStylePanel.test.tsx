@@ -33,3 +33,25 @@ describe('<SectionStylePanel> — page break', () => {
     expect(onChange).toHaveBeenLastCalledWith({ spill_fit: false })
   })
 })
+
+describe('<SectionStylePanel> — the view’s own order', () => {
+  const panel = (sectionKey: string) => {
+    const onSortChange = vi.fn()
+    render(
+      <SectionStylePanel sectionKey={sectionKey} detail="full" style={undefined} onChange={() => {}}
+        onReset={() => {}} hasStyle={false} sort="custom" onSortChange={onSortChange} viewStyle={DEFAULT_VIEW_STYLE} />,
+    )
+    return onSortChange
+  }
+
+  it('offers "Custom (this view)" where items can be arranged by hand', async () => {
+    const onSortChange = panel('courses')
+    await userEvent.selectOptions(screen.getByLabelText('Section item sort'), 'view')
+    expect(onSortChange).toHaveBeenLastCalledWith('view')
+  })
+
+  it('does not offer it where a bundle or category decides the order', () => {
+    panel('key_competencies')
+    expect(screen.queryByRole('option', { name: 'Custom (this view)' })).toBeNull()
+  })
+})

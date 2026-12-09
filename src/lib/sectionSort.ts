@@ -37,6 +37,7 @@ export const SORT_LABELS: Record<SortMode, string> = {
   end_asc:   'End date (oldest)',
   date:      'Date (newest)',
   date_asc:  'Date (oldest)',
+  view:      'Custom (this view)',
 }
 
 /**

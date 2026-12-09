@@ -997,6 +997,8 @@ export type SortMode =
   | 'start' | 'start_asc'
   | 'end' | 'end_asc'
   | 'date' | 'date_asc'
+  /** A view section's own hand-arranged order (`ViewSection.order`); views only. */
+  | 'view'
 
 export interface ViewSection {
   key: string
@@ -1010,6 +1012,12 @@ export interface ViewSection {
    * list e.g. courses newest-first while the master order stays hand-tuned.
    */
   sort?: SortMode
+  /**
+   * The section's items in this view's own order, read when `sort` is 'view'
+   * (lib/viewOrder). Every item's id, excluded ones included, so re-including
+   * one restores its place. Untrusted: normalised at the render boundary.
+   */
+  order?: string[]
 }
 
 // ─── View header & footer configuration ──────────────────────────────────────
