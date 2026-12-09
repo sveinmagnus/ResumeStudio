@@ -133,3 +133,39 @@ describe('<EditorCard> reorder arrows at the list boundaries', () => {
     expect(useStore.getState().mutationCount).toBe(0)
   })
 })
+
+describe('<EditorCard> — the collapsed preview', () => {
+  beforeEach(() => resetStore())
+
+  it('shows bold, italics and lists from the stored text', () => {
+    seedWithCourse()
+    const { container } = render(card({ preview: '<p>Led <strong>the</strong> <em>migration</em></p><ul><li>One</li></ul>' }))
+    const preview = container.querySelector('.ec-preview')!
+    expect(preview.querySelector('strong')).toHaveTextContent('the')
+    expect(preview.querySelector('em')).toHaveTextContent('migration')
+    expect(preview.querySelector('li')).toHaveTextContent('One')
+  })
+
+  it('sanitises the stored value before it reaches the page (untrusted import)', () => {
+    seedWithCourse()
+    const { container } = render(card({ preview: '<p>Hi<img src=x onerror="alert(1)"><script>alert(2)</script></p>' }))
+    const preview = container.querySelector('.ec-preview')!
+    expect(preview.querySelector('img, script')).toBeNull()
+    expect(preview).toHaveTextContent('Hi')
+  })
+
+  it('shows plain text as it was typed', () => {
+    seedWithCourse()
+    render(card({ preview: 'Plain words' }))
+    expect(screen.getByText('Plain words')).toBeInTheDocument()
+  })
+
+  it('takes the wide width for every card while two languages are shown', () => {
+    seedWithCourse()
+    const { container, rerender } = render(card({ preview: 'x' }))
+    expect(container.querySelector('.ec')).not.toHaveClass('ec-wide')
+    useStore.setState({ secondaryLocale: 'no' })
+    rerender(card({ preview: 'x' }))
+    expect(container.querySelector('.ec')).toHaveClass('ec-wide')
+  })
+})

@@ -26,7 +26,6 @@ import {
   type ExtractionResult, type SkillSuggestion,
 } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
-import { richToPlain } from '../../lib/richText'
 import { DebriefModal } from './DebriefModal'
 import type { Project, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
@@ -69,7 +68,7 @@ export function ProjectsEditor() {
             p.roles.filter((r) => !r.disabled).map((r) => resolve(r.name, primaryLocale)).filter(Boolean).join(', '),
           ].filter(Boolean).join(' · ')}
           meta={fmtRange(p.start, p.end)}
-          preview={richToPlain(resolve(p.long_description, primaryLocale))}
+          preview={resolve(p.long_description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
 
           {/* A project has more moving parts than any other section, so it is

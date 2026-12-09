@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useStore } from '../../store/useStore'
 import { useReorderGuard } from '../../store/useReorderGuard'
 import { useAgentInbox } from '../../store/useAgentInbox'
@@ -9,6 +9,7 @@ import type { SectionKey } from '../../types'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { confirmDialog } from './ConfirmDialog'
+import { sanitizeRich } from '../../lib/richText'
 
 type ArraySection = SectionKey
 
@@ -20,9 +21,10 @@ interface EditorCardProps {
   meta?: string
   /**
    * Full descriptive text shown in the COLLAPSED list view, below the title
-   * row. Multi-line, no truncation — the point is to let the user scan the
-   * full content while looking over the list. Hidden when the card is open
-   * (the same text is being edited inline below).
+   * row: the stored value itself (rich HTML or plain text), drawn with its
+   * bold, italics and lists but compact paragraph spacing. No truncation — the
+   * point is to let the user scan the full content while looking over the
+   * list. Hidden when the card is open (the same text is being edited below).
    */
   preview?: string
   starred?: boolean
@@ -66,9 +68,11 @@ export function EditorCard({
     }
     wasOpen.current = open
   }, [open, id])
-  // Only widen the card when editing in two languages — a single-language
-  // editor doesn't need the extra width (see the .ec-wide rule).
-  const wide = open && !!secondaryLocale
+  // Two languages need the width to edit side by side, and the whole list
+  // takes it, not only the open card: a collapsed preview held to the narrow
+  // column wraps onto twice the lines the open card would. One language needs
+  // neither (see the .ec-wide rule).
+  const wide = !!secondaryLocale
 
   // useSortable is called unconditionally because hooks may not be
   // conditional. When `sortable` is false we still pay the (tiny) hook
@@ -183,9 +187,7 @@ export function EditorCard({
           </button>
         </div>
       </div>
-      {!open && preview && (
-        <div className="ec-preview" onClick={() => setExpandedItem(id)}>{preview}</div>
-      )}
+      {!open && preview && <RichPreview html={preview} onClick={() => setExpandedItem(id)} />}
       {open && <div className="ec-body">{children}</div>}
 
       <style>{`
@@ -247,9 +249,16 @@ export function EditorCard({
           font-size: 13px;
           line-height: 1.55;
           color: var(--ink-soft);
-          white-space: pre-wrap;
           cursor: pointer;
+          overflow-wrap: anywhere;
         }
+        /* Compact: a paragraph break is a small gap, not a blank line — the
+           list is for scanning, the open card for reading. */
+        .ec-preview p { margin: 0 0 .3em; }
+        .ec-preview ul, .ec-preview ol { margin: 0 0 .3em; padding-left: 1.3em; }
+        .ec-preview li { margin: 0; }
+        .ec-preview > :last-child { margin-bottom: 0; }
+        .ec-preview strong, .ec-preview b { color: var(--ink); font-weight: 600; }
         .ec-body {
           padding: 6px 18px 20px; border-top: 1px solid var(--line);
           animation: fadeIn .25s ease;
@@ -302,4 +311,18 @@ export function FieldRow({ children }: { children: ReactNode }) {
       {children}
     </div>
   )
+}
+
+/**
+ * The collapsed card's text with its formatting. The value is SANITISED here
+ * before it reaches the DOM — the store can hold an untrusted import — and set
+ * through a ref, as RichField does, rather than with dangerouslySetInnerHTML.
+ */
+function RichPreview({ html, onClick }: { html: string; onClick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const clean = useMemo(() => sanitizeRich(html), [html])
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.innerHTML = clean
+  }, [clean])
+  return <div ref={ref} className="ec-preview" onClick={onClick} />
 }

@@ -12,7 +12,6 @@ import { SectionIntro } from '../ui/SectionIntro'
 import { Autocomplete } from '../ui/Autocomplete'
 import { TranslationPopover } from '../ui/TranslationPopover'
 import { resolve, fmtRange, fmtDate } from '../../lib/locales'
-import { richToPlain } from '../../lib/richText'
 import { RELATIONSHIP_OPTIONS, matchRelationshipKey, relationshipLabels } from '../../lib/recommendationRelationships'
 import { PUBLICATION_TYPES } from '../../lib/publicationTypes'
 import { POSITION_TYPES, positionTypeLabel } from '../../lib/positionTypes'
@@ -122,7 +121,7 @@ export function WorkEditor() {
         <EditorCard key={w.id} section="work_experiences" id={w.id}
           title={resolve(w.employer, primaryLocale)}
           subtitle={[resolve(w.role_title, primaryLocale), employmentTypeLabel(w.employment_type)].filter(Boolean).join(' · ')}
-          meta={fmtRange(w.start, w.end)} preview={richToPlain(resolve(w.long_description, primaryLocale))}
+          meta={fmtRange(w.start, w.end)} preview={resolve(w.long_description, primaryLocale)}
           starred={w.starred} disabled={w.disabled}>
           <DualField label="Employer" value={w.employer} onChange={(v) => updateItem('work_experiences', w.id, { employer: v })} />
           <DualField label="Position title" value={w.role_title} onChange={(v) => updateItem('work_experiences', w.id, { role_title: v })} placeholder="Your title as held at this company" />
@@ -296,7 +295,7 @@ export function EducationEditor() {
       {items.map((e) => (
         <EditorCard key={e.id} section="educations" id={e.id}
           title={resolve(e.school, primaryLocale)} subtitle={resolve(e.degree, primaryLocale)}
-          meta={fmtRange(e.start, e.end)} preview={richToPlain(resolve(e.description, primaryLocale))}
+          meta={fmtRange(e.start, e.end)} preview={resolve(e.description, primaryLocale)}
           starred={e.starred} disabled={e.disabled}>
           <DualField label="School" value={e.school} onChange={(v) => updateItem('educations', e.id, { school: v })} />
           <DualField label="Degree" value={e.degree} onChange={(v) => updateItem('educations', e.id, { degree: v })} />
@@ -351,7 +350,7 @@ export function CoursesEditor() {
         <EditorCard key={c.id} section="courses" id={c.id}
           title={resolve(c.name, primaryLocale)}
           subtitle={[resolve(c.program, primaryLocale), courseCategoryLabel(c.category)].filter(Boolean).join(' · ')}
-          meta={fmtRange(c.start, c.end)} preview={richToPlain(resolve(c.description, primaryLocale))}
+          meta={fmtRange(c.start, c.end)} preview={resolve(c.description, primaryLocale)}
           starred={c.starred} disabled={c.disabled}>
           <DualField label="Course name" value={c.name} onChange={(v) => updateItem('courses', c.id, { name: v })} />
           <DualField label="Provider" value={c.program} onChange={(v) => updateItem('courses', c.id, { program: v })} />
@@ -397,7 +396,7 @@ export function CertificationsEditor() {
       {items.map((c) => (
         <EditorCard key={c.id} section="certifications" id={c.id}
           title={resolve(c.name, primaryLocale)} subtitle={resolve(c.organiser, primaryLocale)}
-          meta={fmtDate(c.issued)} preview={richToPlain(resolve(c.description, primaryLocale))}
+          meta={fmtDate(c.issued)} preview={resolve(c.description, primaryLocale)}
           starred={c.starred} disabled={c.disabled}>
           <DualField label="Certification" value={c.name} onChange={(v) => updateItem('certifications', c.id, { name: v })} />
           <DualField label="Issuing organisation" value={c.organiser} onChange={(v) => updateItem('certifications', c.id, { organiser: v })} />
@@ -444,7 +443,7 @@ export function PositionsEditor() {
         <EditorCard key={p.id} section="positions" id={p.id}
           title={resolve(p.organisation, primaryLocale) || resolve(p.name, primaryLocale)}
           subtitle={[resolve(p.name, primaryLocale), positionTypeLabel(p.position_type)].filter(Boolean).join(' · ')}
-          meta={fmtRange(p.start, p.end)} preview={richToPlain(resolve(p.description, primaryLocale))}
+          meta={fmtRange(p.start, p.end)} preview={resolve(p.description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
           <DualField label="Position / role" value={p.name} onChange={(v) => updateItem('positions', p.id, { name: v })} />
           <DualField label="Organisation" value={p.organisation} onChange={(v) => updateItem('positions', p.id, { organisation: v })} />
@@ -504,7 +503,7 @@ export function PresentationsEditor() {
       {items.map((p) => (
         <EditorCard key={p.id} section="presentations" id={p.id}
           title={resolve(p.title, primaryLocale)} subtitle={resolve(p.event, primaryLocale)}
-          meta={fmtRange(p.start, p.end)} preview={richToPlain(resolve(p.description, primaryLocale))}
+          meta={fmtRange(p.start, p.end)} preview={resolve(p.description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
           <DualField label="Title" value={p.title} onChange={(v) => updateItem('presentations', p.id, { title: v })} />
           <DualField label="Event / venue" value={p.event} onChange={(v) => updateItem('presentations', p.id, { event: v })} />
@@ -552,7 +551,7 @@ export function PublicationsEditor() {
       {items.map((p) => (
         <EditorCard key={p.id} section="publications" id={p.id}
           title={resolve(p.title, primaryLocale)} subtitle={resolve(p.publisher, primaryLocale)}
-          meta={fmtDate(p.date)} preview={richToPlain(resolve(p.abstract, primaryLocale))}
+          meta={fmtDate(p.date)} preview={resolve(p.abstract, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
           <DualField label="Title" value={p.title} onChange={(v) => updateItem('publications', p.id, { title: v })} />
           <DualField label="Publisher" value={p.publisher} onChange={(v) => updateItem('publications', p.id, { publisher: v })} />
@@ -612,7 +611,7 @@ export function AwardsEditor() {
       {items.map((a) => (
         <EditorCard key={a.id} section="honor_awards" id={a.id}
           title={resolve(a.name, primaryLocale)} subtitle={resolve(a.issuer, primaryLocale)}
-          meta={fmtDate(a.date)} preview={richToPlain(resolve(a.description, primaryLocale))}
+          meta={fmtDate(a.date)} preview={resolve(a.description, primaryLocale)}
           disabled={a.disabled} canStar={false}>
           <DualField label="Award" value={a.name} onChange={(v) => updateItem('honor_awards', a.id, { name: v })} />
           <DualField label="Issuer" value={a.issuer} onChange={(v) => updateItem('honor_awards', a.id, { issuer: v })} />
@@ -999,7 +998,7 @@ export function KeyCompetenciesEditor() {
             <EditorCard key={k.id} section="key_competencies" id={k.id}
               title={resolve(k.title, primaryLocale) || 'Competency'}
               subtitle={inLabel}
-              preview={richToPlain(resolve(k.description, primaryLocale))}
+              preview={resolve(k.description, primaryLocale)}
               starred={k.starred} disabled={k.disabled}>
               <CompetencyFields competency={k} />
               <ProfileMembershipEditor competencyId={k.id} />
@@ -1077,7 +1076,7 @@ export function RecommendationsEditor() {
             [resolve(r.recommender_title, primaryLocale), r.recommender_company].filter(Boolean).join(', '),
             resolve(r.relationship, primaryLocale) && `(${resolve(r.relationship, primaryLocale)})`,
           ].filter(Boolean).join(' ')}
-          meta={fmtDate(r.date)} preview={richToPlain(resolve(r.text, primaryLocale))}
+          meta={fmtDate(r.date)} preview={resolve(r.text, primaryLocale)}
           starred={r.starred} disabled={r.disabled}>
           <FieldRow>
             <DateField label="Date received" value={r.date} onChange={(v) => updateItem('recommendations', r.id, { date: v })} />
@@ -1429,7 +1428,7 @@ export function ProfileEditor() {
       {items.map((kq) => (
         <EditorCard key={kq.id} section="key_qualifications" id={kq.id}
           title={resolve(kq.tag_line, primaryLocale) || 'Profile'}
-          preview={richToPlain(resolve(kq.summary, primaryLocale))}
+          preview={resolve(kq.summary, primaryLocale)}
           starred={kq.starred} disabled={kq.disabled}>
           <DualField label="Tag line" value={kq.tag_line} onChange={(v) => updateItem('key_qualifications', kq.id, { tag_line: v })} placeholder="e.g. Senior Cloud Architect" />
           <RichField label="Full profile (full mode)" value={kq.summary} onChange={(v) => updateItem('key_qualifications', kq.id, { summary: v })} />
