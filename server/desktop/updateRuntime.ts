@@ -380,30 +380,29 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
   const scriptDir = stagingVersionDir
 
   if (platform === 'win32') {
-    // A PowerShell script run in a VISIBLE window. Why not the old detached
-    // `cmd /c` approach: it ran with no console, so tasklist/find/ping each
-    // popped their own window, and the relaunch used `start "" "X.cmd"` which
-    // goes through file association (a text editor on dev machines). PowerShell
-    // gives a clean Wait-Process (no tasklist|find) and a real ascii progress
-    // bar. The updater window itself is intentionally visible (progress
-    // feedback) and closes when done; the RELAUNCH is windowless — wscript.exe
-    // runs the no-window .vbs shim so the updated app doesn't sit behind a
-    // console window it was never started from.
+    // A PowerShell script, one VISIBLE window. A hidden coordinator waits for
+    // the app to close, decides whether the copy needs administrator rights,
+    // and opens exactly one window for the copy — elevated or not — so a
+    // protected install no longer shows a plain console AND an elevated one.
+    // The window shows an ascii progress bar and closes when done; the
+    // RELAUNCH is windowless and unelevated — wscript.exe runs the no-window
+    // .vbs shim from the coordinator, so the updated app neither sits behind a
+    // console nor runs as administrator.
     const scriptPath = path.join(scriptDir, 'apply-update.ps1')
     // A single-quoted PowerShell literal, where '' is the escape for one quote.
     const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
     const contents = [
-      // The script re-runs ITSELF elevated with these set; a param block must
-      // be the script's first statement.
-      `param([string]$ElevatedList = '', [string]$GrantSid = '')`,
+      // Two roles in one file. Started by the app it is the hidden COORDINATOR;
+      // re-run with -Worker it is the one VISIBLE window. A param block must be
+      // the script's first statement.
+      `param([string]$Worker = '', [switch]$Admin, [string]$GrantSid = '', [switch]$Declined)`,
       `$ErrorActionPreference = 'SilentlyContinue'`,
-      `$Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater'`,
       `$src = ${psLit(stagedDir)}`,
       `$dst = ${psLit(installDir)}`,
       `$stage = ${psLit(stagingVersionDir)}`,
       `$script:failed = @()`,
       `$script:needAdmin = @()`,
-      // The one copy loop, shared by the normal and the elevated run.
+      // The one copy loop.
       `function Copy-UpdateFiles([string[]]$rels) {`,
       `  $total = [Math]::Max($rels.Count, 1)`,
       `  $i = 0`,
@@ -451,18 +450,22 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  $probe = Join-Path $dir ('.rs-write-probe-' + [guid]::NewGuid().ToString('N'))`,
       `  try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force; return $true } catch { return $false }`,
       `}`,
-      // ONE elevation prompt for the given files, by re-running this script
-      // elevated. The SID is passed because the elevated process may run as a
-      // DIFFERENT (admin) account than the person who owns the install. A
-      // declined prompt throws.
-      `function Invoke-Elevated([string[]]$rels) {`,
-      `  $list = Join-Path $stage 'needs-admin.txt'`,
-      `  $rels | Set-Content -LiteralPath $list -Encoding UTF8`,
-      `  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`,
-      `  try {`,
-      `    Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-ElevatedList', ('"' + $list + '"'), '-GrantSid', $sid`,
-      `    return $true`,
-      `  } catch { Write-Host '  Administrator rights were not granted.'; return $false }`,
+      // Open THE visible window: this script as a worker over the files in
+      // $list, elevated when $admin. Elevation can only ever happen in a new
+      // process — Windows gives an elevated process its own console — which is
+      // why the step before it runs hidden: the person sees one window either
+      // way. The SID is passed because the elevated process may run as a
+      // DIFFERENT (admin) account than the person who owns the install. False
+      // when the elevation prompt was declined.
+      `function Start-Worker([string]$list, [bool]$admin, [bool]$declined) {`,
+      `  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Worker', ('"' + $list + '"'))`,
+      `  if ($admin) {`,
+      `    $argv += @('-Admin', '-GrantSid', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)`,
+      `    try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList $argv; return $true } catch { return $false }`,
+      `  }`,
+      `  if ($declined) { $argv += '-Declined' }`,
+      `  Start-Process -FilePath 'powershell.exe' -Wait -ArgumentList $argv`,
+      `  return $true`,
       `}`,
       // Verify by comparison, not by the child's exit code: Copy-Item keeps the
       // source's timestamp, so length + mtime equal means the copy landed.
@@ -473,22 +476,47 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }`,
       `  }`,
       `}`,
-      // Elevated mode: the same copy, then Modify on the install folder for
-      // the installing account so later updates need no prompt.
-      `if ($ElevatedList) {`,
-      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater (administrator)'`,
+      // ── The worker: the one window the person sees — copy, report, close.
+      `if ($Worker) {`,
+      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater' + $(if ($Admin) { ' (administrator)' } else { '' })`,
       `  Write-Host ''`,
-      `  Write-Host '  Cartavio Resume Studio - installing update (administrator)'`,
+      `  Write-Host '  Cartavio Resume Studio - installing update'`,
+      `  Write-Host '  ==========================================='`,
       `  Write-Host ''`,
-      `  Copy-UpdateFiles @(Get-Content -LiteralPath $ElevatedList -Encoding UTF8 | Where-Object { $_ })`,
-      `  if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
+      `  if ($Admin) {`,
+      `    Write-Host '  The install folder is protected, so this update runs with administrator rights.'`,
+      `    Write-Host '  Your account is then allowed to update this folder, so later updates will not ask.'`,
+      `    Write-Host ''`,
+      `  }`,
+      `  if ($Declined) { Write-Host '  Administrator rights were not granted; updating what this account can write.'; Write-Host '' }`,
+      `  Write-Host '  Copying files...'`,
+      `  Copy-UpdateFiles @(Get-Content -LiteralPath $Worker -Encoding UTF8 | Where-Object { $_ })`,
+      `  if ($Admin) {`,
+      `    if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
+      `    $script:failed += $script:needAdmin`,
+      `  } elseif ($script:needAdmin.Count -gt 0) {`,
+      // A folder that passed the probe and still refused: the one case that
+      // needs a second, elevated window. Rare, and better than a partial install.
+      `    $need = Join-Path $stage 'needs-admin.txt'`,
+      `    $script:needAdmin | Set-Content -LiteralPath $need -Encoding UTF8`,
+      `    if (-not $Declined -and (Start-Worker $need $true $false)) { Confirm-Landed $script:needAdmin } else { $script:failed += $script:needAdmin }`,
+      `  }`,
+      `  Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
+      // A file that never copied is a PARTIAL install — say so instead of
+      // closing over it. The window stays up long enough to be read.
+      `  if ($script:failed.Count -gt 0) {`,
+      `    Write-Host ''`,
+      `    Write-Host ('  WARNING: ' + $script:failed.Count + ' file(s) could not be updated:')`,
+      `    $script:failed | ForEach-Object { Write-Host ('    ' + $_) }`,
+      `    Start-Sleep -Seconds 8`,
+      `  }`,
+      `  Write-Host ''`,
+      `  Write-Host '  Update installed. Restarting Resume Studio...'`,
+      `  Start-Sleep -Milliseconds 800`,
       `  exit 0`,
       `}`,
-      `Write-Host ''`,
-      `Write-Host '  Cartavio Resume Studio - installing update'`,
-      `Write-Host '  ==========================================='`,
-      `Write-Host ''`,
-      `Write-Host '  Waiting for the app to close...'`,
+      // ── The coordinator: HIDDEN. Waits, decides on elevation before any
+      // window opens, starts the one worker window, then relaunches the app.
       // Wait on the actual lock, not a bare PID: the launcher's freed PID can be
       // handed to an unrelated process within the shutdown handoff, and the old
       // `Wait-Process -Id <pid> -Timeout 60` then sat a full minute on that
@@ -504,46 +532,26 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // Renamed-aside leftovers from a previous update (see above) die here.
       `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
       `$rels = @(Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length).TrimStart([char]92) })`,
-      // Probe BEFORE copying, so a protected install asks once at the start
-      // instead of failing partway — and an install the account can already
-      // write to (outside Program Files, or after the first grant) never asks.
+      `$list = Join-Path $stage 'update-files.txt'`,
+      `$rels | Set-Content -LiteralPath $list -Encoding UTF8`,
+      // Probe BEFORE copying, so a protected install opens its one elevated
+      // window at the start instead of failing partway — and an install the
+      // account can already write to (outside Program Files, or after the
+      // first grant) never asks.
       `$dirs = @($rels | ForEach-Object { Split-Path -Parent (Join-Path $dst $_) } | Sort-Object -Unique)`,
       `$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })`,
-      `$elevated = $false`,
-      `$declined = $false`,
       `if ($blocked.Count -gt 0) {`,
-      `  Write-Host '  The install folder is protected, so this update needs administrator rights.'`,
-      `  Write-Host '  Windows will ask once; your account is then allowed to update this folder,'`,
-      `  Write-Host '  so later updates will not ask again.'`,
-      `  if (Invoke-Elevated $rels) { $elevated = $true; Confirm-Landed $rels } else { $declined = $true }`,
+      `  if (-not (Start-Worker $list $true $false)) { [void](Start-Worker $list $false $true) }`,
+      `} else {`,
+      `  [void](Start-Worker $list $false $false)`,
       `}`,
-      `if (-not $elevated) {`,
-      `  Write-Host '  Copying files...'`,
-      `  Copy-UpdateFiles $rels`,
-      `  if ($script:needAdmin.Count -gt 0) {`,
-      `    if (-not $declined -and (Invoke-Elevated $script:needAdmin)) { Confirm-Landed $script:needAdmin } else { $script:failed += $script:needAdmin }`,
-      `  }`,
-      `}`,
-      `$failed = $script:failed`,
-      `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
-      // A file that never copied is a PARTIAL install — say so instead of
-      // closing over it. The window stays up long enough to be read.
-      `if ($failed.Count -gt 0) {`,
-      `  Write-Host ''`,
-      `  Write-Host ('  WARNING: ' + $failed.Count + ' file(s) could not be updated:')`,
-      `  $failed | ForEach-Object { Write-Host ('    ' + $_) }`,
-      `  Start-Sleep -Seconds 8`,
-      `}`,
-      `Write-Host ''`,
-      `Write-Host '  Update installed. Restarting Resume Studio...'`,
-      `Start-Sleep -Milliseconds 800`,
-      // Relaunch WINDOWLESS: wscript.exe (invoked by name — never by file
-      // association) runs the no-window .vbs shim, which starts node.exe
-      // hidden. The old .cmd relaunch left a console window open for the
-      // app's whole lifetime after a tray-initiated update. The shim ships in
-      // every release (build-desktop.mjs), so it exists right after the copy
-      // above. The chain tries the current name, then the legacy one (builds
-      // ≤1.2.1 shipped only that), then the .cmd as belt-and-braces.
+      // Relaunch from HERE, the unelevated coordinator — never from an
+      // elevated worker, or the app would come back running as administrator.
+      // WINDOWLESS: wscript.exe (invoked by name — never by file association)
+      // runs the no-window .vbs shim, which starts node.exe hidden. The shim
+      // ships in every release (build-desktop.mjs), so it exists right after
+      // the copy. The chain tries the current name, then the legacy one
+      // (builds ≤1.2.1 shipped only that), then the .cmd as belt-and-braces.
       `$vbs = Join-Path $dst 'ResumeStudio-Windows.vbs'`,
       `if (-not (Test-Path -LiteralPath $vbs)) { $vbs = Join-Path $dst 'Resume Studio (no window).vbs' }`,
       `if (Test-Path -LiteralPath $vbs) {`,
@@ -552,17 +560,17 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  Start-Process -FilePath $env:ComSpec -ArgumentList '/c', ('"' + (Join-Path $dst 'Resume Studio.cmd') + '"') -WorkingDirectory $dst`,
       `}`,
       `Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue`,
-      `Start-Sleep -Milliseconds 1200`,
       '',
     ].join('\r\n')
     return {
       path: scriptPath,
       contents,
-      // `start ""` opens the PowerShell script in its own VISIBLE console window
-      // (powershell.exe invoked by name → no file-association detour).
+      // The coordinator starts with NO window at all; the worker it starts is
+      // the only window the person sees. powershell.exe is invoked by name, so
+      // there is no file-association detour.
       spawn: {
-        cmd: 'cmd.exe',
-        args: ['/c', 'start', '', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+        cmd: 'powershell.exe',
+        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
       },
     }
   }

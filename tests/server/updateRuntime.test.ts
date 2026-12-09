@@ -18,14 +18,28 @@ const base = {
 describe('buildSwapScript (Windows)', () => {
   const s = buildSwapScript({ ...base, platform: 'win32' })
 
-  it('writes a .ps1 launched in a VISIBLE window via cmd /c start (no association)', () => {
+  it('starts a HIDDEN coordinator, powershell invoked by name (no association)', () => {
     expect(s.path.endsWith('apply-update.ps1')).toBe(true)
-    expect(s.spawn.cmd).toBe('cmd.exe')
-    // `start ""` opens a real window; powershell invoked by name (not by file
-    // association — that was the "text editor" bug).
-    expect(s.spawn.args.slice(0, 4)).toEqual(['/c', 'start', '', 'powershell.exe'])
-    expect(s.spawn.args).toContain('-File')
+    // By name, not by file association — that was the "text editor" bug.
+    expect(s.spawn.cmd).toBe('powershell.exe')
+    expect(s.spawn.args).toEqual(expect.arrayContaining(['-WindowStyle', 'Hidden', '-File']))
     expect(s.spawn.args[s.spawn.args.length - 1]).toBe(s.path)
+    expect(s.spawn.args).not.toContain('start')
+  })
+
+  it('shows the person ONE window: the coordinator decides, then opens the worker elevated or not', () => {
+    // A protected install used to show a plain console, then a second,
+    // elevated one. Elevation needs a new process, so the step before it is
+    // hidden and the worker — elevated only when needed — is the one window.
+    const decide = s.contents.indexOf('$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })')
+    const open = s.contents.indexOf('  if (-not (Start-Worker $list $true $false)) { [void](Start-Worker $list $false $true) }')
+    expect(decide).toBeGreaterThan(-1)
+    expect(open).toBeGreaterThan(decide)
+    expect(s.contents).toContain('  [void](Start-Worker $list $false $false)')
+    // A declined prompt still runs the copy, in that same single window, flagged.
+    expect(s.contents).toContain(`if ($declined) { $argv += '-Declined' }`)
+    // The app comes back from the UNELEVATED coordinator, never as administrator.
+    expect(s.contents.indexOf(`Start-Process -FilePath 'wscript.exe'`)).toBeGreaterThan(s.contents.indexOf('  exit 0'))
   })
 
   it('waits on processes running the INSTALLED node.exe, never a bare PID', () => {
@@ -59,15 +73,15 @@ describe('buildSwapScript (Windows)', () => {
     // but not CREATE one in the Administrators-owned folder, so every file new
     // in a release (ResumeStudio.ico, the new .vbs shims) used to burn 20s of
     // "retrying a lock" and then land in the warning.
-    expect(s.contents.split('\r\n')[0]).toBe(`param([string]$ElevatedList = '', [string]$GrantSid = '')`)
+    expect(s.contents.split('\r\n')[0]).toBe(`param([string]$Worker = '', [switch]$Admin, [string]$GrantSid = '', [switch]$Declined)`)
     expect(s.contents).toContain('$_.Exception -is [System.UnauthorizedAccessException]')
     expect(s.contents).toContain('$script:needAdmin += $rel')
     expect(s.contents).toContain('if (-not $denied) { Start-Sleep -Milliseconds 500 }')
     // The script re-runs itself elevated, once…
     expect(s.contents).toContain(`Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait`)
-    expect(s.contents).toContain(`'-File', ('"' + $PSCommandPath + '"'), '-ElevatedList'`)
-    // …running the SAME copy loop as the normal pass (rename-aside included)…
-    expect(s.contents).toContain('Copy-UpdateFiles @(Get-Content -LiteralPath $ElevatedList')
+    expect(s.contents).toContain(`'-File', ('"' + $PSCommandPath + '"'), '-Worker'`)
+    // …running the SAME copy loop either way (rename-aside included)…
+    expect(s.contents).toContain('Copy-UpdateFiles @(Get-Content -LiteralPath $Worker')
     // …granting the ORIGINAL account (by SID — the elevated process may be a
     // different admin) Modify, so later updates don't prompt again.
     expect(s.contents).toContain('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value')
@@ -81,13 +95,10 @@ describe('buildSwapScript (Windows)', () => {
     // asking on EVERY update would prompt an install the account can already
     // write to (outside Program Files, or after the first grant), and lock out
     // a standard user with no admin password. The probe decides.
-    const probe = s.contents.indexOf('$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })')
-    const copy = s.contents.indexOf(`Write-Host '  Copying files...'`)
-    expect(probe).toBeGreaterThan(-1)
-    expect(probe).toBeLessThan(copy)
-    expect(s.contents).toContain('if (Invoke-Elevated $rels) { $elevated = $true; Confirm-Landed $rels } else { $declined = $true }')
+    // The probe runs in the coordinator, before any worker copies a file.
+    expect(s.contents).toContain('$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })')
     // A declined up-front prompt is not asked again by the backstop.
-    expect(s.contents).toContain('if (-not $declined -and (Invoke-Elevated $script:needAdmin))')
+    expect(s.contents).toContain('if (-not $Declined -and (Start-Worker $need $true $false))')
     // A folder not created yet is judged where it would be made.
     expect(s.contents).toContain('while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }')
   })

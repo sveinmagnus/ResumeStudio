@@ -397,8 +397,11 @@ gets replaced.
 **Cross-platform, by design.** This works on Windows, macOS and Linux without
 Electron. Because a running program can't overwrite its own files (especially
 the Node binary on Windows, which is locked while running), the install hands
-off to a tiny helper script (a visible PowerShell window on Windows) that waits
-for the app to exit, copies the new files with a progress bar, and relaunches.
+off to a tiny helper script that waits for the app to exit, copies the new
+files with a progress bar, and relaunches. On Windows you see one updater
+window: the waiting and checking happen out of sight, and the copy then runs in
+a single PowerShell window, with administrator rights only when the install
+folder needs them (see below).
 The wait watches for processes actually running the installed `node.exe`
 (bounded — never a bare PID, which the OS can hand to an unrelated process the
 moment the app exits), and a file something still holds locked is renamed aside
@@ -409,7 +412,7 @@ overwrite the files you own but not create new ones, so a release that adds a
 file (the `.ico`, a new `.vbs`) needs administrator rights. Before copying
 anything, the updater checks whether your account can create files in every
 folder it will write to. If not, Windows asks **once**, up front, and the
-elevated step does the whole copy and gives your account Modify rights on the
+one updater window opens with administrator rights, does the whole copy and gives your account Modify rights on the
 install folder, so later updates never ask again. A folder you can already
 write to never prompts. Decline and the update installs what your own rights
 allow, naming the rest in the warning; installing outside `Program Files`
