@@ -20,6 +20,11 @@ interface EditorCardProps {
   subtitle?: string
   meta?: string
   /**
+   * Short structured facts shown under the subtitle (a country, a team size —
+   * lib/cardFacts), so a list can be scanned for them without opening cards.
+   */
+  facts?: readonly string[]
+  /**
    * Full descriptive text shown in the COLLAPSED list view, below the title
    * row: the stored value itself (rich HTML or plain text), drawn with its
    * bold, italics and lists but compact paragraph spacing. No truncation — the
@@ -42,7 +47,7 @@ interface EditorCardProps {
 }
 
 export function EditorCard({
-  section, id, title, subtitle, meta, preview, starred, disabled,
+  section, id, title, subtitle, meta, facts, preview, starred, disabled,
   canStar = true, canDisable = true, sortable = true, children,
 }: EditorCardProps) {
   const { expandedItemId, setExpandedItem, updateItem, removeItem, reorderItem } = useStore()
@@ -141,6 +146,7 @@ export function EditorCard({
             {title || <span className="ec-untitled">Untitled</span>}
           </span>
           {subtitle && <span className="ec-subtitle">{subtitle}</span>}
+          {facts && facts.length > 0 && <span className="ec-facts">{facts.join(' · ')}</span>}
           {byAgent && <span className="ec-agent">Added by an AI agent — not yet reviewed</span>}
         </button>
         {meta && <div className="ec-meta">{meta}</div>}
@@ -233,6 +239,7 @@ export function EditorCard({
         .ec-star-ind { color: var(--gold); flex-shrink: 0; }
         .ec-untitled { color: var(--ink-faint); font-weight: 400; font-style: italic; }
         .ec-subtitle { display: block; font-size: 12.5px; color: var(--ink-faint); margin-top: 1px; }
+        .ec-facts { font-size: 12px; color: var(--ink-soft); }
         .ec-meta { font-size: 12px; color: var(--ink-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
         .ec-actions { display: flex; gap: 1px; }
         .ec-act {

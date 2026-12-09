@@ -11,6 +11,7 @@ import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
 import { Autocomplete } from '../ui/Autocomplete'
 import { CountryField } from '../ui/CountryField'
+import { cardFacts } from '../../lib/cardFacts'
 import { SkillTranslationPopover } from './RegistryEditors'
 import { TranslationPopover } from '../ui/TranslationPopover'
 import { effectiveSkillCategory, categoryNameIndex } from '../../lib/skillCategorize'
@@ -68,6 +69,7 @@ export function ProjectsEditor() {
             p.roles.filter((r) => !r.disabled).map((r) => resolve(r.name, primaryLocale)).filter(Boolean).join(', '),
           ].filter(Boolean).join(' · ')}
           meta={fmtRange(p.start, p.end)}
+          facts={cardFacts('projects', p as unknown as Record<string, unknown>, primaryLocale)}
           preview={resolve(p.long_description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
 

@@ -6,6 +6,7 @@ import { RichField } from '../ui/RichField'
 import { TextField, DateField } from '../ui/Fields'
 import { EditorCard, FieldRow } from '../ui/EditorCard'
 import { CountryField } from '../ui/CountryField'
+import { cardFacts } from '../../lib/cardFacts'
 import { SortableList } from '../ui/SortableList'
 import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
@@ -122,6 +123,7 @@ export function WorkEditor() {
           title={resolve(w.employer, primaryLocale)}
           subtitle={[resolve(w.role_title, primaryLocale), employmentTypeLabel(w.employment_type)].filter(Boolean).join(' · ')}
           meta={fmtRange(w.start, w.end)} preview={resolve(w.long_description, primaryLocale)}
+          facts={cardFacts('work_experiences', w as unknown as Record<string, unknown>, primaryLocale)}
           starred={w.starred} disabled={w.disabled}>
           <DualField label="Employer" value={w.employer} onChange={(v) => updateItem('work_experiences', w.id, { employer: v })} />
           <DualField label="Position title" value={w.role_title} onChange={(v) => updateItem('work_experiences', w.id, { role_title: v })} placeholder="Your title as held at this company" />
@@ -296,6 +298,7 @@ export function EducationEditor() {
         <EditorCard key={e.id} section="educations" id={e.id}
           title={resolve(e.school, primaryLocale)} subtitle={resolve(e.degree, primaryLocale)}
           meta={fmtRange(e.start, e.end)} preview={resolve(e.description, primaryLocale)}
+          facts={cardFacts('educations', e as unknown as Record<string, unknown>, primaryLocale)}
           starred={e.starred} disabled={e.disabled}>
           <DualField label="School" value={e.school} onChange={(v) => updateItem('educations', e.id, { school: v })} />
           <DualField label="Degree" value={e.degree} onChange={(v) => updateItem('educations', e.id, { degree: v })} />

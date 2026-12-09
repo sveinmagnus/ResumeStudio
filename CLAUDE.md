@@ -364,6 +364,8 @@ src/
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)
+│   │   cardFacts (the short facts a COLLAPSED editor card shows — a set country,
+│   │     team size, grade — so a list can be scanned for them),
 │   │ — editor-only vocabularies (never exported): courseCategories (the ONE
 │   │   category vocabulary, shared by courses/certs/presentations/publications),
 │   │   employmentTypes,

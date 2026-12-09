@@ -169,3 +169,13 @@ describe('<EditorCard> — the collapsed preview', () => {
     expect(container.querySelector('.ec')).toHaveClass('ec-wide')
   })
 })
+
+describe('<EditorCard> — facts', () => {
+  beforeEach(() => resetStore())
+
+  it('shows the item’s facts under the subtitle', () => {
+    seedWithCourse()
+    render(card({ facts: ['Sweden', 'Team of 7'] }))
+    expect(screen.getByText('Sweden · Team of 7')).toBeInTheDocument()
+  })
+})
