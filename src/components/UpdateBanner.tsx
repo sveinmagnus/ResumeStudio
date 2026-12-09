@@ -72,7 +72,8 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
           </>
         ) : applying ? (
           <>
-            <strong>Installing update…</strong> Resume Studio will restart in a moment.
+            <strong>Installing update…</strong> Resume Studio will restart in a moment,
+            and this page reloads itself when it is back.
           </>
         ) : (
           <>

@@ -338,8 +338,9 @@ src/
 │                      useCanonicalRegistrySync (debounced rename→canonical push),
 │                      useAdvisors + useAdvisorRun (AI runs; a SEPARATE store — never
 │                      saved/synced/undone), useAgentInbox (the open resume's MCP
-│                      changesets, polled; also a separate store). See the
-│                      store-and-persistence skill
+│                      changesets, polled; also a separate store), useUpdateReload
+│                      (follows a desktop update's restart, then reloads the tab).
+│                      See the store-and-persistence skill
 ├── lib/             ← PURE logic (no React); a few touch browser APIs but stay jsdom-testable
 │   │ — core: locales (resolve/bcp47/detectLocalesInData), sections (GROUP_ORDER,
 │   │   canonicalSectionKey), router (hand-rolled History API), resumeSlug (the
@@ -364,6 +365,8 @@ src/
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)
+│   │   updateReload (the open tab follows a desktop update's restart and
+│   │     reloads onto the new build; pure poll/reload decisions),
 │   │   cardFacts (the short facts a COLLAPSED editor card shows — a set country,
 │   │     team size, grade — so a list can be scanned for them),
 │   │ — editor-only vocabularies (never exported): courseCategories (the ONE

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   buildSwapScript, initUpdateRuntime, runCheck, runInstall, getUpdateStatus, trayView,
   setTrayRefresher, handleCheckClick, handleInstallClick, __resetUpdateRuntimeForTests,
+  noteClientSeen, waitForClient,
 } from '../../server/desktop/updateRuntime'
 import { assetNameFor } from '../../server/desktop/updater'
 
@@ -468,5 +469,26 @@ describe('runInstall — the checksum rejection, end to end', () => {
     expect(requestShutdown).not.toHaveBeenCalled()
     // And the tray reflects it: back to a plain disabled Install.
     expect(trayView().installEnabled).toBe(false)
+  })
+})
+
+describe('waitForClient — the relaunch reuses an open tab', () => {
+  afterEach(() => { __resetUpdateRuntimeForTests() })
+
+  it('resolves true as soon as a page checks in', async () => {
+    const since = Date.now()
+    const waiting = waitForClient(since, 2_000, 10)
+    setTimeout(() => noteClientSeen(), 30)
+    await expect(waiting).resolves.toBe(true)
+  })
+
+  it('resolves false when no page checks in before the deadline', async () => {
+    await expect(waitForClient(Date.now(), 60, 10)).resolves.toBe(false)
+  })
+
+  it('does not count a check-in from before the wait began', async () => {
+    noteClientSeen()
+    const since = Date.now() + 1
+    await expect(waitForClient(since, 60, 10)).resolves.toBe(false)
   })
 })

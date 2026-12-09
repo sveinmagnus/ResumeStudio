@@ -1,0 +1,51 @@
+import { useEffect } from 'react'
+import { api } from '../lib/api'
+import { listDirty } from '../lib/localCache'
+import {
+  INITIAL_WATCH, nextWatchStep, UPDATE_RELOAD_KEY, type WatchState,
+} from '../lib/updateReload'
+
+/**
+ * Keeps this tab on the running build of the desktop app: through an update's
+ * restart it keeps asking, and once the new version answers it reloads. See
+ * `lib/updateReload.ts`. Stops after the first answer on a build that cannot
+ * update itself (hosted, dev).
+ */
+export function useUpdateReload(): void {
+  useEffect(() => {
+    let state: WatchState = INITIAL_WATCH
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    let inFlight = false
+
+    const run = async () => {
+      if (stopped || inFlight) return
+      inFlight = true
+      clearTimeout(timer)
+      const probe = await api.updateProbe()
+      inFlight = false
+      if (stopped) return
+      const step = nextWatchStep(state, probe, listDirty().length > 0)
+      if (step.action === 'stop') { stopped = true; return }
+      if (step.action === 'reload') {
+        stopped = true
+        try { sessionStorage.setItem(UPDATE_RELOAD_KEY, String(Date.now())) } catch { /* private mode */ }
+        window.location.reload()
+        return
+      }
+      state = step.state
+      timer = setTimeout(() => { void run() }, step.delayMs)
+    }
+
+    // Coming back to the tab is exactly when a finished update should show.
+    const onVisible = () => { if (document.visibilityState === 'visible') void run() }
+
+    void run()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+}

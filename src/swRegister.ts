@@ -7,6 +7,8 @@
  * no root to mount into. It reads the design tokens, so it still matches.
  */
 
+import { UPDATE_RELOAD_KEY, isFreshUpdateReload } from './lib/updateReload'
+
 const BANNER_ID = 'sw-update'
 
 const BUTTON_STYLE = 'padding:5px 12px;border-radius:var(--r-sm);font-size:12.5px;font-weight:600;'
@@ -26,7 +28,24 @@ const BUTTON_STYLE = 'padding:5px 12px;border-radius:var(--r-sm);font-size:12.5p
  */
 let reloadRequested = false
 
+/**
+ * True once, right after `useUpdateReload` reloaded this tab onto a freshly
+ * installed desktop build: the page is ALREADY the new code, so the worker
+ * that installs next has nothing to offer and is swapped in without a prompt.
+ * No reload follows (`reloadRequested` stays false).
+ */
+function takeUpdateReload(): boolean {
+  try {
+    const stamp = sessionStorage.getItem(UPDATE_RELOAD_KEY)
+    sessionStorage.removeItem(UPDATE_RELOAD_KEY)
+    return isFreshUpdateReload(stamp, Date.now())
+  } catch {
+    return false
+  }
+}
+
 function promptReload(worker: ServiceWorker): void {
+  if (takeUpdateReload()) { worker.postMessage({ type: 'SKIP_WAITING' }); return }
   if (document.getElementById(BANNER_ID)) return
 
   const bar = document.createElement('div')

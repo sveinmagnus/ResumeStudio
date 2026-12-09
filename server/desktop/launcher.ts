@@ -43,7 +43,7 @@ import { notify, confirmInstall } from './notify.js'
 import { APP_VERSION } from '../version.js'
 import {
   initUpdateRuntime, setTrayRefresher, runCheck, trayView,
-  handleCheckClick, handleInstallClick,
+  handleCheckClick, handleInstallClick, waitForClient, RELAUNCH_ENV,
 } from './updateRuntime.js'
 
 // Loopback only — a personal CV store must never be reachable from the LAN.
@@ -58,6 +58,13 @@ const HOST = '127.0.0.1'
  * else is worse than a startup that says the port is taken.
  */
 const DEFAULT_PORT_LADDER = [80, 1923]
+
+/**
+ * How long a relaunch after an update waits for the already-open tab to check
+ * in before opening a browser itself. The waiting tab polls every 1.5 s, so
+ * this leaves room for a background tab whose timers the browser slows down.
+ */
+const RELAUNCH_TAB_WAIT_MS = 15_000
 
 function portCandidates(): { ports: number[]; span: number } {
   const explicit = process.env.RESUME_LOCAL_PORT?.trim() || process.env.PORT?.trim()
@@ -219,6 +226,10 @@ async function main(): Promise<void> {
     log(`  address    : ${configuredName} does not resolve to this computer — using ${ipUrl}`)
   }
 
+  // Read once and dropped, so nothing this process starts inherits it.
+  const afterUpdate = !!process.env[RELAUNCH_ENV]?.trim()
+  delete process.env[RELAUNCH_ENV]
+
   const server = app.listen(port, HOST, () => {
     log(`  server     : ${ipUrl}`)
     if (url !== ipUrl) log(`  address    : ${url}`)
@@ -227,7 +238,12 @@ async function main(): Promise<void> {
     log('Close this window (or press Ctrl-C) to stop the app.')
     // RESUME_NO_BROWSER lets a headless run (CI, a server, a smoke test) start
     // the app without trying to launch a GUI browser.
-    if (!process.env.RESUME_NO_BROWSER?.trim()) openBrowser(url)
+    if (process.env.RESUME_NO_BROWSER?.trim()) return
+    if (!afterUpdate) { openBrowser(url); return }
+    void waitForClient(Date.now(), RELAUNCH_TAB_WAIT_MS).then((seen) => {
+      if (seen) log('Updated. The open browser tab reloads itself, so no new window.')
+      else openBrowser(url)
+    })
   })
 
   // ── Periodic backup to the sync folder while running ─────────────────────

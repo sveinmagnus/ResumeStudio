@@ -422,7 +422,16 @@ On Windows the relaunch uses the **no-window launcher**
 (no window).vbs` name for older trees), so after an update the app runs
 without a console window —
 exactly as if you had started it windowless yourself; quit it from the tray
-icon as usual. The downloaded asset is a `.tar.gz` (extracted with the system
+icon as usual.
+**No second browser window.** The tab you clicked Install in keeps checking
+in through the restart and reloads itself once the new version answers, so
+when you come back to it you find the same window, updated. The relaunched app
+waits up to 15 seconds for an open tab to check in and opens a browser only
+when none does (you installed from the tray with no tab open, or the app came
+back on a different port). A tab holding edits that have not reached the
+server yet waits for them to save before it reloads. This applies from the
+first update made *by* a build that has it; the update that installs it still
+opens a new window. The downloaded asset is a `.tar.gz` (extracted with the system
 `tar`, present on Windows 10+/macOS/Linux).
 
 > The desktop build is **not code-signed**. The updater swaps files inside the
@@ -547,8 +556,8 @@ your local network.
   it's running, or use a Remote URL instead.
 - **"Check for updates" never finds anything / the install didn't restart.**
   The check needs internet access to GitHub. The install replaces the app folder
-  and relaunches a few seconds after the app exits — if your browser tab errored
-  briefly, reopen it from the tray's **Open Resume Studio**. The update log lines
+  and relaunches a few seconds after the app exits, and an open tab reloads itself
+  once it is back — if it does not, reopen it from the tray's **Open Resume Studio**. The update log lines
   are in `resume-studio.log` (§3). If an anti-virus blocks the swap helper
   script, download the new release manually instead. Set `RESUME_NO_UPDATE=1` to
   turn the feature off.

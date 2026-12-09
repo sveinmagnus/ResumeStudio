@@ -199,6 +199,40 @@ export function getUpdateStatus(): UpdateStatusView {
 
 const BUSY: UpdateState[] = ['checking', 'downloading', 'applying']
 
+// ── After an update: reuse the tab that is already open ─────────────────────
+// The page that clicked Install keeps polling /status through the restart and
+// reloads itself onto the new version. Opening a browser on relaunch as well
+// would leave the person with two windows of the same app, so the relaunched
+// launcher first waits briefly for that tab to check in, and opens a browser
+// only when none does (the update came from the tray with no tab open, the
+// tab was closed, or the port changed and the old tab cannot reach us).
+
+/** Set on the swap script's environment; read once by the relaunched launcher. */
+export const RELAUNCH_ENV = 'RESUME_UPDATE_RELAUNCH'
+
+let clientSeenAt = 0
+
+/** A page asked for the update status — proof a tab is open on this server. */
+export function noteClientSeen(): void {
+  clientSeenAt = Date.now()
+}
+
+/**
+ * Resolve true as soon as a page has checked in at or after `since`, false
+ * once `timeoutMs` passes without one.
+ */
+export function waitForClient(since: number, timeoutMs: number, pollMs = 250): Promise<boolean> {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs
+    const tick = () => {
+      if (clientSeenAt >= since) { resolve(true); return }
+      if (Date.now() >= deadline) { resolve(false); return }
+      setTimeout(tick, pollMs).unref()
+    }
+    tick()
+  })
+}
+
 /**
  * Check GitHub for a newer release. Safe to call repeatedly; no-op while busy.
  * Pass `announce` for a MANUAL check (tray click) to pop a native result popup —
@@ -344,6 +378,9 @@ function applyStaged(s: StagedUpdate): void {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
+    // Inherited down the chain (coordinator → shim → node), so the relaunched
+    // launcher knows a browser tab may already be waiting for it.
+    env: { ...process.env, [RELAUNCH_ENV]: '1' },
   })
   child.unref()
   setState('applying')
@@ -618,4 +655,5 @@ export function __resetUpdateRuntimeForTests(): void {
   errorMsg = null
   trayRefresher = null
   autoOfferedVersion = null
+  clientSeenAt = 0
 }

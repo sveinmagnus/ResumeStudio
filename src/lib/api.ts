@@ -1362,6 +1362,24 @@ export const api = {
    * Current update status. Never throws — returns an `unsupported` snapshot on
    * any error, so web/VPS builds (and an unreachable server) simply hide the UI.
    */
+  /**
+   * One ask of the update status that, unlike `updateStatus`, tells "no answer"
+   * apart from an answer: the tab watching an update through its restart needs
+   * to know the server is down, not that updates are unsupported.
+   */
+  async updateProbe(): Promise<
+    { kind: 'status'; status: UpdateStatus } | { kind: 'down' } | { kind: 'unauthorized' }
+  > {
+    try {
+      const res = await send('GET', '/api/update/status')
+      if (res.status === 401) return { kind: 'unauthorized' }
+      if (!res.ok) return { kind: 'down' }
+      return { kind: 'status', status: await res.json() as UpdateStatus }
+    } catch {
+      return { kind: 'down' }
+    }
+  },
+
   async updateStatus(): Promise<UpdateStatus> {
     return safe(async () => {
       const res = await request('GET', '/api/update/status')

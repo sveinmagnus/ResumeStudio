@@ -18,7 +18,7 @@
 
 import { Router, type Request, type Response } from 'express'
 import {
-  getUpdateStatus, isUpdateSupported, runCheck, runInstall,
+  getUpdateStatus, isUpdateSupported, noteClientSeen, runCheck, runInstall,
 } from '../desktop/updateRuntime.js'
 import { checkForUpdate } from '../desktop/updater.js'
 import { APP_VERSION } from '../version.js'
@@ -56,6 +56,7 @@ router.post('/check-only', (_req: Request, res: Response): void => {
 
 /** GET /api/update/status — current version + update state (always available). */
 router.get('/status', (_req: Request, res: Response): void => {
+  noteClientSeen()
   res.json(getUpdateStatus())
 })
 
