@@ -293,6 +293,7 @@ export function Styles() {
         .rv-secstyle-body { grid-template-columns: minmax(0, 1fr); }
       }
       /* Checkbox sits BEFORE its label text so what's toggled is unambiguous. */
+      .rv-sel.is-off > span { color: var(--ink-faint); }
       .rv-toggle {
         display: flex; align-items: center; gap: 8px;
         font-size: 12px; color: var(--ink-soft); cursor: pointer;

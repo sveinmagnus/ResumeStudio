@@ -308,7 +308,9 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
-function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>): string {
+function renderSummaryInline(
+  s: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>, bullet: string | null = null,
+): string {
   const segments = lineSegments(s, layout, hidden)
   const trail = (s.trail ?? '').trim()
   const below = (s.below ?? '').trim()
@@ -324,6 +326,7 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
     ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
     : '')
   const belowHtml = below ? `<div class="ve-summary-short ve-summary-short-below">${escapeHtml(below)}</div>` : ''
+  const glyph = bullet ? `<span class="ve-bullet ve-bullet-line" aria-hidden="true">${escapeHtml(bullet)}</span>` : ''
   // Tab stops: one cell per column, laid into the section's grid (see
   // `.ve-tabstops`), so every item's columns start at the same place.
   const cols = segmentColumns(s, segments)
@@ -331,12 +334,16 @@ function renderSummaryInline(s: SummaryView, layout: SummaryLayout, hidden?: Rea
     const cells = cols.map((c, i) => {
       let html = segsHtml(c)
       if (i === cols.length - 1) html += trailHtml(html)
-      return `<span class="ve-tcol">${html}</span>`
+      // The bullet rides the first column, so every item's columns still line up.
+      return `<span class="ve-tcol">${i === 0 ? glyph : ''}${html}</span>`
     }).join('')
     return `<div class="ve-item ve-item-line ve-tabbed">${cells}${belowHtml}</div>`
   }
   let html = segsHtml(segments)
   html += trailHtml(html)
+  if (glyph) {
+    return `<div class="ve-item ve-item-line ve-bulleted">${glyph}<div class="ve-item-main">${html}${belowHtml}</div></div>`
+  }
   return `<div class="ve-item ve-item-line">${html}${belowHtml}</div>`
 }
 
@@ -427,7 +434,10 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   if (ctx.detail === 'summary' && !desc.alwaysFull) {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
-    return renderSummaryInline(s, ctx.style.summary_layout, ctx.style.hidden_slots)
+    return renderSummaryInline(
+      s, ctx.style.summary_layout, ctx.style.hidden_slots,
+      ctx.style.item_bullets ? bulletGlyph(ctx.style) : null,
+    )
   }
 
   const v = desc.full?.(item as AnyItem, cctx)
@@ -821,6 +831,9 @@ export function buildViewHtml(
        heading rather than under the bullet (a hanging indent). */
     .ve-item.ve-bulleted { display: flex; gap: 0.5em; }
     .ve-bullet { flex: 0 0 auto; color: ${tokens.headingCss}; font-weight: 600; line-height: ${tokens.h3Pt}pt; }
+    /* On a summary line the glyph sits on the line's own baseline. */
+    .ve-bullet-line { line-height: inherit; }
+    .ve-tcol > .ve-bullet-line { margin-right: 0.5em; }
     .ve-item-main { flex: 1 1 auto; min-width: 0; }
     /* Tabulated summary: an aligned column grid holding just the item rows (the
        section heading stays outside it). Each part — title, role, org, start,

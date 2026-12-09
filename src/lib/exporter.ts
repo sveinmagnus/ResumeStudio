@@ -237,13 +237,20 @@ function topSpacer(beforeTwips: number): Paragraph {
 /**
  * Emit a single-line summary paragraph: bold title plus an inline meta tail.
  */
+/** The hanging indent of a bulleted summary line, in twips. */
+const SUMMARY_BULLET_IND = 220
+
 function summaryLine(
   segments: SummarySegment[], trail: string, sep: string, ctx: ExportCtx,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
+  bullet: string | null = null,
 ): Paragraph {
   const size = ctx.tokens.smallFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
   const children: TextRun[] = []
+  // A bullet hangs in the indent; the first tab carries the text to it.
+  const ind = bullet ? SUMMARY_BULLET_IND : 0
+  if (bullet) children.push(new TextRun({ text: bullet, bold: true, size, font }), new TextRun({ children: [new Tab()], size, font }))
   const pushSegs = (segs: readonly SummarySegment[]) => {
     for (const g of segs) {
       if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
@@ -267,15 +274,19 @@ function summaryLine(
     pushSegs(segments)
   }
   if (trail) {
-    const lead = children.length && !(cols && cols[cols.length - 1].length === 0)
+    const lead = children.length > (bullet ? 2 : 0) && !(cols && cols[cols.length - 1].length === 0)
     children.push(new TextRun({
       text: `${lead ? sep : ''}${trail}`, color: SUBTLE_HEX, size, font,
     }))
   }
   return new Paragraph({
     spacing: { after: Math.max(30, ctx.tokens.itemGapTwips / 3) },
-    ...(stops ? {
-      tabStops: stops.map((em) => ({ type: TabStopType.LEFT, position: Math.round(em * ctx.tokens.smallFontSizePt * 20) })),
+    ...(ind ? { indent: { left: ind, hanging: ind } } : {}),
+    ...(stops || ind ? {
+      tabStops: [
+        ...(ind ? [{ type: TabStopType.LEFT, position: ind }] : []),
+        ...(stops ?? []).map((em) => ({ type: TabStopType.LEFT, position: ind + Math.round(em * ctx.tokens.smallFontSizePt * 20) })),
+      ],
     } : {}),
     children,
   })
@@ -784,9 +795,10 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx, { view: s, stopsEm }))
+        const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
+        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx, { view: s, stopsEm }, bullet))
         const below = (s.below ?? '').trim()
-        if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60 }))
+        if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
       }
       if (out.length) blocks.push(out)
       continue

@@ -100,19 +100,23 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   return (
     <div className="rv-parts">
       <span className="rv-parts-head" id={headId}>{title}</span>
-      {!tabulated && (
-        <div className="rv-parts-zone">
-          <span>{foldLabels.above}</span>
-          {headSep && (
-            <WordingOption
-              label="Separator" name={`${foldLabels.above} separator`}
-              title="The mark between the parts of the heading line"
-              value={headSep.value} presets={HEAD_SEPS} customSeed=" ~ " defaultLabel={`${defaultLabel} (•)`} maxLength={12}
-              onChange={headSep.onChange}
-            />
-          )}
-        </div>
-      )}
+      {/* In a grid every part is its own column: there is no line to fold
+          and nothing between the parts, so the separator is shown inactive
+          rather than hidden — the setting is still there for the line modes. */}
+      <div className={`rv-parts-zone${tabulated ? ' is-off' : ''}`}>
+        <span>{tabulated ? 'Columns — one per part' : foldLabels.above}</span>
+        {headSep && (
+          <WordingOption
+            label="Separator" name={`${foldLabels.above} separator`}
+            title={tabulated
+              ? 'No effect in Tabulated mode — every part is its own column'
+              : 'The mark between the parts of the heading line'}
+            value={headSep.value} presets={HEAD_SEPS} customSeed=" ~ " defaultLabel={`${defaultLabel} (•)`} maxLength={12}
+            disabled={tabulated}
+            onChange={headSep.onChange}
+          />
+        )}
+      </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="rv-parts-list" aria-labelledby={headId}>
@@ -177,6 +181,8 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
         }
         .rv-fold::before, .rv-fold::after { content: ''; flex: 1; border-top: 2px dashed var(--secondary-line); }
         .rv-parts-flip { margin-top: 6px; }
+        /* Inactive in this mode: shown, greyed, not hidden. A token colour, never opacity (§6). */
+        .rv-parts-zone.is-off, .rv-parts-flip.is-off { color: var(--ink-faint); cursor: default; }
         .rv-parts-note { margin: 2px 0 0; font-size: 11px; color: var(--ink-faint); }
       `}</style>
     </div>
@@ -251,14 +257,16 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
           : undefined}
       />
-      {mode === 'full' && hasDetailsLine && (
-        <label className="rv-toggle rv-parts-flip">
+      {hasDetailsLine && (
+        <label className={`rv-toggle rv-parts-flip${mode === 'full' ? '' : ' is-off'}`}
+          title={mode === 'full' ? undefined : 'Applies in Full mode only'}>
           <input
             type="checkbox"
-            checked={layout.detailsFirst}
+            disabled={mode !== 'full'}
+            checked={resolved.full_parts?.detailsFirst ?? false}
             onChange={(e) => onChange({ details_first: e.target.checked })}
           />
-          <span>Details line above the heading</span>
+          <span>Details line above the heading{mode === 'full' ? '' : ' (Full mode only)'}</span>
         </label>
       )}
     </>
@@ -365,7 +373,7 @@ const ONGOING_OPTIONS: Array<[string, string]> = [
  * reveals a text field. Empty is "inherit" (the view's wording for a section,
  * the first preset for the view).
  */
-function WordingOption({ label, name, title, value, presets, customSeed, defaultLabel, maxLength, onChange }: {
+function WordingOption({ label, name, title, value, presets, customSeed, defaultLabel, maxLength, disabled, onChange }: {
   /** The menu's short visible label. */
   label: string
   name: string
@@ -376,16 +384,17 @@ function WordingOption({ label, name, title, value, presets, customSeed, default
   defaultLabel: string
   /** The normaliser's cap for this wording (viewStyle). */
   maxLength: number
+  disabled?: boolean
   onChange: (v: string | undefined) => void
 }) {
   const preset = value === undefined ? '' : presets.some(([v]) => v === value) ? value : 'custom'
   return (
     <>
-      <OptionMenu label={label} name={name} title={title} value={preset}
+      <OptionMenu label={label} name={name} title={title} value={preset} disabled={disabled}
         options={[['', defaultLabel], ...presets, ['custom', 'Custom…']]}
         onChange={(v) => onChange(v === 'custom' ? customSeed : v === '' ? undefined : v)} />
       {preset === 'custom' && (
-        <input type="text" className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
+        <input type="text" disabled={disabled} className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
           maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
       )}
     </>

@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react'
  * options still fits on one line. The chosen value is in the accessible name
  * and the tooltip, and a dot marks a row whose option differs from its default.
  */
-export function OptionMenu({ label, name, title, value, options, onChange }: {
+export function OptionMenu({ label, name, title, value, options, disabled, onChange }: {
   /** The short visible label. */
   label: string
   /** The accessible name's start, e.g. "Dates format". */
@@ -16,6 +16,8 @@ export function OptionMenu({ label, name, title, value, options, onChange }: {
   value: string
   /** [value, label] — the first is the default. */
   options: ReadonlyArray<readonly [string, string]>
+  /** Shown but inactive: the option has no effect in the current mode. */
+  disabled?: boolean
   onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -42,6 +44,7 @@ export function OptionMenu({ label, name, title, value, options, onChange }: {
         className={`rv-optmenu-btn${isSet ? ' is-set' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         aria-label={`${name}: ${current}`}
         title={`${title ?? name}: ${current}`}
         onClick={() => setOpen((o) => !o)}
@@ -75,6 +78,7 @@ export function OptionMenu({ label, name, title, value, options, onChange }: {
         }
         .rv-optmenu-btn:hover { border-color: var(--accent); color: var(--accent); }
         .rv-optmenu-btn.is-set { color: var(--accent); border-color: var(--accent); background: var(--accent-wash); }
+        .rv-optmenu-btn:disabled { color: var(--ink-faint); border-color: var(--line); background: var(--paper-sunken); cursor: default; }
         .rv-optmenu-pop {
           position: absolute; right: 0; top: calc(100% + 3px); z-index: 20; min-width: 10rem;
           background: var(--paper-raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm);

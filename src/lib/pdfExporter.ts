@@ -336,6 +336,19 @@ function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
   return out
 }
 
+/** A summary line (and its line below) in the bullet column, sized to the line. */
+function bulletLine(out: PdfNode[], bullet: string | null, tokens: StyleTokens): PdfNode[] {
+  if (!bullet) return out
+  const fs = tokens.smallFontSizePt
+  return [{
+    columns: [
+      { width: fs * 0.9, text: bullet, bold: true, fontSize: fs, color: `#${tokens.headingHex}` },
+      { width: '*', stack: out },
+    ],
+    columnGap: 3,
+  }]
+}
+
 /** Wrap a default-layout item's nodes in the bullet column when the view asks. */
 function finishItem(out: PdfNode[], bullet: string | null, tokens: StyleTokens): PdfNode[] {
   const fs = tokens.bodyFontSizePt
@@ -478,9 +491,10 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        body.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens, { view: s, stopsEm }))
+        const line: PdfNode[] = [summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens, { view: s, stopsEm })]
         const below = (s.below ?? '').trim()
-        if (below) body.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        if (below) line.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        body.push(...bulletLine(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens))
       }
       if (body.length) blocks.push(body)
       continue

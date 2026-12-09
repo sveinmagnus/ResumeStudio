@@ -68,12 +68,14 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
-function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format): string {
+function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format, bullet: string | null = null): string {
   const body = segments
     .map((g) => `${g.joiner}${fmt === 'markdown' && g.bold ? `**${g.text}**` : g.text}`)
     .join('')
-  if (!trail) return `- ${body}`
-  return `- ${body}${body ? sep : ''}${trail}`
+  // Markdown keeps its own list marker; plain text uses the view's glyph.
+  const mark = bullet && fmt === 'text' ? `${bullet} ` : '- '
+  if (!trail) return `${mark}${body}`
+  return `${mark}${body}${body ? sep : ''}${trail}`
 }
 
 /**
@@ -238,7 +240,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         const sum = desc.summary?.(item, cctx)
         if (sum) {
           const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
-          body.push(summaryLine(segments, (sum.trail ?? '').trim(), headingSep(sum), fmt))
+          body.push(summaryLine(segments, (sum.trail ?? '').trim(), headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
           const below = (sum.below ?? '').trim()
           if (below) body.push(`  ${below}`)
         }

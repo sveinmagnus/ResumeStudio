@@ -361,6 +361,38 @@ describe('export visual parity — every style control reaches every target', ()
     })).toEqual([...ALL])
   })
 
+  it('draws item bullets on Summary lines too, in every target', async () => {
+    const summaryOnly = (style: Partial<ViewStyle>): ResumeView => makeView({
+      style: { ...DEFAULT_VIEW_STYLE, ...style },
+      sections: [{ key: 'educations', detail: 'summary', sort_order: 0, style: {} }],
+    }) as ResumeView
+    const store = populatedStore()
+    const before = await renderAll(store, summaryOnly({ item_bullets: false }))
+    const after = await renderAll(store, summaryOnly({ item_bullets: true, bullet_style: 'arrow' }))
+    expect(ALL.filter((t) => before[t] !== after[t])).toEqual([...ALL])
+  })
+
+  it('draws no bullets in a tabulated grid — the control is inactive there', async () => {
+    const tab = (style: Partial<ViewStyle>): ResumeView => makeView({
+      style: { ...DEFAULT_VIEW_STYLE, ...style },
+      sections: [{ key: 'educations', detail: 'summary', sort_order: 0, style: { tabulate: true } }],
+    }) as ResumeView
+    const html = buildViewHtml(populatedStore(), tab({ item_bullets: true, bullet_style: 'arrow' }), 'en')
+    expect(html).not.toContain('class="ve-bullet ve-bullet-line"')
+  })
+
+  it('puts the bullet inside the first tab-stop column, so the columns stay in line', async () => {
+    const v = makeView({
+      style: { ...DEFAULT_VIEW_STYLE, item_bullets: true },
+      sections: [{
+        key: 'educations', detail: 'summary', sort_order: 0,
+        style: { summary_parts: [{ key: 'degree', show: true, head: true, tab: true }, { key: 'school', show: true, head: true }] },
+      }],
+    }) as ResumeView
+    const html = buildViewHtml(populatedStore(), v, 'en')
+    expect(html).toMatch(/<span class="ve-tcol"><span class="ve-bullet ve-bullet-line"/)
+  })
+
   it('draws item bullets in every target, the ATS text included', async () => {
     expect(await moved(
       { item_bullets: false }, { item_bullets: true, bullet_style: 'arrow' },

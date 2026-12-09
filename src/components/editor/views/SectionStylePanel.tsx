@@ -93,6 +93,8 @@ export function SectionStylePanel({
   const sortModes = [...availableSortModes(sectionKey), ...(supportsViewOrder(sectionKey) ? [VIEW_ORDER] : [])]
   const hasParts = !!sectionParts(renderKey)
   const mode = detail === 'summary' && !alwaysFull ? 'summary' : 'full'
+  // The grid draws no bullets; Summary and Full lines do.
+  const tabulatedNow = mode === 'summary' && !!s.tabulate
   // Rendered inline whenever its section row is expanded — the row is the
   // collapse unit, so the overrides need no second click.
   return (
@@ -222,10 +224,12 @@ export function SectionStylePanel({
               <option value="space">Space only</option>
             </select>
           </div>
-          <div className="rv-sel">
+          <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
+            title={tabulatedNow ? 'No effect in Tabulated mode — the items are rows of a grid' : undefined}>
             <span>Item bullets</span>
             <select
               aria-label="Section item-bullet override"
+              disabled={tabulatedNow}
               value={s.item_bullets === undefined ? '' : (s.item_bullets ? (s.bullet_style ?? 'disc') : 'off')}
               onChange={(e) => {
                 const v = e.target.value
