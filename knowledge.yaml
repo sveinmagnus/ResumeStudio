@@ -17,7 +17,7 @@ units:
     intent: "How must an agent work in this codebase? Architecture map (complete by CI gate — see arch-map-policy, and now covering the accounts/authorization/mail server modules and the shell service worker), data model, store patterns, the external-agent (MCP) rules in §17, conventions (incl. the v0.3.1 accessibility invariants, the three-surface contrast rule, and the version/build-channel source-of-truth rules), and what not to change. Holds invariants only — the exhaustive feature catalog is in feature-map."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-09"
+    validated: "2026-12-10"
     update_frequency: weekly
     triggers: [conventions, architecture, data-model, store, persistence, sections, accessibility, routing, export-parity, lookup, mcp, agents]
     content_structure:
@@ -66,7 +66,7 @@ units:
     intent: "How is the server build run on a VPS — what the deployment is (accounts, roles, per-résumé ownership) and is not (no TLS, no self-install, no continuous sync folder), creating the first owner from the one-time bootstrap code, every way back in after a lost password including `npm run recover`, optional email, TLS termination and proxy trust, the three rate limiters, where the database must not live, off-box backups under ownership, a hardened systemd unit, and the full environment reference."
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-08-21"
+    validated: "2026-12-10"
     update_frequency: monthly
     depends_on: [readme, env-reference, security-policy, privacy-policy]
     triggers: [deploy, vps, server-build, self-host, tls, reverse-proxy, systemd, bootstrap-code, accounts, owner, recover, rate-limit, backup, upgrade, trust-proxy]
@@ -78,12 +78,29 @@ units:
     hints:
       token_estimate: 6800
 
+  - id: webhosting-guide
+    path: WEBHOSTING.md
+    intent: "How is Resume Studio put on a commercial web host — what the host must offer (Node 24+, a long-running process, persistent disk, one instance, HTTPS), the web-host zip and the container image, step-by-step cPanel/Plesk/DirectAdmin and Fly.io/Render/Railway/Docker setup, the declared bootstrap code and the locked setup mode, the defaults the web-host build applies, backups, upgrading and troubleshooting?"
+    scope: project
+    audience: [human, developer, agent]
+    validated: "2026-12-10"
+    update_frequency: monthly
+    depends_on: [deploying-guide]
+    triggers: [webhost, web-host, shared-hosting, cpanel, plesk, passenger, docker, container, fly, render, railway, build-webhost, bootstrap-code]
+    not_for: ["a VPS with systemd and your own reverse proxy (DEPLOYING.md)", "the portable desktop build"]
+    content_structure:
+      primary: prose
+      contains: [table, code]
+      density: dense
+    hints:
+      token_estimate: 3600
+
   - id: desktop-guide
     path: DESKTOP.md
     intent: "How does the portable desktop build work — building, data dirs, cloud-folder sync (one file per resume, with per-person erasure), manual zip backup/restore, tray, tabbed in-app settings (translation + AI assist + the local .local/.localhost address and port — resumestudio.localhost is the default), and auto-update?"
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-09"
+    validated: "2026-12-10"
     update_frequency: monthly
     depends_on: [readme]
     triggers: [desktop, launcher, portable, tray, auto-update, sync, backup-folder, local-address, hostname, port]
@@ -328,7 +345,7 @@ units:
     intent: "Where does an end user download the desktop build for each OS? Also points at deploying-guide for the second deployment mode."
     scope: global
     audience: [human]
-    validated: "2026-08-20"
+    validated: "2026-12-10"
     update_frequency: monthly
     hints:
       token_estimate: 1000

@@ -3,7 +3,7 @@ import { createApp } from './app.js'
 import { getAccounts, getDefaultDb, isCorruptDbError, describeCorruptDb } from './db.js'
 import { resolvePaths } from './config.js'
 import { isTokenConfigured } from './auth.js'
-import { issueBootstrapCode, bootstrapBanner } from './bootstrap.js'
+import { issueBootstrapCode, bootstrapBanner, declaredBootstrapCode } from './bootstrap.js'
 import { applyServerSettings } from './settings.js'
 import { mayLoseSecureFlag } from './cookies.js'
 
@@ -89,7 +89,16 @@ app.listen(PORT, () => {
     if (!accounts.hasAnyUser()) {
       const wantsAccounts = !isTokenConfigured() || process.env.RESUME_SETUP === '1'
       if (wantsAccounts) {
-        console.log(bootstrapBanner(issueBootstrapCode(), url))
+        if (process.env.RESUME_BOOTSTRAP_CODE && !declaredBootstrapCode()) {
+          console.warn('[bootstrap] RESUME_BOOTSTRAP_CODE is ignored: it needs at least 20 letters or digits.')
+        }
+        const code = issueBootstrapCode()
+        // A code the operator chose is theirs already; echoing it into a log
+        // that more people can read than the panel it was typed into helps nobody.
+        console.log(declaredBootstrapCode()
+          ? '\n  No accounts yet. Create the owner account with the code set in RESUME_BOOTSTRAP_CODE,'
+            + '\n  then remove that variable.\n'
+          : bootstrapBanner(code, url))
       } else {
         console.log(
           '\n  This instance authenticates with RESUME_API_TOKEN and has no user accounts.'

@@ -1,0 +1,21 @@
+# Only what `npm run build:webhost` reads goes into the build context.
+.git
+.github
+.claude
+.stryker-tmp
+node_modules
+dist
+release
+release-dist
+release-webhost
+data
+reports
+test-results
+corpus
+coverage
+e2e
+tests
+.env
+.env.*
+!.env.example
+*.log

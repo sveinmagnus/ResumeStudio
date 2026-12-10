@@ -306,6 +306,10 @@ sh.Environment("PROCESS")("RESUME_COMPOSE_FILE") = root & "docker-compose.yml"
 sh.Environment("PROCESS")("RESUME_APP_VERSION") = "${VERSION}"
 sh.Environment("PROCESS")("RESUME_BUILD_CHANNEL") = "${CHANNEL}"
 sh.Environment("PROCESS")("RESUME_BUILD_COMMIT") = "${COMMIT}"
+' "/background" is how the sign-in shortcut starts the app without a browser.
+If WScript.Arguments.Count > 0 Then
+  If LCase(WScript.Arguments(0)) = "/background" Then sh.Environment("PROCESS")("RESUME_BACKGROUND") = "1"
+End If
 sh.Run """" & root & "node.exe"" """ & root & "app\\launcher.cjs""", 0, False
 `
   fs.writeFileSync(path.join(release, 'ResumeStudio-Windows.vbs'), noWindowVbs)

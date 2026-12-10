@@ -148,7 +148,7 @@ router.post('/bootstrap', (req: Request, res: Response): void => {
     }
     const body = (req.body ?? {}) as Record<string, unknown>
     if (!bootstrapCodeMatches(body.code)) {
-      res.status(401).json({ error: 'That code is not valid. Check the server log for the current one.' })
+      res.status(401).json({ error: 'That code is not valid. Check the server log for the current one, or RESUME_BOOTSTRAP_CODE if you set it.' })
       return
     }
     const nameProblem = usernameProblem(body.username)

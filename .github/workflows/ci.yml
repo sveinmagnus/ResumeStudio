@@ -125,6 +125,38 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The web-host package and the container image are built from the same
+  # sources as everything else but by their own scripts, so a change that
+  # breaks only them (a server import esbuild cannot bundle, a file the
+  # Dockerfile copies that moved) would otherwise surface at release time.
+  webhost:
+    name: web-host package • container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the web-host package
+        run: npm run build:webhost
+
+      # Starts app.js from another directory with nothing configured, the way a
+      # host's Node panel does, and checks it serves the client and starts locked.
+      - name: Smoke-test the package
+        run: node scripts/smoke-webhost.mjs
+
+      - name: Build the container image
+        run: docker build --build-arg RESUME_BUILD_COMMIT="${GITHUB_SHA::7}" -t resume-studio:ci .
+
   depcheck:
     name: depcheck (advisory)
     runs-on: ubuntu-latest

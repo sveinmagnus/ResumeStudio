@@ -24,6 +24,11 @@
 #   3. resume-studio-<os>-<arch>.tar.gz.sha256 — the checksum sidecar for (2),
 #      emitted by the same build script. The updater FAILS CLOSED without it:
 #      drop these and every desktop build in the field stops updating.
+#   4. resume-studio-webhost.zip (+ .sha256) — the upload-ready package for a
+#      commercial Node host (WEBHOSTING.md). Platform-independent, built once.
+#
+# The container image is not an asset: the `image` job pushes it to GitHub's
+# container registry as ghcr.io/<owner>/<repo>:<version> and :latest.
 
 name: Release
 
@@ -34,6 +39,7 @@ on:
 
 permissions:
   contents: write   # required by softprops/action-gh-release to attach assets
+  packages: write   # the `image` job pushes to ghcr.io
 
 jobs:
   # Create the release EXACTLY once, before any build job runs.
@@ -210,3 +216,89 @@ jobs:
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
+
+  # The web-host package: no Node binary inside, so one Linux build serves
+  # every host. Same version gate as the desktop builds.
+  webhost:
+    name: Build (web-host package)
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Resolve & verify version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag v$TAG_VERSION does not match package.json ($PKG_VERSION)."
+            exit 1
+          fi
+          echo "RESUME_APP_VERSION=$TAG_VERSION" >> "$GITHUB_ENV"
+          echo "RESUME_BUILD_CHANNEL=release" >> "$GITHUB_ENV"
+
+      - name: Upgrade npm
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web-host package
+        run: npm run build:webhost
+
+      - name: Smoke-test the package
+        run: node scripts/smoke-webhost.mjs
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        with:
+          files: |
+            release-dist/resume-studio-webhost.zip
+            release-dist/resume-studio-webhost.zip.sha256
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+
+  # The container image, pushed to ghcr.io with the workflow's own token —
+  # plain docker CLI, no further third-party actions to pin.
+  image:
+    name: Container image
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          docker build \
+            --build-arg RESUME_APP_VERSION="$VERSION" \
+            --build-arg RESUME_BUILD_CHANNEL=release \
+            --build-arg RESUME_BUILD_COMMIT="${GITHUB_SHA::7}" \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.version="$VERSION" \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+
+      - name: Push
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"

@@ -225,7 +225,8 @@ export type Visibility = 'private' | 'instance'
 export type Role = 'owner' | 'member'
 
 /** How the server decides who may in. Mirrors `server/auth.ts → AuthMode`. */
-export type AuthMode = 'open' | 'token' | 'accounts'
+/** `setup`: no accounts yet and none of the API answers until the owner is created. */
+export type AuthMode = 'open' | 'token' | 'accounts' | 'setup'
 
 /** GET /api/auth/status — everything the sign-in screen may know before signing in. */
 export interface AuthStatus {
@@ -527,6 +528,16 @@ export type UpdateState =
   | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
 
 /** Auto-update status (desktop build). `supported:false` on web/VPS builds. */
+/** Mirrors server/desktop/integration.ts → IntegrationStatus. */
+export interface DesktopIntegration {
+  supported: boolean
+  platform: string
+  menuEntry: boolean
+  launchAtLogin: boolean
+  menuPath: string | null
+  loginPath: string | null
+}
+
 export interface UpdateStatus {
   supported: boolean
   state: UpdateState
@@ -1232,6 +1243,25 @@ export const api = {
    * error reads as "not installed", which shows the Set-up button rather than a
    * broken panel.
    */
+  /** The desktop build's menu entry and launch at sign-in. Null when unreachable. */
+  async desktopIntegration(): Promise<DesktopIntegration | null> {
+    return safe(async () => {
+      const res = await request('GET', '/api/settings/desktop')
+      if (!res.ok) return null
+      return await res.json() as DesktopIntegration
+    }, null)
+  },
+
+  /** Turn either entry on or off; the answer is the status read back from the OS. */
+  async setDesktopIntegration(
+    patch: { menuEntry?: boolean; launchAtLogin?: boolean },
+  ): Promise<DesktopIntegration & { error: string | null }> {
+    const res = await request('PUT', '/api/settings/desktop', patch)
+    const json = await res.json() as (DesktopIntegration & { error?: string | null })
+    if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`)
+    return { ...json, error: json.error ?? null }
+  },
+
   async hostnameStatus(hostname: string): Promise<HostnameStatus | null> {
     return safe(async () => {
       const res = await request('POST', '/api/settings/hostname', { action: 'status', hostname })

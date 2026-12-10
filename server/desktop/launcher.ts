@@ -38,6 +38,9 @@ import { startTranslate } from '../translateDocker.js'
 import { findFreePort } from './freePort.js'
 import { resolvesToLoopback } from '../localHost.js'
 import { openBrowser } from './openBrowser.js'
+import {
+  initDesktopIntegration, reconcileDesktopIntegration, BACKGROUND_ENV,
+} from './integration.js'
 import { startTray, type TrayHandle } from './tray.js'
 import { notify, confirmInstall } from './notify.js'
 import { APP_VERSION } from '../version.js'
@@ -229,16 +232,21 @@ async function main(): Promise<void> {
   // Read once and dropped, so nothing this process starts inherits it.
   const afterUpdate = !!process.env[RELAUNCH_ENV]?.trim()
   delete process.env[RELAUNCH_ENV]
+  // A launch at sign-in runs in the tray only (see integration.ts).
+  const background = !!process.env[BACKGROUND_ENV]?.trim()
+  delete process.env[BACKGROUND_ENV]
 
   const server = app.listen(port, HOST, () => {
     log(`  server     : ${ipUrl}`)
     if (url !== ipUrl) log(`  address    : ${url}`)
     log('────────────────────────────────────────────────')
-    log(`Resume Studio is running. Opening ${url} …`)
+    log(background
+      ? `Resume Studio is running at ${url} (started at sign-in; open it from the tray).`
+      : `Resume Studio is running. Opening ${url} …`)
     log('Close this window (or press Ctrl-C) to stop the app.')
     // RESUME_NO_BROWSER lets a headless run (CI, a server, a smoke test) start
     // the app without trying to launch a GUI browser.
-    if (process.env.RESUME_NO_BROWSER?.trim()) return
+    if (process.env.RESUME_NO_BROWSER?.trim() || background) return
     if (!afterUpdate) { openBrowser(url); return }
     void waitForClient(Date.now(), RELAUNCH_TAB_WAIT_MS).then((seen) => {
       if (seen) log('Updated. The open browser tab reloads itself, so no new window.')
@@ -311,6 +319,15 @@ async function main(): Promise<void> {
       confirmInstall: (title, message) => confirmInstall(title, message, log),
     })
     log(`  updates    : enabled (install dir: ${installDir})`)
+  }
+
+  // ── Menu entry + launch at sign-in ───────────────────────────────────────
+  // Only for a packaged build: the shims export RESUME_INSTALL_DIR, and a run
+  // from a source checkout must not leave a Start-menu entry pointing into it.
+  const packagedDir = process.env.RESUME_INSTALL_DIR?.trim()
+  if (packagedDir) {
+    initDesktopIntegration({ installDir: packagedDir, dataDir: paths.dataDir, version: APP_VERSION, log })
+    void reconcileDesktopIntegration()
   }
 
   // ── System-tray icon (version • Open • Check/Install • Quit) ──────────────

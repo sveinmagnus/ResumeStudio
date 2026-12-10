@@ -98,10 +98,32 @@ If the tray icon doesn't appear (e.g. a minimal Linux desktop with no system
 tray, or Docker-style headless box), the app still runs — just use the window /
 Ctrl-C to stop it. The log notes when the tray is unavailable.
 
-To make a Start-menu / desktop shortcut, create a normal OS shortcut pointing at
-the launcher file. (On Linux you can write a `~/.local/share/applications/
-resume-studio.desktop` entry whose `Exec=` is the absolute path to
-`resume-studio.sh`.)
+### Start menu and launch at sign-in
+
+There is no installer, so the app adds itself: the **first time** you start it,
+it puts Resume Studio in your **Start menu** (Windows), your **Applications
+folder** where Launchpad and Spotlight find it (macOS), or your **application
+menu** (Linux). **Settings → Start & menu** has two checkboxes:
+
+- **Show Resume Studio in the Start menu** (or Applications folder / menu).
+  Untick it and it stays gone; the app does not add it back.
+- **Start Resume Studio when I sign in.** Off until you tick it. It starts
+  *quietly*: just the tray icon, no browser window. Open it from the tray or the
+  menu when you need it.
+
+| | Menu entry | Launch at sign-in |
+|---|---|---|
+| Windows | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Resume Studio.lnk` | the same shortcut in the `Startup` folder, with `/background` |
+| macOS | `~/Applications/Resume Studio.app` (a small wrapper that opens this folder's app) | `~/Library/LaunchAgents/no.cartavio.resumestudio.plist` |
+| Linux | `~/.local/share/applications/resume-studio.desktop` | `~/.config/autostart/resume-studio.desktop` |
+
+These point at the folder you unpacked. **Move the folder** and the entries are
+repointed the next time you start the app from its new place. **Before you
+delete the folder for good**, untick both boxes; otherwise delete the files
+listed above by hand. Your data is elsewhere (§3) either way.
+
+`Create Desktop Shortcut.vbs` (Windows) and `create-desktop-entry.sh` (Linux)
+still ship, for a shortcut on the desktop itself.
 
 The launcher takes port **80** if it is free (so the address needs no `:port`
 suffix at all) and falls back to **1923** when something else already owns 80 —
@@ -503,6 +525,7 @@ first run, then overrides them.
 | `PORT` / `RESUME_LOCAL_PORT` | Pin the port. Set explicitly, it is the ONLY candidate tried (an OS-assigned port is used if it's taken, and the log says so) | unset (try 80, then 1923) |
 | `RESUME_LOCAL_HOSTNAME` | The `.local`/`.localhost` name the app opens at and accepts as `Host` (usually set via Settings → Local address) | `resumestudio.localhost` |
 | `RESUME_NO_BROWSER` | Don't auto-open a browser (headless/CI) | unset |
+| `RESUME_BACKGROUND` | Set by the sign-in entry: start in the tray, no browser. Read once and dropped | unset |
 | `RESUME_API_TOKEN` | Require a bearer token (not needed for loopback-only) | unset |
 | `RESUME_MCP_ENABLED` | Let AI agents connect over MCP at `/mcp` (usually set via Settings → AI agents; see §6a) | unset (off) |
 | `RESUME_NO_UPDATE` | Disable the auto-updater (background check + install) | unset (updates on) |

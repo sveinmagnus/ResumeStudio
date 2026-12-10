@@ -49,7 +49,20 @@ export const SESSION_COOKIE = 'rs_session'
 /** The pre-accounts cookie. Only ever cleared, never read. */
 export const LEGACY_COOKIE = 'rs_token'
 
-export type AuthMode = 'open' | 'token' | 'accounts'
+export type AuthMode = 'open' | 'token' | 'accounts' | 'setup'
+
+/**
+ * RESUME_REQUIRE_ACCOUNTS=1 closes the `open` state: an instance with no accounts
+ * and no token answers 401 to everything until the owner account exists, and
+ * `setup` is the mode it reports. For a server on a public address, where "no
+ * authentication until somebody creates the first account" means anyone who
+ * finds the URL first can read and write. The web-host build sets it by
+ * default (server/webhostEnv.ts); the desktop build never does — one person on
+ * loopback gains nothing from a lock with no key yet.
+ */
+export function accountsRequired(): boolean {
+  return process.env.RESUME_REQUIRE_ACCOUNTS?.trim() === '1'
+}
 
 /** Everything a service credential is allowed to be: everything, but nobody. */
 function serviceViewer(name: string | null): Viewer {
@@ -230,7 +243,8 @@ export function setAccountsStore(store: AccountsStore | null): void {
 
 export function authMode(): AuthMode {
   if (accounts?.hasAnyUser()) return 'accounts'
-  return isTokenConfigured() ? 'token' : 'open'
+  if (isTokenConfigured()) return 'token'
+  return accountsRequired() ? 'setup' : 'open'
 }
 
 /** Whether the client must present something. Drives the login screen. */
@@ -249,6 +263,8 @@ export function resolveViewer(req: Request): Viewer | null {
   const mode = authMode()
   // An unauthenticated install still has an author: whoever filled in Settings.
   if (mode === 'open') return serviceViewer(localViewerName())
+  // Nobody exists to be yet; the bootstrap route is the only way forward.
+  if (mode === 'setup') return null
 
   if (mode === 'accounts' && accounts) {
     const sid = presentedSession(req)

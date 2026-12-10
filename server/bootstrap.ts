@@ -34,6 +34,32 @@ function newCode(): string {
 
 let current: string | null = null
 
+/** Shortest operator-chosen code accepted — the generated one carries 20. */
+export const MIN_DECLARED_CODE_LENGTH = 20
+
+/** Letters and digits only, upper-cased, grouped in fives — how a typed code is read. */
+function normalise(raw: string): string {
+  const cleaned = raw.trim().toUpperCase().replace(/[^0-9A-Z]/g, '')
+  return (cleaned.match(/.{1,5}/g) ?? []).join('-')
+}
+
+/**
+ * The code an operator chose in RESUME_BOOTSTRAP_CODE, or null when unset or
+ * too short to stand in for a generated one.
+ *
+ * DECLARED, for hosting where the console cannot be read (a shared host's
+ * Node panel shows no stdout) or where several processes serve one site (each
+ * would otherwise hold a DIFFERENT generated code, and a person's request
+ * could land on any of them). It still only works while the instance has no
+ * accounts; once the owner exists it is inert, and the operator removes it.
+ */
+export function declaredBootstrapCode(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.RESUME_BOOTSTRAP_CODE
+  if (!raw) return null
+  const code = normalise(raw)
+  return code.replace(/-/g, '').length >= MIN_DECLARED_CODE_LENGTH ? code : null
+}
+
 /**
  * Issue (or re-issue) the code and return it for printing.
  *
@@ -41,7 +67,7 @@ let current: string | null = null
  * without already being inside the app.
  */
 export function issueBootstrapCode(): string {
-  current = newCode()
+  current = declaredBootstrapCode() ?? newCode()
   return current
 }
 
@@ -64,9 +90,7 @@ export function clearBootstrapCode(): void {
  */
 export function bootstrapCodeMatches(presented: unknown): boolean {
   if (current === null || typeof presented !== 'string') return false
-  const cleaned = presented.trim().toUpperCase().replace(/[^0-9A-Z]/g, '')
-  const grouped = (cleaned.match(/.{1,5}/g) ?? []).join('-')
-  const a = Buffer.from(grouped, 'utf8')
+  const a = Buffer.from(normalise(presented), 'utf8')
   const b = Buffer.from(current, 'utf8')
   if (a.length !== b.length) return false
   return timingSafeEqual(a, b)

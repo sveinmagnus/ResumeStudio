@@ -27,6 +27,7 @@ import {
   hostnameStatus, installHostname, uninstallHostname, isValidLocalHostname,
 } from '../localHost.js'
 import { viewerOf, requireOwner } from '../auth.js'
+import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
 
 const router = Router()
 
@@ -187,6 +188,38 @@ router.post('/folders', (req: Request, res: Response): void => {
  * anywhere near the file — see server/localHost.ts for why the suffixes are
  * constrained.
  */
+/**
+ * GET/PUT /api/settings/desktop — the app-menu entry and launch at sign-in
+ * (desktop build only). PUT body: { menuEntry?: boolean, launchAtLogin?: boolean }.
+ * Answers with the status read back from the OS, plus `error` when it refused.
+ */
+router.get('/desktop', (_req: Request, res: Response): void => {
+  res.json(desktopIntegrationStatus())
+})
+
+router.put('/desktop', (req: Request, res: Response): void => {
+  if (!requireOwner(res)) return
+  if (!isDesktop() || !desktopIntegrationStatus().supported) {
+    res.status(403).json({ error: 'Menu entries and launch at sign-in belong to the desktop build.' })
+    return
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const wanted: ['menu' | 'login', boolean][] = []
+  if (typeof body.menuEntry === 'boolean') wanted.push(['menu', body.menuEntry])
+  if (typeof body.launchAtLogin === 'boolean') wanted.push(['login', body.launchAtLogin])
+  if (wanted.length === 0) {
+    res.status(400).json({ error: 'Send menuEntry and/or launchAtLogin as booleans.' })
+    return
+  }
+  void (async () => {
+    let error: string | null = null
+    for (const [kind, on] of wanted) {
+      try { await setDesktopIntegration(kind, on) } catch (err) { error = (err as Error).message }
+    }
+    res.json({ ...desktopIntegrationStatus(), error })
+  })()
+})
+
 router.post('/hostname', (req: Request, res: Response): void => {
   if (!isDesktop()) {
     res.status(403).json({ error: 'The local address is managed by the server environment on this deployment.' })

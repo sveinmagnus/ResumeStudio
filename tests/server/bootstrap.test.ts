@@ -125,3 +125,16 @@ describe('bootstrapBanner', () => {
     expect(widths.size).toBe(1)
   })
 })
+
+describe('an operator-declared code (RESUME_BOOTSTRAP_CODE)', () => {
+  it('is read as letters and digits in groups of five', async () => {
+    const { declaredBootstrapCode } = await import('../../server/bootstrap')
+    expect(declaredBootstrapCode({ RESUME_BOOTSTRAP_CODE: 'abcde fghij klmno pqrst' })).toBe('ABCDE-FGHIJ-KLMNO-PQRST')
+  })
+
+  it('is ignored when unset or shorter than a generated code', async () => {
+    const { declaredBootstrapCode } = await import('../../server/bootstrap')
+    expect(declaredBootstrapCode({})).toBeNull()
+    expect(declaredBootstrapCode({ RESUME_BOOTSTRAP_CODE: 'short-code-123' })).toBeNull()
+  })
+})

@@ -22,6 +22,7 @@ import { TranslationTab } from './settings/TranslationTab'
 import { AiAssistTab } from './settings/AiAssistTab'
 import { SyncTab } from './settings/SyncTab'
 import { AddressTab } from './settings/AddressTab'
+import { DesktopTab } from './settings/DesktopTab'
 import { AgentsTab } from './settings/AgentsTab'
 import { DefaultFontsSection } from './settings/sections'
 
@@ -36,6 +37,7 @@ const TABS: TabDef[] = [
   { id: 'ai', label: 'AI assist' },
   { id: 'sync', label: 'Sync & backup' },
   { id: 'address', label: 'Local address' },
+  { id: 'desktop', label: 'Start & menu' },
   { id: 'agents', label: 'AI agents' },
   { id: 'appearance', label: 'Appearance' },
 ]
@@ -446,7 +448,11 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
           // moves from the selected tab into the panel) and because plain
           // `row` then puts it on the LEFT visually, with no reordering needed.
           <div className="sm-layout">
-            <SettingsTabs tabs={TABS} active={tab} onChange={setTab} />
+            <SettingsTabs
+              tabs={managed ? TABS : TABS.filter((t) => t.id !== 'desktop')}
+              active={tab}
+              onChange={setTab}
+            />
             <div
               className="sm-body"
               role="tabpanel"
@@ -460,6 +466,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
                 {tab === 'ai' && <AiAssistTab />}
                 {tab === 'sync' && <SyncTab />}
                 {tab === 'address' && <AddressTab />}
+                {tab === 'desktop' && <DesktopTab />}
                 {tab === 'agents' && <AgentsTab />}
                 {tab === 'appearance' && <DefaultFontsSection />}
               </SettingsFormProvider>

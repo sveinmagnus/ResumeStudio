@@ -67,7 +67,7 @@ export default tseslint.config(
      * background task turns the lint gate red.
      */
     ignores: [
-      '**/dist/**', '**/release/**', '**/coverage/**', '**/node_modules/**',
+      '**/dist/**', '**/release/**', '**/release-webhost/**', '**/coverage/**', '**/node_modules/**',
       '**/src/generated/**', '**/reports/**', '**/.stryker-tmp/**',
       '.claude/worktrees/**',
       '**/vitest.mutation.*.config.ts', '**/stryker.mutation.*.json',

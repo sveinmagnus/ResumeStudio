@@ -501,6 +501,10 @@ src/
 server/              ← Express API + SQLite persistence
 ├── index.ts (VPS/dev entry: loads .env, refuses a damaged DB, prints the
 │   bootstrap code) + app.ts (createApp: security headers, routers, static serving)
+├── webhost.ts + webhostEnv.ts (the WEB-HOST bundle's entry: defaults a hosted
+│   package needs — data dir outside the upload, trust proxy, locked until the
+│   owner exists — applied only where neither env nor .env says otherwise;
+│   then index.ts. See WEBHOSTING.md)
 ├── env.ts (reads `.env` for the server build — the REAL environment always
 │   wins, so a stray file cannot override a systemd unit or a Docker -e)
 ├── auth.ts (session cookie OR Bearer service token; three modes derived from
@@ -555,14 +559,19 @@ server/              ← Express API + SQLite persistence
 │                      bulk-add's make, applyView, the bilingual digest) · prompts ·
 │                      oauth (discovery, registration, consent, PKCE exchange)
 ├── version.ts (APP_VERSION + APP_VERSION_LABEL) · desktop/ (launcher, freePort,
-│   openBrowser, notify, tray, trayIcon, updater, updateRuntime — CJS-bundled, see §14)
+│   openBrowser, notify, tray, trayIcon, updater, updateRuntime, integration (the
+│   app-menu entry + launch at sign-in on all three OSes; the OS is the record) —
+│   CJS-bundled, see §14)
 └── routes/          ← auth (login/logout/bootstrap/me), users (invites, the four
                         reset triggers, profiles, owner administration), resume,
                         registry, translate, llm, summarize, backup, settings, update,
                         agents (the person's side of MCP: tokens, inbox decisions)
 
 scripts/             ← build-desktop (assembles the portable release/ folder, per target
-                        OS), check-bundle-size + check-control-chars + check-arch-map
+                        OS), build-webhost (the upload-ready web-host zip — one
+                        bundled app.js + dist, no npm install on the host) +
+                        smoke-webhost (starts that package as a host would and
+                        checks it serves and starts locked), check-bundle-size + check-control-chars + check-arch-map
                         (CI gates — the last asserts this very map is complete), dev-server
                         (pins the API port — see §11), recover (mints a reset link from
                         the machine itself — the owner's floor when nobody can issue one),
@@ -1286,6 +1295,20 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
 - **Auto-update = staged-swap, not Electron.** `updater.ts` checks GitHub Releases, downloads the per-platform `.tar.gz` (host-allowlisted — SSRF guard), extracts with system `tar`, validates the tree. To replace files a running process can't overwrite (esp. `node.exe` on Windows) it writes a detached per-OS swap script (`buildSwapScript`) that waits for our PID, mirrors the staged build over `RESUME_INSTALL_DIR`, relaunches, and self-deletes. Gated by `isUpdateSupported()` — VPS reports `supported:false` and 403s (a server must never rewrite its own files). `RESUME_NO_UPDATE` disables; `RESUME_UPDATE_REPO` overrides. Keep `assetNameFor` in `updater.ts` and its copy in `build-desktop.mjs` in sync.
 - **Version source of truth (don't reintroduce the v0.3.2 drift bug).** A *published* build's version is the **git tag** — `release.yml` derives it from `GITHUB_REF_NAME`, exports `RESUME_APP_VERSION`, and **hard-fails if `package.json` doesn't match the tag**. To cut a release: bump `package.json` **and** `package-lock.json`, commit, then tag `vX.Y.Z`. Local `npm run build:desktop` (no env) uses `package.json`.
 - **Two version strings, and only CI may claim the release one.** `APP_VERSION` stays a bare semver (the updater compares it to the latest release); `APP_VERSION_LABEL` is what humans read — `v<semver>` **only** when `RESUME_BUILD_CHANNEL=release`, which is set in exactly one place (`release.yml`, beside the tag check), otherwise `Dev-<commit>`. The channel is **declared, never sniffed**, for the same reason as `llm_high_end` (§15): a local `build:desktop` produces a near-identical tree, so anything the tree can observe about itself would let a working copy claim to be the artifact users downloaded. The tray, the Version tab, the picker footer and the update banner all render the server's label **verbatim** — don't re-add a `v` prefix at a display site, since `Dev-…` has no version number to prefix.
+- **Menu entry + launch at sign-in** (`desktop/integration.ts`, Settings → Start & menu).
+  There is no installer, so the app adds these itself: on the FIRST launch of a
+  packaged build (the shims export `RESUME_INSTALL_DIR`; a source checkout never
+  gets one) it adds the menu entry — Start menu `.lnk`, a wrapper bundle in
+  `~/Applications`, or a freedesktop `.desktop` file. Launch at sign-in is never
+  added unasked: Startup-folder `.lnk` with `/background`, a LaunchAgent, or an
+  XDG autostart entry, each setting `RESUME_BACKGROUND=1` so the launcher starts
+  in the tray with no browser. **The OS is the record**: status is read from the
+  files, so a hand-deleted shortcut reads as off. The only state kept is
+  `desktop-integration.json` in the data dir — that the menu entry was offered
+  (a removal sticks) and the install folder (a moved folder repoints existing
+  entries at the next launch). The `.lnk` is written by PowerShell reading its
+  paths from `RS_*` env vars, and on macOS only a bundle carrying our own id is
+  ever deleted.
 - **Windows update UX:** the person sees **ONE window**. The app starts the script as a **hidden coordinator** (it waits, probes, relaunches); the coordinator opens exactly one visible **worker** window with the progress bar (file-by-file `Copy-Item`) — elevated when the probe says the folder needs it, plain otherwise. Elevation always needs a new process (Windows gives an elevated process its own console), which is why the step before it is hidden: a protected install used to show a plain console and THEN an elevated one. The **relaunch is windowless** and comes from the UNELEVATED coordinator, never the elevated worker, or the app would run as administrator; via `wscript.exe` (invoked by name — never by file association, which opened a text editor and was the original install bug) running `Resume Studio (no window).vbs`. POSIX stays a detached `sh` script. **The swap never waits on a bare PID** — a freed PID can be reassigned within the shutdown handoff, and `Wait-Process -Id <pid> -Timeout 60` once sat a full minute on the stranger (a ~70s update that should have taken ~10). Windows waits (bounded) until no process is running the *installed* `node.exe`; POSIX bounds its wait and checks the PID still names a node process. A locked destination file is **renamed aside** (`*.updater-old`, swept next run) rather than retried into oblivion — the plain retry loop once exhausted its budget on `node.exe` and silently skipped it, leaving the new app on the old binary; any file that still fails is named in a visible WARNING, never skipped silently. **Access denied is not a lock** — under `Program Files` the user can overwrite files they own but not CREATE one, so every file new in a release used to "retry a lock" for 20 s and fail. The script **probes write access to every target folder BEFORE copying** (`Test-CanWrite`); if any refuses, the coordinator starts the worker elevated ONCE up front (`-Worker <list> -Admin`, the same `Copy-UpdateFiles` loop) and grants the installing account's SID Modify on the install dir so later updates don't prompt. Never "always elevate": that prompts writable installs forever and locks out standard users. A denied copy the probe missed still goes to the elevated backstop, unless the user already declined. See `DESKTOP.md §6`.
 
 ---
@@ -1495,6 +1518,14 @@ at what exists, not at configuration:
 - **token** — no users, but `RESUME_API_TOKEN` is set. The pre-accounts
   behaviour, so an existing server survives the upgrade untouched.
 - **open** — neither. The desktop build and local dev.
+- **setup** — neither, but `RESUME_REQUIRE_ACCOUNTS=1`: every API request is
+  refused until the owner is created with the bootstrap code. The web-host
+  build sets it by default, because on a public address `open` means the first
+  stranger to find the URL can read and write everything.
+  `RESUME_BOOTSTRAP_CODE` lets the operator CHOOSE the code (≥ 20 letters or
+  digits) for hosts whose console cannot be read or that run several processes
+  (each would otherwise hold a different generated code); it is never echoed
+  to the log, and is inert once any account exists.
 
 Derived rather than declared because an env var can disagree with the database,
 and the failure of that disagreement is either a lockout or an open server. The

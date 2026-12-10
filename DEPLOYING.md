@@ -777,6 +777,8 @@ AI-assist providers in more detail.
 | `NODE_ENV` | Must be `production` — `Secure` cookie flag **and** serving the built client (§3) | unset |
 | `PORT` | Listen port | `3001` |
 | `RESUME_SETUP` | `1` issues a bootstrap code on an instance still authenticating with `RESUME_API_TOKEN` (§4) | unset |
+| `RESUME_REQUIRE_ACCOUNTS` | `1` refuses every API request on an instance with no accounts and no token, until the owner is created (`setup` mode). Recommended on any public address; the web-host build sets it by default | unset |
+| `RESUME_BOOTSTRAP_CODE` | A bootstrap code you choose (at least 20 letters or digits) instead of the generated one — for hosts where you cannot read the console, or that run several processes. Remove it once the owner exists | unset |
 | `RESUME_API_TOKEN` | Service credential for scripts and cron: Bearer only, owner-level, owns nothing. **Empty means no authentication until the first account exists** (§1) | empty |
 | `RESUME_API_TOKENS` | Retired. Authenticates only until the first account exists; bootstrap converts each name into a locked account (§4) | empty |
 | `RESUME_APP_BASE_URL` | Absolute public base URL. Required before any reset, invite or verification link can be sent (§9); also where `npm run recover` points its link (§8) | unset |
@@ -852,6 +854,7 @@ finds out a release exists; the sequence above is how it gets applied.
 
 | Document | Covers |
 |---|---|
+| [WEBHOSTING.md](./WEBHOSTING.md) | The upload-ready package for shared Node hosting (cPanel, Plesk) and the container image (Fly.io, Render, Railway, Docker) |
 | [DESKTOP.md](./DESKTOP.md) | The portable desktop build: launcher, data folders, cloud-folder sync, tray, in-app settings, auto-update |
 | [PRIVACY.md](./PRIVACY.md) | What is stored, who on a shared instance can read a résumé, what leaves the machine, and deleting a person's data |
 | [SECURITY.md](./SECURITY.md) | Reporting a vulnerability; what is in and out of scope |

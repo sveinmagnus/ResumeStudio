@@ -27,7 +27,7 @@ import fs from 'fs'
 import path from 'path'
 
 /** Where `.env` is looked for. The repo root in dev, the CWD in production. */
-function envPath(): string {
+export function envPath(): string {
   return path.join(process.cwd(), '.env')
 }
 
