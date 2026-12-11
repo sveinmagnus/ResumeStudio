@@ -20,7 +20,7 @@ describe('SECTION_EXTRAS', () => {
       Object.entries(SECTION_EXTRAS).map(([k, gs]) => [k, gs.map((g) => g.key)]),
     )
     expect(keys).toEqual({
-      projects: ['lead', 'metrics', 'highlights', 'links', 'location'],
+      projects: ['lead', 'metrics', 'highlights', 'links', 'location', 'contacts'],
       work_experiences: ['employment_type', 'company_size', 'links', 'location'],
       educations: ['grade', 'exchange', 'location'],
       certifications: ['expiry', 'links'],

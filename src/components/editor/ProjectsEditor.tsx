@@ -28,7 +28,8 @@ import {
 } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
 import { DebriefModal } from './DebriefModal'
-import type { Project, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
+import { newContact, setPrimaryContact, removeContact } from '../../lib/projectContacts'
+import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {
@@ -135,6 +136,8 @@ export function ProjectsEditor() {
               placeholder="e.g. Read the case study — leave blank to show the address" />
           </div>
 
+          <ProjectContactsEditor project={p} />
+
           {/* The debrief interview — most valuable right after the engagement
               ends (the Overview nudges then), but available any time. */}
           <button className="pj-debrief" onClick={() => setDebriefId(p.id)}>
@@ -196,6 +199,53 @@ function HighlightsEditor({ project }: { project: Project }) {
           })}
         />
       </div>
+    </div>
+  )
+}
+
+// ── Client contact persons (for using the project as a bid reference) ───────
+
+function ProjectContactsEditor({ project }: { project: Project }) {
+  const { updateItem } = useStore()
+  const contacts = project.contacts ?? []
+  const save = (next: ProjectContact[]) => updateItem('projects', project.id, { contacts: next })
+  const patch = (id: string, change: Partial<ProjectContact>) =>
+    save(contacts.map((c) => (c.id === id ? { ...c, ...change } : c)))
+
+  return (
+    <div className="sub-block">
+      <div className="sub-head">
+        Contact persons{' '}
+        <span className="sub-hint">
+          people at the client a bid can name when this project is offered as a reference.
+          Exported only when a view turns on Contact persons, and never on an anonymized project.
+        </span>
+      </div>
+      {contacts.map((c, i) => (
+        <div key={c.id} className="pc-row" role="group" aria-label={`Contact person ${i + 1}`}>
+          <div className="pc-fields">
+            <FieldRow>
+              <TextField label="Name" value={c.name} onChange={(v) => patch(c.id, { name: v })} />
+              <TextField label="Phone" type="tel" value={c.phone ?? ''} onChange={(v) => patch(c.id, { phone: v || null })} />
+              <TextField label="Email" type="email" value={c.email ?? ''} onChange={(v) => patch(c.id, { email: v || null })} />
+            </FieldRow>
+            <DualField compact label="Role" value={c.role} placeholder="e.g. Project owner"
+              onChange={(v) => patch(c.id, { role: v })} />
+          </div>
+          <div className="pc-side">
+            <label className="check-row pc-primary">
+              <input type="radio" name={`pc-primary-${project.id}`} checked={c.primary}
+                onChange={() => save(setPrimaryContact(contacts, c.id))} />
+              Primary
+            </label>
+            <button className="hl-del" onClick={() => save(removeContact(contacts, c.id))}
+              aria-label={`Remove contact person ${c.name || i + 1}`} title="Remove contact person"><X size={14} /></button>
+          </div>
+        </div>
+      ))}
+      <button className="sub-add" onClick={() => save([...contacts, newContact(contacts)])}>
+        <Plus size={13} /> Add contact person
+      </button>
     </div>
   )
 }
@@ -694,6 +744,11 @@ function PaneStyles() {
       .hl-inputs { flex: 1; min-width: 0; }
       .hl-del { width: 30px; height: 34px; display: grid; place-items: center; color: var(--ink-faint); border-radius: var(--r-sm); flex-shrink: 0; }
       .hl-del:hover { background: var(--accent-wash); color: var(--accent); }
+      .pc-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+      .pc-row:first-of-type { border-top: 0; padding-top: 0; }
+      .pc-fields { flex: 1; min-width: 0; }
+      .pc-side { display: flex; align-items: center; gap: 4px; padding-top: 22px; flex-shrink: 0; }
+      .pc-primary { font-size: 13px; margin: 0; }
       .sub-add { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); border-radius: var(--r-sm); }
       .sub-add:hover { background: var(--accent-wash); }
       .pj-debrief {

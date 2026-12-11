@@ -369,6 +369,9 @@ src/
 │   │     reloads onto the new build; pure poll/reload decisions),
 │   │   cardFacts (the short facts a COLLAPSED editor card shows — a set country,
 │   │     team size, grade — so a list can be scanned for them),
+│   │   projectContacts (a project's client contact persons for bid references:
+│   │     one primary — the first when none is marked — narrowed from untrusted
+│   │     data; never exported on an anonymized project, never to a view-scoped agent),
 │   │ — editor-only vocabularies (never exported): courseCategories (the ONE
 │   │   category vocabulary, shared by courses/certs/presentations/publications),
 │   │   employmentTypes,

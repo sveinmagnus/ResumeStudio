@@ -26,6 +26,7 @@ import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from './cefr'
 import { isNoCountry, isMultinational } from './countries'
 import { exportHref, displayUrl } from './safeUrl'
+import { splitContacts, contactLine } from './projectContacts'
 import {
   buildFull, buildSummary, defaultFullParts, defaultSummaryParts,
   type PartLayout, type PartValues, type PartValue, type RangeValue, type FullBase, type BlockKind,
@@ -442,6 +443,10 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       const lead = mode === 'full'
         ? (leadOn && shortDesc && shortDesc !== longDesc ? shortDesc : '')
         : shortDesc.trim()
+      // A client contact names the client, so an anonymized project (its own
+      // flag, or the view's force_anonymized, which sets it on the copies)
+      // prints none — the alias would be pointless beside kari@client.no.
+      const contacts = it.use_anonymized ? { primary: null, others: [] } : splitContacts(it)
       return {
         name: ls(it, 'description', locale),
         customer: projectCustomer(it, locale),
@@ -457,6 +462,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
           .map((h) => resolve(h, locale)).filter(Boolean).map((h) => ({ label: '', body: h })),
         skills: skillNames(it, locale),
         link: linkOf(it.external_url, ls(it, 'external_url_label', locale)),
+        contact: contacts.primary ? contactLine(contacts.primary, locale) : '',
+        other_contacts: contacts.others.map((c) => contactLine(c, locale)),
       }
     },
     base: (ctx) => ({

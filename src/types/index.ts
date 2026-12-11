@@ -35,6 +35,25 @@ export interface ProjectIndustry {
   sort_order: number
 }
 
+/**
+ * A person at the client who can vouch for the engagement — the name a bid
+ * lists when the project is offered as a reference. Embedded on the project
+ * (it means nothing without it). Someone else's personal data, so it reaches
+ * an export only when a view turns Contact persons on, and never on an
+ * anonymized project.
+ */
+export interface ProjectContact {
+  id: string
+  name: string
+  /** Their role on the engagement ("Project owner"), translatable. */
+  role: LocalizedString
+  phone: string | null
+  email: string | null
+  /** The contact a bid names first. At most one per project; when none is
+   *  marked, the first contact stands in (`lib/projectContacts.ts`). */
+  primary: boolean
+}
+
 export interface ProjectSkill {
   id: string
   skill_id: string
@@ -384,6 +403,9 @@ export interface Project {
    * study"). Absent or empty → the URL itself. Additive/optional.
    */
   external_url_label?: LocalizedString
+  /** Client-side contact persons, for offering the project as a reference in
+   *  a bid. Additive/optional — absent reads as none. */
+  contacts?: ProjectContact[]
   sort_order: number
   starred: boolean
   disabled: boolean

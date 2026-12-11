@@ -41,6 +41,7 @@ export const SECTION_EXTRAS: Record<string, ExtraGroup[]> = {
     { key: 'highlights', label: 'Highlights', hint: 'The project’s highlight bullets' },
     { key: 'links', label: 'Links', hint: 'The further-reading link (case study, article), clickable' },
     { key: 'location', label: 'Location', hint: 'The project’s country' },
+    { key: 'contacts', label: 'Contact persons', hint: 'The client’s contact persons for a bid reference — primary first; hide “Other contact persons” in the item parts to list only the primary. Never on an anonymized project' },
   ],
   work_experiences: [
     { key: 'employment_type', label: 'Employment type', hint: 'Permanent, contract, freelance…' },

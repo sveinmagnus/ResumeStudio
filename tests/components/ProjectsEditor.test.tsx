@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectsEditor } from '../../src/components/editor/ProjectsEditor'
 import { useStore } from '../../src/store/useStore'
@@ -218,5 +218,32 @@ describe('<ProjectsEditor> country picker', () => {
     await userEvent.click(await screen.findByText('No country'))
     expect(find()).toBe('NONE')
     expect(screen.getByRole('combobox', { name: 'Country' })).toHaveValue('No country')
+  })
+})
+
+describe('<ProjectsEditor> contact persons', () => {
+  beforeEach(() => resetStore())
+
+  it('adds contacts, edits them, and keeps exactly one primary', async () => {
+    seedExpandedProject()
+    render(<ProjectsEditor />)
+    const contacts = () => useStore.getState().data.projects[0].contacts ?? []
+
+    await userEvent.click(screen.getByRole('button', { name: /add contact person/i }))
+    await userEvent.click(screen.getByRole('button', { name: /add contact person/i }))
+    expect(contacts().map((c) => c.primary)).toEqual([true, false])
+
+    const second = screen.getByRole('group', { name: 'Contact person 2' })
+    await userEvent.type(within(second).getByLabelText('Name'), 'Kari')
+    await userEvent.type(within(second).getByLabelText('Email'), 'k@x.no')
+    expect(contacts()[1]).toMatchObject({ name: 'Kari', email: 'k@x.no' })
+
+    await userEvent.click(within(second).getByRole('radio', { name: 'Primary' }))
+    expect(contacts().map((c) => c.primary)).toEqual([false, true])
+
+    // Removing the primary hands the mark on, so one is always marked.
+    await userEvent.click(screen.getByRole('button', { name: 'Remove contact person Kari' }))
+    expect(contacts()).toHaveLength(1)
+    expect(contacts()[0].primary).toBe(true)
   })
 })

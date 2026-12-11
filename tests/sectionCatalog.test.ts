@@ -967,6 +967,7 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
       roles: [{ name: { en: 'Architect' }, sort_order: 0 }],
       industries: [{ name: { en: 'Banking' }, sort_order: 0 }],
       team_size: 5, percent_allocated: 80, external_url: 'https://case', location_country_code: 'NO',
+      contacts: [{ id: 'c', name: 'Kari Nordmann', role: {}, phone: null, email: null, primary: true }],
       start: { year: 2020, month: 1 }, end: null,
     }],
     ['work_experiences', {

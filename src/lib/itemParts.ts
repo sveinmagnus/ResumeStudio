@@ -110,6 +110,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights' },
       { key: 'skills', label: 'Skills', kind: 'tags', option: 'tag_style' },
       { key: 'link', label: 'Further-reading link', kind: 'links', group: 'links' },
+      { key: 'contact', label: 'Primary contact person', kind: 'lines', group: 'contacts' },
+      { key: 'other_contacts', label: 'Other contact persons', kind: 'lines', group: 'contacts' },
     ],
     fullAnchor: { chain: ['name', 'customer'], placeholder: 'Untitled project' },
     summaryAnchor: { chain: ['name', 'roles', 'customer'], placeholder: 'Project' },

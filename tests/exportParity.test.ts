@@ -48,6 +48,10 @@ function populatedStore(): ResumeStore {
     percent_allocated: 80,
     external_url: 'https://case.example/acme',
     location_country_code: 'NO',
+    contacts: [
+      { id: 'pc1', name: 'Ola Other', role: {}, phone: null, email: 'ola@acme.example', primary: false },
+      { id: 'pc2', name: 'Kari Nordmann', role: { en: 'Project owner' }, phone: '+47 900 00 000', email: null, primary: true },
+    ],
     skills: [{ id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
   })]
   s.educations = [makeEducation({
@@ -65,7 +69,7 @@ const SECTION_KEYS = ['projects', 'educations', 'certifications'] as const
 
 /** Every group each of those sections declares, so nothing is left off. */
 const ALL_GROUPS: Record<string, string[]> = {
-  projects: ['lead', 'metrics', 'highlights', 'links', 'location'],
+  projects: ['lead', 'metrics', 'highlights', 'links', 'location', 'contacts'],
   educations: ['grade', 'exchange'],
   certifications: ['expiry', 'links'],
 }
@@ -131,6 +135,8 @@ const OPTIONAL_FACTS: Array<[string, string]> = [
   ['project case-study link', 'case.example/acme'],
   ['project country', 'Norway'],
   ['project lead-in', 'Payments platform'],
+  ['project primary contact', 'Contact: Kari Nordmann, Project owner · +47 900 00 000'],
+  ['project other contact', 'ola@acme.example'],
   ['education grade', 'Grade: A'],
   ['education exchange', 'Study abroad'],
   ['certification expiry', '2027'],

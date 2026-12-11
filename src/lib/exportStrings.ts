@@ -36,6 +36,7 @@ export type ExportStringKey =
   | 'expires'
   | 'study_abroad'
   | 'company_size'
+  | 'contact_person'
   | 'size_local'
   | 'size_national'
   | 'size_global'
@@ -128,6 +129,13 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'Unternehmensgröße', fr: 'Taille de l’entreprise', es: 'Tamaño de la empresa', it: 'Dimensione aziendale',
     nl: 'Bedrijfsgrootte', pt: 'Dimensão da empresa', pl: 'Wielkość firmy',
     fi: 'Yrityksen koko', is: 'Stærð fyrirtækis', ru: 'Размер компании', uk: 'Розмір компанії',
+  },
+  /** Project contact-person line label — `${xs('contact_person', l)}: Kari Nordmann, …`. */
+  contact_person: {
+    en: 'Contact', no: 'Kontaktperson', se: 'Kontaktperson', dk: 'Kontaktperson',
+    de: 'Ansprechpartner', fr: 'Contact', es: 'Contacto', it: 'Referente',
+    nl: 'Contactpersoon', pt: 'Contacto', pl: 'Osoba kontaktowa',
+    fi: 'Yhteyshenkilö', is: 'Tengiliður', ru: 'Контактное лицо', uk: 'Контактна особа',
   },
   /** Headcount qualifiers — bare adjectives, parenthesised by the caller. */
   size_local: {
