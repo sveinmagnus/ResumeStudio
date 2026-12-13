@@ -235,8 +235,15 @@ or `.env` sets them. Precedence: the panel or container environment, then
 | `RESUME_DB_PATH` | `<RESUME_DATA_DIR>/resume.db` | The exact database file, if you want it somewhere else. |
 | `RESUME_TRUST_PROXY` | `1` | Trust one proxy in front of the app, which every host has. Set it empty only when nothing sits between the internet and the app. |
 | `RESUME_REQUIRE_ACCOUNTS` | `1` | Locked until the owner exists (section 3). |
-| `RESUME_CLIENT_DIR` | `<app folder>/dist` | Where the web app is. |
+| `RESUME_CLIENT_DIR` | `<app folder>/versions/<version>/dist` | Where the web app is. Each version folder carries its own; leave this unset. |
 | `PORT` | set by the host (image: `3001`) | Passenger and Plesk set it themselves. |
+
+Two more that only matter for updates (section 8):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RESUME_SELF_UPDATE` | unset | Set to `1` on your own server once a service manager restarts the app when it exits (systemd `Restart=on-failure`, for instance). Passenger and pm2 are recognised without it. |
+| `RESUME_NO_UPDATE` | unset | Set to `1` to turn installing from the app off. Checking still works. |
 
 Everything else (mail, AI assist, translation, rate limits) is the same as on
 any server: [DEPLOYING.md §14](./DEPLOYING.md#14-configuration-reference) lists
@@ -263,17 +270,61 @@ Use both of these:
 
 ## 8. Upgrading
 
+### From the app
+
+Signed in as the owner, open **Settings** → **Version**:
+
+- **Check for updates**, then **Install v…**, installs the new version and
+  restarts the app. Anyone editing is reconnected after a few seconds, and
+  nothing waiting to be saved is lost.
+- **Install new versions automatically** (off until you tick it) checks once a
+  day and installs what it finds, once nobody has saved anything for ten
+  minutes.
+- **Go back to v…** returns to the version that ran before, if the new one
+  gives you trouble.
+
+What an install does, in order:
+
+1. Downloads the release's `resume-studio-webhost.zip` from GitHub and checks
+   it against its checksum, which must carry the Resume Studio release
+   signature. A download that fails either check is thrown away.
+2. Unpacks it into its own folder, `versions/<new version>/`, beside the one
+   that is running.
+3. Copies the database to `resume-studio-data/backups/` (the last three are kept).
+4. Switches to the new version and restarts the app.
+
+If the new version fails to start (three starts, or five minutes, without
+coming up), `app.js` goes back to the previous version by itself, and
+Settings → Version says what happened. It does not try that version again
+automatically.
+
+This works when:
+
+- **The host restarts the app.** cPanel, Plesk and DirectAdmin (Passenger) do,
+  and so does pm2. On your own server with systemd, set `RESUME_SELF_UPDATE=1`
+  and `Restart=on-failure`: the app exits with code 75 to be restarted.
+- **The app can write to its own folder.** On a hosting account it normally can,
+  because the app runs as you.
+- **It is not a container.** An image is replaced, not patched (see below).
+
+If one of these is missing, Settings → Version says which, and you upload new
+versions by hand.
+
+**1.2.15 and earlier cannot update themselves:** upload the first release after
+1.2.15 by hand once (below). From then on the app can install later versions
+itself.
+
+### By hand
+
 **Upload package:** stop the app, upload the new zip, extract it over the
 `resume-studio` folder (replace the files), and start the app again. Your data
 is in `resume-studio-data`, not in the app folder, so it is untouched. Back up
 first (section 7): a newer version may update stored CVs in a way an older one
-cannot read back.
+cannot read back. The uploaded `current.json` makes the uploaded version the
+one that runs; older version folders are cleared away by the app afterwards.
 
 **Container:** pull and redeploy the new tag; the volume carries the data.
-
-The app does not update itself on a server. Signed in as the owner,
-**Settings** → **Version** → **Check for updates** tells you whether a newer
-release exists.
+**Check for updates** in Settings → Version tells you when there is one.
 
 ---
 
@@ -288,4 +339,6 @@ release exists.
 | Every redeploy shows the setup form again | No persistent volume at `/data` (containers), or `RESUME_DATA_DIR` points somewhere temporary. |
 | Pages load but look unstyled, or the browser console reports blocked content | The web server is serving `dist` itself. Point the document root at `public` (Plesk) and remove any custom static-file rule. |
 | Invitation or reset links don't open | `RESUME_APP_BASE_URL` is unset or wrong. |
+| Settings → Version says "Nothing here would start the app again" | The app could not tell that a host or service manager restarts it. See section 8, or update by hand. |
+| An update was installed and Settings → Version says it "did not start" | `app.js` went back to the previous version. The new one's error is in the app's log. Report it, and update by hand once a fixed release is out. |
 | Forgot the owner password and lost the recovery codes | DEPLOYING.md §8 lists every way back in, including `npm run recover` from a shell on the server. |

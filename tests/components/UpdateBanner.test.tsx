@@ -34,6 +34,14 @@ describe('<UpdateBanner>', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('renders nothing for a member of a hosted server — only the owner installs', async () => {
+    vi.spyOn(api, 'updateStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'me').mockResolvedValue({ user_id: 'u1', name: 'Jane', role: 'member', service: false, mode: 'accounts' })
+    const { container } = render(<UpdateBanner onUnauthorized={() => {}} />)
+    await waitFor(() => expect(api.me).toHaveBeenCalled())
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
   it('renders nothing when already up to date', async () => {
     vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ state: 'uptodate', updateAvailable: false, latestVersion: '0.1.0' }))
     const { container } = render(<UpdateBanner onUnauthorized={() => {}} />)

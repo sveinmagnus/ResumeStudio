@@ -283,7 +283,7 @@ describe('probes that must never throw', () => {
     // …`) rather than showing a version this build can't vouch for.
     supported: false, state: 'idle', currentVersion: '0.0.0', versionLabel: '', latestVersion: null,
     updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
-    notes: '', htmlUrl: null, error: null,
+    notes: '', htmlUrl: null, error: null, unavailableReason: null, autoInstall: null, rollbackVersion: null,
   }
 
   /**
@@ -1164,6 +1164,8 @@ describe('api — the endpoint each call addresses', () => {
     ['updateStatus', () => api.updateStatus(), 'GET', '/api/update/status'],
     ['checkForUpdate', () => api.checkForUpdate(), 'POST', '/api/update/check'],
     ['installUpdate', () => api.installUpdate(), 'POST', '/api/update/install'],
+    ['setAutoUpdate', () => api.setAutoUpdate(true), 'PUT', '/api/update/auto'],
+    ['rollbackUpdate', () => api.rollbackUpdate(), 'POST', '/api/update/rollback'],
   ]
 
   for (const [name, call, method, path] of routes) {

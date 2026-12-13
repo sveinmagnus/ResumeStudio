@@ -5,11 +5,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsModal } from '../../src/components/SettingsModal'
-import { api, ServerError, type SettingsStatus } from '../../src/lib/api'
+import { api, ServerError, type SettingsStatus, type UpdateStatus } from '../../src/lib/api'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResume } from '../fixtures'
 import * as backup from '../../src/lib/backup'
+import { resolveConfirm } from '../helpers/confirm'
 
 const managedStatus = (over: Partial<SettingsStatus['settings']> = {}): SettingsStatus => ({
   managed: true,
@@ -435,6 +436,65 @@ describe('<SettingsModal>', () => {
 
       expect(await screen.findByText('v1.0.2')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /check for updates/i })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a web-host package that updates itself', () => {
+    const selfUpdating = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
+      supported: true, state: 'uptodate', currentVersion: '1.3.0', versionLabel: 'v1.3.0',
+      latestVersion: '1.3.0', updateAvailable: false, downloadable: false, installVersion: null, progress: 0,
+      lastCheckedAt: null, notes: '', htmlUrl: null, error: null,
+      unavailableReason: null, autoInstall: { enabled: false }, rollbackVersion: '1.2.15', ...over,
+    })
+    const as = (role: 'owner' | 'member', status: UpdateStatus) => {
+      vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
+      vi.spyOn(api, 'updateStatus').mockResolvedValue(status)
+      vi.spyOn(api, 'me').mockResolvedValue({ user_id: 'u9', name: 'X', role, service: false, mode: 'accounts' })
+    }
+
+    it('turns automatic installs on from the checkbox', async () => {
+      as('owner', selfUpdating())
+      const set = vi.spyOn(api, 'setAutoUpdate').mockResolvedValue(selfUpdating({ autoInstall: { enabled: true } }))
+      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+
+      const box = await screen.findByRole('checkbox', { name: /install new versions automatically/i })
+      expect(box).not.toBeChecked()
+      await userEvent.click(box)
+      expect(set).toHaveBeenCalledWith(true)
+      await waitFor(() => expect(box).toBeChecked())
+    })
+
+    it('goes back to the previous version only after confirming', async () => {
+      as('owner', selfUpdating())
+      const back = vi.spyOn(api, 'rollbackUpdate').mockResolvedValue(undefined)
+      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Go back to v1.2.15' }))
+      await resolveConfirm('cancel')
+      expect(back).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Go back to v1.2.15' }))
+      await resolveConfirm('confirm')
+      await waitFor(() => expect(back).toHaveBeenCalledOnce())
+    })
+
+    it('shows a member the version and nothing to press', async () => {
+      as('member', selfUpdating({ state: 'available', updateAvailable: true, downloadable: true, latestVersion: '1.4.0', installVersion: '1.4.0' }))
+      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+
+      expect(await screen.findByText(/owner of this server installs updates/i)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /install v1\.4\.0/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: /automatically/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /go back/i })).not.toBeInTheDocument()
+    })
+
+    it('says why a package cannot update itself here', async () => {
+      as('owner', selfUpdating({
+        supported: false, autoInstall: null, rollbackVersion: null,
+        unavailableReason: 'The app cannot write to its own folder, so it cannot install a new version there.',
+      }))
+      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      expect(await screen.findByText(/cannot write to its own folder/i)).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: /automatically/i })).not.toBeInTheDocument()
     })
   })
 

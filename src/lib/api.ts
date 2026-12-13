@@ -527,7 +527,6 @@ export interface HostnameActionResult { ok: boolean; message: string; status: Ho
 export type UpdateState =
   | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
 
-/** Auto-update status (desktop build). `supported:false` on web/VPS builds. */
 /** Mirrors server/desktop/integration.ts → IntegrationStatus. */
 export interface DesktopIntegration {
   supported: boolean
@@ -563,6 +562,12 @@ export interface UpdateStatus {
   notes: string
   htmlUrl: string | null
   error: string | null
+  /** Why a build that could update itself cannot here; null when it can or never could. */
+  unavailableReason?: string | null
+  /** The "install new versions automatically" choice, where offered (web-host package). */
+  autoInstall?: { enabled: boolean } | null
+  /** The version "go back" restores, where offered; null otherwise. */
+  rollbackVersion?: string | null
 }
 
 /**
@@ -583,7 +588,7 @@ export interface UpdateCheck {
 const UPDATE_UNSUPPORTED: UpdateStatus = {
   supported: false, state: 'idle', currentVersion: '0.0.0', versionLabel: '', latestVersion: null,
   updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
-  notes: '', htmlUrl: null, error: null,
+  notes: '', htmlUrl: null, error: null, unavailableReason: null, autoInstall: null, rollbackVersion: null,
 }
 
 /**
@@ -1442,12 +1447,25 @@ export const api = {
   /**
    * Begin downloading + installing the available update. Resolves on the 202
    * accept; the app then swaps files and restarts. Throws ServerError on 409
-   * (nothing to install) / 403 (not the desktop build).
+   * (nothing to install) / 403 (a build that does not install updates).
    */
   async installUpdate(): Promise<void> {
     const res = await request('POST', '/api/update/install')
     if (!res.ok) {
       await fail(res, 'Could not start the update')
     }
+  },
+
+  /** Turn automatic installs on or off (web-host package). Returns the new status. */
+  async setAutoUpdate(enabled: boolean): Promise<UpdateStatus> {
+    const res = await request('PUT', '/api/update/auto', { enabled })
+    if (!res.ok) await fail(res, 'Could not change automatic updates')
+    return await res.json() as UpdateStatus
+  },
+
+  /** Go back to the version that ran before this one. Resolves on the 202; the app restarts. */
+  async rollbackUpdate(): Promise<void> {
+    const res = await request('POST', '/api/update/rollback')
+    if (!res.ok) await fail(res, 'Could not go back to the earlier version')
   },
 }

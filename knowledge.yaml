@@ -83,7 +83,7 @@ units:
     intent: "How is Resume Studio put on a commercial web host — what the host must offer (Node 24+, a long-running process, persistent disk, one instance, HTTPS), the web-host zip and the container image, step-by-step cPanel/Plesk/DirectAdmin and Fly.io/Render/Railway/Docker setup, the declared bootstrap code and the locked setup mode, the defaults the web-host build applies, backups, upgrading and troubleshooting?"
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-10"
+    validated: "2026-12-13"
     update_frequency: monthly
     depends_on: [deploying-guide]
     triggers: [webhost, web-host, shared-hosting, cpanel, plesk, passenger, docker, container, fly, render, railway, build-webhost, bootstrap-code]
@@ -499,7 +499,7 @@ units:
     intent: "What personal data does a multi-tenant Resume Studio instance store, where, and what leaves the machine? Covers who can read a résumé on a shared instance (private by default, sharing grants read only, the owner role reads everything, the registry is instance-wide), sessions and what signing out wipes, the update check, the AI and translation providers and the password-reset email (all off until configured), the sync folder, tombstone-based erasure, why accounts are disabled rather than deleted, and the absence of telemetry."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-12-03"
+    validated: "2026-12-13"
     update_frequency: as-needed
     depends_on: [desktop-guide, deploying-guide]
     triggers: [privacy, gdpr, personal-data, telemetry, erasure, data-handling, providers, sharing, visibility, owner-role, sessions, accounts]

@@ -7,9 +7,11 @@ interface UpdateBannerProps {
 }
 
 /**
- * "Update available" banner for the picker. Only renders on the desktop build
- * (the server reports `supported:true`) when a newer release has been found —
- * on web/VPS, or when up to date, it renders nothing.
+ * "Update available" banner for the picker. Only renders on a build that
+ * installs updates (the server reports `supported:true`: the desktop app, or a
+ * web-host package that may update itself) when a newer release has been found,
+ * and only for someone allowed to install it — on a hosted server that is the
+ * owner. Otherwise it renders nothing.
  *
  * It mirrors the tray's update state (both read the same server runtime): the
  * user can install from here OR the tray. After clicking Install the app
@@ -20,6 +22,14 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
   const [dismissed, setDismissed] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // Unknown reads as permitted, as in the Version tab: the desktop has no accounts.
+  const [mayInstall, setMayInstall] = useState(true)
+
+  useEffect(() => {
+    let live = true
+    api.me().then((m) => { if (live) setMayInstall(!m || m.role === 'owner') }).catch(() => { /* keep the default */ })
+    return () => { live = false }
+  }, [])
 
   const refresh = useCallback(() => {
     api.updateStatus().then(setStatus).catch(() => setStatus(null))
@@ -46,7 +56,7 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
     }
   }, [refresh, onUnauthorized])
 
-  if (!status || !status.supported) return null
+  if (!status || !status.supported || !mayInstall) return null
 
   const downloading = status.state === 'downloading'
   const applying = status.state === 'applying' || status.state === 'staged'

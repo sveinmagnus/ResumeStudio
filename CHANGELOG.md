@@ -10,6 +10,22 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ### Added
 
+- **A web-hosted server can update itself.** On the web-host package,
+  Settings → Version now installs a new release from the app: it downloads and
+  verifies the package, unpacks it beside the running version, copies the
+  database, switches and restarts. Tick **Install new versions automatically**
+  (off by default) and it checks once a day and installs once nobody has saved
+  for ten minutes. A version that does not start is undone by itself, and **Go
+  back to v…** returns to the previous one by hand. It needs a host that
+  restarts the app (cPanel, Plesk, DirectAdmin, pm2, or a service declared with
+  `RESUME_SELF_UPDATE=1`) and a folder the app can write; otherwise the tab
+  says what is missing. Containers still update by pulling a new image.
+  1.2.15 and earlier must be uploaded by hand once to get this.
+- **Release signatures.** Every update's checksum is now signed, and the
+  desktop app and the web-host package refuse an update whose signature does
+  not verify against the key built into them, so a release replaced on GitHub
+  is no longer installable.
+
 - **A way out when the desktop app cannot start.** Updating from inside the app
   needs the app running, so every place left when it isn't now points at the
   manual route: download the latest release and unpack it over the app folder,

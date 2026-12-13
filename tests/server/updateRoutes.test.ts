@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import request from 'supertest'
 import type { Express } from 'express'
 import {
-  initUpdateRuntime, __resetUpdateRuntimeForTests,
+  initUpdateRuntime, setUnavailableReason, __resetUpdateRuntimeForTests,
 } from '../../server/desktop/updateRuntime'
 import { assetNameFor } from '../../server/desktop/updater'
 
@@ -111,6 +111,7 @@ describe('/api/update when the updater IS wired (desktop build)', () => {
         // A real release also ships the digest sidecar; without it the updater
         // reports the release as not auto-installable (see updater.ts).
         { name: `${asset}.sha256`, browser_download_url: `${url}.sha256` },
+        { name: `${asset}.sha256.sig`, browser_download_url: `${url}.sha256.sig` },
       ],
     }), { status: 200 })) as unknown as typeof fetch)
 
@@ -149,6 +150,7 @@ describe('/api/update when the updater IS wired (desktop build)', () => {
           assets: [
             { name: asset, browser_download_url: url },
             { name: `${asset}.sha256`, browser_download_url: `${url}.sha256` },
+            { name: `${asset}.sha256.sig`, browser_download_url: `${url}.sha256.sig` },
           ],
         }), { status: 200 })
       }
@@ -161,5 +163,70 @@ describe('/api/update when the updater IS wired (desktop build)', () => {
     const res = await request(app).post('/api/update/install')
     expect(res.status).toBe(202)
     expect(res.body).toEqual({ ok: true })
+  })
+})
+
+describe('/api/update — the web-host package\'s extras', () => {
+  afterEach(() => __resetUpdateRuntimeForTests())
+
+  it('names why a build that could update itself cannot here', async () => {
+    __resetUpdateRuntimeForTests()
+    setUnavailableReason('This server runs in a container: deploy the new image instead.')
+    const status = await request(app).get('/api/update/status')
+    expect(status.body).toMatchObject({ supported: false, unavailableReason: expect.stringMatching(/container/) })
+    const res = await request(app).post('/api/update/install')
+    expect(res.status).toBe(403)
+    expect(res.body.error).toMatch(/container/)
+    expect((await request(app).put('/api/update/auto').send({ enabled: true })).status).toBe(403)
+    expect((await request(app).post('/api/update/rollback')).status).toBe(403)
+  })
+
+  function wire(over: { auto?: boolean; previous?: string | null } = {}) {
+    let auto = over.auto ?? false
+    const run = vi.fn()
+    initUpdateRuntime({
+      installDir: '/srv/rs', appVersion: '1.3.0', log: () => {}, requestShutdown: () => {},
+      assetName: 'resume-studio-webhost.zip',
+      install: () => Promise.resolve(),
+      autoInstall: { get: () => auto, set: (on) => { auto = on } },
+      rollback: { version: () => (over.previous === undefined ? '1.2.15' : over.previous), run },
+    })
+    return { run, auto: () => auto }
+  }
+
+  it('reports and changes the automatic-install choice', async () => {
+    const w = wire()
+    expect((await request(app).get('/api/update/status')).body.autoInstall).toEqual({ enabled: false })
+    const res = await request(app).put('/api/update/auto').send({ enabled: true })
+    expect(res.status).toBe(200)
+    expect(res.body.autoInstall).toEqual({ enabled: true })
+    expect(w.auto()).toBe(true)
+  })
+
+  it('takes only a boolean', async () => {
+    wire()
+    expect((await request(app).put('/api/update/auto').send({ enabled: 'yes' })).status).toBe(400)
+    expect((await request(app).put('/api/update/auto').send({})).status).toBe(400)
+  })
+
+  it('has no automatic install where the build offers none (the desktop)', async () => {
+    initUpdateRuntime({ installDir: '/tmp/rs', appVersion: '1.3.0', log: () => {}, requestShutdown: () => {} })
+    expect((await request(app).get('/api/update/status')).body).toMatchObject({ autoInstall: null, rollbackVersion: null })
+    expect((await request(app).put('/api/update/auto').send({ enabled: true })).status).toBe(409)
+    expect((await request(app).post('/api/update/rollback')).status).toBe(409)
+  })
+
+  it('goes back to the previous version (202), and refuses when there is none', async () => {
+    const w = wire()
+    expect((await request(app).get('/api/update/status')).body.rollbackVersion).toBe('1.2.15')
+    const res = await request(app).post('/api/update/rollback')
+    expect(res.status).toBe(202)
+    expect(w.run).toHaveBeenCalledOnce()
+    expect((await request(app).get('/api/update/status')).body.state).toBe('applying')
+
+    __resetUpdateRuntimeForTests()
+    const none = wire({ previous: null })
+    expect((await request(app).post('/api/update/rollback')).status).toBe(409)
+    expect(none.run).not.toHaveBeenCalled()
   })
 })

@@ -3,9 +3,11 @@
  *
  * Mirrors `server/backupRuntime.ts`: the desktop launcher seeds it at boot with
  * the install dir + a shutdown hook, the auth-gated `/api/update` route drives
- * it (status / check / install), and the system tray reflects its state. On the
- * VPS build nothing seeds it, so it stays inert and the route reports
- * `supported:false`.
+ * it (status / check / install), and the system tray reflects its state. The
+ * web-host package seeds it too (`server/webhostUpdate.ts`), with its own
+ * asset and its own `install` in place of the swap script. Anything else — a
+ * source checkout, a container — never seeds it, so it stays inert and the
+ * route reports `supported:false`.
  *
  * State machine (also drives the tray title and the in-app banner):
  *   idle → checking → available | uptodate | error
@@ -22,7 +24,7 @@ import path from 'path'
 import { spawn } from 'child_process'
 import { resolvePaths } from '../config.js'
 import {
-  checkForUpdate, stageUpdate, nodeBinaryName, installBlocker, installTarget, ChecksumError,
+  checkForUpdate, stageUpdate, nodeBinaryName, installBlocker, installTarget, ChecksumError, UpdateFailure,
   type UpdateInfo, type StagedUpdate,
 } from './updater.js'
 import { APP_VERSION, APP_VERSION_LABEL } from '../version.js'
@@ -48,6 +50,21 @@ export interface UpdateRuntimeConfig {
    * true if the user chose Install. Optional + best-effort (false if no GUI).
    */
   confirmInstall?: (title: string, message: string) => Promise<boolean>
+  /**
+   * The release asset this install takes. Default: the desktop archive for
+   * this platform. The web-host package names its zip.
+   */
+  assetName?: string
+  /**
+   * Replaces the desktop's stage-then-swap-script install. Resolves once the
+   * new version is in place and the restart is under way; throws to report a
+   * failure (a ChecksumError reads as "rejected", anything else as failed).
+   */
+  install?: (target: UpdateInfo, onProgress: (fraction: number) => void) => Promise<void>
+  /** The owner's "install new versions automatically" choice, where offered. */
+  autoInstall?: { get: () => boolean; set: (on: boolean) => void }
+  /** Going back to the version that ran before this one, where offered. */
+  rollback?: { version: () => string | null; run: () => void }
 }
 
 /**
@@ -87,9 +104,16 @@ export interface UpdateStatusView {
   notes: string
   htmlUrl: string | null
   error: string | null
+  /** Why this build cannot install updates itself, when it is one that could. */
+  unavailableReason: string | null
+  /** The automatic-install choice, where this build offers one; else null. */
+  autoInstall: { enabled: boolean } | null
+  /** The version "go back" restores, where this build offers that; else null. */
+  rollbackVersion: string | null
 }
 
 let cfg: UpdateRuntimeConfig | null = null
+let unavailableReason: string | null = null
 let state: UpdateState = 'idle'
 let info: UpdateInfo | null = null
 let staged: StagedUpdate | null = null
@@ -101,6 +125,56 @@ let trayRefresher: ((view: UpdateTrayView) => void) | null = null
 /** Seed the runtime from the launcher. Enables the feature. */
 export function initUpdateRuntime(config: UpdateRuntimeConfig): void {
   cfg = config
+  unavailableReason = null
+}
+
+/**
+ * Record why a build that could update itself cannot here (a container, a
+ * folder it may not write…). The status shows it in place of an Install button.
+ */
+export function setUnavailableReason(reason: string | null): void {
+  unavailableReason = reason
+}
+
+/** Surface a failure that happened outside a check or install (a rolled-back start). */
+export function reportUpdateError(message: string): void {
+  errorMsg = message
+  setState('error')
+}
+
+/** Turn the automatic install on or off. False where this build offers none. */
+export function setAutoInstall(on: boolean): boolean {
+  if (!cfg?.autoInstall) return false
+  cfg.autoInstall.set(on)
+  return true
+}
+
+/**
+ * Go back to the version that ran before this one. False when there is none,
+ * or something else is under way; otherwise the restart has begun.
+ */
+export function runRollback(): boolean {
+  if (!cfg?.rollback || BUSY.includes(state)) return false
+  if (!cfg.rollback.version()) return false
+  setState('applying')
+  cfg.rollback.run()
+  return true
+}
+
+/** True while a check, download or install is running. */
+export function isUpdateBusy(): boolean {
+  return BUSY.includes(state)
+}
+
+let lastWriteAt = 0
+
+/** A request changed something. The automatic install waits for a quiet spell. */
+export function noteWriteActivity(now = Date.now()): void {
+  lastWriteAt = now
+}
+
+export function msSinceWriteActivity(now = Date.now()): number {
+  return lastWriteAt === 0 ? Number.POSITIVE_INFINITY : now - lastWriteAt
 }
 
 /** Whether the desktop launcher wired the updater (false on the VPS build). */
@@ -194,6 +268,9 @@ export function getUpdateStatus(): UpdateStatusView {
     notes: info?.notes ?? '',
     htmlUrl: info?.htmlUrl ?? null,
     error: state === 'error' ? errorMsg : null,
+    unavailableReason: cfg ? null : unavailableReason,
+    autoInstall: cfg?.autoInstall ? { enabled: cfg.autoInstall.get() } : null,
+    rollbackVersion: cfg?.rollback?.version() ?? null,
   }
 }
 
@@ -244,7 +321,7 @@ export async function runCheck(announce = false): Promise<UpdateStatusView> {
   setState('checking')
   errorMsg = null
   try {
-    info = await checkForUpdate(cfg.appVersion)
+    info = await checkForUpdate(cfg.appVersion, undefined, cfg.assetName)
     lastCheckedAt = new Date().toISOString()
     setState(info.updateAvailable ? 'available' : 'uptodate')
     cfg.log(info.updateAvailable
@@ -330,6 +407,22 @@ export async function runInstall(): Promise<void> {
   }
   progress = 0
   setState('downloading')
+  if (cfg.install) {
+    try {
+      await cfg.install(target, (f) => { progress = f })
+      setState('applying')
+      cfg.log(`  update     : v${target.latestVersion} installed — restarting`)
+    } catch (err) {
+      errorMsg = err instanceof ChecksumError
+        ? 'Update rejected: the download did not match its signed checksum. Nothing was installed.'
+        : err instanceof UpdateFailure
+          ? `Update failed: ${err.message} Nothing was changed.`
+          : 'Update failed. Nothing was changed; the server log has the details.'
+      setState('error')
+      cfg.log(`  update     : install failed — ${(err as Error).message}`)
+    }
+    return
+  }
   try {
     const stagingRoot = path.join(resolvePaths().dataDir, 'updates')
     staged = await stageUpdate(target, stagingRoot, (f) => {
@@ -656,4 +749,6 @@ export function __resetUpdateRuntimeForTests(): void {
   trayRefresher = null
   autoOfferedVersion = null
   clientSeenAt = 0
+  unavailableReason = null
+  lastWriteAt = 0
 }

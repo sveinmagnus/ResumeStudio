@@ -18,9 +18,12 @@ RUN RESUME_APP_VERSION="$RESUME_APP_VERSION" RESUME_BUILD_CHANNEL="$RESUME_BUILD
     RESUME_BUILD_COMMIT="$RESUME_BUILD_COMMIT" npm run build:webhost
 
 FROM node:24-slim
+# RESUME_IN_CONTAINER: an image is replaced, never patched, so the in-app
+# updater only reports new versions here (server/webhostUpdate.ts).
 ENV NODE_ENV=production \
     PORT=3001 \
-    RESUME_DATA_DIR=/data
+    RESUME_DATA_DIR=/data \
+    RESUME_IN_CONTAINER=1
 WORKDIR /app
 COPY --from=build /src/release-webhost/resume-studio/ ./
 # The database and in-app settings. Mount a persistent volume here: without

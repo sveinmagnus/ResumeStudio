@@ -90,8 +90,17 @@ if you accept.
   web request does.
 - **Turn it off:** set `RESUME_NO_UPDATE=1`.
 
-A self-hosted server never updates itself and reports the feature as
-unsupported.
+A self-hosted server asks only when its owner says so:
+
+- **Check for updates** in Settings → Version asks GitHub once, at the click.
+- **The web-host package** (WEBHOSTING.md) can also install a release itself,
+  from the same hosts, when the owner presses Install. If the owner ticks
+  *Install new versions automatically* (off until then), it asks GitHub once a
+  day and installs what it finds. Same request as above: public release
+  metadata and the release files, nothing about the résumés or the people in
+  it. A copy of the database is taken first and kept on the server, in the
+  data folder, beside the database itself.
+- A container or a server started from source never updates itself.
 
 ### 3.2 AI assists (off until you configure them)
 

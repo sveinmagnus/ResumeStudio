@@ -509,7 +509,14 @@ server/              ← Express API + SQLite persistence
 ├── webhost.ts + webhostEnv.ts (the WEB-HOST bundle's entry: defaults a hosted
 │   package needs — data dir outside the upload, trust proxy, locked until the
 │   owner exists — applied only where neither env nor .env says otherwise;
-│   then index.ts. See WEBHOSTING.md)
+│   then index.ts, then the self-updater. See WEBHOSTING.md)
+├── webhostLoader.ts (the package's app.js: picks the version and starts it;
+│   NEVER replaced by an update) + webhostLayout.ts (the versions/ layout and
+│   current.json: trial starts, rollback, confirm — a contract between an old
+│   loader and a newer installer, so change it only additively) +
+│   webhostUpdate.ts (the hosted SELF-UPDATE: where it may run, signed download,
+│   unpack beside the running version, DB copy, switch, restart; the owner's
+│   automatic-install choice). See §14
 ├── env.ts (reads `.env` for the server build — the REAL environment always
 │   wins, so a stray file cannot override a systemd unit or a Docker -e)
 ├── auth.ts (session cookie OR Bearer service token; three modes derived from
@@ -564,19 +571,23 @@ server/              ← Express API + SQLite persistence
 │                      bulk-add's make, applyView, the bilingual digest) · prompts ·
 │                      oauth (discovery, registration, consent, PKCE exchange)
 ├── version.ts (APP_VERSION + APP_VERSION_LABEL) · desktop/ (launcher, freePort,
-│   openBrowser, notify, tray, trayIcon, updater, updateRuntime, integration (the
-│   app-menu entry + launch at sign-in on all three OSes; the OS is the record) —
-│   CJS-bundled, see §14)
+│   openBrowser, notify, tray, trayIcon, updater, updateRuntime, releaseSignature
+│   (the Ed25519 check over every update's checksum — public keys built in),
+│   integration (the app-menu entry + launch at sign-in on all three OSes; the OS
+│   is the record) — CJS-bundled, see §14)
 └── routes/          ← auth (login/logout/bootstrap/me), users (invites, the four
                         reset triggers, profiles, owner administration), resume,
                         registry, translate, llm, summarize, backup, settings, update,
                         agents (the person's side of MCP: tokens, inbox decisions)
 
 scripts/             ← build-desktop (assembles the portable release/ folder, per target
-                        OS), build-webhost (the upload-ready web-host zip — one
-                        bundled app.js + dist, no npm install on the host) +
-                        smoke-webhost (starts that package as a host would and
-                        checks it serves and starts locked), check-bundle-size + check-control-chars + check-arch-map
+                        OS), build-webhost (the upload-ready web-host zip — the
+                        loader app.js + versions/<v>/ with the bundled server and
+                        dist, no npm install on the host) + smoke-webhost (starts
+                        that package as a host would: serves, starts locked, and
+                        a version that will not start is rolled back), sign-release
+                        (signs each .sha256 in CI; fails without the key or with a
+                        key the app does not trust), check-bundle-size + check-control-chars + check-arch-map
                         (CI gates — the last asserts this very map is complete), dev-server
                         (pins the API port — see §11), recover (mints a reset link from
                         the machine itself — the owner's floor when nobody can issue one),
@@ -1297,7 +1308,9 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
     unopenable paths) and `MAIL_TRANSPORT` forced to `off` (mail stopped),
     silently.
 - **Managed translate = the app drives Docker** (it doesn't bundle the engine). `translateDocker.ts` shells out argv-only; best-effort, never throws into the request path. After changing translate settings the client calls `resetTranslationAvailability()`. Keys are write-only over the API (`toView()` returns `*_set` booleans, never the value).
-- **Auto-update = staged-swap, not Electron.** `updater.ts` checks GitHub Releases, downloads the per-platform `.tar.gz` (host-allowlisted — SSRF guard), extracts with system `tar`, validates the tree. To replace files a running process can't overwrite (esp. `node.exe` on Windows) it writes a detached per-OS swap script (`buildSwapScript`) that waits for our PID, mirrors the staged build over `RESUME_INSTALL_DIR`, relaunches, and self-deletes. Gated by `isUpdateSupported()` — VPS reports `supported:false` and 403s (a server must never rewrite its own files). `RESUME_NO_UPDATE` disables; `RESUME_UPDATE_REPO` overrides. Keep `assetNameFor` in `updater.ts` and its copy in `build-desktop.mjs` in sync.
+- **Auto-update = staged-swap, not Electron.** `updater.ts` checks GitHub Releases, downloads the per-platform `.tar.gz` (host-allowlisted — SSRF guard), extracts with system `tar`, validates the tree. To replace files a running process can't overwrite (esp. `node.exe` on Windows) it writes a detached per-OS swap script (`buildSwapScript`) that waits for our PID, mirrors the staged build over `RESUME_INSTALL_DIR`, relaunches, and self-deletes. Gated by `isUpdateSupported()` — a source checkout or a container reports `supported:false` and 403s. `RESUME_NO_UPDATE` disables; `RESUME_UPDATE_REPO` overrides. Keep `assetNameFor` in `updater.ts` and its copy in `build-desktop.mjs` in sync.
+- **Every update is SIGNED, not just checksummed.** The `.sha256` sidecar must carry an Ed25519 signature (`<asset>.sha256.sig`) by a key in `releaseSignature.ts → RELEASE_PUBLIC_KEYS`; verification runs over the sidecar's exact bytes before it is parsed, and `installBlocker` treats an unsigned release as uninstallable. CI signs with the `RESUME_RELEASE_SIGNING_KEY` secret and FAILS the release without it — an unsigned release would install nowhere. An env var may REPLACE the trusted keys (`RESUME_UPDATE_PUBLIC_KEY`, for a fork) but never switch verification off.
+- **The web-host package updates itself; a server otherwise never does** (`server/webhostUpdate.ts`, WEBHOSTING.md §8). This reversed the old "a server must never rewrite its own files", so the conditions are narrow and each is checked in `selfUpdateBlocker`: started through the loader, not a container (`RESUME_IN_CONTAINER`, set in the Dockerfile), a SUPERVISOR that restarts it (Passenger/pm2 detected, anything else declared with `RESUME_SELF_UPDATE=1` — guessing wrong takes the site down), and a folder it can write (probed). It plugs into the same `updateRuntime` (its own `assetName` + `install`), so status, progress and the tab's reload-on-new-version are shared with the desktop. Layout: `app.js` is a LOADER that is never replaced; each version lives in `versions/<v>/`; `current.json` switches atomically. A new version starts on TRIAL — the loader counts starts, the server confirms itself `CONFIRM_AFTER_MS` after boot, and an unconfirmed version is abandoned for `previous` after 3 starts or 5 minutes. The DB is copied (`VACUUM INTO`, newest 3 kept) before the switch, and nothing the running version needs is touched until then. The automatic install is OFF by default (`<data>/self-update/settings.json`), checks daily, waits for 10 minutes without a resume save (`noteWriteActivity`), and never retries a version that already failed to start. Install, auto and rollback are owner-only. Status is readable by anyone signed in, so its messages carry no server paths (`UpdateFailure` is the only installer error text shown).
 - **Version source of truth (don't reintroduce the v0.3.2 drift bug).** A *published* build's version is the **git tag** — `release.yml` derives it from `GITHUB_REF_NAME`, exports `RESUME_APP_VERSION`, and **hard-fails if `package.json` doesn't match the tag**. To cut a release: bump `package.json` **and** `package-lock.json`, commit, then tag `vX.Y.Z`. Local `npm run build:desktop` (no env) uses `package.json`.
 - **Two version strings, and only CI may claim the release one.** `APP_VERSION` stays a bare semver (the updater compares it to the latest release); `APP_VERSION_LABEL` is what humans read — `v<semver>` **only** when `RESUME_BUILD_CHANNEL=release`, which is set in exactly one place (`release.yml`, beside the tag check), otherwise `Dev-<commit>`. The channel is **declared, never sniffed**, for the same reason as `llm_high_end` (§15): a local `build:desktop` produces a near-identical tree, so anything the tree can observe about itself would let a working copy claim to be the artifact users downloaded. The tray, the Version tab, the picker footer and the update banner all render the server's label **verbatim** — don't re-add a `v` prefix at a display site, since `Dev-…` has no version number to prefix.
 - **Menu entry + launch at sign-in** (`desktop/integration.ts`, Settings → Start & menu).

@@ -70,7 +70,8 @@ decide who gets to see what:
 - **The server API generally** — rate limiting, the security headers in
   `server/app.ts`, and the SQLite layer.
 - **The auto-updater** — signature/checksum handling, the download host
-  allowlist, and the staged file swap.
+  allowlist, the desktop's staged file swap, and the web-host package's
+  self-install (`server/webhostUpdate.ts`) and loader (`server/webhostLayout.ts`).
 - **Secret handling** — API keys and SMTP credentials are write-only over the
   API and must never be echoed back; password hashes and session ids must not
   appear in responses or logs.
@@ -209,8 +210,13 @@ Not a guarantee, but so you know what has already been considered.
 
 **Storage**
 
-- The updater **fails closed** without a checksum, and only downloads from an
-  allowlisted host. A server build refuses to update itself at all.
+- The updater **fails closed** without a checksum and a valid Ed25519 release
+  signature over it (the public key is built into the app; the private key is a
+  CI secret), and only downloads from an allowlisted host. A server updates
+  itself only as the web-host package, owner-initiated or owner-opted-in,
+  where a supervisor restarts it, and never in a container or a source
+  checkout; it copies the database first and its loader rolls back a version
+  that does not start.
 - Snapshots are stored image-free; deletion propagates as id-and-timestamp
   tombstones carrying no personal data.
 - The database file is `chmod`'ed `0600` and its directory `0700` where the

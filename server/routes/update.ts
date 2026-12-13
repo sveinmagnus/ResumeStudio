@@ -1,9 +1,10 @@
 /**
  * Auto-update API (auth-gated, mounted at /api/update).
  *
- * INSTALLING is desktop-only: the updater runtime is seeded only by the desktop
- * launcher (`isUpdateSupported()`), and a server must never rewrite its own
- * files. Drives the same runtime the system tray uses.
+ * INSTALLING needs a build that seeded the updater runtime
+ * (`isUpdateSupported()`): the desktop launcher, and the web-host package
+ * where it may update itself (`server/webhostUpdate.ts` — never a source
+ * checkout or a container). Drives the same runtime the system tray uses.
  *
  * ASKING is not. A hosted owner could otherwise never find out a release exists
  * — the one thing they need in order to update deliberately, by pulling and
@@ -12,13 +13,14 @@
  *
  * On demand rather than on a timer, on purpose: PRIVACY.md's line is that
  * nothing leaves the machine unless you configure it, and a background poll
- * would make a hosted instance contact GitHub by default. A button the owner
- * presses keeps that true and still answers the question.
+ * would make a hosted instance contact GitHub by default. The web-host
+ * package's daily check runs only once the owner ticks "install new versions
+ * automatically" (`PUT /auto`), which is that configuration.
  */
 
 import { Router, type Request, type Response } from 'express'
 import {
-  getUpdateStatus, isUpdateSupported, noteClientSeen, runCheck, runInstall,
+  getUpdateStatus, isUpdateSupported, noteClientSeen, runCheck, runInstall, runRollback, setAutoInstall,
 } from '../desktop/updateRuntime.js'
 import { checkForUpdate } from '../desktop/updater.js'
 import { APP_VERSION } from '../version.js'
@@ -60,13 +62,17 @@ router.get('/status', (_req: Request, res: Response): void => {
   res.json(getUpdateStatus())
 })
 
-/** POST /api/update/check — force a GitHub check (desktop only). */
+/** Refuse a build that cannot install, naming why when it knows. */
+function refuseUnsupported(res: Response): boolean {
+  if (isUpdateSupported()) return false
+  res.status(403).json({ error: getUpdateStatus().unavailableReason ?? 'This installation does not update itself.' })
+  return true
+}
+
+/** POST /api/update/check — force a GitHub check (builds that install). */
 router.post('/check', (_req: Request, res: Response): void => {
   if (!requireOwner(res)) return
-  if (!isUpdateSupported()) {
-    res.status(403).json({ error: 'Automatic updates are only available in the desktop build.' })
-    return
-  }
+  if (refuseUnsupported(res)) return
   void runCheck().then((status) => res.json(status))
 })
 
@@ -77,10 +83,7 @@ router.post('/check', (_req: Request, res: Response): void => {
  */
 router.post('/install', (_req: Request, res: Response): void => {
   if (!requireOwner(res)) return
-  if (!isUpdateSupported()) {
-    res.status(403).json({ error: 'Automatic updates are only available in the desktop build.' })
-    return
-  }
+  if (refuseUnsupported(res)) return
   const { state, updateAvailable, downloadable } = getUpdateStatus()
   if (!updateAvailable || (state !== 'available' && state !== 'staged')) {
     res.status(409).json({ error: 'No update is ready to install. Check for updates first.' })
@@ -92,6 +95,41 @@ router.post('/install', (_req: Request, res: Response): void => {
   }
   // Fire-and-forget: progress is reported via /status, then the app restarts.
   void runInstall()
+  res.status(202).json({ ok: true })
+})
+
+/**
+ * PUT /api/update/auto — { enabled: boolean }. The owner's choice to install
+ * new versions automatically, where this build offers one (the web-host
+ * package). 409 where it does not.
+ */
+router.put('/auto', (req: Request, res: Response): void => {
+  if (!requireOwner(res)) return
+  if (refuseUnsupported(res)) return
+  const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({ error: 'enabled must be true or false.' })
+    return
+  }
+  if (!setAutoInstall(enabled)) {
+    res.status(409).json({ error: 'This installation has no automatic install.' })
+    return
+  }
+  res.json(getUpdateStatus())
+})
+
+/**
+ * POST /api/update/rollback — go back to the version that ran before this one
+ * (web-host package). 202 and a restart, or 409 when there is nothing to go
+ * back to or an update is under way.
+ */
+router.post('/rollback', (_req: Request, res: Response): void => {
+  if (!requireOwner(res)) return
+  if (refuseUnsupported(res)) return
+  if (!runRollback()) {
+    res.status(409).json({ error: 'There is no earlier version to go back to right now.' })
+    return
+  }
   res.status(202).json({ ok: true })
 })
 

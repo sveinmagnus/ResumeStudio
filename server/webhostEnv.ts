@@ -22,8 +22,14 @@ declare const __RS_VERSION__: string
 declare const __RS_CHANNEL__: string
 declare const __RS_COMMIT__: string
 
-/** The folder holding app.js — `__dirname` in the CJS bundle this is built into. */
-const appRoot = typeof __dirname === 'string' && __dirname ? __dirname : process.cwd()
+/** The folder this server bundle sits in — `__dirname` in the CJS bundle. */
+const bundleDir = typeof __dirname === 'string' && __dirname ? __dirname : process.cwd()
+/**
+ * The package root: where `app.js` and `.env` are. The loader names it, because
+ * the server itself runs from `versions/<version>/` (webhostLayout.ts); without
+ * the loader the bundle is the root.
+ */
+const appRoot = process.env.RESUME_WEBHOST_ROOT?.trim() || bundleDir
 
 // A panel may start the app from another directory; `.env` is looked for in the
 // working directory, and it belongs beside app.js.
@@ -38,7 +44,8 @@ function setDefault(key: string, value: string): void {
 }
 
 setDefault('NODE_ENV', 'production')
-setDefault('RESUME_CLIENT_DIR', path.join(appRoot, 'dist'))
+// The client that belongs to THIS server: each version folder carries its own.
+setDefault('RESUME_CLIENT_DIR', path.join(bundleDir, 'dist'))
 // One folder for the database and the settings an owner saves in the app:
 // outside the uploaded folder, so replacing the app on upgrade cannot touch
 // it, and outside any public web root.

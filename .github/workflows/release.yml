@@ -24,8 +24,14 @@
 #   3. resume-studio-<os>-<arch>.tar.gz.sha256 — the checksum sidecar for (2),
 #      emitted by the same build script. The updater FAILS CLOSED without it:
 #      drop these and every desktop build in the field stops updating.
-#   4. resume-studio-webhost.zip (+ .sha256) — the upload-ready package for a
-#      commercial Node host (WEBHOSTING.md). Platform-independent, built once.
+#   3b. <sidecar>.sig — an Ed25519 signature over each .sha256, made by
+#      scripts/sign-release.mjs with the RESUME_RELEASE_SIGNING_KEY secret. The
+#      updaters refuse a sidecar without a valid one, so the signing step FAILS
+#      the job when the secret is missing or does not match the app's built-in
+#      public key — an unsigned release would install nowhere.
+#   4. resume-studio-webhost.zip (+ .sha256, .sha256.sig) — the upload-ready
+#      package for a commercial Node host (WEBHOSTING.md), and what a hosted
+#      instance updates itself from. Platform-independent, built once.
 #
 # The container image is not an asset: the `image` job pushes it to GitHub's
 # container registry as ghcr.io/<owner>/<repo>:<version> and :latest.
@@ -193,6 +199,12 @@ jobs:
       - name: Build desktop bundle
         run: npm run build:desktop
 
+      - name: Sign the updater checksum
+        shell: bash
+        env:
+          RESUME_RELEASE_SIGNING_KEY: ${{ secrets.RESUME_RELEASE_SIGNING_KEY }}
+        run: node scripts/sign-release.mjs release-dist/*.tar.gz.sha256
+
       # Stage release/ under a top-level ResumeStudio/ folder so the user
       # gets a clean directory when they unzip, not loose files.
       - name: Stage release folder
@@ -229,6 +241,7 @@ jobs:
             ${{ matrix.asset }}
             release-dist/*.tar.gz
             release-dist/*.tar.gz.sha256
+            release-dist/*.tar.gz.sha256.sig
           # The `create-release` job has already made the release for this tag,
           # so every matrix job appends to the SAME one. Do not remove that job
           # and rely on auto-create here: three jobs creating concurrently is
@@ -278,12 +291,18 @@ jobs:
       - name: Smoke-test the package
         run: node scripts/smoke-webhost.mjs
 
+      - name: Sign the package checksum
+        env:
+          RESUME_RELEASE_SIGNING_KEY: ${{ secrets.RESUME_RELEASE_SIGNING_KEY }}
+        run: node scripts/sign-release.mjs release-dist/resume-studio-webhost.zip.sha256
+
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           files: |
             release-dist/resume-studio-webhost.zip
             release-dist/resume-studio-webhost.zip.sha256
+            release-dist/resume-studio-webhost.zip.sha256.sig
           fail_on_unmatched_files: true
           draft: false
           prerelease: false

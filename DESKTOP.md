@@ -459,10 +459,24 @@ opens a new window. The downloaded asset is a `.tar.gz` (extracted with the syst
 > The desktop build is **not code-signed**. The updater swaps files inside the
 > app folder you already trust and relaunches directly, which avoids the
 > first-run Gatekeeper/SmartScreen prompts — but if your OS still warns, that's
-> why. The checksum check catches a corrupted or tampered *download*; it is not
-> a signature, so the GitHub release itself remains what you're trusting.
-> Updates are a desktop-only feature: a server (VPS) deployment never
-> self-updates (it reports "not supported").
+> why. The checksum check catches a corrupted or tampered *download*, and the
+> checksum file itself must carry the **release signature** (below), so a
+> release replaced on GitHub by someone without the signing key is refused too.
+> The web-host package uses the same check to update itself (WEBHOSTING.md §8);
+> a server started from source or a container never self-updates.
+
+**Release signing.** Every `.sha256` sidecar is signed in CI
+(`scripts/sign-release.mjs`) with an Ed25519 key held only as the
+`RESUME_RELEASE_SIGNING_KEY` Actions secret, and the signature is published as
+`<asset>.sha256.sig`. The public half is built into the app
+(`server/desktop/releaseSignature.ts → RELEASE_PUBLIC_KEYS`), and an update
+whose signature does not verify is not installed. The signing step fails the
+release job when the secret is missing or does not match a built-in key, so an
+unsigned release is never published. To rotate: add the new public key to
+`RELEASE_PUBLIC_KEYS` beside the old one, release, switch the secret to the new
+private key, and drop the old public key a few releases later. A fork that
+publishes its own releases sets `RESUME_UPDATE_PUBLIC_KEY` to its own public
+key along with `RESUME_UPDATE_REPO`.
 
 **Turning it off.** Set `RESUME_NO_UPDATE=1` before launching to disable the
 background check and the install action entirely.
@@ -549,6 +563,7 @@ first run, then overrides them.
 | `RESUME_MCP_ENABLED` | Let AI agents connect over MCP at `/mcp` (usually set via Settings → AI agents; see §6a) | unset (off) |
 | `RESUME_NO_UPDATE` | Disable the auto-updater (background check + install) | unset (updates on) |
 | `RESUME_UPDATE_REPO` | GitHub `owner/repo` to check for releases | `sveinmagnus/resumestudio` |
+| `RESUME_UPDATE_PUBLIC_KEY` | Release-signing public key(s), base64 SPKI, replacing the built-in ones (a fork's own releases) | the built-in key |
 | `RESUME_INSTALL_DIR` | The portable build root to swap on update (set by the shim) | derived from `RESUME_CLIENT_DIR` |
 | `RESUME_APP_VERSION` | The running version. Baked into the shim at build time — from the **git tag** in a CI release (which must match `package.json`), or `package.json` for a local `build:desktop`/`tsx` run | from `package.json` |
 

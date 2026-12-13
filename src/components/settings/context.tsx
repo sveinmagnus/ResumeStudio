@@ -93,9 +93,13 @@ export interface SettingsForm {
 
   // ── Version & updates ──
   upd: UpdateStatus | null
-  updBusy: null | 'check' | 'install' | 'checkOnly'
+  updBusy: null | 'check' | 'install' | 'checkOnly' | 'auto' | 'rollback'
   onCheckUpdate: () => Promise<void>
   onInstallUpdate: () => Promise<void>
+  /** Automatic installs on/off, where the build offers them. */
+  onSetAutoUpdate: (enabled: boolean) => Promise<void>
+  /** Go back to the version that ran before this one. */
+  onRollbackUpdate: () => Promise<void>
   /** The read-only "is there a newer release?" answer, for builds that can't install one. */
   updCheck: UpdateCheck | null
   updCheckErr: string | null

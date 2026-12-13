@@ -123,7 +123,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
 
   // ── Updates ───────────────────────────────────────────────────────────────
   const [upd, setUpd] = useState<UpdateStatus | null>(null)
-  const [updBusy, setUpdBusy] = useState<null | 'check' | 'install' | 'checkOnly'>(null)
+  const [updBusy, setUpdBusy] = useState<null | 'check' | 'install' | 'checkOnly' | 'auto' | 'rollback'>(null)
   // The check-only answer, for a build that can't install what it finds.
   const [updCheck, setUpdCheck] = useState<UpdateCheck | null>(null)
   const [updCheckErr, setUpdCheckErr] = useState<string | null>(null)
@@ -221,6 +221,31 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
     setUpdBusy('install')
     try {
       await api.installUpdate()
+      setUpd(await api.updateStatus())
+    } catch (err) {
+      if (err instanceof UnauthorizedError) { onUnauthorized(); return }
+      setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
+    } finally {
+      setUpdBusy(null)
+    }
+  }, [onUnauthorized])
+
+  const onSetAutoUpdate = useCallback(async (enabled: boolean) => {
+    setUpdBusy('auto')
+    try {
+      setUpd(await api.setAutoUpdate(enabled))
+    } catch (err) {
+      if (err instanceof UnauthorizedError) { onUnauthorized(); return }
+      setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
+    } finally {
+      setUpdBusy(null)
+    }
+  }, [onUnauthorized])
+
+  const onRollbackUpdate = useCallback(async () => {
+    setUpdBusy('rollback')
+    try {
+      await api.rollbackUpdate()
       setUpd(await api.updateStatus())
     } catch (err) {
       if (err instanceof UnauthorizedError) { onUnauthorized(); return }
@@ -425,7 +450,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
     llmDocker, onOllamaDocker, isOllama, modelOpts, modelsBusy, refreshModels,
     backupDir, setBackupDir,
     localHostname, setLocalHostname, localPort, setLocalPort,
-    upd, updBusy, onCheckUpdate, onInstallUpdate,
+    upd, updBusy, onCheckUpdate, onInstallUpdate, onSetAutoUpdate, onRollbackUpdate,
     updCheck, updCheckErr, onCheckOnly, me,
   }
 

@@ -16,17 +16,17 @@
  * release/asset URLs themselves originate from GitHub's own API response.
  *
  * Downloads are verified against a `<asset>.sha256` sidecar published in the
- * same release, and staging FAILS CLOSED if it is missing or mismatched. Be
- * precise about what that buys, so nobody mistakes it for code-signing:
+ * same release, and staging FAILS CLOSED if it is missing or mismatched. The
+ * sidecar must also carry a valid release signature (`releaseSignature.ts`).
+ * What the checksum alone buys, and why the signature is there too:
  *   ✓ corruption / truncation / a tampered CDN blob (the asset is served from
  *     objects.githubusercontent.com; the digest comes from the release metadata
  *     via api.github.com — different origins, so tampering with only the blob
  *     is caught).
  *   ✗ a compromised repo or release: an attacker who can replace the asset can
- *     replace the sidecar too. The configured GitHub repo remains the trust
- *     boundary (see the security-review skill). Closing that needs a signature
- *     over the digest from a key GitHub doesn't hold — the natural next step,
- *     and this verification path is where it would plug in.
+ *     replace the sidecar too. The Ed25519 signature over the sidecar closes
+ *     that: it comes from a key GitHub holds only as a CI secret, and the
+ *     public half is built into this app.
  * Fail-closed is safe despite older releases lacking sidecars: a build that
  * verifies only ever updates to a release NEWER than itself, and every release
  * from v0.9.0 on ships them.
@@ -36,6 +36,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
+import { signatureNameFor, verifySidecarSignature } from './releaseSignature.js'
 
 /** owner/repo to check. Overridable for forks / testing. */
 export function updateRepo(): string {
@@ -129,6 +130,8 @@ export interface UpdateInfo {
   assetName: string
   /** URL of the `<asset>.sha256` sidecar, or null if the release lacks one. */
   checksumUrl: string | null
+  /** URL of the sidecar's signature (`<asset>.sha256.sig`), or null. */
+  signatureUrl: string | null
   /** Release notes (the GitHub release body), truncated for display. */
   notes: string
   /** The release page on github.com (for the "Release notes" link). */
@@ -147,6 +150,7 @@ export interface InstallableRelease {
   version: string
   assetUrl: string
   checksumUrl: string
+  signatureUrl: string
   notes: string
   htmlUrl: string
 }
@@ -161,6 +165,7 @@ type FetchLike = typeof fetch
 export function installBlocker(info: UpdateInfo): string | null {
   if (!info.assetUrl) return `there is no build for this platform (${info.assetName})`
   if (!info.checksumUrl) return `${info.assetName} has no published checksum, so it cannot be verified`
+  if (!info.signatureUrl) return `${info.assetName} is not signed, so it cannot be verified`
   return null
 }
 
@@ -178,6 +183,7 @@ export function installTarget(info: UpdateInfo): UpdateInfo | null {
     latestVersion: f.version,
     assetUrl: f.assetUrl,
     checksumUrl: f.checksumUrl,
+    signatureUrl: f.signatureUrl,
     notes: f.notes,
     htmlUrl: f.htmlUrl,
     fallback: null,
@@ -206,12 +212,13 @@ interface ParsedRelease {
   version: string
   assetUrl: string | null
   checksumUrl: string | null
+  signatureUrl: string | null
   notes: string
   htmlUrl: string
 }
 
 /** A GitHub release reduced to what the updater reads, every URL host-checked. */
-function parseRelease(rel: GithubRelease): ParsedRelease {
+function parseRelease(rel: GithubRelease, wantName: string): ParsedRelease {
   const tag = typeof rel.tag_name === 'string' ? rel.tag_name : ''
   if (!tag) throw new Error('Release has no tag')
   const version = tag.replace(/^v/i, '')
@@ -223,7 +230,6 @@ function parseRelease(rel: GithubRelease): ParsedRelease {
     throw new Error('Release tag is not a valid version')
   }
 
-  const wantName = assetNameFor()
   const assets = Array.isArray(rel.assets) ? (rel.assets as GithubAsset[]) : []
   const urlOf = (name: string): string | null => {
     const match = assets.find((a) => typeof a.name === 'string' && a.name === name)
@@ -236,6 +242,7 @@ function parseRelease(rel: GithubRelease): ParsedRelease {
     version,
     assetUrl: urlOf(wantName),
     checksumUrl: urlOf(checksumNameFor(wantName)),
+    signatureUrl: urlOf(signatureNameFor(checksumNameFor(wantName))),
     notes: (typeof rel.body === 'string' ? rel.body : '').slice(0, 2000),
     htmlUrl: typeof rel.html_url === 'string' && isAllowedHost(rel.html_url)
       ? rel.html_url
@@ -249,7 +256,9 @@ function parseRelease(rel: GithubRelease): ParsedRelease {
  * malformed listing means no fallback, never a failed check — the latest
  * release was already found, and that answer stands on its own.
  */
-async function findFallback(current: string, latest: string, fetchImpl: FetchLike): Promise<InstallableRelease | null> {
+async function findFallback(
+  current: string, latest: string, fetchImpl: FetchLike, assetName: string,
+): Promise<InstallableRelease | null> {
   const listUrl = `https://api.github.com/repos/${updateRepo()}/releases?per_page=20`
   if (!isAllowedHost(listUrl)) return null
   try {
@@ -261,11 +270,14 @@ async function findFallback(current: string, latest: string, fetchImpl: FetchLik
     for (const raw of list as GithubRelease[]) {
       if (!raw || typeof raw !== 'object' || raw.draft === true || raw.prerelease === true) continue
       let r: ParsedRelease
-      try { r = parseRelease(raw) } catch { continue }
-      if (!r.assetUrl || !r.checksumUrl) continue
+      try { r = parseRelease(raw, assetName) } catch { continue }
+      if (!r.assetUrl || !r.checksumUrl || !r.signatureUrl) continue
       if (compareVersions(r.version, current) <= 0 || compareVersions(r.version, latest) >= 0) continue
       if (best && compareVersions(r.version, best.version) <= 0) continue
-      best = { version: r.version, assetUrl: r.assetUrl, checksumUrl: r.checksumUrl, notes: r.notes, htmlUrl: r.htmlUrl }
+      best = {
+        version: r.version, assetUrl: r.assetUrl, checksumUrl: r.checksumUrl,
+        signatureUrl: r.signatureUrl, notes: r.notes, htmlUrl: r.htmlUrl,
+      }
     }
     return best
   } catch {
@@ -277,31 +289,36 @@ async function findFallback(current: string, latest: string, fetchImpl: FetchLik
  * Query GitHub's `releases/latest` and compare to `currentVersion`. Never
  * follows a non-GitHub host. Throws on network / non-200 / malformed responses;
  * the runtime catches and surfaces a generic "check failed".
+ *
+ * `assetName` is the build this install takes: the desktop's per-platform
+ * archive by default, the web-host package on a hosted instance.
  */
 export async function checkForUpdate(
   currentVersion: string,
   fetchImpl: FetchLike = fetch,
+  assetName: string = assetNameFor(),
 ): Promise<UpdateInfo> {
   const apiUrl = `https://api.github.com/repos/${updateRepo()}/releases/latest`
   if (!isAllowedHost(apiUrl)) throw new Error('Update host not allowed')
 
   const res = await fetchImpl(apiUrl, { headers: GITHUB_HEADERS })
   if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
-  const latest = parseRelease((await res.json()) as GithubRelease)
+  const latest = parseRelease((await res.json()) as GithubRelease, assetName)
 
   const info: UpdateInfo = {
     currentVersion,
     latestVersion: latest.version,
     updateAvailable: compareVersions(latest.version, currentVersion) > 0,
     assetUrl: latest.assetUrl,
-    assetName: assetNameFor(),
+    assetName,
     checksumUrl: latest.checksumUrl,
+    signatureUrl: latest.signatureUrl,
     notes: latest.notes,
     htmlUrl: latest.htmlUrl,
     fallback: null,
   }
   if (info.updateAvailable && installBlocker(info)) {
-    info.fallback = await findFallback(currentVersion, latest.version, fetchImpl)
+    info.fallback = await findFallback(currentVersion, latest.version, fetchImpl, assetName)
   }
   return info
 }
@@ -318,6 +335,18 @@ export class ChecksumError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ChecksumError'
+  }
+}
+
+/**
+ * An install failure whose message is written for the person reading the
+ * Version tab. Any other error's message may carry a server path or an
+ * upstream body, so the status shows those generically and only logs them.
+ */
+export class UpdateFailure extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UpdateFailure'
   }
 }
 
@@ -399,6 +428,59 @@ export async function fetchChecksum(
   const digest = parseChecksum((await res.text()).slice(0, 64_000), assetName)
   if (!digest) throw new ChecksumError(`Checksum file has no entry for ${assetName}`)
   return digest
+}
+
+/**
+ * The digest for `assetName`, read only from a sidecar whose release signature
+ * verifies. The signature is checked over the sidecar's exact bytes BEFORE it
+ * is parsed. Throws a ChecksumError for a missing, unreadable or invalid
+ * signature, and the caller installs nothing.
+ */
+export async function fetchSignedChecksum(
+  checksumUrl: string,
+  signatureUrl: string,
+  assetName: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<string> {
+  const sumRes = await fetchFollowing(checksumUrl, 'text/plain', fetchImpl)
+  if (!sumRes.ok) throw new ChecksumError(`Checksum download failed (${sumRes.status})`)
+  const sidecar = new Uint8Array(await sumRes.arrayBuffer()).slice(0, 64_000)
+  const sigRes = await fetchFollowing(signatureUrl, 'text/plain', fetchImpl)
+  if (!sigRes.ok) throw new ChecksumError(`Signature download failed (${sigRes.status})`)
+  const signature = (await sigRes.text()).slice(0, 4_000)
+  if (!verifySidecarSignature(sidecar, signature)) {
+    throw new ChecksumError('The release signature does not verify, so the update was not installed.')
+  }
+  const digest = parseChecksum(Buffer.from(sidecar).toString('utf8'), assetName)
+  if (!digest) throw new ChecksumError(`Checksum file has no entry for ${assetName}`)
+  return digest
+}
+
+/**
+ * Download `info`'s asset to `destPath` and verify it against its SIGNED
+ * checksum. Shared by the desktop stager and the web-host installer, so the two
+ * cannot disagree about what counts as verified. Throws (a ChecksumError for a
+ * verification failure) and leaves `destPath` for the caller to clean up.
+ */
+export async function downloadVerified(
+  info: UpdateInfo,
+  destPath: string,
+  onProgress?: (fraction: number) => void,
+  fetchImpl: FetchLike = fetch,
+): Promise<void> {
+  if (!info.assetUrl) throw new Error(`No download for this platform (${info.assetName}).`)
+  if (!info.checksumUrl || !info.signatureUrl) {
+    throw new ChecksumError(
+      `This release publishes no ${info.checksumUrl ? 'signature' : 'checksum'} for ${info.assetName}, so the download cannot be verified.`,
+    )
+  }
+  await downloadAsset(info.assetUrl, destPath, onProgress, fetchImpl)
+  // Verified BEFORE anything unpacks the bytes: extraction trusts the archive.
+  const expected = await fetchSignedChecksum(info.checksumUrl, info.signatureUrl, info.assetName, fetchImpl)
+  const actual = await sha256File(destPath)
+  if (actual !== expected) {
+    throw new ChecksumError('Downloaded update failed its checksum check and was discarded.')
+  }
 }
 
 /**
@@ -504,10 +586,12 @@ export async function stageUpdate(
   fetchImpl: FetchLike = fetch,
 ): Promise<StagedUpdate> {
   if (!info.assetUrl) throw new Error(`No download for this platform (${info.assetName}).`)
-  // Fail closed: an unverifiable download is not installed. See the header note
-  // on why no legitimate update reaches this branch.
-  if (!info.checksumUrl) {
-    throw new ChecksumError(`This release publishes no checksum for ${info.assetName}, so the download cannot be verified.`)
+  // Fail closed before touching staging: an unverifiable download is not
+  // installed. See the header note on why no legitimate update reaches this.
+  if (!info.checksumUrl || !info.signatureUrl) {
+    throw new ChecksumError(
+      `This release publishes no ${info.checksumUrl ? 'signature' : 'checksum'} for ${info.assetName}, so the download cannot be verified.`,
+    )
   }
   const verDir = path.join(stagingRoot, info.latestVersion)
   // Clear the WHOLE staging root, not just this version's dir: a cancelled or
@@ -519,15 +603,9 @@ export async function stageUpdate(
 
   try {
     const archive = path.join(verDir, info.assetName)
-    await downloadAsset(info.assetUrl, archive, onProgress, fetchImpl)
-
-    // Verify BEFORE tar sees the bytes: extraction trusts the archive, so the
-    // digest check is what stands between a tampered blob and our filesystem.
-    const expected = await fetchChecksum(info.checksumUrl, info.assetName, fetchImpl)
-    const actual = await sha256File(archive)
-    if (actual !== expected) {
-      throw new ChecksumError('Downloaded update failed its checksum check and was discarded.')
-    }
+    // Verified BEFORE tar sees the bytes: the signed digest is what stands
+    // between a tampered blob and our filesystem.
+    await downloadVerified(info, archive, onProgress, fetchImpl)
 
     const extractDir = path.join(verDir, 'extracted')
     await extractArchive(archive, extractDir)

@@ -3,23 +3,38 @@
  * check most often ("what am I running / is there a new one?"), and unlike the
  * others it's read-mostly: nothing here is part of the Save form.
  *
- * Update INSTALL is desktop-only (`upd.supported`); a server/VPS build reports
- * unsupported, because a server must never rewrite its own files (see
- * updater.ts / CLAUDE.md §14).
+ * INSTALLING needs a build that updates itself (`upd.supported`): the desktop
+ * app, and the web-host package where it may (a host that restarts it, a folder
+ * it can write — `upd.unavailableReason` says which condition failed). The
+ * web-host package also offers the automatic install and going back to the
+ * version before (CLAUDE.md §14, server/webhostUpdate.ts).
  *
- * ASKING is not desktop-only, and the difference matters: without
- * `/api/update/check-only` a hosted owner has no way to learn a release exists,
- * which is the one thing they need in order to update deliberately. So this tab
- * offers the question everywhere and the Install button only where it is true.
+ * ASKING is offered everywhere, and the difference matters: without
+ * `/api/update/check-only` an owner whose server cannot update itself has no
+ * way to learn a release exists, which is the one thing they need in order to
+ * update deliberately.
  */
 
-import { Loader2, Check, AlertCircle, Download, RefreshCw } from 'lucide-react'
+import { Loader2, Check, AlertCircle, Download, RefreshCw, Undo2 } from 'lucide-react'
+import { confirmDialog } from '../ui/ConfirmDialog'
 import { useSettingsForm } from './context'
 
 export function VersionTab() {
   const {
-    upd, updBusy, onCheckUpdate, onInstallUpdate, updCheck, updCheckErr, onCheckOnly, me,
+    upd, updBusy, onCheckUpdate, onInstallUpdate, onSetAutoUpdate, onRollbackUpdate,
+    updCheck, updCheckErr, onCheckOnly, me,
   } = useSettingsForm()
+
+  const goBack = async (version: string) => {
+    const ok = await confirmDialog({
+      title: `Go back to v${version}?`,
+      message: `The server restarts on v${version}, the version that ran before this one. `
+        + 'Anyone editing is reconnected in a few seconds, and nothing waiting to be saved is lost. '
+        + 'You can install the newer version again afterwards.',
+      confirmLabel: `Go back to v${version}`,
+    })
+    if (ok) await onRollbackUpdate()
+  }
 
   // Hidden rather than disabled for a member, as everywhere else. Unknown
   // reads as permitted — the same direction `canWriteResume` takes.
@@ -37,8 +52,8 @@ export function VersionTab() {
       {!upd?.supported && (
         <>
           <p className="sm-help">
-            This build doesn't update itself — it's installed and upgraded by
-            whoever runs the server.
+            {upd?.unavailableReason
+              ?? "This build doesn't update itself — it's installed and upgraded by whoever runs the server."}
           </p>
 
           {mayAsk && (
@@ -73,7 +88,7 @@ export function VersionTab() {
         </>
       )}
 
-      {upd?.supported && (
+      {upd?.supported && mayAsk && (
         <>
           <div className="sm-btn-row">
             <button className="sm-btn" onClick={() => void onCheckUpdate()} disabled={updBusy !== null}>
@@ -116,7 +131,39 @@ export function VersionTab() {
           {upd.state === 'error' && upd.error && (
             <div className="sm-inline sm-warn"><AlertCircle size={13} /> {upd.error}</div>
           )}
+
+          {upd.autoInstall && (
+            <>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={upd.autoInstall.enabled}
+                  disabled={updBusy !== null}
+                  onChange={(e) => void onSetAutoUpdate(e.target.checked)}
+                />
+                Install new versions automatically
+              </label>
+              <p className="sm-help">
+                Checks for a new version once a day and installs it once nobody has saved
+                anything for ten minutes. The database is copied first, and a version that
+                does not start is undone by itself.
+              </p>
+            </>
+          )}
+
+          {upd.rollbackVersion && !['downloading', 'applying'].includes(upd.state) && (
+            <div className="sm-btn-row">
+              <button className="sm-btn" onClick={() => void goBack(upd.rollbackVersion as string)} disabled={updBusy !== null}>
+                {updBusy === 'rollback' ? <Loader2 size={13} className="sm-spin" /> : <Undo2 size={13} />}
+                Go back to v{upd.rollbackVersion}
+              </button>
+            </div>
+          )}
         </>
+      )}
+
+      {upd?.supported && !mayAsk && (
+        <p className="sm-help">The owner of this server installs updates.</p>
       )}
     </section>
   )

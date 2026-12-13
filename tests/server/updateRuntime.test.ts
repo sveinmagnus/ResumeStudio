@@ -223,7 +223,10 @@ describe('runCheck → Install/Cancel offer when an update is found', () => {
     const asset = assetNameFor()
     const url = `https://github.com/sveinmagnus/resumestudio/releases/download/v9.9.9/${asset}`
     const assets = [{ name: asset, browser_download_url: url }]
-    if (withChecksum) assets.push({ name: `${asset}.sha256`, browser_download_url: `${url}.sha256` })
+    if (withChecksum) {
+      assets.push({ name: `${asset}.sha256`, browser_download_url: `${url}.sha256` })
+      assets.push({ name: `${asset}.sha256.sig`, browser_download_url: `${url}.sha256.sig` })
+    }
     vi.stubGlobal('fetch', (async () => new Response(JSON.stringify({
       tag_name: 'v9.9.9',
       assets,
@@ -308,6 +311,7 @@ describe('trayView — every state the user can see', () => {
     const assets = [{ name: asset, browser_download_url: url }]
     if (over.withChecksum !== false) {
       assets.push({ name: `${asset}.sha256`, browser_download_url: `${url}.sha256` })
+      assets.push({ name: `${asset}.sha256.sig`, browser_download_url: `${url}.sha256.sig` })
     }
     vi.stubGlobal('fetch', (async () => new Response(
       JSON.stringify({ tag_name: tag, assets }), { status: 200 },
@@ -350,6 +354,7 @@ describe('trayView — every state the user can see', () => {
       assets: [
         { name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}` },
         { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256` },
+        { name: `${asset}.sha256.sig`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256.sig` },
       ],
     })
     vi.stubGlobal('fetch', (async (url: string) => new Response(JSON.stringify(
@@ -456,6 +461,7 @@ describe('runInstall — the checksum rejection, end to end', () => {
       assets: [
         { name: asset, browser_download_url: url },
         { name: `${asset}.sha256`, browser_download_url: `${url}.sha256` },
+        { name: `${asset}.sha256.sig`, browser_download_url: `${url}.sha256.sig` },
       ],
     }), { status: 200 })) as unknown as typeof fetch)
 

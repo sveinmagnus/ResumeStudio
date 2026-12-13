@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -6,8 +6,9 @@ import { createHash } from 'crypto'
 import {
   parseVersion, compareVersions, assetNameFor, isAllowedHost, checkForUpdate, installTarget,
   checksumNameFor, parseChecksum, sha256File, fetchChecksum, installBlocker,
-  stageUpdate, ChecksumError, type UpdateInfo,
+  stageUpdate, ChecksumError, fetchSignedChecksum, type UpdateInfo,
 } from '../../server/desktop/updater'
+import { trustTestKey, signSidecar, signWithUntrustedKey } from '../helpers/releaseKeys'
 
 describe('parseVersion', () => {
   it.each([
@@ -151,11 +152,40 @@ describe('checkForUpdate', () => {
       assets: [
         { name: asset, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}` },
         { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}.sha256` },
+        { name: `${asset}.sha256.sig`, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}.sha256.sig` },
       ],
     })
     const info = await checkForUpdate('0.1.0', f)
     expect(info.checksumUrl).toContain(`${asset}.sha256`)
+    expect(info.signatureUrl).toContain(`${asset}.sha256.sig`)
     expect(installBlocker(info)).toBeNull()
+  })
+
+  it('blocks a release whose checksum is not signed', async () => {
+    const f = fakeFetch({
+      tag_name: 'v9.9.9',
+      assets: [
+        { name: asset, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}` },
+        { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}.sha256` },
+      ],
+    })
+    const info = await checkForUpdate('0.1.0', f)
+    expect(info.signatureUrl).toBeNull()
+    expect(installBlocker(info)).toMatch(/not signed/)
+  })
+
+  it('looks up the asset it is asked for (the web-host package)', async () => {
+    const zip = 'resume-studio-webhost.zip'
+    const f = fakeFetch({
+      tag_name: 'v9.9.9',
+      assets: [
+        { name: asset, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${asset}` },
+        { name: zip, browser_download_url: `https://github.com/x/y/releases/download/v9.9.9/${zip}` },
+      ],
+    })
+    const info = await checkForUpdate('0.1.0', f, zip)
+    expect(info.assetName).toBe(zip)
+    expect(info.assetUrl).toContain(zip)
   })
 
   it('sanitizes a checksum URL pointing at a non-GitHub host', async () => {
@@ -201,6 +231,7 @@ const rel = (tag: string, over: Record<string, unknown> = {}, withBuild = true) 
     ? [
         { name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}` },
         { name: `${asset}.sha256`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256` },
+        { name: `${asset}.sha256.sig`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}.sha256.sig` },
       ]
     : [],
   ...over,
@@ -327,7 +358,8 @@ describe('installBlocker', () => {
   const base: UpdateInfo = {
     currentVersion: '1.0.0', latestVersion: '2.0.0', updateAvailable: true,
     assetUrl: 'https://github.com/x/y/a.tar.gz', assetName: 'a.tar.gz',
-    checksumUrl: 'https://github.com/x/y/a.tar.gz.sha256', notes: '', htmlUrl: 'https://github.com/x/y', fallback: null,
+    checksumUrl: 'https://github.com/x/y/a.tar.gz.sha256', signatureUrl: 'https://github.com/x/y/a.tar.gz.sha256.sig',
+    notes: '', htmlUrl: 'https://github.com/x/y', fallback: null,
   }
   it('passes a complete release', () => {
     expect(installBlocker(base)).toBeNull()
@@ -337,6 +369,9 @@ describe('installBlocker', () => {
   })
   it('blocks when the asset cannot be verified', () => {
     expect(installBlocker({ ...base, checksumUrl: null })).toMatch(/no published checksum/)
+  })
+  it('blocks when the checksum is not signed', () => {
+    expect(installBlocker({ ...base, signatureUrl: null })).toMatch(/not signed/)
   })
 })
 
@@ -394,16 +429,64 @@ describe('fetchChecksum', () => {
   })
 })
 
+describe('fetchSignedChecksum', () => {
+  const sumUrl = 'https://github.com/x/y/pkg.tar.gz.sha256'
+  const sigUrl = `${sumUrl}.sig`
+  const digest = 'd'.repeat(64)
+  const sidecar = `${digest}  pkg.tar.gz\n`
+  beforeEach(trustTestKey)
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('returns the digest from a sidecar signed by a trusted key', async () => {
+    const f = routedFetch({ [sumUrl]: sidecar, [sigUrl]: signSidecar(sidecar) })
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).resolves.toBe(digest)
+  })
+
+  it('refuses a signature from a key the app does not trust', async () => {
+    const f = routedFetch({ [sumUrl]: sidecar, [sigUrl]: signWithUntrustedKey(sidecar) })
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).rejects.toThrow(/signature does not verify/)
+  })
+
+  it('refuses a sidecar changed after it was signed', async () => {
+    const swapped = `${'e'.repeat(64)}  pkg.tar.gz\n`
+    const f = routedFetch({ [sumUrl]: swapped, [sigUrl]: signSidecar(sidecar) })
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).rejects.toThrow(ChecksumError)
+  })
+
+  it('refuses when the signature cannot be fetched or is junk', async () => {
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', routedFetch({ [sumUrl]: sidecar })))
+      .rejects.toThrow(ChecksumError)
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', routedFetch({ [sumUrl]: sidecar, [sigUrl]: 'not base64!' })))
+      .rejects.toThrow(ChecksumError)
+  })
+
+  it('trusts the BUILT-IN key without the override, so a test-key signature fails there', async () => {
+    vi.unstubAllEnvs()
+    const f = routedFetch({ [sumUrl]: sidecar, [sigUrl]: signSidecar(sidecar) })
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).rejects.toThrow(ChecksumError)
+  })
+})
+
 describe('stageUpdate verification', () => {
   const assetUrl = 'https://github.com/x/y/releases/download/v9.9.9/pkg.tar.gz'
   const sumUrl = `${assetUrl}.sha256`
+  const sigUrl = `${sumUrl}.sig`
   const payload = 'not-really-a-tarball'
   const realDigest = createHash('sha256').update(payload).digest('hex')
+  const sidecar = `${realDigest}  pkg.tar.gz\n`
+  beforeEach(trustTestKey)
+  afterEach(() => vi.unstubAllEnvs())
 
   const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
     currentVersion: '1.0.0', latestVersion: '9.9.9', updateAvailable: true,
-    assetUrl, assetName: 'pkg.tar.gz', checksumUrl: sumUrl,
+    assetUrl, assetName: 'pkg.tar.gz', checksumUrl: sumUrl, signatureUrl: sigUrl,
     notes: '', htmlUrl: 'https://github.com/x/y', fallback: null, ...over,
+  })
+
+  it('refuses to stage a release whose checksum is unsigned (fails closed)', async () => {
+    await expect(
+      stageUpdate(info({ signatureUrl: null }), tmpRoot(), undefined, 'linux', routedFetch({})),
+    ).rejects.toThrow(/no signature/)
   })
 
   it('refuses to stage a release with no checksum (fails closed)', async () => {
@@ -417,9 +500,10 @@ describe('stageUpdate verification', () => {
     const root = tmpRoot()
     const f = routedFetch({
       [assetUrl]: 'TAMPERED-PAYLOAD',
-      [sumUrl]: `${realDigest}  pkg.tar.gz\n`,
+      [sumUrl]: sidecar,
+      [sigUrl]: signSidecar(sidecar),
     })
-    await expect(stageUpdate(info(), root, undefined, 'linux', f)).rejects.toThrow(ChecksumError)
+    await expect(stageUpdate(info(), root, undefined, 'linux', f)).rejects.toThrow(/failed its checksum check/)
     // The staged version dir is removed, so no tampered bytes are left behind.
     expect(fs.existsSync(path.join(root, '9.9.9'))).toBe(false)
   })
@@ -442,7 +526,8 @@ describe('stageUpdate verification', () => {
     fs.writeFileSync(path.join(root, '0.9.2', 'apply-update.ps1'), 'stale')
     const f = routedFetch({
       [assetUrl]: 'TAMPERED',
-      [sumUrl]: `${realDigest}  pkg.tar.gz\n`,
+      [sumUrl]: sidecar,
+      [sigUrl]: signSidecar(sidecar),
     })
     await expect(stageUpdate(info(), root, undefined, 'linux', f)).rejects.toThrow(ChecksumError)
     expect(fs.existsSync(path.join(root, '0.9.2'))).toBe(false)

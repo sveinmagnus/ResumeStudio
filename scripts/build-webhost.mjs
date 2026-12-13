@@ -4,9 +4,13 @@
  * `npm install` on the server.
  *
  *   release-webhost/resume-studio/
- *     app.js             ← the whole server, bundled by esbuild (CommonJS, so a
- *                          Passenger "Application startup file" can load it)
- *     dist/              ← the built React client
+ *     app.js             ← the LOADER (server/webhostLoader.ts), CommonJS so a
+ *                          Passenger "Application startup file" can load it.
+ *                          Picks the version to run; a self-update never replaces it
+ *     current.json       ← which version runs (server/webhostLayout.ts)
+ *     versions/<version>/
+ *       server.js        ← the whole server, bundled by esbuild
+ *       dist/            ← the built React client
  *     package.json       ← name, version, engines (Node 24+), `npm start`
  *     .env.example       ← the settings a hosted instance usually needs
  *     WEBHOSTING.md      ← host requirements and panel settings
@@ -58,14 +62,22 @@ if (!fs.existsSync(path.join(distSrc, 'index.html'))) {
   process.exit(1)
 }
 
+// The version becomes a folder name (server/webhostLayout.ts → isVersionName).
+if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(VERSION) || VERSION.includes('..')) {
+  console.error(`[build-webhost] ERROR: "${VERSION}" cannot name a version folder.`)
+  process.exit(1)
+}
+
 fs.rmSync(outRoot, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
+const versionOut = path.join(out, 'versions', VERSION)
+fs.mkdirSync(versionOut, { recursive: true })
 
-// ── 1. Bundle the server ────────────────────────────────────────────────────
-log('bundling server → app.js …')
+// ── 1. Bundle the server, and the loader in front of it ─────────────────────
+log(`bundling server → versions/${VERSION}/server.js …`)
 await esbuild.build({
   entryPoints: [path.join(root, 'server', 'webhost.ts')],
-  outfile: path.join(out, 'app.js'),
+  outfile: path.join(versionOut, 'server.js'),
   bundle: true,
   platform: 'node',
   format: 'cjs',
@@ -81,9 +93,25 @@ await esbuild.build({
   },
 })
 
+log('bundling loader → app.js …')
+await esbuild.build({
+  entryPoints: [path.join(root, 'server', 'webhostLoader.ts')],
+  outfile: path.join(out, 'app.js'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node24',
+  legalComments: 'none',
+  logLevel: 'warning',
+})
+// A manual upload over an existing install brings this file with it, so the
+// version uploaded is the version that runs.
+fs.writeFileSync(path.join(out, 'current.json'),
+  `${JSON.stringify({ version: VERSION, previous: null, trial: null, failed: null }, null, 2)}\n`)
+
 // ── 2. The client ───────────────────────────────────────────────────────────
-log('copying client (dist/) …')
-fs.cpSync(distSrc, path.join(out, 'dist'), { recursive: true })
+log(`copying client → versions/${VERSION}/dist/ …`)
+fs.cpSync(distSrc, path.join(versionOut, 'dist'), { recursive: true })
 
 // ── 2b. public/ — deliberately empty. Passenger serves an app's public/ folder
 //        itself, and Plesk asks for a document root inside the app folder. Had
@@ -158,7 +186,8 @@ ${'='.repeat(40)}
 
 This folder is a complete Resume Studio server. Upload it to a host that runs
 Node.js 24 or newer, point the host's Node.js app at app.js, and start it.
-No "npm install" is needed: everything is already inside app.js.
+No "npm install" is needed: app.js starts the server in versions/${VERSION}/,
+which has everything inside it. Settings → Version can install later versions.
 
 Read WEBHOSTING.md first. In short:
 

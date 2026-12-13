@@ -18,6 +18,7 @@ import llmRouter from './routes/llm.js'
 import backupRouter from './routes/backup.js'
 import settingsRouter from './routes/settings.js'
 import updateRouter from './routes/update.js'
+import { noteWriteActivity } from './desktop/updateRuntime.js'
 import agentsRouter from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
 import { createOAuthRouter } from './mcp/oauth.js'
@@ -321,6 +322,12 @@ export function createApp(): Express {
   app.use('/api/users', apiLimiter, usersRouter)
 
   // ── Resume API (auth-gated) ──────────────────────────────────────────────
+  // A save marks the instance busy, so an automatic update waits for a quiet
+  // spell instead of restarting under somebody's typing (webhostUpdate.ts).
+  app.use('/api/resumes', (req, _res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') noteWriteActivity()
+    next()
+  })
   app.use('/api/resumes', apiLimiter, authMiddleware, resumeRouter)
 
   // ── Instance registry (auth-gated) — cross-resume canonical registries ─────
@@ -355,7 +362,7 @@ export function createApp(): Express {
   }
   app.use('/api/settings', apiLimiter, authMiddleware, settingsRouter)
 
-  // ── Auto-update (auth-gated) — desktop build only; reports unsupported on VPS ─
+  // ── Updates (auth-gated): installed by the desktop and the web-host package ─
   app.use('/api/update', apiLimiter, authMiddleware, updateRouter)
 
   // ── External agents (MCP) ─────────────────────────────────────────────────
