@@ -42,7 +42,8 @@ import {
   initDesktopIntegration, reconcileDesktopIntegration, BACKGROUND_ENV,
 } from './integration.js'
 import { startTray, type TrayHandle } from './tray.js'
-import { notify, confirmInstall } from './notify.js'
+import { notify, confirmInstall, START_FAILURE_LABELS, startFailureMessage } from './notify.js'
+import { releasesPageUrl } from './updater.js'
 import { APP_VERSION } from '../version.js'
 import {
   initUpdateRuntime, setTrayRefresher, runCheck, trayView,
@@ -76,6 +77,33 @@ function portCandidates(): { ports: number[]; span: number } {
   // If it's taken we still start (on an OS-assigned port) and say so, rather
   // than refusing to open at all.
   return Number.isFinite(n) && n > 0 ? { ports: [n], span: 0 } : { ports: DEFAULT_PORT_LADDER, span: 20 }
+}
+
+/**
+ * Says why the app did not start and offers the download page, then exits.
+ * The windowless launcher has no console and a failed start has no page or
+ * tray, so without this the app simply never appears; in-app updating needs
+ * the running app, so a fresh copy is the one way forward the person has.
+ */
+async function failStart(err: unknown, log?: (msg: string) => void): Promise<void> {
+  const paths = resolvePaths()
+  const write = log ?? ((msg: string) => {
+    console.error(msg)
+    try { fs.appendFileSync(paths.logFile, `${new Date().toISOString()} ${msg}\n`) } catch { /* no log either */ }
+  })
+  const reason = err instanceof Error ? err.message : String(err)
+  write(`Fatal: Resume Studio failed to start — ${reason}`)
+  if (err instanceof Error && err.stack) write(err.stack)
+  write(`Download the latest version from ${releasesPageUrl()}`)
+  const open = await confirmInstall(
+    'Resume Studio could not start',
+    startFailureMessage(reason, paths.dataDir, paths.logFile),
+    write,
+    START_FAILURE_LABELS,
+  )
+  if (open) openBrowser(releasesPageUrl())
+  // Long enough for the browser launch to get away from this process.
+  setTimeout(() => process.exit(1), 1500)
 }
 
 async function main(): Promise<void> {
@@ -253,6 +281,7 @@ async function main(): Promise<void> {
       else openBrowser(url)
     })
   })
+  server.once('error', (err) => { void failStart(err, log) })
 
   // ── Periodic backup to the sync folder while running ─────────────────────
   // Owned by backupRuntime so the in-app Settings screen can reconfigure it
@@ -355,8 +384,4 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error('Fatal: Resume Studio failed to start.')
-  console.error(err)
-  process.exit(1)
-})
+main().catch((err) => { void failStart(err) })

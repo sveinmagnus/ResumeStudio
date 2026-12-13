@@ -95,3 +95,45 @@ export function isFreshUpdateReload(stamp: string | null, now: number): boolean 
   const at = Number(stamp)
   return Number.isFinite(at) && now - at >= 0 && now - at < UPDATE_RELOAD_TTL_MS
 }
+
+/**
+ * How long the app may stay unreachable after an install before the tab stops
+ * waiting quietly. A normal update is back in well under a minute; an elevated
+ * one waits on a permission prompt, so this errs long.
+ */
+export const STALL_MS = 120_000
+
+/** Where to send someone whose app did not come back from an update. */
+export const FALLBACK_RELEASES_URL = 'https://github.com/sveinmagnus/resumestudio/releases/latest'
+
+/**
+ * An outage that began while an install was under way. In-app updating needs
+ * the running app, so if the new build never answers, the open tab is the only
+ * place left that can say so and point at a manual download.
+ */
+export interface Outage {
+  /** When the app stopped answering during an install; null while it answers. */
+  since: number | null
+  /** The release page last reported by the app, kept for when it is gone. */
+  releaseUrl: string | null
+}
+
+export const NO_OUTAGE: Outage = { since: null, releaseUrl: null }
+
+/**
+ * `armed` is the watch state the probe was taken in: a gap after the person
+ * quit the app is not a failed update and starts no clock.
+ */
+export function trackOutage(prev: Outage, probe: UpdateProbe, armed: boolean, now: number): Outage {
+  if (probe.kind === 'status') {
+    return { since: null, releaseUrl: probe.status.htmlUrl ?? prev.releaseUrl }
+  }
+  if (probe.kind === 'unauthorized') return { ...prev, since: null }
+  return { ...prev, since: prev.since ?? (armed ? now : null) }
+}
+
+/** The page to offer once the outage has outlasted a normal restart, else null. */
+export function stalledReleaseUrl(outage: Outage, now: number): string | null {
+  if (outage.since == null || now - outage.since < STALL_MS) return null
+  return outage.releaseUrl ?? FALLBACK_RELEASES_URL
+}

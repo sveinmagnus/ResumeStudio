@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { listDirty } from '../lib/localCache'
 import {
-  INITIAL_WATCH, nextWatchStep, UPDATE_RELOAD_KEY, type WatchState,
+  INITIAL_WATCH, NO_OUTAGE, nextWatchStep, stalledReleaseUrl, trackOutage, UPDATE_RELOAD_KEY,
+  type Outage, type WatchState,
 } from '../lib/updateReload'
 
 /**
@@ -10,10 +11,16 @@ import {
  * restart it keeps asking, and once the new version answers it reloads. See
  * `lib/updateReload.ts`. Stops after the first answer on a build that cannot
  * update itself (hosted, dev).
+ *
+ * Returns the release page to offer when the app has not come back from an
+ * install (see `trackOutage`), else null.
  */
-export function useUpdateReload(): void {
+export function useUpdateReload(): string | null {
+  const [stalledUrl, setStalledUrl] = useState<string | null>(null)
+
   useEffect(() => {
     let state: WatchState = INITIAL_WATCH
+    let outage: Outage = NO_OUTAGE
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     let inFlight = false
@@ -25,6 +32,9 @@ export function useUpdateReload(): void {
       const probe = await api.updateProbe()
       inFlight = false
       if (stopped) return
+      const now = Date.now()
+      outage = trackOutage(outage, probe, state.armed, now)
+      setStalledUrl(stalledReleaseUrl(outage, now))
       const step = nextWatchStep(state, probe, listDirty().length > 0)
       if (step.action === 'stop') { stopped = true; return }
       if (step.action === 'reload') {
@@ -48,4 +58,6 @@ export function useUpdateReload(): void {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
+
+  return stalledUrl
 }

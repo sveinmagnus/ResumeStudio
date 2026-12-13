@@ -55,6 +55,9 @@ log(`version    : ${VERSION}${process.env.RESUME_APP_VERSION ? ' (from RESUME_AP
 // local `build:desktop` produces a near-identical tree, so any sniffing would
 // let a working-tree build claim to be the artifact people downloaded. Default
 // dev, and bake the commit so a `Dev-<commit>` report is actionable.
+// Mirrors updater.ts → releasesPageUrl(): where a copy that cannot start
+// sends the person, since in-app updating needs the running app.
+const RELEASES_URL = `https://github.com/${process.env.RESUME_UPDATE_REPO?.trim() || 'sveinmagnus/resumestudio'}/releases/latest`
 const CHANNEL = process.env.RESUME_BUILD_CHANNEL?.trim().toLowerCase() === 'release' ? 'release' : 'dev'
 const COMMIT = (() => {
   const baked = process.env.RESUME_BUILD_COMMIT?.trim() || process.env.GITHUB_SHA?.trim()
@@ -291,7 +294,25 @@ set "RESUME_BUILD_CHANNEL=${CHANNEL}"
 set "RESUME_BUILD_COMMIT=${COMMIT}"
 rem Tip: the sync folder and translation are configured from the in-app
 rem Settings screen (gear icon) — no need to edit this file.
+if not exist "%~dp0node.exe" goto broken
+if not exist "%~dp0app\\launcher.cjs" goto broken
 "%~dp0node.exe" "%~dp0app\\launcher.cjs"
+if errorlevel 1 (
+  echo.
+  echo Resume Studio stopped with an error. If it will not start, download the
+  echo latest version from ${RELEASES_URL}
+  echo and unpack it over this folder. Your resumes are kept separately.
+  pause
+)
+goto :eof
+:broken
+echo Resume Studio is missing files in this folder and cannot start. This can
+echo happen when an update was interrupted. Download the latest version from
+echo ${RELEASES_URL}
+echo and unpack it over this folder. Your resumes are kept separately and are
+echo not touched.
+start "" "${RELEASES_URL}"
+pause
 `)
   // Primary double-click entry: launch with no console window. Quit via the
   // system-tray icon (right-click → Quit). The .cmd above is still handy when
@@ -306,6 +327,16 @@ sh.Environment("PROCESS")("RESUME_COMPOSE_FILE") = root & "docker-compose.yml"
 sh.Environment("PROCESS")("RESUME_APP_VERSION") = "${VERSION}"
 sh.Environment("PROCESS")("RESUME_BUILD_CHANNEL") = "${CHANNEL}"
 sh.Environment("PROCESS")("RESUME_BUILD_COMMIT") = "${COMMIT}"
+' A copy missing its runtime cannot report anything itself (an interrupted
+' update is the usual cause), so this script does it and offers the download.
+Set fso = CreateObject("Scripting.FileSystemObject")
+If Not fso.FileExists(root & "node.exe") Or Not fso.FileExists(root & "app\\launcher.cjs") Then
+  answer = MsgBox("Resume Studio is missing files in " & root & " and cannot start. This can happen when an update was interrupted." & vbCrLf & vbCrLf & _
+    "Open the download page? Unpack the latest version over this folder. Your resumes are kept separately and are not touched.", _
+    vbYesNo + vbExclamation, "Resume Studio could not start")
+  If answer = vbYes Then sh.Run "${RELEASES_URL}"
+  WScript.Quit 1
+End If
 ' "/background" is how the sign-in shortcut starts the app without a browser.
 If WScript.Arguments.Count > 0 Then
   If LCase(WScript.Arguments(0)) = "/background" Then sh.Environment("PROCESS")("RESUME_BACKGROUND") = "1"
@@ -358,6 +389,22 @@ export RESUME_BUILD_CHANNEL="${CHANNEL}"
 export RESUME_BUILD_COMMIT="${COMMIT}"
 # Tip: the sync folder and translation are configured from the in-app
 # Settings screen (gear icon) — no need to edit this file.
+# A copy missing its runtime cannot report anything itself (an interrupted
+# update is the usual cause), so this script does it and offers the download.
+if [ ! -x "$DIR/node" ] || [ ! -f "$DIR/app/launcher.cjs" ]; then
+  URL="${RELEASES_URL}"
+  MSG="Resume Studio is missing files in $DIR and cannot start. Download the latest version from $URL and unpack it over this folder. Your resumes are kept separately and are not touched."
+  echo "$MSG" >&2
+  if [ "$(uname)" = Darwin ]; then
+    osascript -e 'on run argv' \\
+      -e 'display dialog (item 1 of argv) with title "Resume Studio could not start" buttons {"Close", "Open download page"} default button "Open download page" cancel button "Close" with icon caution' \\
+      -e 'end run' "$MSG" >/dev/null 2>&1 && open "$URL"
+  elif command -v zenity >/dev/null 2>&1; then
+    zenity --question --title="Resume Studio could not start" --text="$MSG" \\
+      --ok-label="Open download page" --cancel-label="Close" && xdg-open "$URL"
+  fi
+  exit 1
+fi
 exec "$DIR/node" "$DIR/app/launcher.cjs"
 `
   const shPath = path.join(release, 'resume-studio.sh')

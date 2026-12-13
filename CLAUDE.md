@@ -366,7 +366,8 @@ src/
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)
 │   │   updateReload (the open tab follows a desktop update's restart and
-│   │     reloads onto the new build; pure poll/reload decisions),
+│   │     reloads onto the new build; pure poll/reload decisions, plus the
+│   │     outage clock that offers a manual download when it never returns),
 │   │   cardFacts (the short facts a COLLAPSED editor card shows — a set country,
 │   │     team size, grade — so a list can be scanned for them),
 │   │   projectContacts (a project's client contact persons for bid references:
@@ -469,7 +470,8 @@ src/
 │   │   OAuthConsent (an MCP client asking the person for a grant),
 │   │   ImportScreen, AIImportModal, AuthGate, SnapshotHistory (restores via replaceData),
 │   │   ConflictModal, NewerDataNotice, RemoteUpdateNotice, RegistryConflictNotice,
-│   │   SyncPanel, SettingsModal, UpdateBanner, GlobalSearch, WhoKnowsWhatPanel
+│   │   SyncPanel, SettingsModal, UpdateBanner, UpdateStalledNotice (+ UpdateWatcher,
+│   │   mounted beside App in main.tsx), GlobalSearch, WhoKnowsWhatPanel
 │   ├── layout/      ← Sidebar (GROUP_ORDER), LanguageSwitcher (popover), SaveStatus (live region)
 │   ├── ui/          ← DualField (THE KEY COMPONENT), EditorCard, Fields, RichField,
 │   │                  ImageField + ImageCropperModal, Autocomplete (ARIA combobox),
@@ -1312,6 +1314,16 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
   entries at the next launch). The `.lnk` is written by PowerShell reading its
   paths from `RS_*` env vars, and on macOS only a bundle carrying our own id is
   ever deleted.
+- **When the app cannot update itself, point at the release page.** In-app
+  updating needs the running app, so each surface left when it isn't offers the
+  manual route (download, unpack over the folder, data untouched): the
+  launcher's `failStart` (a native dialog with **Open download page** — the
+  windowless `.vbs` start was silent before), a pre-flight check in every
+  launcher shim for `node` + `app/launcher.cjs` (an interrupted update leaves
+  nothing that could report), and `UpdateStalledNotice` in a tab whose app has
+  not answered for `STALL_MS` after an install. A damaged DB keeps its own
+  message — a fresh copy would not fix it. `releasesPageUrl()` in `updater.ts`
+  and `RELEASES_URL` in `build-desktop.mjs` must name the same page.
 - **Windows update UX:** the person sees **ONE window**. The app starts the script as a **hidden coordinator** (it waits, probes, relaunches); the coordinator opens exactly one visible **worker** window with the progress bar (file-by-file `Copy-Item`) — elevated when the probe says the folder needs it, plain otherwise. Elevation always needs a new process (Windows gives an elevated process its own console), which is why the step before it is hidden: a protected install used to show a plain console and THEN an elevated one. The **relaunch is windowless** and comes from the UNELEVATED coordinator, never the elevated worker, or the app would run as administrator; via `wscript.exe` (invoked by name — never by file association, which opened a text editor and was the original install bug) running `Resume Studio (no window).vbs`. POSIX stays a detached `sh` script. **The swap never waits on a bare PID** — a freed PID can be reassigned within the shutdown handoff, and `Wait-Process -Id <pid> -Timeout 60` once sat a full minute on the stranger (a ~70s update that should have taken ~10). Windows waits (bounded) until no process is running the *installed* `node.exe`; POSIX bounds its wait and checks the PID still names a node process. A locked destination file is **renamed aside** (`*.updater-old`, swept next run) rather than retried into oblivion — the plain retry loop once exhausted its budget on `node.exe` and silently skipped it, leaving the new app on the old binary; any file that still fails is named in a visible WARNING, never skipped silently. **Access denied is not a lock** — under `Program Files` the user can overwrite files they own but not CREATE one, so every file new in a release used to "retry a lock" for 20 s and fail. The script **probes write access to every target folder BEFORE copying** (`Test-CanWrite`); if any refuses, the coordinator starts the worker elevated ONCE up front (`-Worker <list> -Admin`, the same `Copy-UpdateFiles` loop) and grants the installing account's SID Modify on the install dir so later updates don't prompt. Never "always elevate": that prompts writable installs forever and locks out standard users. A denied copy the probe missed still goes to the elevated backstop, unless the user already declined. See `DESKTOP.md §6`.
 
 ---

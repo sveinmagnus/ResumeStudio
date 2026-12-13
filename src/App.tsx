@@ -8,7 +8,6 @@ import { AuthGate } from './components/AuthGate'
 import { AppHeader } from './components/AppHeader'
 import { Sidebar } from './components/layout/Sidebar'
 import { AdvisorToast } from './components/ui/AdvisorToast'
-import { useUpdateReload } from './store/useUpdateReload'
 import { SECTIONS, canonicalSectionKey } from './lib/sections'
 import { Overview } from './components/editor/Overview'
 import { HeaderEditor } from './components/editor/HeaderEditor'
@@ -58,9 +57,6 @@ export default function App() {
   const [authEpoch, setAuthEpoch] = useState(0)
 
   const onUnauthorized = useCallback(() => setAuthNeeded(true), [])
-
-  // Above every route, so the tab follows an update wherever it is.
-  useUpdateReload()
 
   /**
    * A session now exists. Drop the gate and remount the active route so every

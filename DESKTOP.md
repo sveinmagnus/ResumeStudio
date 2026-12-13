@@ -467,6 +467,25 @@ opens a new window. The downloaded asset is a `.tar.gz` (extracted with the syst
 **Turning it off.** Set `RESUME_NO_UPDATE=1` before launching to disable the
 background check and the install action entirely.
 
+**When the app cannot update itself.** Every way of updating above needs the
+app running, so the places that remain when it isn't all point at the same
+manual route — download the latest release
+(`https://github.com/sveinmagnus/resumestudio/releases/latest`) and unpack it
+over the app folder; the data folder (§3) is separate and is kept:
+
+- **The app fails to start.** The launcher catches the failure and shows
+  *Resume Studio could not start* with the reason, where the data and the log
+  are, and an **Open download page** button. A damaged database is the
+  exception: it gets its own message (§8), because a new copy would not fix it.
+- **The app folder is missing files** — typically an interrupted update. Before
+  starting anything, the launchers (`ResumeStudio-Windows.vbs`,
+  `Resume Studio.cmd`, `resume-studio.sh` and the macOS bundle) check that the
+  Node runtime and the app are there, and otherwise show the same offer; the
+  `.cmd` also opens the page itself and leaves its window open.
+- **The app does not come back from an update.** The tab that was waiting for
+  it shows a notice with the download link once two minutes have passed with no
+  answer, and still reloads by itself if the app does return.
+
 ---
 
 ## 6a. AI agents (MCP)
@@ -559,6 +578,11 @@ your local network.
   a sync client is replicating the data folder itself, stop it: sync the
   per-resume JSON files instead (§5 explains why).
 - **Where are the logs?** `resume-studio.log` in the data folder (§3).
+- **"Resume Studio could not start".** The popup names the reason; the full
+  error is in `resume-studio.log`. **Open download page**, download the latest
+  release and unpack it over the app folder — your data is in the data folder
+  (§3) and is not touched. If the reason is a port (`EACCES`, `EADDRINUSE`),
+  pin a free one with `RESUME_LOCAL_PORT` instead.
 - **"Restore from folder" is greyed out.** No resume files exist in the sync
   folder yet — click **Back up now** on the first machine first (or let it run a
   minute), and make sure the cloud client has finished syncing the files down to

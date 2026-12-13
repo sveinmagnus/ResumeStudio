@@ -592,7 +592,28 @@ prescriptive.
   release exists, and on click downloads the per-platform `.tar.gz` and swaps
   the build in place via a detached per-OS script, then relaunches. Desktop-only
   + `isUpdateSupported()`-gated (the VPS build reports `supported:false`). No
-  Electron, no code signing. See CLAUDE.md §14 and `DESKTOP.md` §6.
+  Electron, no code signing. See CLAUDE.md §14 and `DESKTOP.md` §6. The open
+  tab **follows the restart** and reloads onto the new build
+  (`lib/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
+  opens a browser only when no tab checks in within 15 s
+  (`updateRuntime.waitForClient`).
+- **Manual-download fallback** — every surface left when the app cannot update
+  itself points at the release page: a failed start shows a native *could not
+  start* dialog with **Open download page** (`launcher.ts → failStart`,
+  `notify.startFailureMessage`; a damaged DB keeps its own message), the
+  launchers pre-check that `node` and `app/launcher.cjs` exist (an interrupted
+  update), and a tab whose app has not come back two minutes after an install
+  shows `UpdateStalledNotice` (`updateReload.trackOutage`/`stalledReleaseUrl`).
+- **Menu entry + launch at sign-in** (`server/desktop/integration.ts`, Settings →
+  Start & menu) — first launch of a packaged build adds a Start menu `.lnk` /
+  `~/Applications` wrapper bundle / freedesktop `.desktop`; sign-in launch is
+  opt-in and starts tray-only (`RESUME_BACKGROUND`). The OS is the record.
+- **Web-host package + container image** — `npm run build:webhost` makes
+  `resume-studio-webhost.zip` (one bundled `app.js` + `dist`, no npm install on
+  the host; `server/webhost.ts` + `webhostEnv.ts` supply hosted defaults), and
+  the `Dockerfile` builds the same tree into `ghcr.io/sveinmagnus/resumestudio`.
+  Both start in **`setup` mode** (`RESUME_REQUIRE_ACCOUNTS`): locked until the
+  owner exists. See `WEBHOSTING.md`.
 
 ## What's intentionally simple
 

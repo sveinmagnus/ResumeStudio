@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   nextWatchStep, buildKey, isFreshUpdateReload, INITIAL_WATCH,
+  trackOutage, stalledReleaseUrl, NO_OUTAGE, STALL_MS, FALLBACK_RELEASES_URL,
   FAST_POLL_MS, SLOW_POLL_MS, UPDATE_RELOAD_TTL_MS, type UpdateProbe, type WatchState,
 } from '../src/lib/updateReload'
 import type { UpdateStatus } from '../src/lib/api'
@@ -83,5 +84,42 @@ describe('isFreshUpdateReload', () => {
     expect(isFreshUpdateReload(null, now)).toBe(false)
     expect(isFreshUpdateReload('', now)).toBe(false)
     expect(isFreshUpdateReload('soon', now)).toBe(false)
+  })
+})
+
+describe('an update the app does not come back from', () => {
+  const page = 'https://github.com/sveinmagnus/resumestudio/releases/tag/v1.2.16'
+
+  it('starts the clock only when the app goes away during an install', () => {
+    expect(trackOutage(NO_OUTAGE, { kind: 'down' }, false, 1_000).since).toBeNull()
+    expect(trackOutage(NO_OUTAGE, { kind: 'down' }, true, 1_000).since).toBe(1_000)
+  })
+
+  it('keeps the first moment it went away, not the latest poll', () => {
+    const o = trackOutage(NO_OUTAGE, { kind: 'down' }, true, 1_000)
+    expect(trackOutage(o, { kind: 'down' }, true, 9_000).since).toBe(1_000)
+  })
+
+  it('offers the release page only after a normal restart would be done', () => {
+    let o = trackOutage(NO_OUTAGE, status({ htmlUrl: page, state: 'applying' }), false, 0)
+    o = trackOutage(o, { kind: 'down' }, true, 1_000)
+    expect(stalledReleaseUrl(o, 1_000 + STALL_MS - 1)).toBeNull()
+    expect(stalledReleaseUrl(o, 1_000 + STALL_MS)).toBe(page)
+  })
+
+  it('withdraws the offer as soon as the app answers again', () => {
+    let o = trackOutage(NO_OUTAGE, { kind: 'down' }, true, 0)
+    o = trackOutage(o, status(), false, STALL_MS * 2)
+    expect(stalledReleaseUrl(o, STALL_MS * 2)).toBeNull()
+  })
+
+  it('remembers the page after the app stops reporting it, and has a fallback', () => {
+    const o = trackOutage({ since: null, releaseUrl: page }, status({ htmlUrl: null }), false, 0)
+    expect(o.releaseUrl).toBe(page)
+    expect(stalledReleaseUrl({ since: 0, releaseUrl: null }, STALL_MS)).toBe(FALLBACK_RELEASES_URL)
+  })
+
+  it('a sign-in prompt is not an outage', () => {
+    expect(trackOutage({ since: 5, releaseUrl: null }, { kind: 'unauthorized' }, true, 10).since).toBeNull()
   })
 })

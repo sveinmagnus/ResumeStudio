@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import {
   buildNotifyCommand, buildConfirmPowerShellScript, buildConfirmAppleScript,
   buildConfirmZenityArgs, notify, confirmInstall,
+  START_FAILURE_LABELS, startFailureMessage,
 } from '../../server/desktop/notify'
 
 class FakeChild extends EventEmitter {
@@ -240,5 +241,60 @@ describe('confirmInstall()', () => {
     await expect(confirmInstall('T', 'M', (m) => errors.push(m))).resolves.toBe(false)
     expect(errors).toEqual(['confirm failed: EACCES'])
     await expect(confirmInstall('T', 'M')).resolves.toBe(false)
+  })
+})
+
+describe('the start-failure dialog', () => {
+  it('Windows: names its own buttons and widens the yes button to fit', () => {
+    const s = buildConfirmPowerShellScript('T', 'M', START_FAILURE_LABELS)
+    expect(s).toContain("$ok.Text = 'Open download page'")
+    expect(s).toContain("$cancel.Text = 'Close'")
+    const bounds = /\$ok\.SetBounds\((\d+),\d+,(\d+),30\)/.exec(s)!
+    expect(Number(bounds[2])).toBeGreaterThan(85)
+    // Right edge stays where the Install button's was, beside Close.
+    expect(Number(bounds[1]) + Number(bounds[2])).toBe(285)
+  })
+
+  it('Windows: a long message grows the box instead of being clipped', () => {
+    const short = buildConfirmPowerShellScript('T', 'M')
+    expect(short).toContain('Size(400,150)')
+    const long = buildConfirmPowerShellScript('T', startFailureMessage('boom', '/data', '/data/log'))
+    const h = Number(/Size\(400,(\d+)\)/.exec(long)![1])
+    expect(h).toBeGreaterThan(150)
+  })
+
+  it('macOS: a cancel button not named "Cancel" is declared, so choosing it is not a yes', () => {
+    const s = buildConfirmAppleScript('T', 'M', START_FAILURE_LABELS)
+    expect(s).toContain('buttons {"Close", "Open download page"}')
+    expect(s).toContain('cancel button "Close"')
+    expect(buildConfirmAppleScript('T', 'M')).not.toContain('cancel button')
+  })
+
+  it('Linux: zenity carries the same labels', () => {
+    const a = buildConfirmZenityArgs('T', 'M', START_FAILURE_LABELS)
+    expect(a).toContain('--ok-label=Open download page')
+    expect(a).toContain('--cancel-label=Close')
+  })
+
+  it('confirmInstall passes the labels through to the dialog', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    try {
+      const p = confirmInstall('T', 'M', undefined, START_FAILURE_LABELS)
+      expect(shell.calls.at(-1)!.args).toEqual(buildConfirmZenityArgs('T', 'M', START_FAILURE_LABELS))
+      shell.children.at(-1)!.emit('close', 0)
+      await expect(p).resolves.toBe(true)
+    } finally {
+      Object.defineProperty(process, 'platform', PLATFORM)
+    }
+  })
+
+  it('says why, where the resumes are, and where the log is', () => {
+    const m = startFailureMessage('listen EACCES 127.0.0.1:80\n    at Server.listen', 'C:\\Data', 'C:\\Data\\resume-studio.log')
+    expect(m).toContain('could not start: listen EACCES 127.0.0.1:80')
+    expect(m).not.toContain('Server.listen')
+    expect(m).toContain('C:\\Data')
+    expect(m).toContain('are not touched')
+    expect(m).toContain('C:\\Data\\resume-studio.log')
+    expect(startFailureMessage('', 'd', 'l')).toContain('an unknown error')
   })
 })

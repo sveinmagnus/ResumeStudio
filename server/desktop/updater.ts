@@ -42,6 +42,14 @@ export function updateRepo(): string {
   return process.env.RESUME_UPDATE_REPO?.trim() || 'sveinmagnus/resumestudio'
 }
 
+/**
+ * The page a person downloads a release from by hand: always on github.com,
+ * so it works when the app, its update check and the API are all unavailable.
+ */
+export function releasesPageUrl(): string {
+  return `https://github.com/${updateRepo()}/releases/latest`
+}
+
 // ── Version comparison (pure) ────────────────────────────────────────────────
 
 /**
