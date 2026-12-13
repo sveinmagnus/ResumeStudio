@@ -428,6 +428,12 @@ has been followed.
   demand from the tray / Settings) and installs a new version in place with
   one click — no reinstall, your data untouched. The browser tab you had open
   reloads itself onto the new version, instead of a second window opening.
+- **Updates on a web host too.** The web-host package installs a new version
+  from Settings → Version, or by itself once a day if the owner ticks
+  *Install new versions automatically*. It copies the database first, and a
+  version that will not start is undone without anyone touching the server.
+  Every update, desktop or hosted, must carry the Resume Studio release
+  signature, or it is not installed.
 - **A way out when it won't start.** If the app cannot start — or does not come
   back from an update — it says so and offers the download page, so you can
   unpack a fresh copy over the old one. Your CVs live in a separate folder and

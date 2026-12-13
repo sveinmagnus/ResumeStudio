@@ -40,8 +40,11 @@ is ready to upload to a host with Node.js 24 hosting (cPanel, Plesk,
 DirectAdmin) — nothing to install there — and the Docker image
 `ghcr.io/sveinmagnus/resumestudio` runs on Fly.io, Render, Railway or any
 Docker host. It starts locked until you create the owner account with a
-one-time code. [WEBHOSTING.md](./WEBHOSTING.md) lists the host requirements and
-the settings, step by step.
+one-time code. On a host that restarts the app (cPanel, Plesk, DirectAdmin,
+pm2), the package installs new versions itself from Settings → Version, on
+request or automatically, and undoes one that will not start.
+[WEBHOSTING.md](./WEBHOSTING.md) lists the host requirements and the settings,
+step by step.
 
 ---
 

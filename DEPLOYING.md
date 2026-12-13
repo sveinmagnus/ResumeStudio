@@ -40,10 +40,13 @@ thing to your colleagues before you invite them.
 **It has no TLS of its own.** The server does a plain `app.listen`: no
 certificate handling, no HTTP-to-HTTPS redirect. See §5.
 
-**It never updates itself, but it will tell you a release exists.** `/api/update`
-reports `supported: false` and its installing routes 403 on any build the
-desktop launcher did not wire — a service rewriting its own files while running
-is a different proposition from a desktop app doing it. Asking is a different
+**Run from source, it never updates itself, but it will tell you a release
+exists.** `/api/update` reports `supported: false` and its installing routes
+403 here — a service rewriting a git checkout while running is a different
+proposition from a desktop app doing it. (The **web-host package** is the
+exception: it is laid out for it, with a loader that rolls back a version that
+will not start, and installs from Settings → Version where a host restarts it —
+[WEBHOSTING.md §8](./WEBHOSTING.md#8-upgrading).) Asking is a different
 act from installing, so `POST /api/update/check-only` answers, owner-only and
 only when asked: a background poll would make a hosted instance contact GitHub
 by default, which is not what [PRIVACY.md](./PRIVACY.md) promises. Upgrading is
@@ -880,9 +883,11 @@ readable by everyone again — the ownership columns mean nothing to a build tha
 does not consult them. Restore from a backup taken before the upgrade rather
 than assuming a downgrade is free.
 
-The server never installs an update itself, by design — `/api/update` reports
-`supported: false` here (§1). `POST /api/update/check-only` is how an owner
-finds out a release exists; the sequence above is how it gets applied.
+A server run from source never installs an update itself, by design —
+`/api/update` reports `supported: false` here (§1). `POST /api/update/check-only`
+is how an owner finds out a release exists; the sequence above is how it gets
+applied. If you would rather have in-app updates, run the web-host package
+instead ([WEBHOSTING.md §8](./WEBHOSTING.md#8-upgrading)).
 
 ---
 

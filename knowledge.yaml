@@ -34,7 +34,7 @@ units:
     intent: "What features exist and how does each hang together? The exhaustive per-feature design catalog + the recently-shipped changelog, extracted from CLAUDE.md §1 to keep the instruction file lean."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [features, changelog, skills-showcase, skill-category, registry, resume-views, import, what-exists]
@@ -53,7 +53,7 @@ units:
     intent: "What is Resume Studio and how do I install, run, and configure it? Points at deploying-guide for the server build and desktop-guide for the portable one."
     scope: global
     audience: [human, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: monthly
     triggers: [overview, quickstart, install, configuration, env]
     not_for: ["architecture", "data model", "code conventions"]
@@ -66,7 +66,7 @@ units:
     intent: "How is the server build run on a VPS — what the deployment is (accounts, roles, per-résumé ownership) and is not (no TLS, no self-install, no continuous sync folder), creating the first owner from the one-time bootstrap code, every way back in after a lost password including `npm run recover`, optional email, TLS termination and proxy trust, the three rate limiters, where the database must not live, off-box backups under ownership, a hardened systemd unit, and the full environment reference."
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: monthly
     depends_on: [readme, env-reference, security-policy, privacy-policy]
     triggers: [deploy, vps, server-build, self-host, tls, reverse-proxy, systemd, bootstrap-code, accounts, owner, recover, rate-limit, backup, upgrade, trust-proxy]
@@ -172,7 +172,7 @@ units:
     kind: policy
     scope: project
     audience: [agent]
-    validated: "2026-12-03"
+    validated: "2026-12-14"
     depends_on: [claude-instructions]
     triggers: [security, xss, escaping, sanitise, auth, csp, untrusted-input]
     hints:
@@ -216,9 +216,9 @@ units:
     intent: "How do this repo's CI (ci.yml: verify/coverage/e2e/depcheck) and tag-driven release pipeline (release.yml) work, and how do you triage a red check or a failed release build?"
     scope: project
     audience: [agent, developer]
-    validated: "2026-08-19"
+    validated: "2026-12-14"
     depends_on: [ci-policy, release-policy, skill-software-testing]
-    triggers: [ci-failure, red-check, release-build, triage, workflow, version-drift, updater-asset, sha256-sidecar]
+    triggers: [ci-failure, red-check, release-build, triage, workflow, version-drift, updater-asset, sha256-sidecar, release-signing]
     hints:
       token_estimate: 1500
 
@@ -322,7 +322,7 @@ units:
     intent: "What does Resume Studio do today, feature by feature? (Most current end-user feature list.) Its privacy/security section now points at PRIVACY.md and SECURITY.md for the detail."
     scope: global
     audience: [human, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: monthly
     triggers: [features, capabilities, what-shipped]
     not_for: ["architecture", "implementation detail"]
@@ -345,7 +345,7 @@ units:
     intent: "Where does an end user download the desktop build for each OS? Also points at deploying-guide for the second deployment mode."
     scope: global
     audience: [human]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: monthly
     hints:
       token_estimate: 1000
@@ -499,7 +499,7 @@ units:
     intent: "What personal data does a multi-tenant Resume Studio instance store, where, and what leaves the machine? Covers who can read a résumé on a shared instance (private by default, sharing grants read only, the owner role reads everything, the registry is instance-wide), sessions and what signing out wipes, the update check, the AI and translation providers and the password-reset email (all off until configured), the sync folder, tombstone-based erasure, why accounts are disabled rather than deleted, and the absence of telemetry."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-14"
     update_frequency: as-needed
     depends_on: [desktop-guide, deploying-guide]
     triggers: [privacy, gdpr, personal-data, telemetry, erasure, data-handling, providers, sharing, visibility, owner-role, sessions, accounts]

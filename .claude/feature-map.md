@@ -590,13 +590,25 @@ prescriptive.
   item (plus an in-app picker banner + Settings → Updates) checks GitHub
   Releases daily / on demand, toggles to "Install update (vX.Y.Z)" when a newer
   release exists, and on click downloads the per-platform `.tar.gz` and swaps
-  the build in place via a detached per-OS script, then relaunches. Desktop-only
-  + `isUpdateSupported()`-gated (the VPS build reports `supported:false`). No
-  Electron, no code signing. See CLAUDE.md §14 and `DESKTOP.md` §6. The open
+  the build in place via a detached per-OS script, then relaunches.
+  `isUpdateSupported()`-gated (a source checkout or a container reports
+  `supported:false`). No Electron, no code signing of the binaries — but every
+  update's checksum must carry an Ed25519 release signature
+  (`server/desktop/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. The open
   tab **follows the restart** and reloads onto the new build
   (`lib/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
   opens a browser only when no tab checks in within 15 s
   (`updateRuntime.waitForClient`).
+- **Self-update for the web-host package** (`server/webhostUpdate.ts` +
+  `webhostLayout.ts` + `webhostLoader.ts`) — Settings → Version installs a
+  release on a hosted server: signed download, unpacked into `versions/<v>/`
+  beside the running one, DB copied (`VACUUM INTO`, newest 3), `current.json`
+  switched, restart via Passenger's `tmp/restart.txt` or an exit a supervisor
+  catches. `app.js` is a loader that is never replaced and rolls back a version
+  that does not confirm within 3 starts / 5 minutes. Opt-in **automatic
+  install** (daily, after 10 minutes without a save), **Go back to v…**, and a
+  stated reason when it may not run (container, no supervisor, read-only folder).
+  See CLAUDE.md §14 and WEBHOSTING.md §8.
 - **Manual-download fallback** — every surface left when the app cannot update
   itself points at the release page: a failed start shows a native *could not
   start* dialog with **Open download page** (`launcher.ts → failStart`,

@@ -79,7 +79,7 @@ nothing that arrives in one is trusted to assign ownership.
 
 Nothing, unless one of the following applies.
 
-### 3.1 Update checks (on by default, desktop only)
+### 3.1 Update checks (on by default on the desktop; on a server, only when the owner asks)
 
 The desktop build asks GitHub whether a newer release exists, and downloads it
 if you accept.

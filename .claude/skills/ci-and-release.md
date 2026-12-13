@@ -109,6 +109,13 @@ Release. Structure and the races it was built to avoid:
      **fails closed without it** (`ChecksumError`). Drop it and every field
      build stops updating. `build-desktop.mjs` emits (2) and (3) together;
      `fail_on_unmatched_files: true` guards against a missing upload.
+  3b. `<sidecar>.sig` — the Ed25519 signature over each `.sha256`, written by
+     `scripts/sign-release.mjs` from the `RESUME_RELEASE_SIGNING_KEY` secret.
+     The updaters refuse an unsigned sidecar, so the signing step FAILS the job
+     when the secret is missing or is not a key the app trusts.
+  4. `resume-studio-webhost.zip` (+ `.sha256`, `.sha256.sig`) — the web-host
+     package, which hosted installs also update themselves from
+     (`server/webhostUpdate.ts → WEBHOST_ASSET`; keep the name in sync).
 
 ## 3. Cutting a release (checklist)
 
@@ -129,9 +136,13 @@ Release. Structure and the races it was built to avoid:
 - **Release exists but an OS's download is missing** → the split-release race
   (someone removed `create-release` or reintroduced auto-create). Restore the
   single pre-create job.
-- **Field builds stopped updating** → the `.sha256` sidecar upload was dropped,
-  or `assetNameFor`/`checksumNameFor` in `updater.ts` drifted from
-  `build-desktop.mjs`. Keep those name-builders in sync (CLAUDE.md §14).
+- **Field builds stopped updating** → the `.sha256` or `.sha256.sig` upload
+  was dropped, or `assetNameFor`/`checksumNameFor` in `updater.ts` drifted
+  from `build-desktop.mjs`. Keep those name-builders in sync (CLAUDE.md §14).
+- **"RESUME_RELEASE_SIGNING_KEY is not set" / "does not match any public key"**
+  → the Actions secret is missing or holds the wrong key. Never "fix" it by
+  removing the signing step: every installed copy would then refuse the
+  release. Restore the secret, or rotate the key (DESKTOP.md §6).
 - **Windows build fails compiling a native addon** → should be impossible now
   that SQLite comes from the Node binary. If it returns, something re-added a
   native dependency; the windows-latest image cannot drive node-gyp, so that is

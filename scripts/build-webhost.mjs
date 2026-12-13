@@ -161,6 +161,13 @@ RESUME_APP_BASE_URL=https://cv.example.com
 # only if the app is reached directly with no proxy at all.
 # RESUME_TRUST_PROXY=1
 
+# Settings → Version installs new versions itself on hosts that restart the
+# app (Passenger, pm2). On your own server, set this once a service manager
+# restarts the app when it exits (WEBHOSTING.md section 8):
+# RESUME_SELF_UPDATE=1
+# Turn installing from the app off (checking still works):
+# RESUME_NO_UPDATE=1
+
 # Optional outbound mail (self-service password reset). Off by default.
 # MAIL_TRANSPORT=smtp
 # MAIL_FROM=cv@example.com

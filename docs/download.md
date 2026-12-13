@@ -103,8 +103,10 @@ To put Resume Studio on a commercial web host instead, download
 **[resume-studio-webhost.zip]({{ site.repo_url }}/releases/latest/download/resume-studio-webhost.zip)**.
 It is the whole server in one folder, for hosts with Node.js 24 hosting
 (cPanel "Setup Node.js App", Plesk, DirectAdmin), with nothing to install on
-the server. Container platforms (Fly.io, Render, Railway, Docker) can run the
-image `ghcr.io/sveinmagnus/resumestudio` instead.
+the server. Once it runs, it can install later versions itself from Settings →
+Version. Container platforms (Fly.io, Render, Railway, Docker) can run the
+image `ghcr.io/sveinmagnus/resumestudio` instead, and update by pulling a new
+image.
 **[WEBHOSTING.md]({{ site.repo_url }}/blob/main/WEBHOSTING.md)** lists what the
 host must offer and the panel settings, step by step.
 
