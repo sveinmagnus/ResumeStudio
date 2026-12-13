@@ -36,8 +36,8 @@ as patches to older ones, and the desktop build updates itself.
 The parts of the system that process input we do not control, and the parts that
 decide who gets to see what:
 
-- **Imported files** — CVpartner JSON, LinkedIn `.zip`, Europass XML, AI-import
-  JSON, backup archives. These are untrusted input to a parser.
+- **Imported files** — CVpartner JSON, LinkedIn `.zip`, Europass XML, JSON
+  Resume, AI-import JSON, backup archives. These are untrusted input to a parser.
 - **Rendering user content** — the HTML preview and the exporters. Escaping is
   security-critical here (`lib/richText.ts`, `lib/viewFilter.ts`,
   `lib/viewStyle.ts`, `lib/viewHeader.ts`).
@@ -55,6 +55,12 @@ decide who gets to see what:
   and reset emails all end at one redemption path. A grant that survives its
   expiry, survives being used, redeems for the wrong account, or leaves old
   sessions alive afterwards is in scope.
+- **External agents over MCP** — `server/mcp/`, `server/agentTokens.ts`,
+  `server/agentStore.ts`, `server/oauthStore.ts` and the browser's Agent inbox.
+  An agent token reaching a résumé its grant or its issuer could not, an agent
+  replacing or removing anything without a person accepting it, a patch applied
+  over text it did not read, agent text that reaches an export as markup, or an
+  OAuth flow that hands out a token without the signed-in person's consent.
 - **The CSRF brake** — the double-submit token in `server/csrf.ts` and the
   `Sec-Fetch-Site` guard in `server/app.ts`, including anything that widens the
   exempt list.
@@ -73,20 +79,22 @@ decide who gets to see what:
 
 - **An instance deliberately running with authentication disabled.** The server
   derives its mode from what exists rather than from a flag, and there are
-  three:
+  four:
 
   | Mode | When | Who gets in |
   |---|---|---|
   | `accounts` | any user account exists | a session cookie, or `RESUME_API_TOKEN` as a service credential with owner-equivalent reach. `RESUME_API_TOKENS` stops authenticating entirely. |
   | `token` | no accounts, but `RESUME_API_TOKEN`/`RESUME_API_TOKENS` is set | the pre-accounts behaviour: any valid token has full access to every CV |
   | `open` | neither | every request passes, as an owner-equivalent viewer |
+  | `setup` | neither, but `RESUME_REQUIRE_ACCOUNTS=1` (the web-host package's default) | nobody: every API request is refused until the owner is created with the bootstrap code |
 
   `open` is what makes local development and the loopback desktop build usable
   without ceremony, and exposing such an instance to a network is a deployment
   choice rather than a vulnerability. Note the shape of a fresh server: with no
   token and no accounts it starts in `open` mode and prints a one-time setup
   code, and it stays open until somebody spends that code. Reaching it in that
-  window is the same deployment choice.
+  window is the same deployment choice — which is why `setup` mode exists, and
+  why the web-host package turns it on.
 
   What *is* in scope is any way to bypass a mode that is active — reaching data
   without a session on an instance that has accounts, or without a token on one

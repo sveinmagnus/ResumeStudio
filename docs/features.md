@@ -34,14 +34,32 @@ you open the app — nothing here is buried behind config files.
   the Profile page (drag to reorder, or pull in a batch of existing ones with
   checkboxes). Competencies live in a shared library, so the same one can belong
   to several profiles when you want to reuse it — and the Key Competencies page
-  has a **By profile** view that groups them under each profile.
+  shows which profiles each one belongs to.
 - **Course, certification and presentation dates & categories.** Group courses
   and certifications with a shared set of categories (an editor-only organizing
   aid, never exported) and filter by them while editing. Courses and
   presentations take a from/to date range like your other timeline sections — so
   a talk you've given regularly over a period reads correctly.
 - **Rich text where it matters.** Project and role descriptions support
-  bold, italic, underline, and bullet/numbered lists.
+  bold, italic, underline, and bullet/numbered lists — and a collapsed card's
+  preview shows that formatting, so a list reads as a list.
+- **Collapsed cards you can scan.** A closed card shows the short facts you look
+  for in a long list: a project's country, industries, team size and
+  allocation; an employment's country; an education's country, study abroad and
+  grade.
+- **Countries where they matter.** Projects, employments and educations take a
+  searchable country picker. Unset means "home" (your place of residence), so
+  moving abroad moves every unset item at once; **No country** and
+  **Multinational** cover the rest, and a view can print the country always or
+  only when it isn't home.
+- **Client contact persons on projects.** Keep the people at the client who can
+  vouch for a project — name, role, phone, email — with one marked primary.
+  They export only when a view switches them on, never on an anonymized project.
+- **Reference consent.** Track whether each referee agreed to be named and when
+  it was confirmed. The Overview warns about a referee your views export whose
+  consent was never confirmed, or was confirmed more than two years ago.
+- **A readable address per CV.** Each CV opens at an address made from its
+  email (`/r/name-company`) instead of a long id; old links keep working.
 - **Profile photo and company logo.** Uploaded, downscaled in-browser,
   embedded in exports.
 - **Drag-and-drop reordering** on every section, with keyboard up/down
@@ -61,6 +79,14 @@ you open the app — nothing here is buried behind config files.
 - **Freshness warnings.** The overview flags expired or expiring
   certifications and suspiciously long "ongoing" items; anything you've
   checked can be snoozed for a year.
+- **Claims your CV can back up.** Offline checks on the Overview flag an
+  "expert" rating with no dated project behind it, a showcased skill no project
+  uses, a competency nothing mentions — and the same sentence sold twice in
+  different items.
+- **Project debrief.** When a project ends, the Overview offers a five-question
+  debrief that turns your answers into highlights, skills and a summary for you
+  to review. The questions need no AI; the answers can go through your model or
+  any AI you paste them into.
 
 ## Skills, roles & categories
 
@@ -94,7 +120,11 @@ answer back — so nothing requires an API key.
 
 - **One-line summaries.** Draft a short description from a long one — per
   field, or "Bulk summarize" for a whole section at once (with a confirmation
-  that explains what will run).
+  that explains what will run, and a choice to fill only empty fields or redo
+  them all). A bulk run that stops partway — a quota, an error, Stop — can be
+  continued, and runs are paced for providers with per-minute limits.
+- **Key extract from a testimonial.** For recommendations, the assist quotes the
+  core point in the recommender's own words rather than summarising it.
 - **Job-posting tailoring.** Paste a posting and get a proposed view:
   section detail levels, item exclusions, a drafted intro, and a gap list.
 - **Skill suggestions.** Propose the skills a project's prose demonstrates,
@@ -248,6 +278,26 @@ has been followed.
   colors, page margin, tag style, item dividers and bullets, section icons,
   custom section headings, date formats, per-section sort and summary
   layout — all stored on the view, not the master CV.
+- **Arrange every fact of an item.** Each section's items are a list of parts —
+  title, client, role, dates, country, description, highlights, skills, links —
+  that you drag into order, show or hide, bold, and place in the heading or
+  the details below it (or line one or line two of a summary). A view-wide
+  default by role (title, organisation, dates…) sets every section you haven't
+  arranged yourself.
+- **The small wording choices.** How long each item lasted after its dates —
+  (3y 2m), 3 yrs 2 mths or 3 years 2 months, in the export language; how an
+  ongoing end reads (Present, Today, Ongoing, an open dash, or your own words);
+  how team size reads ("Team of 5", "5 people"…); and which separator goes
+  between roles or between the heading parts.
+- **Columns that line up.** Optional tab stops in a summary line start what
+  follows in a column shared across the section's items, so dates of different
+  widths no longer zig-zag. Bullets work on summary lines too.
+- **A view's own order.** "Custom (this view)" lets one view order a section's
+  items its own way without touching the master order or any other view.
+- **Start a section on a new page** — and the app tightens the spacing before
+  the break, a step at a time, when that saves a page holding a few stray lines.
+- **Read-through mode.** Read the view as one flowing document, flag what needs
+  fixing as you go, and jump to each flag; the flags stay until you clear them.
 - **Configurable header and footer.** Choose which contact fields appear,
   the labels and separators, name/title type size, photo and logo placement,
   and a footer note.
@@ -295,6 +345,14 @@ has been followed.
   loaded so the bundle only grows when you actually export.
 - **Plain text & Markdown** — ATS-friendly exports for application portals
   that mangle formatted documents.
+- **A single HTML file** — the view as one standalone page with its fonts
+  inside, which opens from disk with no internet connection.
+- **JSON Resume** — the open [jsonresume.org](https://jsonresume.org/) format,
+  for other tools and themes. It exports the view, so exclusions and
+  anonymization hold.
+- **Real links.** Every web address in an export — a case study, a credential,
+  a referee's LinkedIn — is a clickable link in the PDF, the Word file and the
+  preview.
 - **Europass XML** — the `SkillsPassport` format EU and Norwegian public
   tenders ask for, and the round-trip partner of the Europass import. Covers
   identity, work history, education and language skills (with CEFR levels);
@@ -317,6 +375,8 @@ has been followed.
   get a working resume.
 - **Europass import.** Reads both SkillsPassport XML and Europass profile
   JSON.
+- **JSON Resume import.** A `resume.json` from jsonresume.org becomes a CV,
+  skills with keywords included.
 - **AI-assisted import from PDF or Word.** Paste your CV's text and run the
   import with your configured model in one click — or download the
   instruction template, run it in any LLM, and paste the JSON back. Either
@@ -327,6 +387,9 @@ has been followed.
   detected against what the section already has.
 - **Portable JSON backup.** Per-resume export from the editor; versioned
   format with a migration scaffold so older backups keep loading.
+- **Export and import everything.** "Export all resumes" downloads one `.zip`
+  of every CV; importing it (or a single file from a sync folder) on another
+  instance merges by CV instead of creating copies.
 - **Server-side snapshot history.** Every save is snapshotted (last 50 per
   resume, duplicates skipped). The header's **History** button restores any
   version — and the restore itself is undoable.
@@ -363,7 +426,16 @@ has been followed.
   computers, not for two people editing the same CV at once.
 - **Automatic updates.** The desktop app checks GitHub Releases daily (or on
   demand from the tray / Settings) and installs a new version in place with
-  one click — no reinstall, your data untouched.
+  one click — no reinstall, your data untouched. The browser tab you had open
+  reloads itself onto the new version, instead of a second window opening.
+- **A way out when it won't start.** If the app cannot start — or does not come
+  back from an update — it says so and offers the download page, so you can
+  unpack a fresh copy over the old one. Your CVs live in a separate folder and
+  are not touched.
+- **In the Start menu, and at sign-in if you like.** The first launch adds the
+  app to the Start menu (Windows), the Applications folder (macOS) or the
+  application menu (Linux). Settings → Start & menu can also start it quietly
+  in the tray when you sign in.
 
 ## Privacy & security posture
 
@@ -375,9 +447,10 @@ has been followed.
 - **Loopback-only on desktop.** The local server binds `127.0.0.1` — the app
   is never exposed to your network, including when you reach it under the
   friendly local name (`resumestudio.localhost`) instead of the IP.
-- **Auth-gated when self-hosted.** Server deployments require a bearer token;
-  the browser exchanges it for an HttpOnly session cookie so the token never
-  lives in JavaScript-readable storage.
+- **Accounts when self-hosted.** A server holds personal accounts with
+  private-by-default CVs (see Teams and accounts above). The web-host package
+  starts locked: nothing is reachable until the owner account is created with a
+  one-time code, so a fresh install on a public address is never open.
 - **Content sanitised at the render boundary.** Rich text, view styling, and
   imported view configs are sanitised before they reach the export or preview
   pipelines.

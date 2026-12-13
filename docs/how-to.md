@@ -19,6 +19,7 @@ tasks once you're set up. If you haven't installed it yet, head to the
 - [Snapshot history & undo](#snapshot-history--undo)
 - [Translation assist](#translation-assist)
 - [AI assist](#ai-assist)
+- [Connect your own AI agent (MCP)](#connect-your-own-ai-agent-mcp)
 - [Sharing an instance with colleagues](#sharing-an-instance-with-colleagues)
 - [Sync CVs across computers](#sync-cvs-across-computers)
 - [Backups](#backups)
@@ -43,6 +44,12 @@ administrator prompt to add a line to the system hosts file. Either way the
 server still listens on loopback only.
 
 That home screen is the **picker** — your list of CVs. It starts empty.
+
+The first launch also adds Resume Studio to the **Start menu** (Windows), your
+**Applications** folder (macOS) or the **application menu** (Linux), so you can
+start it from there next time. To have it start by itself when you sign in —
+quietly, in the tray, with no browser window — tick **Start when I sign in**
+under **Settings → Start & menu**.
 
 Stop the app at any time from the **tray icon → Quit Resume Studio** (closing
 the browser tab does not stop it). Closing the launcher window or pressing
@@ -192,7 +199,8 @@ configure** in **Settings → AI assist**:
 - **Local Ollama (Docker-managed)** — the app starts the container and pulls
   your chosen model for you. Your CV never leaves the computer; the buttons
   say so.
-- **Remote Ollama, OpenAI, or any OpenAI-compatible endpoint** — paste a URL
+- **A remote Ollama, OpenAI, Anthropic, Google Gemini, Mistral, or any
+  OpenAI-compatible endpoint** (LM Studio, Groq, OpenRouter…) — paste a URL
   and/or key. The buttons then say content is sent to that provider, and
   whole-CV tasks confirm once per session before the first send.
 
@@ -206,6 +214,35 @@ No model configured? Every AI feature still works manually: copy the
 generated prompt into whatever AI you already use and paste the answer back.
 Nothing is ever sent by the app itself on that path.
 
+If your model is a strong one, tick **This is a high-end model** in the same
+tab to unlock the advanced assists — whole-CV review, consistency and voice,
+the cross-language meaning check, achievement mining, the job fit report and
+the ATS keyword audit. See the [feature list](features.html#the-advanced-assists).
+
+## Connect your own AI agent (MCP)
+
+Instead of copying prompts back and forth, an AI tool you already use —
+Claude Code, Claude Desktop, or any other MCP client — can read your CVs and
+propose changes directly.
+
+1. Open **Settings → AI agents** and tick **Allow AI agents to connect**. (On a
+   shared server, only the owner can do this.)
+2. Give the token a name, choose **What it may do** — *Propose changes* is the
+   safe default — and **Which resumes** it may reach, then **Create token**.
+3. Copy what the app shows: a ready-made `claude mcp add …` line for Claude
+   Code, or a JSON snippet for other clients. **The token is shown only once.**
+   Tools that connect by URL instead ask you to approve them in the app.
+
+The agent may **add** on its own — fill an empty field, add a project or a
+highlight, create a view. Anything that **rewrites or removes** waits in the
+**Agent inbox** (the robot button at the top of the editor): open it, compare
+the current and proposed text side by side, and accept or reject per change,
+per item, or all at once. Each token's calls are listed under its Activity, and
+you can revoke it at any time.
+
+What the agent reads is sent to the AI service that tool uses, under that
+service's terms. Agents are off until you turn them on.
+
 ## Sharing an instance with colleagues
 
 Only relevant if you run Resume Studio as a **server** for more than one person.
@@ -215,6 +252,12 @@ The desktop app is single-user and never asks you to sign in.
 setup code. Open the app, enter the code, and create your account — it becomes
 the **owner** and takes ownership of every CV already on the instance. Save the
 recovery codes it shows you; that screen appears once.
+
+At a web host, where the server's output is often hard to read, set
+`RESUME_BOOTSTRAP_CODE` to a code of your own (at least 20 letters or digits)
+instead, and remove it once the owner exists. The web-host package stays
+locked — every page asks for the code — until then. See
+[WEBHOSTING.md]({{ site.repo_url }}/blob/main/WEBHOSTING.md).
 
 **Adding someone.** Settings → Team → *Invite*. Copy the link and send it to
 them however you normally would. They open it, pick a password, and they are in.
@@ -296,14 +339,30 @@ And, server-side, every save is snapshotted automatically (last 50 per CV).
 - **Move the app** — drag the folder anywhere. Your data is in the per-user
   folder (see the [download page](download.html#what-you-get)), not in the
   app folder.
-- **Uninstall** — delete the app folder. Delete the per-user data folder
-  separately if you also want to remove your CVs.
+- **Uninstall** — first untick both boxes under **Settings → Start & menu**, so
+  no menu or sign-in entry is left pointing at nothing; then delete the app
+  folder. Delete the per-user data folder separately if you also want to remove
+  your CVs.
 
 ## Troubleshooting
 
 - **The browser didn't open.** The launcher window prints the URL — open it
   manually. Some pop-up / launch blockers prevent the auto-open.
 - **Where are the logs?** `resume-studio.log` in the per-user data folder.
+- **The app won't start.** It shows a **Resume Studio could not start**
+  message naming the problem, with an **Open download page** button. Updating
+  from inside the app needs the app running, so the fix is to download the
+  latest release and unpack it over the app folder. Your CVs are kept in the
+  per-user data folder and are not touched. The same applies if the app folder
+  is missing files — usually after an interrupted update.
+- **The app didn't come back after an update.** The page you had open keeps
+  waiting and reloads itself when the new version answers. If it hasn't after
+  two minutes, it shows a notice with a link to the download page — follow it,
+  and unpack the new version over the app folder.
+- **The update check fails.** You can always update by hand: download the
+  latest release from
+  [GitHub]({{ site.repo_url }}/releases/latest) and unpack it over the app
+  folder.
 - **"Draft translation" button is missing.** Open **Settings**, pick a
   provider, and save. With the Docker option, models download on first
   launch — until that finishes, drafts will fail and **Test connection**

@@ -6,6 +6,93 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Added
+
+- **A way out when the desktop app cannot start.** Updating from inside the app
+  needs the app running, so every place left when it isn't now points at the
+  manual route: download the latest release and unpack it over the app folder,
+  with the data folder named as untouched. A failed start shows *Resume Studio
+  could not start* with the reason and an **Open download page** button —
+  before, the windowless launcher failed silently. The launchers check that
+  the Node runtime and the app are present before starting (an interrupted
+  update is the usual cause) and offer the same page. And a tab waiting for the
+  app to come back from an update shows the download link once two minutes
+  have passed, while still reloading by itself if the app returns.
+- **Client contact persons on projects**, for bid references: name, role, phone
+  and email, any number, one marked primary. A view exports them through a new
+  *Contact persons* group (off by default), never on an anonymized project, and
+  they are left out of what a view-scoped AI agent can read.
+
+## 1.2.15 — 2026-12-10
+
+### Added
+
+- **Start menu entry and launch at sign-in.** The desktop app adds itself to the
+  Start menu (Windows), the Applications folder (macOS) or the application menu
+  (Linux) on first launch. Settings → **Start & menu** removes it (and it stays
+  removed) or starts the app quietly in the tray when you sign in. A moved app
+  folder repoints the entries at its next launch.
+- **A web-host package and a container image.** `resume-studio-webhost.zip`
+  uploads to shared Node.js hosting (cPanel, Plesk, DirectAdmin) with nothing
+  to install there; `ghcr.io/sveinmagnus/resumestudio` runs on Fly.io, Render,
+  Railway or any Docker host. [WEBHOSTING.md](./WEBHOSTING.md) covers the host
+  requirements and the panel settings.
+- **`setup` mode.** With `RESUME_REQUIRE_ACCOUNTS=1` — the web-host default — a
+  server with no accounts refuses every request until the owner is created,
+  instead of being open to whoever finds the address first.
+  `RESUME_BOOTSTRAP_CODE` lets you choose the one-time code where the console
+  can't be read.
+
+### Changed
+
+- **An update reuses the tab you had open.** It reloads itself onto the new
+  version when the app is back, and the relaunched app opens a browser only if
+  no tab checks in. Takes effect from the first update made *by* this version.
+
+## 1.2.14 — 2026-12-09
+
+### Added
+
+- **Duration after dates** — (3y 2m), 3 yrs 2 mths or 3 years 2 months, in the
+  export language, per view or per section, counted to today when ongoing.
+- **Item bullets on summary lines** as well as full items, in every export; on
+  a line with tab stops the bullet rides the first column.
+- **Collapsed cards show the facts you scan for** — a project's country,
+  industries, team size and allocation; an employment's country; an
+  education's country, study abroad and grade.
+
+### Changed
+
+- A part row's options are compact menus, so the Dates row fits on one line.
+- A setting that does nothing in the section's current mode is greyed out
+  instead of disappearing.
+
+### Fixed
+
+- **One updater window on Windows**, with administrator rights only when the
+  install folder needs them; the waiting and probing happen out of sight.
+
+## 1.2.13 — 2026-12-09
+
+### Added
+
+- **A view can order a section its own way.** "Custom (this view)" keeps the
+  view's own order of a section's items without touching the master order or
+  any other view; new items land beside their master-order neighbour.
+- **Tab stops in a summary line.** Optional per part: what follows starts in a
+  column shared across the section's items, in the preview, the PDF (fixed
+  columns) and Word (real tab stops). The ATS text is unchanged.
+
+### Changed
+
+- **The Agent inbox groups by item**, with each field's languages side by side;
+  accept or reject a whole item, everything at once, or single changes. An
+  agent may leave 50 changesets waiting instead of 20.
+- A collapsed card's preview shows its bold, italics and lists, and every card
+  widens while two languages are shown.
+
 ## 1.2.12 — 2026-12-03
 
 ### Added
@@ -40,6 +127,51 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   storing CV text. Connect with a token, by URL through OAuth with in-app
   consent, or through the stdio bridge the desktop build now ships. A résumé's
   owner can refuse agents on it. See CLAUDE.md §17 and PRIVACY.md §3.2a.
+
+## 1.2.4 – 1.2.10 — 2026-12-01 to 2026-12-02
+
+### Added
+
+- **Item parts.** Every section's items are one ordered list of parts — title,
+  client, role, dates, country, description, highlights, skills, links,
+  contacts — that a view arranges per section and mode: order, show or hide,
+  bold, and a fold between the heading and the details (full) or line one and
+  line two (summary). A view-wide default by role (title, organisation, dates…)
+  covers every section you haven't arranged. Views arranged before keep their
+  look. A project's name is now its title, with the client beside it.
+- **Start a section on a new page**, in the PDF, the Word file and printed HTML,
+  with a spill fit that tightens the spacing before the break when that saves a
+  page holding a few stray lines.
+- **Countries on employment and education**, like projects: a searchable picker,
+  unset meaning home (your place of residence), **No country** and
+  **Multinational**, and a view choosing to print it always or only when it
+  isn't home.
+- **Wording per view:** how team size reads ("Team of 5", "5 people", your own
+  text) and how an ongoing end reads (Present, Today, Ongoing, an open dash,
+  your own text), translated for all 15 export languages; a selectable heading
+  separator and role separator.
+- **Testimonials get a key extract** in the recommender's own words, and Bulk
+  summarize can fill only empty fields or redo them all.
+- **One-click install of an older release** while the latest has no build for
+  your computer yet, beside the manual download of the latest.
+- **Real links in exports:** every stored web address is a clickable link in the
+  preview, the PDF and the Word file, and `[text](url)` in Markdown.
+
+### Changed
+
+- Tabulated summaries size each column by what it holds in the PDF and Word.
+- The view editor's toolbar docks in the sticky header, so Export and the
+  preview toggle never need a scroll back up.
+- Dates are shown and typed in the primary language's order.
+- The font "Install" link shows only for a font this computer lacks.
+
+### Fixed
+
+- **Windows updates under Program Files.** A release adding a file needed
+  rights the user did not have, and the updater retried it as a lock. It now
+  checks write access first and asks for administrator rights once, up front.
+- "Update translation" follows which language's words changed, not which field
+  last had focus.
 
 ## 1.2.3 — 2026-09-02
 

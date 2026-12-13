@@ -84,7 +84,10 @@ blocks a release; a dev-only one is a judgement call.
   The release workflow hard-fails if `package.json` disagrees with the tag, but
   the lockfile is not checked — and a stale lockfile version is confusing
   rather than dangerous.
-- Add the release to [CHANGELOG.md](./CHANGELOG.md).
+- Add the release to [CHANGELOG.md](./CHANGELOG.md) as a `## X.Y.Z — date`
+  section, before tagging: the workflow copies that section into the GitHub
+  release notes, which is what the app's **Release notes** link opens. With no
+  section the release only points at the changelog.
 - If dependencies changed, re-check [THIRD-PARTY-LICENSES.md](./THIRD-PARTY-LICENSES.md)
   (the command to re-read them is at the bottom of that file).
 
@@ -123,6 +126,11 @@ relaunch that once opened a text editor instead of the app.
   A missing `resume-studio-macos-x64.tar.gz` is the quiet one — it doesn't
   break anything visibly, it just leaves every Intel Mac unable to update
   itself.
+- Check the web-host package is attached — `resume-studio-webhost.zip` and its
+  `.sha256` — and that the container image was pushed as
+  `ghcr.io/sveinmagnus/resumestudio:<version>` and `:latest`. The first time
+  an image is published GitHub may make the package private; set it to public
+  under the package's settings, or every `docker pull` in WEBHOSTING.md fails.
 - Download one archive and launch it.
 - Confirm the build reports `v<version>`, not `Dev-<commit>`. If it says
   `Dev-…`, the workflow did not declare the release channel and the artifact is

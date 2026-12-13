@@ -542,6 +542,41 @@ screen to work at all.
 
 ---
 
+## 9a. AI agents over MCP
+
+An AI tool (Claude Code, Claude Desktop, a hosted connector, any MCP client) can
+connect to `/mcp` and read and change résumés through typed operations. The
+endpoint is **off** and answers 404 until the owner turns it on in
+**Settings → AI agents** (or `RESUME_MCP_ENABLED=1`).
+
+What a server operator needs to know:
+
+- **Agent tokens are the only way in.** `/mcp` accepts a Bearer agent token
+  (`rsa_…`) and nothing else: a session cookie is ignored and
+  `RESUME_API_TOKEN` does not work there. Any signed-in person can mint a token
+  for themselves in Settings, and it can reach at most what that person can —
+  a member's token never sees a colleague's private résumé, and a shared one
+  stays read-only. A token is revoked with its owner's password change or
+  disable.
+- **An agent may add; only a person may replace or remove.** Rewrites, identity
+  and date changes, stars and removals wait in the owner's Agent inbox. There is
+  no tool to delete a résumé, change ownership or settings, or restore a
+  snapshot, whatever token is used.
+- **Set `RESUME_APP_BASE_URL`.** Clients that connect by URL use OAuth, and the
+  discovery documents advertise that base; without it they fall back to the
+  request's own host and scheme, which behind a proxy is the proxy's view
+  unless `RESUME_TRUST_PROXY` is set (§6).
+- **No proxy changes needed.** The endpoint is plain request/response JSON —
+  no long-lived streams — so the reverse-proxy config in §5 covers it.
+- **Budgets and audit.** 120 calls a minute and 500 operations a day per token,
+  at most 50 changesets waiting for review; every call, reads included, is
+  logged for 90 days without CV text, and shown per token in Settings.
+
+What an agent reads is sent to the AI service that tool uses. A résumé's owner
+can refuse agents on it altogether. CLAUDE.md §17 has the design.
+
+---
+
 ## 10. Rate limiting
 
 Three limiters, all keyed by IP (which is why §6 matters).
@@ -781,6 +816,7 @@ AI-assist providers in more detail.
 | `RESUME_BOOTSTRAP_CODE` | A bootstrap code you choose (at least 20 letters or digits) instead of the generated one — for hosts where you cannot read the console, or that run several processes. Remove it once the owner exists | unset |
 | `RESUME_API_TOKEN` | Service credential for scripts and cron: Bearer only, owner-level, owns nothing. **Empty means no authentication until the first account exists** (§1) | empty |
 | `RESUME_API_TOKENS` | Retired. Authenticates only until the first account exists; bootstrap converts each name into a locked account (§4) | empty |
+| `RESUME_MCP_ENABLED` | `1` turns on the MCP endpoint for AI agents (§9a); also switchable by the owner in Settings | off |
 | `RESUME_APP_BASE_URL` | Absolute public base URL. Required before any reset, invite or verification link can be sent (§9); also where `npm run recover` points its link (§8) | unset |
 | `RESUME_TRUST_PROXY` | Trust `X-Forwarded-For` for the rate-limiter key: hop count, `true`, or an Express preset (§6) | off |
 | `RESUME_RATE_LIMIT_MAX` / `_WINDOW_MS` | Failure-focused API limiter (§10) | `50` / `900000` |
@@ -820,7 +856,7 @@ and waits for an effect: `RESUME_BACKUP_INTERVAL_MS` (no scheduler runs),
 ```bash
 cd /srv/resume-studio
 # back up first — section 12
-git fetch --tags && git checkout v1.2.3
+git fetch --tags && git checkout vX.Y.Z   # the release you are moving to
 npm ci
 npm run build
 sudo systemctl restart resume-studio

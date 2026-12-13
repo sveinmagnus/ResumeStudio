@@ -26,9 +26,22 @@ Direct downloads (these URLs always point at the most recent release):
 | macOS (Intel) | [ResumeStudio-macos-x64.zip](https://github.com/sveinmagnus/resumestudio/releases/latest/download/ResumeStudio-macos-x64.zip) |
 | Linux | [ResumeStudio-linux-x64.tar.gz](https://github.com/sveinmagnus/resumestudio/releases/latest/download/ResumeStudio-linux-x64.tar.gz) |
 
-Unzip, double-click the launcher, and the app opens in your browser. It keeps
-itself up to date automatically (tray → **Check for updates**). Full details in
-[DESKTOP.md](./DESKTOP.md).
+Unzip, double-click the launcher, and the app opens in your browser. The first
+launch adds it to the Start menu / Applications / application menu, and it keeps
+itself up to date (tray → **Check for updates**). If it ever cannot start, it
+offers the download page: unpack the latest release over the old folder — your
+CVs live elsewhere and are kept. Full details in [DESKTOP.md](./DESKTOP.md).
+
+## Run it at a web host
+
+For a team, or to reach it from anywhere, run the same app on a server.
+[**resume-studio-webhost.zip**](https://github.com/sveinmagnus/resumestudio/releases/latest/download/resume-studio-webhost.zip)
+is ready to upload to a host with Node.js 24 hosting (cPanel, Plesk,
+DirectAdmin) — nothing to install there — and the Docker image
+`ghcr.io/sveinmagnus/resumestudio` runs on Fly.io, Render, Railway or any
+Docker host. It starts locked until you create the owner account with a
+one-time code. [WEBHOSTING.md](./WEBHOSTING.md) lists the host requirements and
+the settings, step by step.
 
 ---
 
@@ -50,14 +63,13 @@ npm run build
 npm start                  # serves dist/ + API from the same Express process
 ```
 
-Note that nothing loads `.env` into the server process — it documents the
-variables; your process manager supplies them.
+The server reads `.env` at startup; anything set in the real environment wins
+over it.
 
 **Deploying this on a VPS?** [DEPLOYING.md](./DEPLOYING.md) is the sibling of
 DESKTOP.md for the server build: TLS termination (the app has no HTTPS path),
 `NODE_ENV=production`, `RESUME_TRUST_PROXY`, rate limiting, off-box backups,
-a systemd unit — and what the single-tenant token model does and does not
-protect.
+a systemd unit, and the accounts model — who can see and change what.
 
 On Windows, if PowerShell blocks scripts, use `npm.cmd` instead of `npm`, or
 run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
@@ -103,9 +115,15 @@ The full feature tour lives on the
   than differing per format, and every group starts off. Export as **PDF**
   (one-click vector download), **DOCX** (lazy-loaded
   [`docx`](https://docx.js.org/)), ATS-friendly **plain text / Markdown**, or
-  **Europass XML** (the `SkillsPassport` format public tenders ask for) —
-  with every heading, month name and label a client reads localized in all
-  15 offered languages.
+  **Europass XML** (the `SkillsPassport` format public tenders ask for), a
+  standalone **HTML** page with its fonts inside, or **JSON Resume** — with
+  every heading, month name and label a client reads localized in all 15
+  offered languages. Each section's items are an ordered list of **parts**
+  (title, client, role, dates, country, description…) you arrange, show, hide
+  and bold per view; a view can also order a section its own way, add how long
+  each item lasted, line summaries up in columns, and start a section on a new
+  page. A **read-through mode** reads the view as one document and lets you
+  flag what to fix.
 - **Tailor a view to a job posting.** Paste the posting and either run it
   with your configured model in one click, or run the generated prompt in any
   LLM you trust and paste the JSON back — get a proposed view with detail
@@ -122,9 +140,20 @@ The full feature tour lives on the
   skill registry and project history.
 - **Rich content.** Limited rich text (bold/italic/underline/lists) in
   descriptions, uploaded profile photo with cropper, company logo, key
-  competencies, recommendations.
+  competencies, recommendations, countries on projects, jobs and education, and
+  client contact persons on projects for bid references.
+- **AI agents over MCP.** Turn it on in Settings and an AI tool you already use
+  (Claude Code, Claude Desktop, any MCP client) can read your résumés and
+  propose changes. An agent may **add** on its own; anything that rewrites or
+  removes waits in the in-app **Agent inbox** for you to accept per change.
+  Tokens are scoped, expiring, revocable and audited; off by default.
+- **Truth checks.** The Overview flags claims the CV does not back (an expert
+  rating with no dated project behind it, a showcased skill nothing uses), the
+  same sentence sold twice, and references whose consent was never confirmed;
+  a finished project offers a short **debrief** that turns your answers into
+  highlights and skills.
 - **Import.** portable JSON backups, **LinkedIn data exports** (.zip), **Europass**
-  (XML/JSON), FlowCase/CVpartner JSON, an **AI-assisted import** from any
+  (XML/JSON), **JSON Resume**, FlowCase/CVpartner JSON, an **AI-assisted import** from any
   PDF/Word CV, and a per-section **bulk add** that turns pasted source
   material into many items at once — both AI flows run with your configured
   model or as a bring-your-own-LLM copy/paste, no external service required.
@@ -172,8 +201,9 @@ The full feature tour lives on the
   double-click, edit. System-tray icon, automatic updates from GitHub
   Releases, in-app Settings, and cross-computer sync via a JSON backup file
   in your existing cloud folder (Drive/Dropbox/OneDrive) — one file per CV, so
-  removing one person from the backups is deleting one file. See
-  [DESKTOP.md](./DESKTOP.md).
+  removing one person from the backups is deleting one file. Adds itself to the
+  Start menu (or the macOS/Linux equivalent) and can start quietly at sign-in.
+  See [DESKTOP.md](./DESKTOP.md).
 
 ---
 
@@ -219,13 +249,16 @@ tests/           Vitest specs (see CI for the live count) — pure libs, store, 
 | `npm test` | One-shot Vitest run |
 | `npm run test:watch` | Watch mode |
 | `npm run test:coverage` | v8 coverage report (HTML in `coverage/`) |
-| `npm run typecheck` | `tsc --noEmit` for both client and server |
+| `npm run typecheck` | `tsc --noEmit` for the client, the server and the tests |
 | `npm run desktop` | Build the client and run the desktop launcher from source |
 | `npm run build:desktop` | Assemble the portable desktop `release/` folder (per target OS) |
+| `npm run build:webhost` | Build the web-host upload zip in `release-dist/` (see WEBHOSTING.md) |
+| `npm run recover` | Mint a password-reset link from the server machine itself |
 | `npm run test:e2e` | Build, then run the Playwright smoke + accessibility suites |
 | `npm run lint` | ESLint — a CI gate, not a style pass (see `eslint.config.js`) |
 | `npm run check:bundle` | Assert the initial-payload budget and that the heavy chunks stayed lazy |
 | `npm run check:arch` | Assert every module is named in CLAUDE.md's architecture map |
+| `npm run check:text` | Fail on a raw control character in any tracked file |
 | `npm run dev:translate` | Start the bundled LibreTranslate Docker service (`translate:down` stops it) |
 
 CI (`.github/workflows/ci.yml`) runs lint + check:text + check:arch + typecheck
@@ -247,6 +280,10 @@ translation, sync, and updates.
 |---|---|---|
 | `RESUME_API_TOKEN` | empty | Bearer token for scripts and CI. Empty = auth disabled (local dev). Once accounts exist, people sign in instead. |
 | `RESUME_API_TOKENS` | empty | **Retired.** Named tokens still work until you create the first account, which converts each into a real account. |
+| `RESUME_REQUIRE_ACCOUNTS` | empty | `1` = refuse every request until the owner account exists (the web-host package sets it). |
+| `RESUME_BOOTSTRAP_CODE` | empty | Choose the one-time owner-setup code yourself (≥ 20 letters or digits) — for hosts whose console you can't read. Never logged; inert once an account exists. |
+| `RESUME_TRUST_PROXY` | empty | Set when TLS ends at a reverse proxy, so secure cookies and client IPs are right. |
+| `RESUME_MCP_ENABLED` | empty | `1` = allow AI agents on `/mcp` (also switchable in Settings → AI agents). |
 | `RESUME_APP_BASE_URL` | empty | Absolute URL this instance is reached at — needed for invite, reset and confirmation links. |
 | `MAIL_TRANSPORT` + `SMTP_*` | `off` | Optional outbound email, used only for password reset and address confirmation. Normally set in Settings by the owner. |
 | `PORT` | `3001` | Express listen port (the desktop launcher picks a free port itself). |

@@ -15,13 +15,15 @@ You edit your full master CV once — in any language you've added — and the a
 shows every translatable field side-by-side in two languages so translations
 never drift out of sync. When you need to send something out, you build a
 **Resume View**: pick the sections that matter to this audience, exclude the
-items that don't, add a custom intro, and export to PDF, `.docx`, or
-ATS-friendly plain text / Markdown.
+items that don't, add a custom intro, and export to PDF, `.docx`,
+ATS-friendly plain text / Markdown, a standalone HTML page, Europass XML or
+JSON Resume.
 
 It runs as a local desktop app on Windows, macOS, and Linux — your data stays
 on your own machine. A multi-machine sync option uses a folder in Google
 Drive, Dropbox, or OneDrive so the same set of CVs follows you between
-computers.
+computers. For a team, the same app runs on a server or an ordinary web host,
+with personal accounts and private-by-default CVs.
 
 [Download for your platform](download.html) · [See the feature list](features.html) · [Read the how-to](how-to.html)
 
@@ -53,10 +55,15 @@ computers.
   suggestions — work without your CV leaving the computer. A cloud model is
   your choice too; the app always tells you which one you're on before it
   sends anything.
+- **Your own AI agent, on a short leash.** Connect Claude Code, Claude Desktop
+  or another MCP client and it can read your CVs and propose changes directly.
+  It may add on its own; anything that rewrites or removes waits for you in the
+  Agent inbox.
 
 ## Quick links
 
-- **[Download](download.html)** — installers for Windows, macOS, and Linux.
+- **[Download](download.html)** — the portable app for Windows, macOS, and
+  Linux, and the web-host package.
 - **[Features](features.html)** — what's in the box.
 - **[How to use it](how-to.html)** — first-launch walkthrough and day-to-day tasks.
 - **[Source on GitHub]({{ site.repo_url }})** — issue tracker, releases, and code.
