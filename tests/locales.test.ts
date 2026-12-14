@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { resolve, fmtDate, fmtRange, fmtRelativeTime, LOCALE_LABELS, detectLocalesInData, sortLocales, bcp47 } from '../src/lib/locales'
 import { emptyStore, makeProject, makeWork } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('fmtRelativeTime()', () => {
   const now = new Date('2026-05-31T12:00:00Z').getTime()

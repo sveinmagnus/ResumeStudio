@@ -1,6 +1,6 @@
 ---
 name: cvpartner-import
-description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/importer.ts, src/lib/migrate.ts, the localized()/scanLocales logic, or the data model in src/types/index.ts that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
+description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/importer.ts, src/lib/migrate.ts, the localized()/scanLocales logic, or the data model in shared/types.ts that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
 ---
 
 # CVpartner import & data model

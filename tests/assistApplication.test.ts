@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { emptyStore, makeEducation, makeProject, makeSkill, makeView, makeCoverLetter, makeResume,
 } from './fixtures'
-import type { CoverLetter, ResumeStore } from '../src/types'
+import type { CoverLetter, ResumeStore } from '../shared/types'
 import {
   buildJobFitPrompt, validateJobFit, fitTally, hasPosting, InvalidJobFitError,
 } from '../src/lib/jobFit'

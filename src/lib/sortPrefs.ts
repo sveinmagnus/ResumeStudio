@@ -17,9 +17,9 @@
  * of having asked — is a worse failure than re-picking it.
  */
 
-import type { SortMode } from '../types'
+import type { SortMode } from '../../shared/types'
 import { SORT_LABELS } from './sectionSort'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 const KEY_PREFIX = 'rs.sectionSort.'
 
@@ -28,7 +28,7 @@ const KEY_PREFIX = 'rs.sectionSort.'
  *
  * Through `lookup`, not `SORT_LABELS[v]`: the value comes off localStorage, so
  * `'toString'` would otherwise read the inherited function and pass as a valid
- * mode. Every real mode has a non-empty label. See lib/lookup.ts.
+ * mode. Every real mode has a non-empty label. See shared/lookup.ts.
  */
 function isSortMode(v: unknown): v is SortMode {
   return typeof v === 'string' && lookup(SORT_LABELS, v, '') !== ''

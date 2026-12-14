@@ -11,7 +11,7 @@ import {
 } from '../../lib/debrief'
 import { resolveSuggestions, type ExtractionResult } from '../../lib/skillExtract'
 import { resolve, fmtRange } from '../../lib/locales'
-import type { Project } from '../../types'
+import type { Project } from '../../../shared/types'
 
 /**
  * The project debrief interview (lib/debrief.ts): structural questions, the

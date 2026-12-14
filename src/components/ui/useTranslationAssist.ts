@@ -21,7 +21,7 @@ import { api } from '../../lib/api'
 import { glossaryFor } from '../../lib/glossary'
 import { richTranslationUnits, richToPlain } from '../../lib/richText'
 import { useStore } from '../../store/useStore'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 
 export interface TranslationAssist {
   /** Locale currently awaiting a network round-trip, or null. */

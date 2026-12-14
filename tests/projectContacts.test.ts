@@ -6,7 +6,7 @@ import { buildViewHtml } from '../src/lib/viewFilter'
 import { buildViewText } from '../src/lib/viewText'
 import { scopeToView } from '../server/mcp/viewScope'
 import { emptyStore, makeProject, makeResume, makeView } from './fixtures'
-import type { ProjectContact, ResumeStore, ResumeView } from '../src/types'
+import type { ProjectContact, ResumeStore, ResumeView } from '../shared/types'
 
 const contact = (over: Partial<ProjectContact>): ProjectContact =>
   ({ id: 'c', name: 'Kari Nordmann', role: {}, phone: null, email: null, primary: false, ...over })

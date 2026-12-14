@@ -24,7 +24,7 @@ import type {
   WorkExperience, Education, Course, Certification, Position,
   Presentation, HonorAward, Publication, SpokenLanguage, KeyQualification,
   KeyCompetency, Recommendation, Role, LocalizedString, CefrCategory, CefrLevel,
-} from '../../types'
+} from '../../../shared/types'
 import { X, ChevronUp, ChevronDown, Plus, GripVertical, Pencil } from 'lucide-react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'

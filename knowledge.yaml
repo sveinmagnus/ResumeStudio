@@ -110,7 +110,7 @@ units:
   # ── Schemas ────────────────────────────────────────────────────────────────
   - id: data-model
     kind: schema
-    path: src/types/index.ts
+    path: shared/types.ts
     intent: "What is the resume data model? Single source of truth for every entity, localized field, view-config type, cover letters (shape v10), profile competency bundles (KeyQualification.competency_ids, shape v12), the per-view optional-extras switch (SectionStyle.extras), the additive editor-only fields (Reference consent tracking, Project.debriefed_at), and the shape_version stamp (currently 14)."
     format: text
     scope: global

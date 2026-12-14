@@ -9,12 +9,9 @@ import { api, type MeInfo, type ResumeMeta, type TeamUser } from '../../src/lib/
 import { savePending } from '../../src/lib/localCache'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeResume } from '../fixtures'
+import { emptyStore, makeResume, makeResumeMeta } from '../fixtures'
 
-const META = (over: Partial<ResumeMeta> = {}): ResumeMeta => ({
-  id: 'r1', name: 'My CV', primary_locale: 'en', secondary_locale: null,
-  saved_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z', version: 1, ...over,
-})
+const META = (over: Partial<ResumeMeta> = {}): ResumeMeta => makeResumeMeta({ name: 'My CV', ...over })
 
 /** Seeds one locally cached resume, the way the editor's fallback writes it. */
 function cache(id: string, fullName: string | null, dirty = false): void {

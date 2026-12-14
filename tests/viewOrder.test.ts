@@ -7,7 +7,7 @@ import { applyViewOrder, normalizeOrder, moveId, supportsViewOrder } from '../sr
 import { buildViewText } from '../src/lib/viewText'
 import { buildViewHtml } from '../src/lib/viewFilter'
 import { emptyStore, makeResume, makeCourse, makeProject, makeView } from './fixtures'
-import type { ResumeView } from '../src/types'
+import type { ResumeView } from '../shared/types'
 
 const it3 = [
   { id: 'a', sort_order: 0 },

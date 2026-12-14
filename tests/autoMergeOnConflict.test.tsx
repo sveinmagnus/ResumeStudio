@@ -14,8 +14,8 @@ import { useResumePersistence } from '../src/store/useResumePersistence'
 import { useStore } from '../src/store/useStore'
 import { api, ConflictError } from '../src/lib/api'
 import { resetStore } from './helpers/store-reset'
-import { emptyStore, makeProject, makeResume } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import { emptyStore, makeProject, makeResume, makeResumeMeta } from './fixtures'
+import type { ResumeStore } from '../shared/types'
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
@@ -33,10 +33,7 @@ function baseStore(): ResumeStore {
   }
 }
 
-const meta = (version: number) => ({
-  id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
-  saved_at: 'x', created_at: 'x', version,
-})
+const meta = (version: number) => makeResumeMeta({ saved_at: 'x', created_at: 'x', version })
 
 beforeEach(() => {
   localStorage.clear()

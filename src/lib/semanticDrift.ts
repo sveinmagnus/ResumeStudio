@@ -20,7 +20,7 @@
  * text it was checking would leave nothing to check it against.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { buildBilingualDigest } from './cvDigest'
 import { findingsResponseSpec } from './assistFindings'
 import { localeName as label } from './locales'

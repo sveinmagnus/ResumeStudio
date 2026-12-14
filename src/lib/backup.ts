@@ -17,7 +17,7 @@ import type {
   Education, Course, Certification, SpokenLanguage,
   Position, Presentation, HonorAward, Publication, Reference, ResumeView,
   CoverLetter, RegistryEntry, CanonicalSnapshot,
-} from '../types'
+} from '../../shared/types'
 import { collectReferencedCanonical } from './registryReintern'
 import { emptyStore } from './freshStore'
 import { api } from './api'

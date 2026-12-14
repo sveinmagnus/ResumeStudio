@@ -13,7 +13,7 @@
  * an item added to the CV after the view was arranged is placed beside its
  * master-order neighbour, and an id that no longer exists is ignored.
  */
-import type { SortMode } from '../types'
+import type { SortMode } from '../../shared/types'
 
 /** Sections whose items a view can arrange by hand: they have their own items in a list. */
 const NO_VIEW_ORDER = new Set([

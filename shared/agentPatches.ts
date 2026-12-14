@@ -1,20 +1,15 @@
 /**
- * Resolved agent changes, and the one way they are applied. Pure.
+ * PURE: the one patch applier for agent changes, used on both sides.
  *
- * An agent's OP (`ops.ts`) is validated and RESOLVED into a patch: a concrete
- * before/after against the resume as it stood when the op arrived. The patch is
- * what gets stored in a changeset, applied by the server (apply tier), applied
- * by the browser when a person accepts a proposal, and inverted for a revert.
+ * The server resolves an agent's op into patches (before/after against the
+ * resume as it stood), stores them, and applies apply-tier additions itself;
+ * the browser applies the ones a person accepted through `replaceData`, so a
+ * whole accepted changeset is ONE undo step and saves through the ordinary path
+ * with its conflict handling. One applier, so the two can never disagree.
  *
- * MIRRORED in `src/lib/agentPatches.ts` (the browser applies accepted
- * proposals through `replaceData` so they land as one undo step). The two are
- * run against the same fixtures by `tests/mcpMirrors.test.ts`.
- *
- * EVERY PATCH IS COMPARE-AND-SWAP. A patch carries the value it expects to
- * replace and is skipped — reported stale, never forced — when the resume no
- * longer holds that value. That is the whole guarantee against clobbering: an
- * agent can only ever replace text it actually saw, and a revert can only undo
- * text nobody has touched since.
+ * Every patch is compare-and-swap: one whose before-value the resume no longer
+ * holds is reported STALE and skipped, never forced — the person's newer edit
+ * always wins over a proposal written against older text.
  */
 
 type Rec = Record<string, unknown>
@@ -303,4 +298,23 @@ export function touchedId(p: Patch): string {
     case 'update_view': return p.viewId
     default: return p.itemId
   }
+}
+
+
+/** Apply each entry as a unit: an entry with any stale patch applies none of them. */
+export function applyEntries(data: Rec, groups: readonly Patch[][]): { data: Rec; applied: number[]; stale: number[] } {
+  let cur = data
+  const applied: number[] = []
+  const stale: number[] = []
+  groups.forEach((g, i) => {
+    const r = applyPatches(cur, g)
+    if (r.stale.length) stale.push(i)
+    else { cur = r.data; applied.push(i) }
+  })
+  return { data: cur, applied, stale }
+}
+
+/** The patches that undo one entry, in reverse order. */
+export function invertEntry(patches: readonly Patch[]): Patch[] {
+  return [...patches].reverse().map(invertPatch)
 }

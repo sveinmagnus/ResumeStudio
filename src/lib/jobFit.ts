@@ -24,9 +24,9 @@
  * points nowhere is downgraded rather than believed — see `validateJobFit`.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
-import { isAdvisorSection, itemsOf } from './cvFields'
+import { isAdvisorSection, itemsOf } from '../../shared/cvFields'
 import { resolve } from './locales'
 
 export const JOB_FIT_SCHEMA = 'resumestudio-fit/v1'

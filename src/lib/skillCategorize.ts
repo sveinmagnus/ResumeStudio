@@ -14,7 +14,7 @@
  * (`INFERRED_TIERS`). Never overwrites a manually-set category unless asked.
  */
 
-import type { ResumeStore, Skill, SkillCategory, LocalizedString } from '../types'
+import type { ResumeStore, Skill, SkillCategory, LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 import type { SkillDomains, SkillRelations } from './skillTaxonomy'
 import {

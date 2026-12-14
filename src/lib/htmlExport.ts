@@ -18,9 +18,9 @@
  */
 import { NO_FIT, type SpillFit } from './pageBreaks'
 import { buildViewHtml } from './viewFilter'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 import type { GlobalFonts } from './fonts'
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 
 /** The exact `/fonts/*.woff2` paths buildViewHtml's @font-face blocks cite. */
 export const STANDALONE_FONT_FILES: readonly string[] = [

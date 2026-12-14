@@ -14,9 +14,9 @@ import type {
   ViewHeaderConfig, ViewFooterConfig, HeaderField, HeaderFieldKey,
   HeaderTextStyle, PhotoPlacement, ProfileImageShape, LogoPlacement,
   FooterSeparator, CopyrightHolder, FooterNotePlacement,
-} from '../types'
+} from '../../shared/types'
 import { resolve } from './locales'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 import { socialSiteName } from './socialSite'
 
 // ─── Boundary validators ──────────────────────────────────────────────────────

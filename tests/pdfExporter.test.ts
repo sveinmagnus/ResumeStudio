@@ -20,7 +20,7 @@ import {
   makeSkill, makeSkillCategory, makeKQ, makeWork, makeSpokenLanguage, makeRecommendation,
   makeCertification, makePosition, makeReference,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 /** Recursively gather every `text` string in a pdfmake content tree. */
 function collectText(node: unknown, out: string[] = []): string[] {

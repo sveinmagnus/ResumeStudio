@@ -1,5 +1,5 @@
-import type { LocalizedString, ResumeStore } from '../types'
-import { lookup } from './lookup'
+import type { LocalizedString, ResumeStore } from '../../shared/types'
+import { lookup } from '../../shared/lookup'
 
 /**
  * The offerable locales. Deliberately limited to Latin/Cyrillic-script European
@@ -46,7 +46,7 @@ export const LOCALE_CODES: string[] = Object.keys(LOCALE_LABELS)
  * ?? c`, and all three carried the same hole: codes reach them from stored
  * `supported_locales`, so an inherited key ('toString') reads a FUNCTION out of
  * the map, whose `.name` is the string 'toString' — the optional chain never
- * fires and the fallback never runs. See lib/lookup.ts.
+ * fires and the fallback never runs. See shared/lookup.ts.
  */
 export function localeName(code: string): string {
   return lookup(LOCALE_LABELS, code, { name: code, flag: '' }).name

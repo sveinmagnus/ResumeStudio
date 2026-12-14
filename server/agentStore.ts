@@ -17,7 +17,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { SqliteDatabase } from './sqlite.js'
-import type { Patch } from './mcp/patches.js'
+import type { Patch } from '../shared/agentPatches.js'
 
 export type EntryState = 'pending' | 'applied' | 'rejected' | 'stale' | 'reverted'
 export type ChangesetStatus = 'pending' | 'applied' | 'partial' | 'rejected' | 'reverted' | 'withdrawn'

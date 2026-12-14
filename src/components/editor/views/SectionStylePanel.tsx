@@ -1,4 +1,4 @@
-import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle } from '../../../types'
+import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle } from '../../../../shared/types'
 import { Sliders, RotateCcw } from 'lucide-react'
 import { availableSortModes, SORT_LABELS } from '../../../lib/sectionSort'
 import { supportsViewOrder, VIEW_ORDER } from '../../../lib/viewOrder'

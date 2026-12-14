@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import type { CoverLetter } from '../../types'
+import type { CoverLetter } from '../../../shared/types'
 import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType } from 'lucide-react'
 import { DualField } from '../ui/DualField'
 import { AssistRun } from '../ui/AssistRun'

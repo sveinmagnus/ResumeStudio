@@ -14,7 +14,7 @@ import {
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import type { ResumeStore } from '../../shared/types'
 
 function seed(data: ResumeStore = emptyStore()) {
   useStore.setState({

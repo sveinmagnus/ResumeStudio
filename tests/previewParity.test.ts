@@ -29,7 +29,7 @@ import {
   makePosition, makePresentation, makePublication, makeAward, makeReference,
   makeSkill, makeSkillCategory, makeView,
 } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 function bigStore(): ResumeStore {
   const s = emptyStore()

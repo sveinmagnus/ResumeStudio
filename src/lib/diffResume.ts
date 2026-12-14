@@ -10,8 +10,8 @@
  * without needing a locale.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
-import { lookup } from './lookup'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
+import { lookup } from '../../shared/lookup'
 
 /** A single differing item within a section. `added` = only in the local
  *  copy, `removed` = only on the server, `changed` = present in both, differs. */
@@ -75,7 +75,7 @@ export function sectionLabel(key: string): string {
 }
 
 /** Profile fields worth surfacing, with labels. */
-const PROFILE_FIELDS: { key: keyof import('../types').Resume; label: string }[] = [
+const PROFILE_FIELDS: { key: keyof import('../../shared/types').Resume; label: string }[] = [
   { key: 'full_name', label: 'Full name' },
   { key: 'email', label: 'Email' },
   { key: 'phone', label: 'Phone' },

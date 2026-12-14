@@ -16,7 +16,7 @@
 
 import { api, ConflictError } from './api'
 import { planPublish, applyCanonicalLinks } from './registrySync'
-import type { ResumeStore, RegistryEntry } from '../types'
+import type { ResumeStore, RegistryEntry } from '../../shared/types'
 
 export interface PublishTarget {
   id: string

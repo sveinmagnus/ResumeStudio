@@ -12,9 +12,8 @@
  *  - given too small a reply budget it spends the whole thing thinking and
  *    never answers at all — the server returned that as if it were an answer.
  *
- * Both boundaries where a model reply enters the app have to handle it, so the
- * two strippers are cross-checked here rather than left to drift (the
- * arrangement `server/skillKey.ts` uses).
+ * Both boundaries where a model reply enters the app have to handle it; they
+ * share one stripper (`shared/llmReply.ts`).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
@@ -54,20 +53,10 @@ const THOUGHT = `<thought>*   Role: Consultant helping tighten a CV description.
     *   Wait, if the heading already says that, it is redundant.
 </thought>`
 
-describe('the two strippers agree', () => {
-  it('recognises the same reasoning wrappers on the client and the server', () => {
-    expect([...CLIENT_TAGS].sort()).toEqual([...SERVER_TAGS].sort())
-  })
-
-  it('strips identically', () => {
-    const samples = [
-      `${THOUGHT}\n{"a":1}`,
-      '<think>pondering</think>answer',
-      '<thought>cut off mid-sentence and never closed',
-      'no reasoning at all',
-      '',
-    ]
-    for (const s of samples) expect(stripClient(s), s.slice(0, 30)).toBe(stripServer(s))
+describe('one stripper at both boundaries', () => {
+  it('the server and the browser use the shared definition, not copies', () => {
+    expect(stripClient).toBe(stripServer)
+    expect(CLIENT_TAGS).toBe(SERVER_TAGS)
   })
 })
 

@@ -4,7 +4,7 @@ import {
   IndentIncrease, IndentDecrease, RemoveFormatting,
 } from 'lucide-react'
 import { useStore } from '../../store/useStore'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 import { LOCALE_LABELS, bcp47 } from '../../lib/locales'
 import { canDraftBetween } from '../../lib/translateClient'
 import { useTranslationAvailable } from '../../store/useTranslation'

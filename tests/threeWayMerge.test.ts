@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mergeStores, deepEqual } from '../src/lib/threeWayMerge'
 import { emptyStore, makeProject, makeSkill, makeResume, makeView, makeKQ, makeCoverLetter, makeSkillCategory } from './fixtures'
 import { buildViewSections } from '../src/lib/viewFilter'
-import type { ResumeStore, Project } from '../src/types'
+import type { ResumeStore, Project } from '../shared/types'
 
 /**
  * The behaviour under test is "don't ask the user about something only one

@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest'
 import { buildSemanticDriftPrompt } from '../src/lib/semanticDrift'
 import { buildSectionAdvicePrompt, hasAdvisableContent } from '../src/lib/sectionAdvice'
 import { emptyStore, makeProject, makeCourse } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function bilingualStore(): ResumeStore {
   return {

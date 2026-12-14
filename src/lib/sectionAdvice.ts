@@ -16,10 +16,10 @@
  * things missing from a section are usually facts only the person has.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { findingsResponseSpec } from './assistFindings'
-import { itemsOf } from './cvFields'
+import { itemsOf } from '../../shared/cvFields'
 import { sectionLabel } from './sections'
 
 /** True when a section has enough content for the question to make sense. */

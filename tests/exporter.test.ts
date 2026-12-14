@@ -17,7 +17,7 @@ import {
 } from './fixtures'
 import { withHeaderDefaults, withFooterDefaults } from '../src/lib/viewHeader'
 import { DEFAULT_VIEW_STYLE, deriveTokens } from '../src/lib/viewStyle'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 /**
  * The shape mask is the one export step that needs a real canvas, and jsdom has

@@ -39,7 +39,7 @@ import { exportDocx } from '../src/lib/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
 import { emptyStore, makeResume, makeProject, makeView, makeEducation } from './fixtures'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
-import type { ResumeStore, ResumeView, ViewStyle } from '../src/types'
+import type { ResumeStore, ResumeView, ViewStyle } from '../shared/types'
 
 // ─── The document under test ────────────────────────────────────────────────
 

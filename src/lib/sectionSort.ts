@@ -11,9 +11,9 @@
  * moveItem/reorderItem) and the editor hooks/components.
  */
 
-import type { YearMonth, SortMode } from '../types'
+import type { YearMonth, SortMode } from '../../shared/types'
 import { SECTION_CATALOG, type AnyItem } from './sectionCatalog'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 // The canonical definition lives in `types` so `ViewSection` can reference it
 // without a runtime import; re-exported here for importers that reach for it
@@ -66,7 +66,7 @@ const DATE_CAPS: Record<string, { start?: boolean; end?: boolean; single?: strin
  * Through `lookup` because `section` comes from stored view/resume config: a
  * bare `DATE_CAPS[section]` on an inherited key ('toString') reads a FUNCTION,
  * which is truthy — so `?.single ?? 'date'` below would sort on a field named
- * after a function rather than falling back. See lib/lookup.ts.
+ * after a function rather than falling back. See shared/lookup.ts.
  */
 function capsFor(section: string): { start?: boolean; end?: boolean; single?: string } {
   return lookup(DATE_CAPS, section, {})

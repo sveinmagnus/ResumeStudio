@@ -8,7 +8,7 @@ import { CareerTimeline } from '../../src/components/editor/CareerTimeline'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeWork, makeProject, makeEducation } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import type { ResumeStore } from '../../shared/types'
 
 function seed(over: Partial<ResumeStore> = {}) {
   useStore.setState({

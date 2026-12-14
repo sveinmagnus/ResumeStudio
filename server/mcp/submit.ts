@@ -21,7 +21,7 @@ import type { ResumeDb } from '../db.js'
 import { canWrite } from '../access.js'
 import type { ChangesetEntry, Changeset } from '../agentStore.js'
 import { resolveOp, type ResolvedOp, type OpContext } from './ops.js'
-import { applyPatches, createdIds, type Patch } from './patches.js'
+import { applyPatches, createdIds, type Patch } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
 

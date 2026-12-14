@@ -12,7 +12,7 @@ import {
   makeSpokenLanguage, makePosition, makeRecommendation, makeAward,
   makeCertification, makePublication,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 type Json = Record<string, unknown>
 

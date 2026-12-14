@@ -34,7 +34,7 @@ import { ExportMenu } from './ExportMenu'
 import type {
   ResumeView, ViewStyle, SectionStyle, ViewSection,
   ViewHeaderConfig, ViewFooterConfig, SortMode,
-} from '../../../types'
+} from '../../../../shared/types'
 import {
   Trash2, ChevronUp, ChevronDown, ChevronRight, GripVertical, Pencil,
   ArrowLeft, Star,
@@ -53,7 +53,7 @@ import { ViewFooterControls } from './ViewFooterControls'
 import { Styles } from './Styles'
 import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
 import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
-import { lookup } from '../../../lib/lookup'
+import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
 import { unreviewedInView } from '../../../lib/agentInbox'
 

@@ -18,7 +18,7 @@
 
 import { api } from './api'
 import { glossaryFor } from './glossary'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import type { Achievement } from './achievementMining'
 
 /**

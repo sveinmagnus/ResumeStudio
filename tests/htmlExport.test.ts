@@ -4,7 +4,7 @@ import {
   STANDALONE_FONT_FILES, collectFontAssets, buildStandaloneViewHtml,
 } from '../src/lib/htmlExport'
 import { emptyStore, makeProject, makeView } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function baseStore(): ResumeStore {
   const store = emptyStore()

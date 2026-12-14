@@ -32,8 +32,8 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { SqliteDatabase } from './sqlite.js'
 import { AGENT_TOKENS_DDL } from './agentTokens.js'
-
-export type Role = 'owner' | 'member'
+import type { Role } from '../shared/contracts.js'
+export type { Role }
 
 /**
  * Who is asking. Every authorization decision in `db.ts` takes one of these.

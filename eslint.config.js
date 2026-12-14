@@ -137,7 +137,7 @@ export default tseslint.config(
    * ones nobody marked, which is exactly the bug.
    */
   {
-    files: ['src/**/*.{ts,tsx}', 'server/**/*.ts', 'tests/**/*.{ts,tsx}', 'e2e/**/*.ts'],
+    files: ['src/**/*.{ts,tsx}', 'server/**/*.ts', 'shared/**/*.ts', 'tests/**/*.{ts,tsx}', 'e2e/**/*.ts'],
     languageOptions: {
       parserOptions: {
         // BOTH projects, named explicitly. `projectService: true` alone finds
@@ -406,11 +406,6 @@ export default tseslint.config(
             message: 'lib/ is pure logic — it must not depend on the store (CLAUDE.md §3).',
           },
           {
-            target: './src/types',
-            from: './src',
-            message: 'types/ has zero runtime imports — it is the bottom of the stack (CLAUDE.md §3).',
-          },
-          {
             target: './src/store',
             from: './src/components',
             // `ConfirmDialog` is imperative and self-portaling on purpose, so
@@ -423,6 +418,37 @@ export default tseslint.config(
               'ConfirmDialog is the one exception — it is imperative by design.',
           },
         ],
+      }],
+    },
+  },
+
+  /**
+   * `shared/` is code the browser AND the server import, so it sits below both:
+   * it may import neither, nor React. `tsconfig.shared.json` keeps the DOM and
+   * Node out of it; this keeps the two trees out. `shared/types.ts` is the
+   * bottom of the stack and imports nothing at runtime.
+   */
+  {
+    files: ['shared/**/*.ts'],
+    plugins: { 'import-x': importX },
+    rules: {
+      'import-x/no-restricted-paths': ['error', {
+        zones: [
+          { target: './shared', from: './src', message: 'shared/ is imported by the server too — it must not depend on client code (CLAUDE.md §3).' },
+          { target: './shared', from: './server', message: 'shared/ is imported by the browser too — it must not depend on server code (CLAUDE.md §3).' },
+        ],
+      }],
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'react', message: 'shared/ is pure logic used by the server too — no React.' }],
+      }],
+    },
+  },
+  {
+    files: ['shared/types.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'ImportDeclaration[importKind!="type"]',
+        message: 'shared/types.ts has zero runtime imports — it is the bottom of the stack (CLAUDE.md §3).',
       }],
     },
   },

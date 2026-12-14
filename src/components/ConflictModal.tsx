@@ -1,5 +1,5 @@
 import { GitMerge, X, ArrowRight } from 'lucide-react'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { diffStores, sectionLabel } from '../lib/diffResume'
 import type { MergeConflict } from '../lib/threeWayMerge'
 import { useDialog } from './ui/useDialog'

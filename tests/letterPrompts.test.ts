@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildLetterAnglesPrompt, buildLetterCritiquePrompt } from '../src/lib/letterAdvice'
 import { emptyStore, makeProject, makeResume, makeCoverLetter } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 const makeLetter = makeCoverLetter
 

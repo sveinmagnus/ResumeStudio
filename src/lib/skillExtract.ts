@@ -17,9 +17,9 @@
  * registry deserves a deliberate click).
  */
 
-import type { LocalizedString, Project, Skill } from '../types'
+import type { LocalizedString, Project, Skill } from '../../shared/types'
 import { resolve } from './locales'
-import { normalizeKey } from './skillMatch'
+import { skillKey } from '../../shared/skillKey'
 import { richToPlain } from './richText'
 
 export const SKILL_EXTRACT_SCHEMA = 'resumestudio-skills/v1'
@@ -155,11 +155,7 @@ export interface ExtractionResult {
  * occasional duplicate suggestion, which the user simply doesn't tick. Anything
  * this rule misses surfaces as a NEW entry (unticked), which fails safe.
  */
-export function skillKey(name: string): string {
-  const parts = normalizeKey(name).split(' ').filter(Boolean)
-  if (parts.length > 1 && parts[parts.length - 1] === 'js') parts.pop()
-  return parts.join(' ')
-}
+export { skillKey }
 
 /** Index the registry by match key, across every locale a skill is named in. */
 function registryIndex(skills: readonly Skill[]): Map<string, Skill> {

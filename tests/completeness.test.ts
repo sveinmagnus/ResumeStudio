@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 import { computeCompleteness, computeSectionCoverage, collectTrackedFields } from '../src/lib/completeness'
 import {
   emptyStore, makeProject, makeWork, makeEducation, makeKQ, makeCourse, makeSkill, makeRole,

@@ -2,7 +2,7 @@ import { useStore } from './useStore'
 import { useStableExpanded } from './useStableExpanded'
 import { sortItems } from '../lib/sectionSort'
 import { itemsMatchingTypeFilter, type SelectableItem } from '../lib/viewItemSelect'
-import type { ResumeStore, SectionKey } from '../types'
+import type { ResumeStore, SectionKey } from '../../shared/types'
 
 type ArraySection = SectionKey
 type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T : never

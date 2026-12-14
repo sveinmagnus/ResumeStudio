@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { backgroundFlush } from '../src/store/useResumePersistence'
 import { savePending, loadPending } from '../src/lib/localCache'
 import { api, ConflictError, NotFoundError } from '../src/lib/api'
-import { emptyStore, makeResume } from './fixtures'
+import { emptyStore, makeResume, makeResumeMeta } from './fixtures'
 
 const dirty = (id: string, baseVersion = 3) =>
   savePending(id, {
@@ -71,8 +71,5 @@ describe('backgroundFlush', () => {
 })
 
 function makeMeta() {
-  return {
-    id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
-    saved_at: 'x', created_at: 'x', version: 9,
-  }
+  return makeResumeMeta({ saved_at: 'x', created_at: 'x', version: 9 })
 }

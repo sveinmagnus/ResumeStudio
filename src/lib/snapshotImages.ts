@@ -1,4 +1,4 @@
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 
 /**
  * Server-side snapshots strip embedded base64 images (profile photo, company

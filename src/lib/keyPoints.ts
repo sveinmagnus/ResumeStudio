@@ -20,7 +20,7 @@
  * Draft-translation path owns that.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { richToPlain } from './richText'
 
 export const KEY_POINTS_SCHEMA = 'resumestudio-points/v1'

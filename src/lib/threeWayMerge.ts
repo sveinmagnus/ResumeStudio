@@ -49,7 +49,7 @@
  * the `sort_order` FIELDS merge by the rules above, which is what the reader sees.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { labelOf } from './diffResume'
 
 /** One value both sides changed differently — the only thing a human must resolve. */

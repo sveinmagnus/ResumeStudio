@@ -37,7 +37,7 @@ import {
 import type {
   Skill, Role, Industry, Reference, ReferenceConsentStatus,
   LocalizedString, Project, WorkExperience,
-} from '../../types'
+} from '../../../shared/types'
 import { X, Plus, Sparkles, Combine, Filter as FilterIcon, Briefcase, FolderKanban, List, LayoutGrid, Wand2, Check, ShieldCheck, ShieldAlert } from 'lucide-react'
 
 /** Filter-dropdown sentinel for "no category" — never collides with a real category uuid. */

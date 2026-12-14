@@ -21,8 +21,8 @@
  *    edit they made after the run is the one unrecoverable outcome here.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
-import { fieldOf, isAdvisorSection, itemsOf } from './cvFields'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
+import { fieldOf, isAdvisorSection, itemsOf } from '../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
 import { richToPlain } from './richText'
 

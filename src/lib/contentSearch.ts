@@ -12,7 +12,7 @@
  * are never meaningful to search.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { SECTIONS } from './sections'
 import { getItemTitle } from './viewFilter'
 

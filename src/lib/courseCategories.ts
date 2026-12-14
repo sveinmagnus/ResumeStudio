@@ -21,7 +21,7 @@
  * isn't localized, and CLAUDE.md §12).
  */
 
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 // NOTE: `value` is the opaque key stored on the item — never change an
 // existing value or that item silently loses its category. Labels are free to
@@ -70,7 +70,7 @@ const LABELS: Record<string, string> = Object.fromEntries(
  * Via `lookup`, not `LABELS[value]`: the key comes from stored resume JSON, so
  * `'toString'` would otherwise return the INHERITED function — truthy, so the
  * `|| ''` fallback never fires — and the card subtitle that interpolates this
- * would print `function toString() { [native code] }`. See lib/lookup.ts.
+ * would print `function toString() { [native code] }`. See shared/lookup.ts.
  */
 export function courseCategoryLabel(value: string | null | undefined): string {
   return value == null ? '' : lookup(LABELS, value, '')

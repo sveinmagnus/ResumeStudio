@@ -21,7 +21,7 @@ import { buildPdfDocDefinition } from '../src/lib/pdfExporter'
 import { exportDocx } from '../src/lib/exporter'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
 import { emptyStore, makeResume, makeCourse, makeView } from './fixtures'
-import type { ResumeStore, ResumeView, SectionStyle } from '../src/types'
+import type { ResumeStore, ResumeView, SectionStyle } from '../shared/types'
 
 /** Dates first with a stop after them, then the course name and programme. */
 const DATES_TAB = [

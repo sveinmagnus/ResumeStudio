@@ -27,13 +27,13 @@
 
 import type {
   ResumeStore, ResumeView, ViewSection, SectionDetail, SectionStyle, SortMode,
-} from '../types'
+} from '../../shared/types'
 import type { SectionDef } from './sections'
 import { SECTIONS } from './sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from './sectionSort'
 import { applyViewOrder, supportsViewOrder, VIEW_ORDER } from './viewOrder'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from './countries'
 
 // ─── Which sections can appear in a view ─────────────────────────────────────

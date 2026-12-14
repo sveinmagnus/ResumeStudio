@@ -9,7 +9,7 @@
  */
 import { bcp47, resolve } from './locales'
 import { isMultinational, isNoCountry } from './countries'
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 
 type Rec = Record<string, unknown>
 

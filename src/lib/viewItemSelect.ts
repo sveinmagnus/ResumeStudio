@@ -21,7 +21,7 @@
  * selection inherits it rather than inventing a second, contradictory rule.
  */
 
-import type { Role } from '../types'
+import type { Role } from '../../shared/types'
 import { resolve } from './locales'
 import { POSITION_TYPES, positionTypeLabel } from './positionTypes'
 import { PUBLICATION_TYPES, publicationTypeLabel } from './publicationTypes'

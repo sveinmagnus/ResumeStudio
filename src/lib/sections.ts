@@ -1,4 +1,4 @@
-import type { SectionKey, LocalizedString } from '../types'
+import type { SectionKey, LocalizedString } from '../../shared/types'
 
 export interface SectionDef {
   key: string

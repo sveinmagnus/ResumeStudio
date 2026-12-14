@@ -3,7 +3,7 @@ import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, close
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
-import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../types'
+import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../shared/types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
   type PartDef, type PartLayout, type PartRole,

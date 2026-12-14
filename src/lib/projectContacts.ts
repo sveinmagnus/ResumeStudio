@@ -8,7 +8,7 @@
  * primary (the first flagged), so an export never prints two.
  */
 
-import type { LocalizedString, ProjectContact } from '../types'
+import type { LocalizedString, ProjectContact } from '../../shared/types'
 import { resolve } from './locales'
 import { xs } from './exportStrings'
 import { uuidv4 } from './uuid'

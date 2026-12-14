@@ -22,10 +22,10 @@
  *    advice about content that never ships is noise.
  */
 
-import type { ResumeStore, LocalizedString, YearMonth } from '../types'
+import type { ResumeStore, LocalizedString, YearMonth } from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
-import { CV_SECTIONS, fieldsOf, itemsOf } from './cvFields'
+import { CV_SECTIONS, fieldsOf, itemsOf } from '../../shared/cvFields'
 import { sectionLabel } from './sections'
 
 /** Cap per field, so one enormous description can't crowd out the whole CV. */

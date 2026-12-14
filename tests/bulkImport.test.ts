@@ -6,7 +6,7 @@ import {
   type BulkSectionSpec, type BulkFileV1,
 } from '../src/lib/bulkImport'
 import { emptyStore, makeResume, makeProject, makeCourse, makeSkill, makeRole, makeWork } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 /** A store with a resume attached — mappers read `resume.id`. */
 function storeWithResume(over: Partial<ResumeStore> = {}): ResumeStore {

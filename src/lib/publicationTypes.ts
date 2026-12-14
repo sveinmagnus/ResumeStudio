@@ -1,4 +1,4 @@
-import type { LocalizedString, Publication } from '../types'
+import type { LocalizedString, Publication } from '../../shared/types'
 import { resolve } from './locales'
 
 export type PublicationType = Publication['publication_type']

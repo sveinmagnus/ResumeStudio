@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { emptyStore, makeProject } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 import {
   selectRun, unresolved, unseenRuns, hasRunning, useAdvisors, advisorSection,
   fieldScope, parseFieldScope, FIELD_ADVISORS,

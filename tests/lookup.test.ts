@@ -13,7 +13,7 @@
  * worth nothing if a render path still indexes its map directly.
  */
 import { describe, it, expect } from 'vitest'
-import { lookup } from '../src/lib/lookup'
+import { lookup } from '../shared/lookup'
 import { presentLabel, fmtDate, localeName } from '../src/lib/locales'
 import { fmtYears } from '../src/lib/exportStrings'
 import { dividerSpec, deriveTokens, bulletGlyph, DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
@@ -22,7 +22,7 @@ import { sectionIconSvg } from '../src/lib/sectionIcon'
 import { renderKeyFor } from '../src/lib/viewSectionPlan'
 import { extrasFor } from '../src/lib/sectionExtras'
 import { availableSortModes } from '../src/lib/sectionSort'
-import type { ViewStyle } from '../src/types'
+import type { ViewStyle } from '../shared/types'
 
 /** The inherited names a crafted import can name for free. */
 const INHERITED = [

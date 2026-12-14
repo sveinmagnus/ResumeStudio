@@ -16,7 +16,7 @@
  * replaces it when it lands.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { ResumeStore, ResumeView } from '../../../types'
+import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewHtml } from '../../../lib/viewFilter'
 import { NO_FIT, sameFit, type SpillFit } from '../../../lib/pageBreaks'
 import type { GlobalFonts } from '../../../lib/fonts'

@@ -15,7 +15,7 @@
  * language for item labels; the scan itself covers every locale present.
  */
 
-import type { LocalizedString, ResumeStore } from '../types'
+import type { LocalizedString, ResumeStore } from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
 
@@ -320,7 +320,7 @@ export function redundancyReport(
     // Normalised a/b order, so the same pair always reads the same way round.
     const [a, b] = hit.a.itemKey <= hit.b.itemKey ? [hit.a, hit.b] : [hit.b, hit.a]
     // Keys are `dup:`-prefixed, so indexing can never hit an inherited
-    // Object.prototype member (the lib/lookup.ts hazard) — same as freshness.ts.
+    // Object.prototype member (the shared/lookup.ts hazard) — same as freshness.ts.
     const until = dismissals[dismissKey]
     const t = until ? Date.parse(until) : NaN
     if (!Number.isNaN(t) && t > nowMs) {

@@ -34,6 +34,8 @@
  * (settings.ts → applyToEnv). Output is a review-required draft.
  */
 
+import { REASONING_TAGS, stripReasoning } from '../shared/llmReply.js'
+
 export type LlmProvider =
   | 'off' | 'ollama' | 'openai' | 'compat' | 'anthropic' | 'gemini' | 'mistral'
 
@@ -419,31 +421,7 @@ async function upstreamError(res: Response): Promise<LlmError> {
 
 const UNREACHABLE = 'The AI model is unreachable (is it running / the URL correct?)'
 
-/**
- * The wrappers a REASONING model puts its deliberation in. Mirror of
- * `src/lib/llmAssist.ts → REASONING_TAGS`; `tests/reasoningReply.test.ts`
- * cross-checks the two so they cannot drift, the same arrangement as
- * `server/skillKey.ts`.
- */
-export const REASONING_TAGS = ['thought', 'think', 'reasoning', 'thinking', 'scratchpad'] as const
-
-/**
- * Strip a reasoning model's thinking, leaving the answer.
- *
- * Done HERE, at the wire boundary, so every caller benefits: `summarize.ts`
- * takes the first line of the reply and would otherwise put "<thought>*  Role:
- * …" in a CV field, and the assists' JSON extraction would hunt for brackets
- * inside the deliberation. An unterminated block counts too — a reply cut off
- * mid-thought is all thinking and no answer.
- */
-export function stripReasoning(text: string): string {
-  let s = text
-  for (const tag of REASONING_TAGS) {
-    s = s.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'gi'), '')
-    s = s.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*$`, 'i'), '')
-  }
-  return s.trim()
-}
+export { REASONING_TAGS, stripReasoning }
 
 /**
  * What came back once the thinking is removed — or a precise error saying why

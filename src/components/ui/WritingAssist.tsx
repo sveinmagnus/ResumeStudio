@@ -40,7 +40,7 @@ import {
 import { itemFacts } from '../../lib/cvDigest'
 import { sectionLabel } from '../../lib/sections'
 import { richToPlain, hasRichFormatting, plainToRichHtml } from '../../lib/richText'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 
 interface Props {
   /** Section key, e.g. 'projects' — used for the identity facts and wording. */

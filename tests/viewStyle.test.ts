@@ -8,7 +8,7 @@ import {
   normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator, normalizeHeadingSeparator, normalizeHiddenSlots,
 } from '../src/lib/viewStyle'
 import { PARA_GAP_LINES } from '../src/lib/richText'
-import type { ViewStyle } from '../src/types'
+import type { ViewStyle } from '../shared/types'
 import type { ResolvedSectionStyle } from '../src/lib/viewStyle'
 
 // ─── Item bullets (resolve + glyph) ──────────────────────────────────────────

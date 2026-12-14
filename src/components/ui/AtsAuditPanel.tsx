@@ -23,7 +23,7 @@ import {
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
 } from '../../lib/atsAudit'
 import { buildViewText } from '../../lib/viewText'
-import type { ResumeView } from '../../types'
+import type { ResumeView } from '../../../shared/types'
 
 const STATUS_ICON: Record<TermStatus, React.ReactNode> = {
   present: <Check size={12} />,

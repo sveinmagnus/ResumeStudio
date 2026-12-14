@@ -16,7 +16,7 @@ import {
 } from '../src/lib/viewSectionPlan'
 import { SECTIONS } from '../src/lib/sections'
 import { emptyStore, makeProject, makeView, makeSkill, makeSkillCategory } from './fixtures'
-import type { ResumeView, ViewSection } from '../src/types'
+import type { ResumeView, ViewSection } from '../shared/types'
 
 const view = (over: Partial<ResumeView> = {}): ResumeView =>
   makeView({ sections: buildViewSections(), ...over })

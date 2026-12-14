@@ -15,8 +15,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { publishToInstanceRegistry } from '../src/lib/registryPublish'
 import { api, ConflictError } from '../src/lib/api'
 import { registryKey } from '../src/lib/registrySync'
-import { emptyStore, makeSkill } from './fixtures'
-import type { RegistryEntry, ResumeStore } from '../src/types'
+import { emptyStore, makeSkill, makeResumeMeta } from './fixtures'
+import type { RegistryEntry, ResumeStore } from '../shared/types'
 
 function storeWithSkill(name: string): ResumeStore {
   return { ...emptyStore(), skills: [makeSkill({ name: { en: name } })] }
@@ -100,10 +100,7 @@ describe('publishToInstanceRegistry', () => {
     vi.spyOn(api, 'saveResume')
       .mockRejectedValueOnce(new ConflictError({
         data: emptyStore(),
-        meta: {
-          id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
-          saved_at: 'x', created_at: 'x', version: 9,
-        },
+        meta: makeResumeMeta({ saved_at: 'x', created_at: 'x', version: 9 }),
       }))
       .mockResolvedValue({ saved_at: 'x', version: 2 })
 

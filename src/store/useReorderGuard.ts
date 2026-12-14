@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useStore } from './useStore'
 import { SORT_LABELS } from '../lib/sectionSort'
 import { confirmDialog } from '../components/ui/ConfirmDialog'
-import type { SectionKey } from '../types'
+import type { SectionKey } from '../../shared/types'
 
 type ArraySection = SectionKey
 

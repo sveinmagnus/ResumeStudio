@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildCareerTimeline, monthsToLabel } from '../src/lib/careerTimeline'
 import { emptyStore, makeWork, makeProject, makeEducation, makeProjectIndustry } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 const NOW = new Date('2026-06-15T00:00:00Z') // → nowMonths = 2026*12 + 6
 const opts = { now: NOW }

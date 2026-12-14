@@ -10,7 +10,7 @@ import {
   InvalidSkillExtractError, SKILL_EXTRACT_SCHEMA,
 } from '../src/lib/skillExtract'
 import { makeProject, makeSkill } from './fixtures'
-import type { Project, Skill } from '../src/types'
+import type { Project, Skill } from '../shared/types'
 
 const reg: Skill[] = [
   makeSkill({ id: 's-react', name: { en: 'React' } }),

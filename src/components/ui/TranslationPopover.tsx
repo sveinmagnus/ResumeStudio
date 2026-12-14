@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { DualField } from './DualField'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 
 export function TranslationPopover({
   title, fieldLabel, value, footnote, onClose, onChange,

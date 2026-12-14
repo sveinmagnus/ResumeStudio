@@ -23,9 +23,9 @@
  */
 
 import { uuidv4 } from './uuid'
-import type { KeyCompetency, LocalizedString, ResumeStore } from '../types'
+import type { KeyCompetency, LocalizedString, ResumeStore } from '../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
-import { isAdvisorSection, itemsOf } from './cvFields'
+import { isAdvisorSection, itemsOf } from '../../shared/cvFields'
 
 export const MINING_SCHEMA = 'resumestudio-achievements/v1'
 

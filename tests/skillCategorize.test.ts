@@ -6,7 +6,7 @@ import {
 } from '../src/lib/skillCategorize'
 import { emptyStore, makeSkill, makeSkillCategory, makeResume } from './fixtures'
 import type { SkillDomains, SkillRelations } from '../src/lib/skillTaxonomy'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('effectiveSkillCategory', () => {
   it('resolves category_id through the name index', () => {

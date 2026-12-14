@@ -25,7 +25,7 @@
  * Advisory only. This reports; it never edits the user's prose.
  */
 
-import type { ResumeStore, ResumeView, LocalizedString } from '../types'
+import type { ResumeStore, ResumeView, LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 import { buildViewText } from './viewText'
 

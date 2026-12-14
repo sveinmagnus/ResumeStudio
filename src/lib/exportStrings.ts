@@ -20,9 +20,9 @@
  * Every LOCALE_LABELS code is translated for every key — tests pin it.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { resolve, bcp47, presentLabel } from './locales'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 export type ExportStringKey =
   | 'matrix_skill'

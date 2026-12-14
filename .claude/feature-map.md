@@ -37,8 +37,8 @@ prescriptive.
   `canonical_id?` on each registry entry (the split: shared identity is the
   name; per-person facts proficiency/highlight/ordering stay on the resume).
   Pieces: server `registry_entries` table + CRUD + `promoteFromResumes`
-  (`server/registryDb.ts`, `/api/registry`, `server/skillKey.ts` mirrors the
-  client key); pure `lib/registrySync.ts` (`overlayCanonicalNames` — canonical
+  (`server/registryDb.ts`, `/api/registry`, `shared/skillKey.ts` is the
+  key both sides intern on); pure `lib/registrySync.ts` (`overlayCanonicalNames` — canonical
   name wins at load; `planPublish`/`applyCanonicalLinks`); `lib/registryPublish.ts`
   (the picker "Share…" orchestrator — create canonical + link + save, cross-
   resume dedup via a growing registry); `reconcileRegistry` store action (boot
@@ -228,7 +228,7 @@ prescriptive.
   server (which also grants the bigger budget: 240 k prompt chars / 16 k output
   tokens / 180 s). Declared rather than detected — a small model answers a
   whole-CV review fluently and wrongly rather than failing, and no model name
-  reliably reports capability. Shared vocabulary: `lib/cvFields.ts` (which
+  reliably reports capability. Shared vocabulary: `shared/cvFields.ts` (which
   fields are prose and therefore rewritable), `lib/cvDigest.ts` (the one way a
   CV is rendered into a prompt; the bilingual variant reads RAW locale slots so
   the fallback chain can't hide the gap it's looking for),
@@ -852,7 +852,7 @@ both directions, and both halves are now enforced by a suite:
   set of targets whose output moved, so a purely visual choice leaking into the
   ATS text fails as loudly as a missing one.
 
-**Also in 1.0.x:** a **map lookup keyed on DATA goes through `lib/lookup.ts`**
+**Also in 1.0.x:** a **map lookup keyed on DATA goes through `shared/lookup.ts`**
 (`MAP[key] ?? fallback` was the idiom in 21 places, and an inherited
 `toString`/`constructor` key is neither null nor undefined — both failure
 shapes were live: a function body interpolated into an exported date, and a

@@ -17,7 +17,7 @@
  * auto-save + undo systems pick it up).
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
 
 export type RegistryKind = 'skills' | 'roles' | 'industries'
 

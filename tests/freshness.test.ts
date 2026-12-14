@@ -4,7 +4,7 @@ import {
   snoozeUntil, certWarningKey, staleWarningKey, consentWarningKey,
 } from '../src/lib/freshness'
 import { emptyStore, makeCertification, makeProject, makeWork, makeResume, makeReference } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 // Fixed "now" so the relative checks are deterministic.
 const NOW = new Date('2026-06-15T00:00:00Z')

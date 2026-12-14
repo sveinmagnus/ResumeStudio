@@ -19,7 +19,7 @@
  * its localized generic label; a handle names no site.
  */
 
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /**
  * Registrable-domain → proper name, for names the fallback can't derive.

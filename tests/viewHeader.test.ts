@@ -7,7 +7,7 @@ import {
 } from '../src/lib/viewHeader'
 import { LOCALE_CODES } from '../src/lib/locales'
 import { emptyStore, makeResume, makeSpokenLanguage } from './fixtures'
-import type { ViewHeaderConfig, ViewFooterConfig, HeaderField, SpokenLanguage } from '../src/types'
+import type { ViewHeaderConfig, ViewFooterConfig, HeaderField, SpokenLanguage } from '../shared/types'
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
 

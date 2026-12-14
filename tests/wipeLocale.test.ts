@@ -6,7 +6,7 @@ import {
   makePublication, makeAward, makeReference, makeSpokenLanguage, makeView,
   makeResume, makeKeyCompetency, makeRecommendation, makeCourse, makeCertification,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('wipeLocale', () => {
   it('drops the locale from resume.supported_locales and updates updated_at', () => {

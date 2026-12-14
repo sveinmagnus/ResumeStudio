@@ -30,7 +30,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 import {
   emptyStore, makeResume, makeProject, makeView, makeCertification, makeEducation,
 } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 // ─── The document under test ────────────────────────────────────────────────
 

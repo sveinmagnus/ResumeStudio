@@ -15,7 +15,7 @@ import { importFromEuropassXml, isEuropassXml } from '../src/lib/importerEuropas
 import { emptyStore, makeResume, makeWork, makeView, makeSpokenLanguage,
 } from './fixtures'
 import { buildViewSections } from '../src/lib/viewFilter'
-import type { Education, ResumeStore, SpokenLanguage } from '../src/types'
+import type { Education, ResumeStore, SpokenLanguage } from '../shared/types'
 
 function makeEducation(over: Partial<Education> = {}): Education {
   return {

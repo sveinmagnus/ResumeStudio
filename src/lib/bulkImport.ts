@@ -37,7 +37,7 @@ import type {
   Project, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
   Course, Certification, Presentation, Publication, HonorAward,
   Recommendation, Reference, KeyQualification, KeyCompetency,
-} from '../types'
+} from '../../shared/types'
 import { localeName } from './locales'
 import {
   isPlainObject, str, strOrNull, norm, toNames, toYearMonth, checkDate,

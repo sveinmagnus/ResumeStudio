@@ -8,7 +8,7 @@ import { ProjectsEditor } from '../../src/components/editor/ProjectsEditor'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeProject, makeRole, makeSkill, makeIndustry } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import type { ResumeStore } from '../../shared/types'
 
 function seed(data: ResumeStore = emptyStore()) {
   useStore.setState({

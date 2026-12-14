@@ -17,7 +17,7 @@
  * reviewed file rather than drifting between two parallel switch statements.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { publicationTypeLabel } from './publicationTypes'
 import { positionTypeLabel } from './positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from './locales'

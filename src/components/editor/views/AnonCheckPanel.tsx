@@ -18,7 +18,7 @@ import { extractJson } from '../../../lib/llmAssist'
 import {
   findKnownLeaks, buildAnonCheckPrompt, validateAnonCheck, modelFindings, type AnonFinding,
 } from '../../../lib/anonCheck'
-import type { ResumeView } from '../../../types'
+import type { ResumeView } from '../../../../shared/types'
 
 export function AnonCheckPanel({ view, locale }: { view: ResumeView; locale: string }) {
   const data = useStore((s) => s.data)

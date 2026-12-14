@@ -233,7 +233,7 @@ export function computeCropRect(
 
 // ─── Profile-image shape masking (browser only) ───────────────────────────────
 
-import type { ProfileImageShape } from '../types'
+import type { ProfileImageShape } from '../../shared/types'
 
 /**
  * Apply a shape mask to a square base64 PNG/JPEG data URL, returning a new

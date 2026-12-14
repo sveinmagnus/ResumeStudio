@@ -13,7 +13,7 @@
  * category toggles for this section, shared with the Skills Showcase).
  */
 
-import type { ResumeStore, ResumeView, YearMonth } from '../types'
+import type { ResumeStore, ResumeView, YearMonth } from '../../shared/types'
 import { resolve, fmtDate, type DateFormat } from './locales'
 import { xs } from './exportStrings'
 import { skillExperience } from './experience'

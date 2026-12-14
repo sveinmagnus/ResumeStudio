@@ -19,7 +19,7 @@ import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from './exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
-} from '../types'
+} from '../../shared/types'
 import {
   fontById, resolveFontId, CATALOG_DEFAULT_FONTS,
   DEFAULT_HEADING_FONT, DEFAULT_BODY_FONT,
@@ -27,7 +27,7 @@ import {
 } from './fonts'
 import { PARA_GAP_LINES, paraGapEm } from './richText'
 import { normalizeExtras, NO_EXTRAS } from './sectionExtras'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 import { resolveParts, type PartLayout } from './itemParts'
 import { DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 

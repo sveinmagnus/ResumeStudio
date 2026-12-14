@@ -16,6 +16,8 @@ import {
 import { createAgentTokenStore, type AgentTokenStore } from './agentTokens.js'
 import { createAgentStore, type AgentStore } from './agentStore.js'
 import { createOAuthStore, type OAuthStore } from './oauthStore.js'
+import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary } from '../shared/contracts.js'
+export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
 // See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
 // CJS bundle, so guard against fileURLToPath(""). DATA_DIR is only consulted
@@ -37,9 +39,6 @@ export const MAX_SNAPSHOTS = 50
  * human snapshot.
  */
 export const MAX_AGENT_SNAPSHOTS = 20
-
-/** Who wrote a snapshot: a person's save, or an agent's (`server/mcp`). */
-export type SnapshotSource = 'human' | 'agent'
 
 /**
  * The viewer for work no request initiated: the backup scheduler, the folder
@@ -84,43 +83,6 @@ function stripSnapshotImages(data: unknown): unknown {
     })
   }
   return d
-}
-
-export interface ResumeMeta {
-  id: string
-  name: string
-  primary_locale: string
-  secondary_locale: string | null
-  saved_at: string
-  created_at: string
-  /** Optimistic-concurrency token. Starts at 1, bumps by 1 on every save. */
-  version: number
-  /** Who last saved (named-token attribution, F10). Null = anonymous token / never saved. */
-  saved_by: string | null
-  /**
-   * The account that created it. Null for a service credential, the desktop
-   * build, and rows that predate accounts — all of which read as owner-only
-   * (`server/access.ts`).
-   */
-  owner_id: string | null
-  /** Who else may read it. See `server/access.ts`. */
-  visibility: Visibility
-  /**
-   * Whether external AI agents (MCP) may touch this resume at all. Set by its
-   * owner; an agent can neither see nor change it. A blocked resume answers an
-   * agent exactly as a nonexistent one does.
-   */
-  agents: 'allowed' | 'blocked'
-  /**
-   * The person's email as the CV's header states it (`data.resume.email`),
-   * surfaced into the LIST so the client can derive each resume's readable
-   * URL (`lib/resumeSlug.ts`) and check it for collisions without fetching
-   * every full document. Read via json_extract, never stored twice — a copy
-   * would drift the first time the header was edited. Null when the header
-   * has none. No new read surface: anyone who can see the row can read the
-   * document it is extracted from.
-   */
-  email: string | null
 }
 
 export interface ResumeFull {
@@ -168,14 +130,6 @@ export interface ResumeBackupEntry {
   owner_id?: string | null
 }
 
-/** Outcome of a `restoreResumes` merge — one count per disposition. */
-export interface RestoreSummary {
-  inserted: number
-  updated: number
-  skipped: number
-  deleted: number
-}
-
 export interface RestoreOptions {
   /**
    * 'merge' (default): union of local + incoming, newest `saved_at` wins per
@@ -197,16 +151,6 @@ export type SaveResult =
   | { status: 'saved'; saved_at: string; version: number }
   | { status: 'conflict'; current: ResumeFull }
   | { status: 'not-found' }
-
-export interface SnapshotMeta {
-  id: number
-  saved_at: string
-  size: number
-  /** Who made this save (named-token attribution, F10). */
-  saved_by: string | null
-  /** 'agent' for a save an external agent made; pruned under its own cap. */
-  source: SnapshotSource
-}
 
 /** Per-resume payload weight — the A4 "measure first" readout. */
 export interface ResumeStorageStats {
@@ -234,11 +178,6 @@ export interface CreateResumeInput {
   secondary_locale?: string | null
 }
 
-export interface LocaleUpdate {
-  primary_locale: string
-  secondary_locale: string | null
-}
-
 /**
  * Storage, scoped.
  *
@@ -246,7 +185,7 @@ export interface LocaleUpdate {
  * required rather than optional on purpose: a missed scope is a silent
  * cross-user data leak, so forgetting one has to be a compile error rather than
  * a runtime surprise. Same discipline as `mutate()` in the client store and
- * `src/lib/lookup.ts` for map reads — put the safe path where the unsafe one
+ * `shared/lookup.ts` for map reads — put the safe path where the unsafe one
  * used to be.
  *
  * The rules themselves live in `server/access.ts` and are not restated here.

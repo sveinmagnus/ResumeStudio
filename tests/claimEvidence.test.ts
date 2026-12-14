@@ -10,7 +10,7 @@ import {
   emptyStore, makeSkill, makeRole, makeProject, makeProjectSkill,
   makeWork, makeKQ, makeKeyCompetency, makePosition,
 } from './fixtures'
-import type { LocalizedString, ResumeStore } from '../src/types'
+import type { LocalizedString, ResumeStore } from '../shared/types'
 
 // Fixed "now" so open-ended ranges and snooze checks are deterministic.
 const NOW = new Date('2026-06-15T00:00:00Z')

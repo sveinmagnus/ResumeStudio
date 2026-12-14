@@ -15,7 +15,7 @@
  * stored value back to its option so the dropdown re-selects it on reload.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 
 export interface RelationshipOption {
   /** Stable identifier — persisted nowhere; used only for the <option> value. */

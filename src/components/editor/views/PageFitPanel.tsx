@@ -15,7 +15,7 @@ import { extractJson } from '../../../lib/llmAssist'
 import {
   buildPageFitPrompt, validatePageFit, applyCuts, type FitSuggestion,
 } from '../../../lib/pageFit'
-import type { ResumeView } from '../../../types'
+import type { ResumeView } from '../../../../shared/types'
 
 interface Props {
   view: ResumeView

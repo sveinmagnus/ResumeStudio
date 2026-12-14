@@ -27,7 +27,7 @@ import {
   emptyStore, makeResume, makeProject, makeSkill, makeRole, makeIndustry, makeReference,
   makeCertification, makeWork, makePublication, makeSkillCategory, makeView,
 } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import type { ResumeStore } from '../../shared/types'
 
 expect.extend(toHaveNoViolations)
 

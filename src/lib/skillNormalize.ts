@@ -18,7 +18,7 @@
  * carry intentional existing names that must round-trip unchanged.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
 
 /** Build a lowercased-name → canonical-spelling lookup from the slim taxonomy list. */
 export function buildCanonicalMap(taxonomy: string[]): Map<string, string> {

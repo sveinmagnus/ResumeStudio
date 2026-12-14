@@ -18,7 +18,7 @@ import { useDialog } from '../ui/useDialog'
 import { X, Trash2, ChevronUp, ChevronDown, Pencil } from 'lucide-react'
 import { resolve } from '../../lib/locales'
 import { TranslationPopover } from '../ui/TranslationPopover'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 
 const UNCATEGORIZED = '__uncategorized__'
 /** Droppable-id prefix for the floating quick-select panel (kept distinct from

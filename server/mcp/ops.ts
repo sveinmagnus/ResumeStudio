@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
 import { itemSpecOf } from './itemSpecs.js'
 import { rev, storedText, itemLabel, MAX_LINE } from './digest.js'
-import { sameValue, type Patch, type LocalizedString } from './patches.js'
+import { sameValue, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
 

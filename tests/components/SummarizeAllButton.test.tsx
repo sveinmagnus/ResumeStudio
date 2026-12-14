@@ -12,7 +12,7 @@ import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeResume, makeCourse, makeRecommendation } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import type { ResumeStore } from '../../shared/types'
 
 /** Seed the store with courses and set the visible language columns. */
 function seed(courses: ResumeStore['courses'], secondary: string | null = null) {

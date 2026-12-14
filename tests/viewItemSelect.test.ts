@@ -4,7 +4,7 @@ import {
   typeGroups, hasTypeFacet, itemsMatchingTypeFilter, typeFilterKey,
   type SelectableItem, type FacetGroupSet,
 } from '../src/lib/viewItemSelect'
-import type { Role } from '../src/types'
+import type { Role } from '../shared/types'
 import { makeRole } from './fixtures'
 
 const pos = (id: string, position_type?: string | null): SelectableItem => ({ id, position_type })

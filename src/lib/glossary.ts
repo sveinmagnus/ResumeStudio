@@ -36,8 +36,8 @@
  * that the ordinary local model can honour it. This is NOT a high-end feature.
  */
 
-import type { LocalizedString, ResumeStore } from '../types'
-import { CV_FIELDS, fieldsOf, itemsOf } from './cvFields'
+import type { LocalizedString, ResumeStore } from '../../shared/types'
+import { CV_FIELDS, fieldsOf, itemsOf } from '../../shared/cvFields'
 import { richToPlain } from './richText'
 
 /** One term pair: how `source` is written in the target language. */

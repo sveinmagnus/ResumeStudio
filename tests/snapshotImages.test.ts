@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { reattachImages } from '../src/lib/snapshotImages'
 import { emptyStore, makeResume, makeView } from './fixtures'
-import type { Resume, ResumeStore } from '../src/types'
+import type { Resume, ResumeStore } from '../shared/types'
 
 // Simulate the server-side strip: the snapshot arrives with the image keys
 // ABSENT (deleted before storage), not set to null.

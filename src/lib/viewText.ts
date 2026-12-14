@@ -11,7 +11,7 @@
  * escaping applies. Do not repurpose these strings into an HTML context.
  */
 
-import type { ResumeStore, ResumeView, FullLayout } from '../types'
+import type { ResumeStore, ResumeView, FullLayout } from '../../shared/types'
 import { localizedSectionHeading } from './sections'
 import { applyView, viewProfileTagLine } from './viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from './viewSectionPlan'

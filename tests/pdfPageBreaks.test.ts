@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import { fitPdfLayout, buildPdfDocDefinition } from '../src/lib/pdfExporter'
 import { emptyStore, makeResume, makeProject, makeEducation, makeView } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 function store(projects: number): ResumeStore {
   const s = { ...emptyStore(), resume: makeResume({ full_name: 'Ada Lovelace' }) }

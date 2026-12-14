@@ -5,7 +5,7 @@ import { emptyStore, makeProject, makeProjectSkill, makeSkill, makeSkillCategory
 import { xs } from '../src/lib/exportStrings'
 import { fmtDate } from '../src/lib/locales'
 import type { SkillMatrixRow } from '../src/lib/skillMatrix'
-import type { ProjectSkill, ResumeStore } from '../src/types'
+import type { ProjectSkill, ResumeStore } from '../shared/types'
 
 const ps = (skill_id: string, duration = 0): ProjectSkill => ({
   id: `ps-${skill_id}-${Math.random()}`, skill_id, name: {},

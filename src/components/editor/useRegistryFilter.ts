@@ -10,7 +10,7 @@
 import { useMemo, useRef } from 'react'
 import { useStore } from '../../store/useStore'
 import { useStableExpanded } from '../../store/useStableExpanded'
-import type { LocalizedString, ResumeStore } from '../../types'
+import type { LocalizedString, ResumeStore } from '../../../shared/types'
 
 /** The registry sections this hook serves. */
 type RegistrySection = 'skills' | 'roles' | 'industries'

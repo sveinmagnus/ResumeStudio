@@ -23,7 +23,7 @@
  * field set as completeness (`collectTrackedFields`), so both stay in sync.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { richToPlain } from './richText'
 import { collectTrackedFields, type MissingField } from './completeness'
 

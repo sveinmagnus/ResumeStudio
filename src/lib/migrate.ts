@@ -15,7 +15,7 @@
 import type {
   ResumeStore, LocalizedString, ProjectRole, ProjectIndustry, KeyCompetency, KeyPoint,
   WorkExperience, Industry, Project, Skill, SkillCategory, ViewStyle, Course, Presentation, YearMonth,
-} from '../types'
+} from '../../shared/types'
 import { uuidv4 } from './uuid'
 
 // ─── Shape versioning ─────────────────────────────────────────────────────────

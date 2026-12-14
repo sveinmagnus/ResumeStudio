@@ -22,7 +22,7 @@ import type {
   Position, Presentation, HonorAward, Publication, Reference, Skill, Role,
   Industry, SkillCategory, KeyPoint, ProjectRole, ProjectIndustry, ProjectSkill, ResumeView,
   CoverLetter,
-} from '../types'
+} from '../../shared/types'
 
 export function wipeLocale(store: ResumeStore, locale: string): ResumeStore {
   const ls = (v: LocalizedString | undefined): LocalizedString => {

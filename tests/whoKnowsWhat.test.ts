@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildWhoKnowsWhat } from '../src/lib/whoKnowsWhat'
 import { emptyStore, makeResume, makeSkill } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 /** A resume input: id + name + a store carrying the given skills. */
 function person(id: string, fullName: string, skills: ResumeStore['skills']): { id: string; name: string; data: ResumeStore } {

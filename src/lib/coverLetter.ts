@@ -8,10 +8,10 @@
  * A cover letter is its own entity that REFERENCES a Resume View (the CV it
  * accompanies). Its letterhead is the resume's own identity + contact, and when
  * a view is referenced its fonts are reused so letter and CV read as one
- * submission. See `types/index.ts → CoverLetter`.
+ * submission. See `shared/types.ts → CoverLetter`.
  */
 
-import type { CoverLetter, ResumeStore, ResumeView } from '../types'
+import type { CoverLetter, ResumeStore, ResumeView } from '../../shared/types'
 import { resolve, bcp47 } from './locales'
 import { buildTailorCatalog } from './viewTailor'
 import { applyView } from './viewFilter'

@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useStore } from './useStore'
-import type { ResumeStore, SectionKey } from '../types'
+import type { ResumeStore, SectionKey } from '../../shared/types'
 
 type ArraySection = SectionKey
 type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T : never

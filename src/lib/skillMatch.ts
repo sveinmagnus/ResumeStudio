@@ -20,27 +20,16 @@
  * the first hit, or null.
  */
 
+import { normalizeKey } from '../../shared/skillKey'
+
 /** Tokens that carry no domain signal — dropped before token/semantic matching. */
 const STOP = new Set([
   'and', 'or', 'the', 'of', 'for', 'to', 'in', 'on', 'with', 'a', 'an', 'at',
   'by', 'as', 'is', 'be', 'using', 'based', 'via', 'from', 'into', 'per',
 ])
 
-/**
- * Normalize a name to a match key: lowercase, strip diacritics, punctuation →
- * space, and drop pure-numeric / version tokens ("18", "v2.0"). Keeps stopwords
- * (exact keys stay faithful); tokenize() drops them for the token/semantic tiers.
- */
-export function normalizeKey(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFKD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t && !/^\d+$/.test(t) && !/^v\d[\d.]*$/.test(t))
-    .join(' ')
-}
+/** The match key, shared with the server: see shared/skillKey.ts. */
+export { normalizeKey }
 
 /** Significant tokens (normalized, stopwords + 1-char tokens removed). */
 export function tokenize(s: string): string[] {

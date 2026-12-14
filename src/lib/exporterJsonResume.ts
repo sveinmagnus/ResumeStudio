@@ -19,7 +19,7 @@
 
 import type {
   ResumeStore, ResumeView, Project, YearMonth,
-} from '../types'
+} from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
 import { applyView, viewProfileTagLine, defaultViewDetail } from './viewFilter'

@@ -1,4 +1,4 @@
-import type { KeyQualification } from '../types'
+import type { KeyQualification } from '../../shared/types'
 
 /**
  * Pure logic for the "By profile" competency view's drag-and-drop, where a

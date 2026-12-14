@@ -32,7 +32,7 @@ import {
   makeCertification, makePosition, makePresentation, makePublication, makeAward,
   makeRole, makeIndustry,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 // A real 1x1 PNG — valid bytes, so the exporter's image parser embeds it and
 // the archive gains a media part with its own content type and relationship.

@@ -17,7 +17,7 @@
  * a per-field operation log.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 
 const PREFIX = 'resumestudio:store-cache:v1:'
 const OLD_UNSCOPED_KEY = 'resumestudio:store-cache:v1'

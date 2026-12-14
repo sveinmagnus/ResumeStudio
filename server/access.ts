@@ -2,7 +2,7 @@
  * Who may see and change which resume. The ONE place that answers it.
  *
  * This is deliberately a tiny pure module rather than a WHERE clause repeated
- * across eleven query sites, for the same reason `src/lib/lookup.ts` exists: a
+ * across eleven query sites, for the same reason `shared/lookup.ts` exists: a
  * rule spread across eleven call sites is a rule that will eventually be
  * written ten times. Here it is written once, unit-tested against a table, and
  * the query layer asks rather than remembers.
@@ -27,6 +27,8 @@
  */
 
 import type { Viewer } from './accounts.js'
+import type { Visibility } from '../shared/contracts.js'
+export type { Visibility }
 
 /** The access-relevant columns of a resume row. */
 export interface OwnedRow {
@@ -37,8 +39,6 @@ export interface OwnedRow {
   /** 'blocked' = the resume's owner has refused external agents (per-resume opt-out). */
   agents?: string | null
 }
-
-export type Visibility = 'private' | 'instance'
 
 /** Anything not recognised reads as `private` — the safe direction. */
 export function normaliseVisibility(value: unknown): Visibility {

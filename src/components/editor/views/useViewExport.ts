@@ -9,7 +9,7 @@
  */
 import { spillBlocks, NO_FIT, type SpillFit } from '../../../lib/pageBreaks'
 import { useState } from 'react'
-import type { ResumeStore, ResumeView } from '../../../types'
+import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import type { GlobalFonts } from '../../../lib/fonts'
 import { buildViewText, buildViewMarkdown } from '../../../lib/viewText'
 import { exportEuropassXml } from '../../../lib/exporterEuropass'

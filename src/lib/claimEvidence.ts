@@ -15,7 +15,7 @@
  * deterministic under test.
  */
 
-import type { LocalizedString, ResumeStore } from '../types'
+import type { LocalizedString, ResumeStore } from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
 import { fmtYearsMonths, roleExperience, skillExperience } from './experience'
@@ -139,7 +139,7 @@ export function claimEvidenceReport(
   let checked = 0
 
   // Keys are `claim:`-prefixed, so indexing can never hit an inherited
-  // Object.prototype member (the lib/lookup.ts hazard) — same as freshness.ts.
+  // Object.prototype member (the shared/lookup.ts hazard) — same as freshness.ts.
   const snoozeExpiry = (key: string): string | null => {
     const until = dismissals[key]
     if (!until) return null

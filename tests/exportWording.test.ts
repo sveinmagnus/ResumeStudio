@@ -9,7 +9,7 @@ import { fmtRange, LOCALE_LABELS } from '../src/lib/locales'
 import { buildViewHtml } from '../src/lib/viewFilter'
 import { buildViewText } from '../src/lib/viewText'
 import { emptyStore, makeResume, makeProject, makeView } from './fixtures'
-import type { ResumeView } from '../src/types'
+import type { ResumeView } from '../shared/types'
 
 describe('teamText', () => {
   it('words the presets in the export language', () => {

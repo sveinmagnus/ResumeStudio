@@ -46,6 +46,7 @@ const SECTION = '## 3. Architecture map'
  * to this rule would force either noise in the map or an exception list here.
  */
 const COVERED = [
+  { root: 'shared', region: 'shared' },
   { root: 'src/lib', region: 'src' },
   { root: 'src/store', region: 'src' },
   { root: 'server/routes', region: 'server-routes' },
@@ -139,8 +140,8 @@ function deadPaths(block) {
     [...block.matchAll(/[A-Za-z0-9_.\-/]+\/[A-Za-z0-9_.-]+\.(?:ts|tsx|mjs|js|css|json|ya?ml)/g)]
       .map((m) => m[0]),
   )
-  // `src/` is elided through most of the map, so a bare `types/index.ts` is a
-  // legitimate way to write `src/types/index.ts`.
+  // `src/` is elided through most of the map, so a bare `lib/viewFilter.ts` is a
+  // legitimate way to write `src/lib/viewFilter.ts`.
   return [...written].filter((p) => !existsSync(p) && !existsSync(path.join('src', p)))
 }
 

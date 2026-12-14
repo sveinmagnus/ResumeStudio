@@ -13,7 +13,7 @@ import {
 } from '../src/lib/agentInbox'
 import type { Changeset, ChangesetEntry } from '../src/lib/agentApi'
 import { emptyStore, makeProject, makeView, makeCourse } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function store(): ResumeStore {
   const s = emptyStore()

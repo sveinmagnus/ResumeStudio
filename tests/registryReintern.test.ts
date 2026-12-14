@@ -4,7 +4,7 @@ import {
   remapCanonicalIds, reinternBackupLinks, type ReinternApi,
 } from '../src/lib/registryReintern'
 import { emptyStore, makeSkill, makeRole, makeSkillCategory } from './fixtures'
-import type { RegistryEntry, CanonicalSnapshot, ResumeStore } from '../src/types'
+import type { RegistryEntry, CanonicalSnapshot, ResumeStore } from '../shared/types'
 
 function entry(over: Partial<RegistryEntry> & Pick<RegistryEntry, 'id' | 'kind' | 'name' | 'key'>): RegistryEntry {
   return { extra: {}, version: 1, updated_at: '2026-01-01T00:00:00Z', ...over }

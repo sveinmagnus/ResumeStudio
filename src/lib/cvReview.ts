@@ -21,7 +21,7 @@
  * makes the output actionable.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { findingsResponseSpec } from './assistFindings'
 import { resolve } from './locales'

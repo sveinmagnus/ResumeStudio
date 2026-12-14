@@ -6,7 +6,7 @@ import {
   api, UnauthorizedError, NotFoundError, ServerError, ConflictError,
   isAbortError, forgetIdentity, canWriteResume, type MeInfo,
 } from '../src/lib/api'
-import { emptyStore, makeResume } from './fixtures'
+import { emptyStore, makeResume, makeResumeMeta } from './fixtures'
 import type { ResumeMeta } from '../src/lib/api'
 
 // ── Mock fetch at the boundary (testing skill §3) ─────────────────────────────
@@ -31,10 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const META: ResumeMeta = {
-  id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
-  saved_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z', version: 1,
-}
+const META: ResumeMeta = makeResumeMeta()
 
 // Pull the [url, init] of the Nth fetch call.
 function callArgs(n = 0): [string, RequestInit] {
@@ -1357,7 +1354,8 @@ describe('canWriteResume — the client copy of the write rule', () => {
   it('reads a server that reports no ownership at all as writable', () => {
     // Every pre-accounts server and the whole desktop build. Assuming the
     // opposite would lock the single-user case out of its own editor.
-    expect(canWriteResume(ownedMeta(), KARI_ME)).toBe(true)
+    const { owner_id: _omitted, ...preAccounts } = ownedMeta()
+    expect(canWriteResume(preAccounts as unknown as ResumeMeta, KARI_ME)).toBe(true)
     expect(canWriteResume(ownedMeta({ owner_id: 'u-ola' }), null)).toBe(true)
   })
 })

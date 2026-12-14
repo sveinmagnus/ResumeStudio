@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildCvDigest, buildBilingualDigest, itemLabel } from '../src/lib/cvDigest'
 import { emptyStore, makeProject, makeCourse } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 /**
  * The digest is the ONE way a CV is rendered into a prompt (CLAUDE.md §15), so an

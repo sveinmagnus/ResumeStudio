@@ -13,7 +13,7 @@
 
 import type {
   ResumeStore, Project, WorkExperience, Position,
-} from '../types'
+} from '../../shared/types'
 
 export interface SkillUsage {
   projects: Project[]

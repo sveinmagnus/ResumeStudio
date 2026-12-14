@@ -4,10 +4,11 @@ import type {
   SkillCategory, Position, Presentation, Publication, HonorAward,
   Reference, Resume, KeyCompetency, Recommendation, CoverLetter,
   ProjectSkill, ProjectRole, ProjectIndustry,
-} from '../src/types'
+} from '../shared/types'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../src/lib/viewHeader'
 import { CURRENT_SHAPE_VERSION } from '../src/lib/migrate'
+import type { ResumeMeta, SnapshotMeta } from '../shared/contracts'
 
 export function emptyStore(): ResumeStore {
   return {
@@ -417,4 +418,19 @@ export function makeView(over: Partial<ResumeView> = {}): ResumeView {
     updated_at: '2024-01-01T00:00:00Z',
     ...over,
   }
+}
+
+/** A resume list row as the server sends it — every field present. */
+export function makeResumeMeta(over: Partial<ResumeMeta> = {}): ResumeMeta {
+  return {
+    id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
+    saved_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z', version: 1,
+    saved_by: null, owner_id: null, visibility: 'private', agents: 'allowed', email: null,
+    ...over,
+  }
+}
+
+/** A snapshot list row as the server sends it. */
+export function makeSnapshotMeta(over: Partial<SnapshotMeta> = {}): SnapshotMeta {
+  return { id: 1, saved_at: '2026-06-01T00:00:00Z', size: 0, saved_by: null, source: 'human', ...over }
 }

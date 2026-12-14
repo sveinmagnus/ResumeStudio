@@ -16,9 +16,9 @@
  * Pure module — no React, no DOM, no markup.
  */
 
-import type { FullLayout, SummaryLayout, SummarySlot } from '../types'
+import type { FullLayout, SummaryLayout, SummarySlot } from '../../shared/types'
 import type { SummaryPartKey, SummaryView } from './sectionCatalog'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /**
  * The joiner between the parts of a heading ("Name • Customer") and between a

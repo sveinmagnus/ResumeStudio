@@ -3,7 +3,7 @@ import {
   UNASSIGNED_GROUP, chipDragId, parseChipDragId, reassignCompetency,
 } from '../src/lib/competencyBundles'
 import { makeKQ } from './fixtures'
-import type { KeyQualification } from '../src/types'
+import type { KeyQualification } from '../shared/types'
 
 describe('chipDragId / parseChipDragId', () => {
   it('round-trips a group + competency id (ids contain hyphens, not the pipe)', () => {

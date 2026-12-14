@@ -9,7 +9,7 @@
  * called from anywhere — the store action, the picker create flow, tests.
  */
 import { uuidv4 } from './uuid'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { CURRENT_SHAPE_VERSION } from './migrate'
 
 export function emptyStore(): ResumeStore {

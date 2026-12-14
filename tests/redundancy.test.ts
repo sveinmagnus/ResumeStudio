@@ -9,7 +9,7 @@ import { redundancyReport, dupDismissKey } from '../src/lib/redundancy'
 import {
   emptyStore, makeProject, makeWork, makeKQ, makeKeyCompetency, makePosition,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 // Fixed "now" so snooze checks are deterministic.
 const NOW = new Date('2026-06-15T00:00:00Z')

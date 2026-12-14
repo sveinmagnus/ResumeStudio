@@ -18,7 +18,7 @@
 
 import type {
   ResumeStore, RegistryEntry, RegistryKind, CanonicalSnapshot,
-} from '../types'
+} from '../../shared/types'
 
 /**
  * The set of `canonical_id`s a resume's registry entries reference. Pure.

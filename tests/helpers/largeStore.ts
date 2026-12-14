@@ -19,7 +19,7 @@ import {
   makeCourse, makeCertification, makeReference,
   makeProjectSkill, makeProjectRole, makeProjectIndustry,
 } from '../fixtures'
-import type { LocalizedString, ResumeStore } from '../../src/types'
+import type { LocalizedString, ResumeStore } from '../../shared/types'
 
 /** All 15 offered locales, so the multi-language claim is measured, not assumed. */
 export const ALL_LOCALES = [

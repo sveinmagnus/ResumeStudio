@@ -19,7 +19,7 @@
  *    a review list the user ticks — nothing writes without confirmation.
  */
 
-import type { LocalizedString, Project, ResumeStore, Skill, ProjectSkill, YearMonth } from '../types'
+import type { LocalizedString, Project, ResumeStore, Skill, ProjectSkill, YearMonth } from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
 import { uuidv4 } from './uuid'

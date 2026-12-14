@@ -37,7 +37,7 @@
  * silently rewriting both would be a translation nobody asked for.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { richToPlain } from './richText'
 
 export const WRITING_COACH_SCHEMA = 'resumestudio-rewrite/v1'

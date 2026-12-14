@@ -4,7 +4,7 @@ import {
   validateAIImport, importFromAIDraft, summarizeImportedStore,
   InvalidAIImportError, type AIImportIssue, type ImportSummary,
 } from '../lib/aiImport'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { useDialog } from './ui/useDialog'
 import { AssistRun } from './ui/AssistRun'
 import { extractJson } from '../lib/llmAssist'

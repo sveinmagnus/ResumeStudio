@@ -19,7 +19,7 @@ import { uuidv4 } from './uuid'
 import type {
   ResumeStore, Resume, WorkExperience, Education, SpokenLanguage,
   LocalizedString, YearMonth,
-} from '../types'
+} from '../../shared/types'
 import { normalizeImportLocale } from './aiImport'
 
 // ─── Shared store scaffolding ─────────────────────────────────────────────────

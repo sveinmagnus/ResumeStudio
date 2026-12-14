@@ -5,7 +5,7 @@ import {
 } from '../src/lib/coverLetter'
 import { LOCALE_CODES } from '../src/lib/locales'
 import { emptyStore, makeResume, makeCoverLetter, makeView, makeProject, makeSkill } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function storeWith(over: Partial<ResumeStore> = {}): ResumeStore {
   return { ...emptyStore(), resume: makeResume({ full_name: 'Ada Lovelace', email: 'ada@x.io', phone: '+47 900' }), ...over }

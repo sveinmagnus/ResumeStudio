@@ -11,7 +11,7 @@ import {
   emptyStore, makeResume, makeProject, makeWork, makeCourse, makeAward, makePublication,
   makeSkill,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function store(over: Partial<ResumeStore> = {}): ResumeStore {
   return { ...emptyStore(), resume: makeResume({ id: 'r1' }), ...over }

@@ -13,7 +13,7 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { useStore } from '../../store/useStore'
 import { useReorderGuard } from '../../store/useReorderGuard'
 import { AddButtons } from './EditorCard'
-import type { SectionKey } from '../../types'
+import type { SectionKey } from '../../../shared/types'
 
 type ArraySection = SectionKey
 

@@ -21,7 +21,7 @@
 
 import type {
   ResumeStore, RegistryEntry, RegistryKind, Skill, Role, Industry, SkillCategory, LocalizedString,
-} from '../types'
+} from '../../shared/types'
 import { skillKey } from './skillExtract'
 import { normalizeKey } from './skillMatch'
 

@@ -11,7 +11,7 @@ import { resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
 import { buildViewText } from '../src/lib/viewText'
 import { buildViewHtml } from '../src/lib/viewFilter'
 import { emptyStore, makeResume, makeWork, makeView } from './fixtures'
-import type { ResumeView } from '../src/types'
+import type { ResumeView } from '../shared/types'
 
 const now = new Date(2026, 11, 15)
 

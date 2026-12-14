@@ -6,7 +6,7 @@ import {
 import {
   emptyStore, makeSkill, makeRole, makeProject, makeWork, makePosition,
 } from './fixtures'
-import type { ProjectSkill } from '../src/types'
+import type { ProjectSkill } from '../shared/types'
 
 const NOW = new Date('2026-07-01T00:00:00Z')
 const ym = (year: number, month: number | null = null) => ({ year, month })

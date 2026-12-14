@@ -7,7 +7,7 @@
  * Pure module — no React, no DOM.
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { bcp47, LOCALE_CODES } from './locales'
 
 const CODES = (

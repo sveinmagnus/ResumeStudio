@@ -5,7 +5,7 @@ import {
 } from '../src/lib/pageBreaks'
 import { resolveSectionStyle, DEFAULT_VIEW_STYLE, deriveTokens, MAX_FIT_STEP } from '../src/lib/viewStyle'
 import { makeView } from './fixtures'
-import type { ResumeView } from '../src/types'
+import type { ResumeView } from '../shared/types'
 
 const view = (sections: Array<{ key: string; style?: Record<string, unknown> }>): ResumeView =>
   makeView({ sections: sections.map((s, i) => ({ key: s.key, detail: 'full', sort_order: i, style: s.style })) }) as ResumeView

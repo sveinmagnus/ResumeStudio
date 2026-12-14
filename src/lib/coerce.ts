@@ -12,7 +12,7 @@
  * the render boundary's job (viewFilter/richText).
  */
 
-import type { YearMonth } from '../types'
+import type { YearMonth } from '../../shared/types'
 
 /** A structural problem found while validating an import file. */
 export interface ImportIssue {

@@ -26,10 +26,10 @@
  * renders. Pure module — no React, no DOM, no markup.
  */
 
-import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../types'
+import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../shared/types'
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
 

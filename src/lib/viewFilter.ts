@@ -1,11 +1,11 @@
 import type {
   ResumeStore, ResumeView, LocalizedString, SectionDetail,
   KeyQualification, KeyCompetency,
-} from '../types'
+} from '../../shared/types'
 import { SECTIONS, localizedSectionHeading } from './sections'
 import { resolve, bcp47 } from './locales'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink } from './sectionCatalog'
-import type { SummaryLayout } from '../types'
+import type { SummaryLayout } from '../../shared/types'
 import {
   headingSep,
   tabulatedColumns, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
@@ -52,7 +52,7 @@ export {
   isExportableSection, defaultViewDetail, promotedProjectItems,
   buildViewSections, normalizeViewSections, reorderViewSections,
 } from './viewSectionPlan'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from './countries'
 
 /**

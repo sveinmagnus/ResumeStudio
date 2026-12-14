@@ -17,7 +17,7 @@
  * that land in an exported file live in lib/exportStrings.ts.
  */
 
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /** One switchable group of optional fields within a section. */
 export interface ExtraGroup {

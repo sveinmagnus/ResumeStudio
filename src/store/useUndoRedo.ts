@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './useStore'
 import { UndoHistory } from '../lib/undoHistory'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 
 const DEBOUNCE_MS = 500
 // Each entry is a full ResumeStore snapshot, base64 images included, so the

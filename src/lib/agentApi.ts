@@ -8,7 +8,7 @@
  * double-submit CSRF token (server/csrf.ts).
  */
 
-import type { Patch } from './agentPatches'
+import type { Patch } from '../../shared/agentPatches'
 import { UnauthorizedError } from './api'
 
 export type AgentTier = 'read' | 'propose' | 'apply'

@@ -15,7 +15,7 @@
  * and locale-free; the card maps the [minMonths, maxMonths] span to pixels.
  */
 
-import type { ResumeStore, YearMonth, LocalizedString } from '../types'
+import type { ResumeStore, YearMonth, LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 
 export type TimelineKind = 'employment' | 'education' | 'project'

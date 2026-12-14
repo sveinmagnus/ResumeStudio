@@ -1,8 +1,10 @@
-import type { ResumeStore, LocalizedString, RegistryEntry, RegistryKind } from '../types'
+import type { ResumeStore, LocalizedString, RegistryEntry, RegistryKind } from '../../shared/types'
 import type { StorageStats } from './storage'
 import type { LiveModel } from './modelPicker'
 import type { GlossaryPayload } from './glossary'
 import { downloadBlob } from './download'
+import type { ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role } from '../../shared/contracts'
+export type { ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role }
 
 // ─── Auth ──────────────────────────────────────────────────────────────────────
 //
@@ -191,39 +193,6 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 // ─── Shared types ─────────────────────────────────────────────────────────────
 
-export interface ResumeMeta {
-  id: string
-  name: string
-  primary_locale: string
-  secondary_locale: string | null
-  /**
-   * The person's email off the CV header, for deriving the readable URL
-   * (`lib/resumeSlug.ts`). Optional so a newer client tolerates an older
-   * server's rows, which simply keep their UUID addresses.
-   */
-  email?: string | null
-  saved_at: string
-  created_at: string
-  /** Optimistic-concurrency token; echo it back as `baseVersion` on save. */
-  version: number
-  /** Who last saved (named-token attribution). Absent/null on older servers or the anonymous token. */
-  saved_by?: string | null
-  /**
-   * The account that created it. Absent on a server without accounts, null for
-   * a service credential and for rows that predate them. Compared against
-   * `MeInfo.user_id` to decide whether this editor can write (see
-   * `canWriteResume`).
-   */
-  owner_id?: string | null
-  /** Who else may read it. Absent reads as `private` — the safe direction. */
-  visibility?: Visibility
-}
-
-/** Who else may read a resume. Mirrors `server/access.ts`. */
-export type Visibility = 'private' | 'instance'
-
-export type Role = 'owner' | 'member'
-
 /** How the server decides who may in. Mirrors `server/auth.ts → AuthMode`. */
 /** `setup`: no accounts yet and none of the API answers until the owner is created. */
 export type AuthMode = 'open' | 'token' | 'accounts' | 'setup'
@@ -335,24 +304,11 @@ export function canWriteResume(meta: Pick<ResumeMeta, 'owner_id'>, me: MeInfo | 
   return meta.owner_id !== null && meta.owner_id === me.user_id
 }
 
-export interface SnapshotMeta {
-  id: number
-  saved_at: string
-  size: number
-  /** Who made this save (named-token attribution). */
-  saved_by?: string | null
-}
-
 export interface CreateResumeInput {
   name: string
   data?: ResumeStore
   primary_locale?: string
   secondary_locale?: string | null
-}
-
-export interface LocaleUpdate {
-  primary_locale: string
-  secondary_locale: string | null
 }
 
 /** Sync-folder status. The folder holds one file per resume. */
@@ -392,16 +348,6 @@ export type BackupStatus =
       /** Files that couldn't be read (mid-sync writes) — informational. */
       unreadable: string[]
     }
-
-/** Result of merging a backup (folder or upload) into this DB. */
-export interface RestoreSummary {
-  inserted: number
-  updated: number
-  skipped: number
-  deleted: number
-  /** Shared-registry entries added/updated by the same merge. */
-  registry?: { added: number; updated: number }
-}
 
 /** `llm` reuses the app's configured AI model — see server/translate.ts. */
 export type TranslateProvider = 'off' | 'libretranslate' | 'deepl' | 'google' | 'azure' | 'llm'

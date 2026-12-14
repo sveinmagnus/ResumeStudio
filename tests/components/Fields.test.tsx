@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { TextField, DateField, LocaleDateField } from '../../src/components/ui/Fields'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import type { YearMonth } from '../../src/types'
+import type { YearMonth } from '../../shared/types'
 
 describe('<TextField>', () => {
   it('reflects typed input through onChange', async () => {

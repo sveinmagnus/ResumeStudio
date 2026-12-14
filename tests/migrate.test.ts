@@ -6,7 +6,7 @@ import {
   unpinLegacyHeadingFont, ensureCoverLetters, migrateCourseDates, migrateBundleMembership, migratePresentationDates, migrateStore, isNewerShape, CURRENT_SHAPE_VERSION,
 } from '../src/lib/migrate'
 import { emptyStore, makeProject, makeWork, makeSkill, makeSkillCategory, makeView, makeCoverLetter, makeRecommendation, makeCourse, makeKQ, makeKeyCompetency, makePresentation, makePosition } from './fixtures'
-import type { ProjectRole, KeyQualification, KeyPoint, WorkExperience, Project, LocalizedString, Skill, SkillCategory, ResumeStore } from '../src/types'
+import type { ProjectRole, KeyQualification, KeyPoint, WorkExperience, Project, LocalizedString, Skill, SkillCategory, ResumeStore } from '../shared/types'
 
 /** A project carrying the pre-v4 single `industry`/`industry_id` pair. */
 function legacyProject(id: string, industry: LocalizedString, industryId: string | null = null): Project {

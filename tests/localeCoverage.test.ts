@@ -20,7 +20,7 @@ import { POSITION_TYPES } from '../src/lib/positionTypes'
 import { PUBLICATION_TYPES } from '../src/lib/publicationTypes'
 import { RELATIONSHIP_OPTIONS } from '../src/lib/recommendationRelationships'
 import { defaultHeaderFields, headerFieldLabel } from '../src/lib/viewHeader'
-import type { LocalizedString, HeaderField } from '../src/types'
+import type { LocalizedString, HeaderField } from '../shared/types'
 
 const CODES = Object.keys(LOCALE_LABELS)
 

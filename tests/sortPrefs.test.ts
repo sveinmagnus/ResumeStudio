@@ -10,7 +10,7 @@ import { useStore } from '../src/store/useStore'
 import { sortItems } from '../src/lib/sectionSort'
 import { resetStore } from './helpers/store-reset'
 import { emptyStore, makeResume, makeCourse } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('sortPrefs (localStorage)', () => {
   beforeEach(() => { localStorage.clear() })

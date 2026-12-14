@@ -3,7 +3,7 @@ import {
   buildCanonicalMap, canonicalizeName, normalizeImportedSkills,
 } from '../src/lib/skillNormalize'
 import { emptyStore, makeSkill, makeProject } from './fixtures'
-import type { ProjectSkill } from '../src/types'
+import type { ProjectSkill } from '../shared/types'
 
 const TAXONOMY = ['TypeScript', 'Kubernetes', 'React', 'Agile Software Development']
 

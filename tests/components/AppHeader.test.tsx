@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { AppHeader } from '../../src/components/AppHeader'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import { emptyStore } from '../fixtures'
+import { emptyStore, makeResumeMeta } from '../fixtures'
 import { SECTIONS } from '../../src/lib/sections'
 import { api } from '../../src/lib/api'
 
@@ -38,7 +38,7 @@ describe('<AppHeader>', () => {
     resetStore()
     // The ResumeSwitcher preloads the list on mount — provide a default.
     vi.spyOn(api, 'listResumes').mockResolvedValue([
-      { id: 'r1', name: 'My CV', primary_locale: 'en', secondary_locale: 'no', saved_at: '', created_at: '', version: 1 },
+      makeResumeMeta({ name: 'My CV', secondary_locale: 'no', saved_at: '', created_at: '' }),
     ])
   })
   afterEach(() => vi.restoreAllMocks())

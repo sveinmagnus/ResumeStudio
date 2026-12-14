@@ -7,11 +7,10 @@ import userEvent from '@testing-library/user-event'
 import { OwnerControl } from '../../src/components/account/OwnerControl'
 import { api, ServerError, type ResumeMeta, type TeamUser } from '../../src/lib/api'
 import { resolveConfirm, confirmDialogVisible } from '../helpers/confirm'
+import { makeResumeMeta } from '../fixtures'
 
-const META = (over: Partial<ResumeMeta> = {}): ResumeMeta => ({
-  id: 'r1', name: 'Board CV', primary_locale: 'en', secondary_locale: null,
-  saved_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z',
-  version: 3, owner_id: 'u1', ...over,
+const META = (over: Partial<ResumeMeta> = {}): ResumeMeta => makeResumeMeta({
+  name: 'Board CV', version: 3, owner_id: 'u1', ...over,
 })
 
 const USER = (over: Partial<TeamUser> = {}): TeamUser => ({

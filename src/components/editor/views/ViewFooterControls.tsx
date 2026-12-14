@@ -1,7 +1,7 @@
 import { DualField } from '../../ui/DualField'
 import type {
   ViewFooterConfig, FooterSeparator, CopyrightHolder, FooterNotePlacement,
-} from '../../../types'
+} from '../../../../shared/types'
 import { Select } from './Select'
 
 // ─── View footer controls ────────────────────────────────────────────────────

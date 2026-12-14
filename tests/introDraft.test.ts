@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { buildIntroPrompt, tidyIntro, DEFAULT_INTRO_FOCUS } from '../src/lib/introDraft'
 import { buildViewSections } from '../src/lib/viewFilter'
 import { emptyStore, makeKQ, makeProject, makeView, makeResume } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('buildIntroPrompt — what it puts in front of the model', () => {
   const viewOf = () => makeView({ sections: buildViewSections() })

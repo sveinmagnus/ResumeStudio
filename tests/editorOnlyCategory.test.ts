@@ -30,7 +30,7 @@ import {
   emptyStore, makeResume, makeView, makeCourse, makeCertification,
   makePresentation, makePublication,
 } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 /** Collect every `text` string in a pdfmake content tree. */
 function pdfText(node: unknown, out: string[] = []): string[] {

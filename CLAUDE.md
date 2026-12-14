@@ -188,8 +188,8 @@ Wishlist: §12.
 | Styling | Inline `<style>` blocks per component + CSS custom properties in `src/index.css` | No Tailwind, no CSS-in-JS lib — keep it that way |
 
 ### Code style rules
-- **TypeScript strict mode.** `npm run typecheck` covers client, server AND
-  tests — three projects, because they need different `lib`/`types` and neither
+- **TypeScript strict mode.** `npm run typecheck` covers client, server, shared AND
+  tests — four projects, because they need different `lib`/`types` and neither
   build config may ever compile a test file. `tsconfig.tests.json` owns
   `tests/`, `e2e/` and the three root config files (DOM + node + vitest/playwright
   types, plus `src/**/*.d.ts` for the ambient module declarations);
@@ -269,7 +269,7 @@ Wishlist: §12.
   backs it up on git's side (`diff` keeps a file textual to `git diff`/`git grep`
   regardless of content), but plain grep ignores that file, so the CI check is
   the enforcement. CI also runs CodeQL (`security-extended`) and gitleaks.
-- **A map lookup on a key that came from DATA goes through `lib/lookup.ts`**,
+- **A map lookup on a key that came from DATA goes through `shared/lookup.ts`**,
   never `MAP[key] ?? fallback`. Every object literal inherits `toString`,
   `constructor`, `valueOf` and friends, so a lookup with one of those as the key
   returns a **function** — neither null nor undefined, so `??` hands it straight
@@ -329,8 +329,19 @@ folding a family into one phrase is the right altitude for ~80 files, so that
 half stays a matter of review.
 
 ```
+shared/              ← imported by BOTH the browser and the server: ES2020, no DOM, no Node
+│                      (tsconfig.shared.json), may import neither src/ nor server/ (ESLint).
+│                      Server files import it with a .js suffix, client files without.
+├── types.ts         ← single source of truth for the data model (zero runtime imports)
+├── contracts.ts     ← the HTTP API shapes both ends use (ResumeMeta, SnapshotMeta, …)
+├── itemTemplates.ts ← each content section's empty item, type-checked; bulk add and MCP add_item
+├── cvFields.ts      ← per-section text fields: prose vs identity, rich, list (advisors + MCP)
+├── agentPatches.ts  ← the CAS patch applier: the server applies, the browser accepts/reverts
+├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
+├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
+└── lookup.ts        ← lookup — the ONLY safe read of a map keyed by DATA; see §2
+
 src/
-├── types/index.ts   ← single source of truth for the data model (zero runtime imports)
 ├── store/           ← useStore (Zustand + generic CRUD, currentResumeId, unloadStore),
 │                      useUndoRedo, useResumePersistence (boot+auto-save+3-way merge),
 │                      saveState (the status one live region renders), useTranslation,
@@ -361,7 +372,6 @@ src/
 │   │   undoHistory (the pure burst-undo rule), download (blob → file),
 │   │   coerce (defensive JSON narrowing), settingsBus, uuid (the one id generator —
 │   │   crypto.randomUUID with a non-secure-context fallback; no `uuid` package),
-│   │   lookup (getBy/hasKey — the ONLY safe read of a map keyed by DATA; see §2),
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)
@@ -450,14 +460,12 @@ src/
 │   │   ollamaCatalog (curated open-weight models + sizes; merged with installed),
 │   │   translateLanguages (which Argos langs to install; forced pivot + editing pair),
 │   │   glossary (C3 — term pairs harvested from the registries; NOT gated)
-│   │ — AI assist (advanced tier, §15): cvFields + cvDigest (the shared vocabulary —
+│   │ — AI assist (advanced tier, §15): cvDigest + shared/cvFields (the shared vocabulary —
 │   │   build new advisors on these), assistFindings (A1/A3/D3) + assistProposals (A2),
 │   │   cvReview, voicePass, semanticDrift, achievementMining + achievementTranslate,
 │   │   profileGenerator, introDraft, sectionAdvice, jobFit, letterAdvice,
 │   │   atsAudit (pass 1 needs no model), registryHygiene (proposal-only)
-│   │ — external agents (MCP, §17): agentPatches (MIRROR of server/mcp/patches — the
-│   │   browser applies accepted proposals and reverts through replaceData),
-│   │   agentInbox (pending/unreviewed logic, accept/revert, the view-export
+│   │ — external agents (MCP, §17): agentInbox (pending/unreviewed logic, accept/revert, the view-export
 │   │   warning), agentApi (the person's side: /api/agents + /api/oauth)
 │   └ — importers: importer (CVpartner), importerLinkedIn (CSV/zip), importerEuropass
 │       (XML+JSON), importerJsonResume (jsonresume.org v1; POSITIVE detector that
@@ -534,8 +542,7 @@ server/              ← Express API + SQLite persistence
 ├── sqlite.ts (THE connection: node:sqlite behind a better-sqlite3-shaped facade —
 │   adds pragma()/transaction(), copies null-prototype rows. No native addon)
 ├── registryDb.ts (instance-level cross-resume registry: canonical entries,
-│   promoteFromResumes, mergeRegistry for desktop sync) · skillKey.ts
-│   (server mirror of the client skill key; cross-check test guards drift)
+│   promoteFromResumes, mergeRegistry for desktop sync)
 ├── resumeId.ts (isValidResumeId — the ONE charset rule for an inbound id, which
 │   is also the only untrusted field that becomes a FILENAME. Zero imports so
 │   both inbound parsers can share it without a cycle)
@@ -566,9 +573,10 @@ server/              ← Express API + SQLite persistence
 │                      at /mcp; agent tokens ONLY) · tools (the whole tool surface —
 │                      what is absent is the point) · ops (validate + resolve +
 │                      classify add/replace) · submit (tier table, budgets, apply) ·
-│                      patches (CAS patches; mirrored in src/lib/agentPatches) ·
-│                      fields / itemSpecs / viewScope / digest (mirrors of cvFields,
-│                      bulk-add's make, applyView, the bilingual digest) · prompts ·
+│                      fields (shared/cvFields + the date/starred rules) · itemSpecs
+│                      (shared/itemTemplates + the scalars an agent may set) ·
+│                      viewScope / digest (narrow copies of applyView and the
+│                      bilingual digest — both render rich text through the DOM) · prompts ·
 │                      oauth (discovery, registration, consent, PKCE exchange)
 ├── update/          ← UPDATES, shared by every build that installs one (§14):
 │                      releases (the release feed: asset names, host allowlist,
@@ -848,7 +856,7 @@ two visible rows above the first sent it to the top of the whole section, past
 every filtered-out item.
 
 ### Adding a new section
-1. Add the array to `ResumeStore` in `types/index.ts`.
+1. Add the array to `ResumeStore` in `shared/types.ts`.
 2. Add the empty array to both `emptyStore()` and `freshStore()` in `lib/freshStore.ts`.
 3. Add an entry to `SECTIONS` in `lib/sections.ts`. Sidebar *group* order comes from `GROUP_ORDER` (export-first); SECTIONS order drives the view editor's default section sequence. If the section is edited on another section's page, extend `canonicalSectionKey()`.
 4. Add the icon import to `Sidebar.tsx`'s `ICON_MAP`.
@@ -1238,7 +1246,7 @@ optional extras chosen per view (`lib/sectionExtras.ts`) rather than per target.
 
 - **`knowledge.yaml` (repo root) is a KCP manifest** — a machine-navigable index of every knowledge artifact (this file, `.claude/skills/` + `.claude/feature-map.md`, `DESKTOP.md`, `plans/`, docs, CI policies) with intent, dependencies, and `validated` dates. Consult it to pick a doc/skill; when you change a document, update its unit's `validated` date. Spec: https://github.com/Cantara/knowledge-context-protocol
 - **Always read the relevant file before editing.** Files are small; reading is cheap.
-- **`types/index.ts` is the source of truth.** When in doubt about a field, look there.
+- **`shared/types.ts` is the source of truth.** When in doubt about a field, look there.
 - **Store actions are generically typed.** Use them; use `mutate()` for new actions.
 - **Inline styles live next to the component.** Don't extract to global CSS unless truly cross-cutting.
 - **Before adding a dependency**, check the bundle size (`npm run build`). Every dep ships to users; if used in one place, lazy-load it like `exporter.ts`.
@@ -1389,7 +1397,7 @@ whole CV and make comparative judgements about it.
 
 ### The shared vocabulary (build new advisors on these, don't fork them)
 
-- **`lib/cvFields.ts`** — the key-oriented per-section map of text fields.
+- **`shared/cvFields.ts`** — the key-oriented per-section map of text fields.
   `prose: false` marks identity fields (customer, employer, school): readable,
   **never rewritable**. Distinct from `completeness.collectTrackedFields`, which
   is label-oriented for reporting; a cross-check test pins them together.
@@ -1579,7 +1587,7 @@ and dead thereafter.
 ### Authorization lives in ONE module
 
 `server/access.ts` is the only place that decides who may read or write a
-resume, for the same reason `lib/lookup.ts` exists: a rule spread across eleven
+resume, for the same reason `shared/lookup.ts` exists: a rule spread across eleven
 query sites gets written ten times.
 
 - **owner** sees and changes everything.
@@ -1707,7 +1715,7 @@ An external AI (Claude Code, Claude Desktop, a hosted connector, an SDK script)
 connects to `/mcp` and reads and writes resumes directly. Read this before
 touching `server/mcp/`, `server/agentTokens.ts`, `server/agentStore.ts`,
 `server/oauthStore.ts`, `routes/agents.ts`, or the inbox
-(`src/lib/agentInbox.ts`, `src/lib/agentPatches.ts`, `ui/AgentInbox.tsx`).
+(`src/lib/agentInbox.ts`, `shared/agentPatches.ts`, `ui/AgentInbox.tsx`).
 
 ### The rule everything else serves
 
@@ -1804,12 +1812,13 @@ tool names, counts — never CV text), kept 90 days, shown per token in Settings
 
 ### The mirrors
 
-The server does not import `src/lib` (§3), so the MCP layer carries narrow
-copies with cross-check tests in `tests/mcpMirrors.test.ts`: `mcp/fields`
-↔ `cvFields`, `mcp/itemSpecs` ↔ bulk-add's `make`, `mcp/patches` ↔
-`src/lib/agentPatches` (run on the same fixtures, including inversion), and
-`mcp/viewScope` ↔ `applyView`. Change one side, the test tells you to change the
-other.
+The server does not import `src/lib` (§3). What both sides need lives in
+`shared/` — the field map (`shared/cvFields`), the patch applier
+(`shared/agentPatches`), the item templates (`shared/itemTemplates`). Two narrow
+copies remain because their originals render rich text through the DOM:
+`mcp/viewScope` ↔ `applyView` and `mcp/digest` ↔ the bilingual digest.
+`tests/mcpMirrors.test.ts` cross-checks them, and checks bulk add's typed item
+literals against the shared templates.
 
 The MCP endpoint is hand-rolled (stateless JSON-RPC, no SSE), not the SDK: five
 methods did not justify an HTTP framework, a JWT library and a schema validator

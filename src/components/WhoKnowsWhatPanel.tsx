@@ -3,7 +3,7 @@ import { Users, Loader2, ChevronDown, ChevronRight, Share2, Check } from 'lucide
 import { api, type ResumeMeta, UnauthorizedError } from '../lib/api'
 import { buildWhoKnowsWhat, type WhoKnowsWhat } from '../lib/whoKnowsWhat'
 import { publishToInstanceRegistry, type PublishTarget } from '../lib/registryPublish'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { navigate } from '../lib/router'
 
 /**

@@ -14,7 +14,7 @@
  */
 
 import { SECTION_ICON_INNER } from '../generated/sectionIcons'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /**
  * A complete 24×24 SVG for `iconName`, stroked in `colorHex` ('RRGGBB', no

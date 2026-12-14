@@ -26,7 +26,7 @@ import {
   type MeInfo,
   type ResumeMeta,
 } from '../lib/api'
-import type { ResumeStore, RegistryEntry } from '../types'
+import type { ResumeStore, RegistryEntry } from '../../shared/types'
 import { type SaveState } from './saveState'
 import { loadPending, savePending, clearPending, listDirty, clearAllCaches } from '../lib/localCache'
 import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } from '../lib/connectivity'

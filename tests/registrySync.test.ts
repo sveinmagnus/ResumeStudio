@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { overlayCanonicalNames, planPublish, registryKey, applyCanonicalLinks, linkedNameSnapshot } from '../src/lib/registrySync'
 import { emptyStore, makeSkill, makeRole, makeIndustry, makeSkillCategory } from './fixtures'
-import type { RegistryEntry, ResumeStore } from '../src/types'
+import type { RegistryEntry, ResumeStore } from '../shared/types'
 
 function canon(over: Partial<RegistryEntry> & Pick<RegistryEntry, 'id' | 'kind' | 'name' | 'key'>): RegistryEntry {
   return { extra: {}, version: 1, updated_at: '2026-01-01T00:00:00Z', ...over }

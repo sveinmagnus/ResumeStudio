@@ -4,7 +4,7 @@ import {
   emptyStore, makeResume, makeProject, makeSkill, makeWork, makeReference, makeIndustry, makeSkillCategory,
   makeView, makeKQ,
 } from './fixtures'
-import type { ProjectSkill, ResumeStore } from '../src/types'
+import type { ProjectSkill, ResumeStore } from '../shared/types'
 
 const ps = (skill_id: string, name: Record<string, string>): ProjectSkill => ({
   id: `ps-${skill_id}`, skill_id, name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,

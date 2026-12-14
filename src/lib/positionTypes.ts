@@ -11,7 +11,7 @@
  * (see lib/exportStrings.ts on why the editor is out of scope).
  */
 
-import type { LocalizedString } from '../types'
+import type { LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 
 const ENTRIES: ReadonlyArray<{ value: string; labels: LocalizedString }> = [

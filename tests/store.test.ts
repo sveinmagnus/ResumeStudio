@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { useStore, newId } from '../src/store/useStore'
 import { CURRENT_SHAPE_VERSION } from '../src/lib/migrate'
 import { emptyStore, makeProject, makeWork, makeRole, makeSkill } from './fixtures'
-import type { RegistryEntry } from '../src/types'
+import type { RegistryEntry } from '../shared/types'
 
 // Convenience — the store is a real Zustand singleton; reset between tests.
 const reset = () => {

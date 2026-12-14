@@ -30,7 +30,7 @@ Three kinds of thing are recorded here, and the third matters most:
 Effort: **S** ≈ a session, **M** ≈ a day, **L** ≈ multi-day / touches the data model.
 
 These come from the advanced-assist menu; twelve of its eighteen candidates
-shipped (CLAUDE.md §15). Each builds on the shared vocabulary in `lib/cvFields.ts`,
+shipped (CLAUDE.md §15). Each builds on the shared vocabulary in `shared/cvFields.ts`,
 `lib/cvDigest.ts`, `lib/assistFindings.ts` and `lib/assistProposals.ts` — build on
 those rather than forking them, and read §15 before starting any of them.
 

@@ -14,7 +14,7 @@ import {
 } from '../src/lib/summarizeBatch'
 import { getBulkPacing, setBulkPacing } from '../src/lib/appPrefs'
 import { emptyStore, makeResume, makeCourse } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 beforeEach(() => localStorage.clear())
 

@@ -21,7 +21,7 @@ import { fieldScope } from '../../store/useAdvisors'
 import {
   buildKeyPointsPrompt, validateKeyPoints, type DraftPoint, type PointStyle,
 } from '../../lib/keyPoints'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 
 interface Props {
   /** The section and item this belongs to — scopes the run, and takes the

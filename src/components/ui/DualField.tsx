@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Copy, Languages, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
-import type { LocalizedString } from '../../types'
+import type { LocalizedString } from '../../../shared/types'
 import { LOCALE_LABELS, bcp47 } from '../../lib/locales'
 import { summarizableSource, summaryContext } from '../../lib/summarizeBatch'
 import { useTranslationAssist } from './useTranslationAssist'

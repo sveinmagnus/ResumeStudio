@@ -15,7 +15,7 @@ import {
   summaryLayoutLabel, tabulatedShares,
 } from '../src/lib/itemLayout'
 import type { SummaryPart, SummaryView } from '../src/lib/sectionCatalog'
-import type { FullLayout, SummaryLayout } from '../src/types'
+import type { FullLayout, SummaryLayout } from '../shared/types'
 
 const view = (parts: SummaryPart[], sep: SummaryView['sep'] = '—'): SummaryView => ({ parts, sep })
 

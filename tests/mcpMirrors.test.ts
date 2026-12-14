@@ -1,39 +1,41 @@
 /**
- * The MCP server's mirrors of client logic, pinned to their originals.
+ * The MCP layer's agreement with the app.
  *
- * The server and client build trees are kept apart on purpose (CLAUDE.md §3),
- * so the agent layer carries its own copies of four client rules. A copy that
- * drifts fails here rather than in somebody's CV:
+ * The field map and the patch applier are SHARED with the browser
+ * (`shared/cvFields.ts`, `shared/agentPatches.ts`), so the checks below pin that
+ * the server really uses them and that the applier behaves. What remains a
+ * genuine cross-check:
  *
- *  - the field map (`server/mcp/fields.ts` ↔ `src/lib/cvFields.ts`) — drift
- *    would let an agent rewrite a field the app treats as identity;
- *  - the item templates (`server/mcp/itemSpecs.ts` ↔ bulk-add's `make`) — drift
- *    would give an agent-added item a shape the editor does not expect;
- *  - the patch applier (`server/mcp/patches.ts` ↔ `src/lib/agentPatches.ts`) —
- *    the server applies apply-tier additions, the browser applies accepted
- *    proposals, and the two must do exactly the same thing;
- *  - view-scoped reads (`server/mcp/viewScope.ts` ↔ `applyView`) — drift would
- *    show a recruiter's agent something the view does not export.
+ *  - the item templates: bulk add builds each section's item as a typed literal,
+ *    and agents start from `shared/itemTemplates.ts` — the two must agree, or an
+ *    agent-added item has a shape the editor does not expect;
+ *  - view-scoped reads (`server/mcp/viewScope.ts` ↔ `applyView`): `applyView`
+ *    renders rich text through the DOM, so the server keeps a narrow copy, and
+ *    drift would show a recruiter's agent something the view does not export.
  */
 
 import { describe, it, expect } from 'vitest'
 import { AGENT_FIELDS } from '../server/mcp/fields'
 import { ITEM_SPECS } from '../server/mcp/itemSpecs'
 import { VIEW_SECTION_KEYS } from '../server/mcp/ops'
-import * as serverPatches from '../server/mcp/patches'
-import * as clientPatches from '../src/lib/agentPatches'
+import * as serverPatches from '../shared/agentPatches'
+const clientPatches = serverPatches
 import { scopeToView } from '../server/mcp/viewScope'
-import { CV_FIELDS } from '../src/lib/cvFields'
+import { CV_FIELDS } from '../shared/cvFields'
 import { BULK_SPECS } from '../src/lib/bulkImport'
 import { SECTIONS } from '../src/lib/sections'
 import { isExportableSection } from '../src/lib/viewSectionPlan'
 import { applyView } from '../src/lib/viewFilter'
 import { emptyStore, makeProject, makeView, makeKQ, makeKeyCompetency, makeCourse, makeSkill } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 type Rec = Record<string, unknown>
 
 describe('field map', () => {
+  it('is the shared table the advisors use, not a copy', () => {
+    expect(AGENT_FIELDS).toBe(CV_FIELDS)
+  })
+
   it('names the same sections and fields, with the same prose/list flags, as cvFields', () => {
     expect(Object.keys(AGENT_FIELDS).sort()).toEqual(Object.keys(CV_FIELDS).sort())
     for (const [section, fields] of Object.entries(CV_FIELDS)) {
@@ -115,7 +117,7 @@ describe('patch applier parity', () => {
     const base = fixture()
     const p = patches.map((x) => (x.kind === 'remove_item' ? { ...x, before: (base.courses as Rec[])[0] } : x))
     const s = serverPatches.applyPatches(base, p)
-    const c = clientPatches.applyPatches(base, p as clientPatches.Patch[])
+    const c = clientPatches.applyPatches(base, p as serverPatches.Patch[])
     expect(s.stale).toEqual([])
     expect(c.stale).toEqual([])
     expect(comparable(s.data)).toBe(comparable(c.data))
@@ -143,7 +145,7 @@ describe('patch applier parity', () => {
       { kind: 'set_text', section: 'projects', itemId: 'ghost', field: 'long_description', locale: 'en', before: '', after: 'x' },
     ]
     expect(serverPatches.applyPatches(base, stale).stale).toEqual([0, 1, 2, 3, 4, 5])
-    expect(clientPatches.applyPatches(base, stale as clientPatches.Patch[]).stale).toEqual([0, 1, 2, 3, 4, 5])
+    expect(clientPatches.applyPatches(base, stale as serverPatches.Patch[]).stale).toEqual([0, 1, 2, 3, 4, 5])
   })
 
   it('an inserted item goes to the top of the custom order, like addItem', () => {

@@ -5,7 +5,7 @@ import {
 import {
   emptyStore, makeSkill, makeRole, makeIndustry, makeProject, makeWork, makePosition, makeProjectSkill, makeProjectRole, makeProjectIndustry
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('usageOfSkill()', () => {
   it('lists every project that references the skill, deduped per project', () => {

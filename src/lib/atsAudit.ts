@@ -31,7 +31,7 @@
  * whole feature could easily become, and it costs the user an interview.
  */
 
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 import { buildViewText } from './viewText'
 import { resolve } from './locales'
 

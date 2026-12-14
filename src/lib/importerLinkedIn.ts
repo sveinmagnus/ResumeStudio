@@ -19,7 +19,7 @@ import { uuidv4 } from './uuid'
 import type {
   ResumeStore, Resume, Skill, Certification,
   SpokenLanguage, Project, Recommendation, LocalizedString, YearMonth,
-} from '../types'
+} from '../../shared/types'
 
 // ─── CSV (RFC 4180: quoted fields, embedded commas/quotes/newlines) ──────────
 

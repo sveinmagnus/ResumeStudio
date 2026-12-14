@@ -8,7 +8,7 @@
  * instance shares a single network call.
  */
 import { api } from './api'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /**
  * App locale code → ISO code the translation service expects. Mirrors the map

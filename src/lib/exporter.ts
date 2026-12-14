@@ -26,7 +26,7 @@ import {
 import type {
   ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
   ViewHeaderConfig, FooterSeparator, CoverLetter, FullLayout, SummaryLayout,
-} from '../types'
+} from '../../shared/types'
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from './sections'
 import { resolve, type DateFormat } from './locales'

@@ -4,7 +4,7 @@ import type {
   WorkExperience, Education, Course, Certification, SpokenLanguage,
   SkillCategory, Position, Presentation, HonorAward,
   LocalizedString, YearMonth, ProjectRole, ProjectSkill,
-} from '../types'
+} from '../../shared/types'
 import { appendLocalized, buildRoleParagraph } from './migrate'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

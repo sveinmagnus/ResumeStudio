@@ -16,7 +16,7 @@
  * boundary), as do CEFR_LEVEL_DESC's guidance strings, which are editor-only.
  */
 
-import type { CefrLevel, CefrCategory, LocalizedString } from '../types'
+import type { CefrLevel, CefrCategory, LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 
 export const CEFR_LEVELS: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']

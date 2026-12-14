@@ -6,7 +6,7 @@ import { useAgentInbox } from '../../store/useAgentInbox'
 import {
   ChevronDown, Star, Eye, EyeOff, ArrowUp, ArrowDown, Trash2, GripVertical,
 } from 'lucide-react'
-import type { SectionKey } from '../../types'
+import type { SectionKey } from '../../../shared/types'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { confirmDialog } from './ConfirmDialog'

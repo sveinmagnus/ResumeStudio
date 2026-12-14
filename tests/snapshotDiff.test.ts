@@ -4,7 +4,7 @@ import {
   emptyStore, makeProject, makeRole, makeResume, makeSkill, makeSkillCategory, makeWork,
   makeView,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 describe('describeSnapshotChanges', () => {
   it('reports an added item with its title', () => {

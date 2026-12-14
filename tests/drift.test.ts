@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import { computeDrift, extractNumbers, wordCount, numberDiff, driftDismissKey } from '../src/lib/drift'
 import { emptyStore, makeProject, makeResume, makeEducation, makeKQ } from './fixtures'
-import type { Project, ResumeStore } from '../src/types'
+import type { Project, ResumeStore } from '../shared/types'
 
 describe('extractNumbers()', () => {
   it('pulls digit runs and canonicalizes separators', () => {

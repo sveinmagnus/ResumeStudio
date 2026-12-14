@@ -30,7 +30,7 @@ import {
 import { resolve, fmtRange } from '../../lib/locales'
 import { DebriefModal } from './DebriefModal'
 import { newContact, setPrimaryContact, removeContact } from '../../lib/projectContacts'
-import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../types'
+import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../../shared/types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {

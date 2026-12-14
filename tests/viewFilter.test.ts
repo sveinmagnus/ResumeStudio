@@ -14,7 +14,7 @@ import {
   makeKeyCompetency, makeRecommendation, makeSkill, makeSkillCategory,
   makeCourse, makePosition, makeIndustry,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 // A 1x1 transparent PNG data URL (valid for the isDataImage guard + img embedding).
 const PNG_1x1 =

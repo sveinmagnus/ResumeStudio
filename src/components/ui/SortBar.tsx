@@ -8,7 +8,7 @@ import { SummarizeAllButton } from './SummarizeAllButton'
 import { SectionAdviceButton } from './SectionAdviceButton'
 import { summaryFields } from '../../lib/summarizeBatch'
 import { typeGroups, typeFilterKey, type SelectableItem } from '../../lib/viewItemSelect'
-import type { SectionKey } from '../../types'
+import type { SectionKey } from '../../../shared/types'
 
 type ArraySection = SectionKey
 

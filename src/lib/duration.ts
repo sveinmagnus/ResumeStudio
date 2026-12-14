@@ -11,7 +11,7 @@
  * three months. A year without a month counts from January when it starts the
  * range and to December when it ends it; an ongoing item counts to `now`.
  */
-import type { YearMonth } from '../types'
+import type { YearMonth } from '../../shared/types'
 import { bcp47 } from './locales'
 
 export type DurationStyle = 'compact' | 'mid' | 'full'

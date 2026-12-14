@@ -27,7 +27,7 @@ import { importFromCVPartner, isCVPartnerFormat } from '../src/lib/importer'
 import { applyView, buildViewHtml, buildViewSections } from '../src/lib/viewFilter'
 import { buildViewText } from '../src/lib/viewText'
 import { makeView } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 const CORPUS = process.env.RESUME_CORPUS_DIR ?? path.join(process.cwd(), 'corpus')
 

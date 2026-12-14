@@ -21,7 +21,7 @@
  * would be ceremony around a single string.
  */
 
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { applyView, selectedViewProfile } from './viewFilter'
 import { resolve } from './locales'

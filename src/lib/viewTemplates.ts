@@ -11,7 +11,7 @@
 
 import type {
   ResumeView, ViewStyle, ViewHeaderConfig, ViewFooterConfig, SectionDetail,
-} from '../types'
+} from '../../shared/types'
 import { withHeaderDefaults, withFooterDefaults } from './viewHeader'
 
 export interface ViewTemplate {

@@ -6,7 +6,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/views/PartsEditor'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
-import type { SectionStyle } from '../../src/types'
+import type { SectionStyle } from '../../shared/types'
 
 /** The option menu button whose accessible name starts with `name` (then ": <current>"). */
 const menu = (name: string | RegExp) => screen.getByRole('button', {

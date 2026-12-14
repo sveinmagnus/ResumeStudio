@@ -91,7 +91,7 @@ describe('normalizeExtras', () => {
   })
 
   it('ignores an inherited key rather than resolving it off the prototype', () => {
-    // Same hazard `lib/lookup.ts` exists for: 'constructor' is a key on every
+    // Same hazard `shared/lookup.ts` exists for: 'constructor' is a key on every
     // object literal, so the section map must not answer for it.
     expect(normalizeExtras(['constructor'], 'projects')).toBe(NO_EXTRAS)
     expect(normalizeExtras(['links'], 'toString')).toBe(NO_EXTRAS)

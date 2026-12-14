@@ -9,7 +9,7 @@ import {
 } from '../src/lib/pageFit'
 import { buildViewSections } from '../src/lib/viewFilter'
 import { emptyStore, makeProject, makeView, makeResume } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 const store = (): ResumeStore => ({
   ...emptyStore(),

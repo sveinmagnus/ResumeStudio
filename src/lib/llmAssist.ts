@@ -14,6 +14,7 @@
  */
 
 import type { AssistStatus } from './api'
+import { REASONING_TAGS, stripReasoning } from '../../shared/llmReply'
 
 /**
  * Rough chars-per-token. English prose is ~4; CV text is denser (names, tags,
@@ -219,36 +220,7 @@ export const MANUAL_BLURB =
   'You copy the prompt and paste it into whatever AI you choose — nothing is sent from this app. ' +
   'Whatever you paste it into sees the content.'
 
-/**
- * The wrappers a REASONING model puts its deliberation in before answering.
- *
- * Kept in step with `server/llm.ts → REASONING_TAGS` (cross-checked by
- * `tests/reasoningReply.test.ts`), because both boundaries where a model reply
- * enters the app have to agree on what counts as thinking rather than answer.
- */
-export const REASONING_TAGS = ['thought', 'think', 'reasoning', 'thinking', 'scratchpad'] as const
-
-/**
- * Drop a reasoning model's thinking, leaving only the answer.
- *
- * Not cosmetic. Google's `gemma-4-31b-it` (and every model of that shape) emits
- * a `<thought>` block first, and that prose is full of brackets — so the old
- * "slice from the first bracket to the last" heuristic below sliced out
- * `[Accredited study] in [Project management]` and JSON.parse died at column 1.
- * That is exactly the error reported against the production instance.
- *
- * The UNCLOSED form matters as much as the closed one: a reply that ran out of
- * budget mid-thought has an opening tag and no closing one, and everything
- * after it is thinking, never answer.
- */
-export function stripReasoning(reply: string): string {
-  let s = reply
-  for (const tag of REASONING_TAGS) {
-    s = s.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'gi'), '')
-    s = s.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*$`, 'i'), '')
-  }
-  return s.trim()
-}
+export { REASONING_TAGS, stripReasoning }
 
 /** True when `s` is a complete JSON document. */
 function parses(s: string): boolean {

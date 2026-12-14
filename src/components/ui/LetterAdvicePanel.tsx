@@ -25,7 +25,7 @@ import {
   validateLetterAngles, validateLetterCritique,
   type CritiqueResult, type CritiqueSeverity, type LetterAngle,
 } from '../../lib/letterAdvice'
-import type { CoverLetter, LocalizedString } from '../../types'
+import type { CoverLetter, LocalizedString } from '../../../shared/types'
 
 const SEVERITY_ICON: Record<CritiqueSeverity, React.ReactNode> = {
   high: <CircleAlert size={13} />,

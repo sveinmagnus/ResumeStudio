@@ -20,10 +20,10 @@
  * lays the pages out itself with its own font metrics, so there it is a close
  * approximation.
  */
-import type { ResumeView } from '../types'
+import type { ResumeView } from '../../shared/types'
 import { planViewSections } from './viewSectionPlan'
 import { resolveSectionStyle, withDefaults, MAX_FIT_STEP, type ResolvedSectionStyle } from './viewStyle'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /** Fit steps per section key. Absent = 0. Computed at render time, never stored. */
 export type SpillFit = Readonly<Record<string, number>>

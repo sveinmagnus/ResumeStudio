@@ -1,4 +1,4 @@
-import type { SummaryLayout, FullLayout, DateFormat, BulletStyle } from '../../../types'
+import type { SummaryLayout, FullLayout, DateFormat, BulletStyle } from '../../../../shared/types'
 
 // Option lists shared by the section panel, the parts list and the view-wide
 // controls. Their own module so the parts list can use them without an import

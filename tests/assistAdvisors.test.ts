@@ -3,9 +3,9 @@ import {
   emptyStore, makeCertification, makeCourse, makeEducation, makeKQ, makeProject, makeView, makeSkill,
   makeWork, makeKeyCompetency, makeResume,
 } from './fixtures'
-import type { KeyCompetency, ResumeStore } from '../src/types'
+import type { KeyCompetency, ResumeStore } from '../shared/types'
 import { buildCvDigest, buildBilingualDigest, itemLabel, itemFacts } from '../src/lib/cvDigest'
-import { CV_SECTIONS, fieldOf, fieldsOf, isAdvisorSection, itemsOf } from '../src/lib/cvFields'
+import { CV_SECTIONS, fieldOf, fieldsOf, isAdvisorSection, itemsOf } from '../shared/cvFields'
 import { validateFindings, InvalidFindingsError, FINDINGS_SCHEMA } from '../src/lib/assistFindings'
 import {
   validateProposals, applyProposals, InvalidProposalsError,
@@ -1438,7 +1438,7 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
   })
 
   it('resolves one field by section and key, and null for an unknown key', () => {
-    expect(fieldOf('projects', 'long_description')).toEqual({ key: 'long_description', label: 'Description', prose: true })
+    expect(fieldOf('projects', 'long_description')).toEqual({ key: 'long_description', label: 'Description', prose: true, rich: true })
     expect(fieldOf('projects', 'nope')).toBeNull()
     expect(fieldOf('nope', 'long_description')).toBeNull()
   })

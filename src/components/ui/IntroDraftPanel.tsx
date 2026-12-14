@@ -19,7 +19,7 @@ import { AssistRun } from './AssistRun'
 import { useAdvisorRun } from '../../store/useAdvisorRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
 import { buildIntroPrompt, tidyIntro, type IntroFocus } from '../../lib/introDraft'
-import type { LocalizedString, ResumeView } from '../../types'
+import type { LocalizedString, ResumeView } from '../../../shared/types'
 
 interface Props {
   view: ResumeView

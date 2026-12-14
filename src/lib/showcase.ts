@@ -14,7 +14,7 @@
  * the showcase/registry unification reproducible afterward.
  */
 
-import type { ResumeStore, ResumeView, Skill, LocalizedString } from '../types'
+import type { ResumeStore, ResumeView, Skill, LocalizedString } from '../../shared/types'
 import { resolve } from './locales'
 import { skillCategoryList } from './skillCategorize'
 

@@ -26,7 +26,7 @@
  */
 
 import { uuidv4 } from './uuid'
-import type { KeyCompetency, KeyQualification, ResumeStore } from '../types'
+import type { KeyCompetency, KeyQualification, ResumeStore } from '../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { resolve } from './locales'
 import { richToPlain } from './richText'

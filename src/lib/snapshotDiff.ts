@@ -12,9 +12,9 @@
  * save actually changed. Deterministic and unit-tested.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
 import { localeName } from './locales'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 export interface SnapshotChange {
   kind: 'added' | 'removed' | 'edited'

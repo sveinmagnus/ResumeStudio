@@ -11,7 +11,7 @@ import {
 import { buildViewSections } from '../src/lib/viewFilter'
 import { buildViewText } from '../src/lib/viewText'
 import { emptyStore, makeProject, makeView, makeResume, makeWork, makeReference } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 
 /** A store whose project prose names the real client the alias hides. */
 function store(over: Partial<ResumeStore> = {}): ResumeStore {

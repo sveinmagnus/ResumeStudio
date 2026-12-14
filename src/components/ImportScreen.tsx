@@ -19,7 +19,7 @@ import { isJsonResumeFormat, importFromJsonResume } from '../lib/importerJsonRes
 import { AIImportModal } from './AIImportModal'
 import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skillTaxonomy'
 import { normalizeImportedSkills } from '../lib/skillNormalize'
-import type { ResumeStore, CanonicalSnapshot } from '../types'
+import type { ResumeStore, CanonicalSnapshot } from '../../shared/types'
 
 const YEAR = new Date().getFullYear()
 

@@ -4,7 +4,7 @@ import { DualField } from '../../ui/DualField'
 import type {
   ViewHeaderConfig, HeaderField, HeaderTextStyle, LocalizedString,
   PhotoPlacement, ProfileImageShape, LogoPlacement,
-} from '../../../types'
+} from '../../../../shared/types'
 import { ChevronUp, ChevronDown, Loader2, Link2 } from 'lucide-react'
 import { Select } from './Select'
 import { fontOptions } from '../../../lib/fonts'

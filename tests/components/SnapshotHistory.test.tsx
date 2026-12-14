@@ -9,12 +9,12 @@ import { useStore } from '../../src/store/useStore'
 import { api, type SnapshotMeta } from '../../src/lib/api'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeResume, makeProject } from '../fixtures'
-import type { ResumeStore } from '../../src/types'
+import { emptyStore, makeResume, makeProject, makeSnapshotMeta } from '../fixtures'
+import type { ResumeStore } from '../../shared/types'
 
 const SNAPSHOTS: SnapshotMeta[] = [
-  { id: 2, saved_at: '2026-05-31T11:59:00Z', size: 1200 },
-  { id: 1, saved_at: '2026-05-30T09:00:00Z', size: 1000 },
+  makeSnapshotMeta({ id: 2, saved_at: '2026-05-31T11:59:00Z', size: 1200 }),
+  makeSnapshotMeta({ id: 1, saved_at: '2026-05-30T09:00:00Z', size: 1000 }),
 ]
 
 describe('<SnapshotHistory>', () => {

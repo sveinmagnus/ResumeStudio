@@ -21,7 +21,7 @@
 
 import type { SqliteDatabase } from './sqlite.js'
 import { randomUUID } from 'crypto'
-import { skillKey, normalizeKey } from './skillKey.js'
+import { skillKey, normalizeKey } from '../shared/skillKey.js'
 
 export type RegistryKind = 'skill' | 'role' | 'industry' | 'category'
 const KINDS: readonly RegistryKind[] = ['skill', 'role', 'industry', 'category']

@@ -3,7 +3,7 @@ import {
   emptyStore, makeProject, makeRole, makeSkill, makeResume, makeView, makeSkillCategory,
   makeIndustry, makeProjectSkill, makeProjectRole
 } from './fixtures'
-import type { ResumeStore, ResumeView } from '../src/types'
+import type { ResumeStore, ResumeView } from '../shared/types'
 import { buildViewSections } from '../src/lib/viewFilter'
 import {
   auditCoverage, containsTerm, coverageTally, extractPostingTerms,

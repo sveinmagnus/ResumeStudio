@@ -6,7 +6,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SectionStylePanel } from '../../src/components/editor/views/SectionStylePanel'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
-import type { SectionStyle } from '../../src/types'
+import type { SectionStyle } from '../../shared/types'
 
 function setup(style: SectionStyle | undefined) {
   const onChange = vi.fn()

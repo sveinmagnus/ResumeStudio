@@ -17,7 +17,7 @@ import {
   ADVISOR_LABEL, advisorSection, parseFieldScope, unseenRuns, useAdvisors,
   FIELD_ADVISORS, type AdvisorRun,
 } from '../../store/useAdvisors'
-import { lookup } from '../../lib/lookup'
+import { lookup } from '../../../shared/lookup'
 
 export function AdvisorToast() {
   const resumeId = useStore((s) => s.currentResumeId)

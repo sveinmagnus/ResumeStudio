@@ -15,7 +15,7 @@ import { resolve } from '../../../lib/locales'
 import {
   loadFlags, saveFlags, addFlag, removeFlag, updateFlagNote, findFlag, type ReadFlag,
 } from '../../../lib/readThrough'
-import type { LocalizedString, ResumeView } from '../../../types'
+import type { LocalizedString, ResumeView } from '../../../../shared/types'
 
 /**
  * Read-through mode: the view's content as ONE flowing document — what the PDF

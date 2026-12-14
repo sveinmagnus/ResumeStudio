@@ -14,9 +14,9 @@
  *    told is the failure this exists to prevent.
  */
 
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 import type { Changeset, ChangesetEntry } from './agentApi'
-import { applyEntries, invertEntry, createdIds, type Patch } from './agentPatches'
+import { applyEntries, invertEntry, createdIds, type Patch } from '../../shared/agentPatches'
 import { applyView } from './viewFilter'
 import { richToPlain } from './richText'
 

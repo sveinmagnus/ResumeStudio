@@ -15,7 +15,7 @@
  * model and sends less of the CV.
  */
 
-import type { ResumeStore, ResumeView } from '../types'
+import type { ResumeStore, ResumeView } from '../../shared/types'
 import { buildTailorCatalog } from './viewTailor'
 
 export const PAGE_FIT_SCHEMA = 'resumestudio-pagefit/v1'

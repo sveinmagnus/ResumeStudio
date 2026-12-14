@@ -22,7 +22,7 @@
  * with doesn't show.
  */
 
-import type { CoverLetter, ResumeStore } from '../types'
+import type { CoverLetter, ResumeStore } from '../../shared/types'
 import { applyView } from './viewFilter'
 import { buildCvDigest } from './cvDigest'
 import { resolve } from './locales'

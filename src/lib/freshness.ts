@@ -20,7 +20,7 @@
  *    suppresses it for a year via `Resume.attention_dismissals`.
  */
 
-import type { ResumeStore, YearMonth } from '../types'
+import type { ResumeStore, YearMonth } from '../../shared/types'
 import { resolve } from './locales'
 
 export interface FreshnessConfig {

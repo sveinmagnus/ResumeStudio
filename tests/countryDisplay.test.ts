@@ -8,7 +8,7 @@ import { applyCountryDisplay, normalizeCountryDisplay, withHomeCountry } from '.
 import { buildViewHtml } from '../src/lib/viewFilter'
 import { buildViewText } from '../src/lib/viewText'
 import { emptyStore, makeResume, makeWork, makeEducation, makeProject, makeView } from './fixtures'
-import type { ResumeView, SectionStyle } from '../src/types'
+import type { ResumeView, SectionStyle } from '../shared/types'
 
 describe('applyCountryDisplay', () => {
   const items = [{ location_country_code: 'SE' }, { location_country_code: null }, {}]

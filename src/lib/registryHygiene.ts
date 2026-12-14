@@ -33,7 +33,7 @@
  * explicit act.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { countRegistryReferences, mergeRegistry, type RegistryKind } from './merge'
 import { assignSkillCategory, categoryNameIndex, skillCategoryList } from './skillCategorize'
 import { resolve } from './locales'

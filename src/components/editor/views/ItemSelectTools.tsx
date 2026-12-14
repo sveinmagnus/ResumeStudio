@@ -16,7 +16,7 @@ import {
   groupState, includeIds, excludeIds, toggleIds, typeGroups, isSingleSelectSection,
   type SelectableItem, type FacetGroupSet,
 } from '../../../lib/viewItemSelect'
-import type { Role } from '../../../types'
+import type { Role } from '../../../../shared/types'
 
 interface Props {
   sectionKey: string

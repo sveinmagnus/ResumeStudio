@@ -31,7 +31,7 @@ import type {
   Project, ProjectRole, ProjectSkill, WorkExperience, Education,
   Course, Certification, SpokenLanguage, SkillCategory,
   Recommendation, LocalizedString,
-} from '../types'
+} from '../../shared/types'
 import { LOCALE_LABELS } from './locales'
 import {
   isPlainObject, str, strOrNull, norm, toYearMonth, checkDate,

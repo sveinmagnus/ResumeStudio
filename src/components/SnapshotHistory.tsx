@@ -8,7 +8,7 @@ import { fmtRelativeTime } from '../lib/locales'
 import { reattachImages } from '../lib/snapshotImages'
 import { migrateStore } from '../lib/migrate'
 import { describeSnapshotChanges, type SnapshotChange } from '../lib/snapshotDiff'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 
 /** Lazily-computed diff state for one expanded history row. */
 interface RowDiff {

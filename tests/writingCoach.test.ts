@@ -10,7 +10,7 @@ import {
   InvalidCoachResponseError,
   buildDraftPrompt,
 } from '../src/lib/writingCoach'
-import type { LocalizedString } from '../src/types'
+import type { LocalizedString } from '../shared/types'
 
 describe('hasCoachableSource', () => {
   it('is true when the locale has prose', () => {

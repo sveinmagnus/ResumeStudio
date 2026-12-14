@@ -16,7 +16,7 @@
  * per-holder value here and will remain per-resume after the registry split.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { resolve } from './locales'
 import { skillKey } from './skillExtract'
 

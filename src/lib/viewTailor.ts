@@ -24,7 +24,7 @@
 import { uuidv4 } from './uuid'
 import type {
   ResumeStore, ResumeView, SectionDetail, ViewSection,
-} from '../types'
+} from '../../shared/types'
 import { SECTIONS } from './sections'
 import { buildViewSections, isExportableSection, getItemTitle } from './viewFilter'
 import { DEFAULT_VIEW_STYLE } from './viewStyle'

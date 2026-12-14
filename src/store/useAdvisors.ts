@@ -29,7 +29,7 @@
 
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { lookup } from '../lib/lookup'
+import { lookup } from '../../shared/lookup'
 
 export type AdvisorId =
   | 'review' | 'voice' | 'drift' | 'achievements' | 'jobfit'

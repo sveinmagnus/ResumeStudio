@@ -6,7 +6,7 @@
  * so other consumers (e.g. an export warning, a CI check) can call it.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
 import { getItemTitle } from './viewFilter'
 import { richToPlain } from './richText'
 import { resolve } from './locales'

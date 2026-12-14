@@ -12,7 +12,7 @@ import {
   makeSpokenLanguage, makeView, makeKQ, makeSkill, makeSkillCategory, makeResume,
   makeCertification, makeProjectSkill,
 } from './fixtures'
-import type { ResumeStore } from '../src/types'
+import type { ResumeStore } from '../shared/types'
 
 function sampleStore() {
   const store = emptyStore()

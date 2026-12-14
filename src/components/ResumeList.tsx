@@ -23,7 +23,7 @@ import { SetupNotice } from './account/SetupNotice'
 import { OwnerControl } from './account/OwnerControl'
 import { ownerLabel } from './account/owners'
 import { confirmDialog } from './ui/ConfirmDialog'
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 
 const YEAR = new Date().getFullYear()
 

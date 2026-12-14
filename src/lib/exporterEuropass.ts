@@ -29,7 +29,7 @@
 import type {
   ResumeStore, ResumeView, SpokenLanguage, WorkExperience, Education,
   YearMonth, CefrCategory,
-} from '../types'
+} from '../../shared/types'
 import { resolve } from './locales'
 import { richToPlain } from './richText'
 import { applyView, viewProfileTagLine } from './viewFilter'

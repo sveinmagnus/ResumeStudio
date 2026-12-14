@@ -26,7 +26,7 @@
  * mirroring the Skill Matrix.
  */
 
-import type { ResumeStore, Skill, Role, YearMonth } from '../types'
+import type { ResumeStore, Skill, Role, YearMonth } from '../../shared/types'
 
 const monthsOf = (ym: YearMonth): number => ym.year * 12 + (ym.month ?? 1)
 

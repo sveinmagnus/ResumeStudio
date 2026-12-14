@@ -4,7 +4,7 @@
  * changesets, and record what the person decided.
  *
  * Applying an accepted proposal, or reverting an applied one, happens in the
- * BROWSER (`src/lib/agentPatches.ts` through `replaceData`), so it lands as
+ * BROWSER (`shared/agentPatches.ts` through `replaceData`), so it lands as
  * one undo step and saves through the normal path with its conflict handling.
  * These routes only record the outcome. That is safe to take from the client
  * because the client here is the person themselves, authenticated, acting on a

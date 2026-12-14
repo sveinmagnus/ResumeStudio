@@ -23,10 +23,10 @@
  * the other direction.
  */
 
-import type { ResumeStore } from '../types'
+import type { ResumeStore } from '../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { proposalsResponseSpec } from './assistProposals'
-import { CV_SECTIONS, fieldsOf } from './cvFields'
+import { CV_SECTIONS, fieldsOf } from '../../shared/cvFields'
 
 /** The prose fields a rewrite may touch, spelled out so the model can't guess. */
 function editableFields(sections: readonly string[]): string {

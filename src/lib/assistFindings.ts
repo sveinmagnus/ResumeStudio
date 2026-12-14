@@ -21,8 +21,8 @@
  *    coach's discipline and the only honest way to surface a missing fact.
  */
 
-import type { ResumeStore } from '../types'
-import { isAdvisorSection, itemsOf } from './cvFields'
+import type { ResumeStore } from '../../shared/types'
+import { isAdvisorSection, itemsOf } from '../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
 
 export const FINDINGS_SCHEMA = 'resumestudio-findings/v1'

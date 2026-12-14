@@ -28,7 +28,7 @@ import { isCVPartnerFormat } from './importer'
 import type {
   ResumeStore, LocalizedString, YearMonth, Skill, SkillCategory, Role,
   ProjectRole, ProjectSkill,
-} from '../types'
+} from '../../shared/types'
 
 // ─── Detection ────────────────────────────────────────────────────────────────
 

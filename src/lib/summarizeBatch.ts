@@ -17,11 +17,11 @@
  * Pure except for `richToPlain` (DOMParser) — jsdom-testable, like viewText.
  */
 
-import type { ResumeStore, LocalizedString } from '../types'
+import type { ResumeStore, LocalizedString } from '../../shared/types'
 import { richToPlain } from './richText'
-import { CV_FIELDS } from './cvFields'
+import { CV_FIELDS } from '../../shared/cvFields'
 import { resolve } from './locales'
-import { lookup } from './lookup'
+import { lookup } from '../../shared/lookup'
 
 /** Which long field feeds which short field, per section. */
 export interface SummaryFieldPair {
