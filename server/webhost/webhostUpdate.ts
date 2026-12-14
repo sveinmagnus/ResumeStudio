@@ -45,6 +45,7 @@ import {
   confirmState, installState, installedVersions, readState, rollbackState,
   staleVersions, versionDir, writeState, VERSIONS_DIR, SERVER_FILE,
 } from './webhostLayout.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export { WEBHOST_ASSET }
 /** The folder the zip wraps everything in. KEEP IN SYNC with build-webhost.mjs. */
@@ -439,8 +440,8 @@ export function createWebhostInstaller(o: WebhostInstallerOptions): UpdateInstal
  * Called by the web-host entry once the server is up.
  */
 export function initWebhostUpdates(): void {
-  const root = process.env.RESUME_WEBHOST_ROOT?.trim() || null
-  const running = process.env.RESUME_WEBHOST_VERSION?.trim() || null
+  const root = runtimeConfig.webhostRoot() || null
+  const running = runtimeConfig.webhostVersion() || null
   // A trial is confirmed whether or not this install may update itself: a
   // version put in place by hand must not be rolled back for lack of it.
   if (root && running) scheduleConfirm(root, running)
@@ -448,7 +449,7 @@ export function initWebhostUpdates(): void {
   const supervisor = detectSupervisor()
   const blocker = selfUpdateBlocker({
     root, running, supervisor,
-    noUpdate: !!process.env.RESUME_NO_UPDATE?.trim(),
+    noUpdate: runtimeConfig.noUpdate(),
     inContainer: detectContainer(),
     writable: root ? probeWritable(root) : false,
   })

@@ -6,6 +6,7 @@ import { isTokenConfigured } from './auth/auth.js'
 import { issueBootstrapCode, bootstrapBanner, declaredBootstrapCode } from './auth/bootstrap.js'
 import { applyServerSettings } from './platform/settings.js'
 import { mayLoseSecureFlag } from './auth/cookies.js'
+import { runtimeConfig } from './platform/runtimeConfig.js'
 
 /**
  * Runs before `PORT` below and before `createApp()` is CALLED — not before the
@@ -23,8 +24,8 @@ const dotenv = loadDotEnv()
 // watch it work, and find it gone after the next restart.
 applyServerSettings()
 
-const PORT    = parseInt(process.env.PORT ?? '3001', 10)
-const IS_PROD = process.env.NODE_ENV === 'production'
+const PORT    = runtimeConfig.port()
+const IS_PROD = runtimeConfig.isProduction()
 
 /**
  * Open the database before serving anything.
@@ -87,9 +88,9 @@ app.listen(PORT, () => {
   try {
     const accounts = getAccounts()
     if (!accounts.hasAnyUser()) {
-      const wantsAccounts = !isTokenConfigured() || process.env.RESUME_SETUP === '1'
+      const wantsAccounts = !isTokenConfigured() || runtimeConfig.setupRequested()
       if (wantsAccounts) {
-        if (process.env.RESUME_BOOTSTRAP_CODE && !declaredBootstrapCode()) {
+        if (runtimeConfig.bootstrapCodeSupplied() && !declaredBootstrapCode()) {
           console.warn('[bootstrap] RESUME_BOOTSTRAP_CODE is ignored: it needs at least 20 letters or digits.')
         }
         const code = issueBootstrapCode()

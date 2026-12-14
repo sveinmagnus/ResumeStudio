@@ -26,6 +26,7 @@
  */
 
 import type { Request } from 'express'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export interface CookieOptions {
   /** Omitted for a session cookie; `Max-Age=0` clears one. */
@@ -84,5 +85,5 @@ export function clearCookie(req: Request, name: string): string {
  * see. Drives the startup warning rather than any runtime behaviour.
  */
 export function mayLoseSecureFlag(): boolean {
-  return process.env.NODE_ENV === 'production' && !process.env.RESUME_TRUST_PROXY?.trim()
+  return runtimeConfig.isProduction() && !runtimeConfig.trustProxy()
 }

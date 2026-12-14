@@ -12,11 +12,12 @@
 
 import { compareVersions, isVersionName } from './versionName.js'
 import { signatureNameFor } from './releaseSignature.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export { parseVersion, compareVersions } from './versionName.js'
 
 export function updateRepo(): string {
-  return process.env.RESUME_UPDATE_REPO?.trim() || 'sveinmagnus/resumestudio'
+  return runtimeConfig.updateRepo()
 }
 
 /**

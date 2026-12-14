@@ -28,6 +28,7 @@ import {
 } from '../platform/mail.js'
 import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
 import { sessionCookie } from '../auth/cookies.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export function createUsersRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -38,7 +39,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
 
   /** The base the emailed links are built on. Empty means links cannot be sent. */
   function appBaseUrl(): string {
-    return (process.env.RESUME_APP_BASE_URL ?? '').trim().replace(/\/+$/, '')
+    return runtimeConfig.appBaseUrl()
   }
 
   const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')

@@ -16,6 +16,7 @@
 
 import { spawn } from 'child_process'
 import { DEFAULT_OLLAMA_URL } from './llm.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export const DOCKER_OLLAMA_URL = DEFAULT_OLLAMA_URL
 
@@ -29,7 +30,7 @@ export function isValidModelName(model: string): boolean {
 }
 
 function composeFile(): string | null {
-  return process.env.RESUME_COMPOSE_FILE?.trim() || null
+  return runtimeConfig.composeFile() || null
 }
 
 interface RunResult { code: number; stdout: string; stderr: string }

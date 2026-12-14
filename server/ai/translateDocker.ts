@@ -14,10 +14,11 @@
 
 import { spawn } from 'child_process'
 import { DOCKER_TRANSLATE_URL } from '../platform/settings.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /** docker-compose file location (set by the launcher shim / dev fallback). */
 function composeFile(): string | null {
-  return process.env.RESUME_COMPOSE_FILE?.trim() || null
+  return runtimeConfig.composeFile() || null
 }
 
 const SERVICE = 'libretranslate'

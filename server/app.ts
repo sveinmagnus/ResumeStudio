@@ -22,6 +22,7 @@ import { noteWriteActivity } from './update/activity.js'
 import { createAgentsRouter } from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
 import { createOAuthRouter } from './mcp/oauth.js'
+import { runtimeConfig } from './platform/runtimeConfig.js'
 
 // import.meta.url is this module's file URL under tsx/ESM (dev + the VPS
 // `tsx` entry), but esbuild emits "" for it in the desktop CJS bundle. Guard so
@@ -67,7 +68,7 @@ function hostnameOf(host: string): string {
  */
 function isAllowedHost(host: string | undefined): boolean {
   if (isLoopbackHost(host)) return true
-  const configured = process.env.RESUME_LOCAL_HOSTNAME?.trim().toLowerCase()
+  const configured = runtimeConfig.localHostname()
   return !!configured && !!host && hostnameOf(host).toLowerCase() === configured
 }
 
@@ -92,7 +93,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // reports token or open — so an install without accounts behaves as it did.
   setAccountsStore(db().accounts)
 
-  const isProd = process.env.NODE_ENV === 'production'
+  const isProd = runtimeConfig.isProduction()
   const app = express()
 
   // Trim default Express fingerprinting header.
@@ -105,7 +106,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // real client IP. Value: a hop count ("1"), a boolean ("true"), or an Express
   // preset ("loopback"). Left OFF by default (direct-bind dev/desktop) so a
   // spoofable header is never trusted unless the operator opts in.
-  const trustProxy = process.env.RESUME_TRUST_PROXY?.trim()
+  const trustProxy = runtimeConfig.trustProxy()
   if (trustProxy) {
     app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy)
   }
@@ -217,8 +218,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // WITHOUT throttling a consultant's legitimate auto-save traffic, which is a
   // steady stream of 2xx PUTs (~1/s while editing) that never accumulates.
   // Runs BEFORE authMiddleware so 401s are counted. Env-tunable for ops/tests.
-  const limitMax = Number(process.env.RESUME_RATE_LIMIT_MAX) || 50
-  const limitWindowMs = Number(process.env.RESUME_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000
+  const { max: limitMax, windowMs: limitWindowMs } = runtimeConfig.rateLimit('api')
   const apiLimiter = rateLimit({
     windowMs: limitWindowMs,
     limit: limitMax,
@@ -234,8 +234,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // Google / Azure key, so a token holder (or a leaked token) could otherwise
   // run up the provider bill at wire speed. This caps calls per window
   // regardless of status. Default 60/min is far above human drafting pace.
-  const translateMax = Number(process.env.RESUME_TRANSLATE_RATE_LIMIT_MAX) || 60
-  const translateWindowMs = Number(process.env.RESUME_TRANSLATE_RATE_LIMIT_WINDOW_MS) || 60 * 1000
+  const { max: translateMax, windowMs: translateWindowMs } = runtimeConfig.rateLimit('translate')
   const translateLimiter = rateLimit({
     windowMs: translateWindowMs,
     limit: translateMax,
@@ -259,8 +258,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
    * Deliberately tight. A human forgets a password a handful of times an hour,
    * never fifty.
    */
-  const recoveryMax = Number(process.env.RESUME_RECOVERY_RATE_LIMIT_MAX) || 5
-  const recoveryWindowMs = Number(process.env.RESUME_RECOVERY_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000
+  const { max: recoveryMax, windowMs: recoveryWindowMs } = runtimeConfig.rateLimit('recovery')
   const recoveryLimiter = rateLimit({
     windowMs: recoveryWindowMs,
     limit: recoveryMax,
@@ -403,7 +401,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // VPS prod sets NODE_ENV=production and ships dist/ next to the server; the
   // desktop launcher instead points RESUME_CLIENT_DIR at the bundled dist/.
   // Serve static whenever we have a client dir to serve.
-  const clientDir = process.env.RESUME_CLIENT_DIR?.trim() || (isProd ? path.join(__dirname, '..', 'dist') : null)
+  const clientDir = runtimeConfig.clientDir() || (isProd ? path.join(__dirname, '..', 'dist') : null)
   if (clientDir) {
     app.use(express.static(clientDir))
     // SPA fallback — all non-API routes serve index.html.

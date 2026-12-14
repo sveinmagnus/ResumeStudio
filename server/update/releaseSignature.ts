@@ -16,6 +16,7 @@
  */
 
 import { createPublicKey, verify, type KeyObject } from 'crypto'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /**
  * The public halves of the release-signing keys, SPKI DER in base64. More than
@@ -38,7 +39,7 @@ export function signatureNameFor(checksumName: string): string {
  * and switching verification OFF is not something an environment variable may do.
  */
 export function trustedKeys(): KeyObject[] {
-  const override = process.env.RESUME_UPDATE_PUBLIC_KEY?.trim()
+  const override = runtimeConfig.updatePublicKey()
   const raw = override ? override.split(/[\s,]+/).filter(Boolean) : RELEASE_PUBLIC_KEYS
   const keys: KeyObject[] = []
   for (const b64 of raw) {

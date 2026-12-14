@@ -17,6 +17,7 @@ import { createAgentTokenStore, type AgentTokenStore } from '../agents/agentToke
 import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
 import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary } from '../../shared/contracts.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
 // See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
@@ -292,7 +293,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
   // set RESUME_DB_JOURNAL=TRUNCATE: WAL leaves long-lived -wal/-shm sidecars
   // that a sync client can upload at an inconsistent moment and corrupt the DB.
   // TRUNCATE keeps everything in the single .db file between transactions.
-  const journal = (process.env.RESUME_DB_JOURNAL?.trim().toUpperCase() || 'WAL')
+  const journal = (runtimeConfig.dbJournal() || 'WAL')
   const allowedJournal = new Set(['WAL', 'TRUNCATE', 'DELETE', 'PERSIST', 'MEMORY', 'OFF'])
   db.pragma(`journal_mode = ${allowedJournal.has(journal) ? journal : 'WAL'}`)
   // CASCADE on resume delete depends on this — SQLite default is OFF.
@@ -928,7 +929,7 @@ let _default: ResumeDb | null = null
 
 function defaultDb(): ResumeDb {
   if (!_default) {
-    const envPath = process.env.RESUME_DB_PATH?.trim()
+    const envPath = runtimeConfig.dbPath()
     let dbPath: string
     if (envPath) {
       dbPath = envPath

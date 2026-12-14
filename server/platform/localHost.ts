@@ -31,6 +31,7 @@ import os from 'os'
 import path from 'path'
 import dns from 'dns'
 import { spawn } from 'child_process'
+import { runtimeConfig } from './runtimeConfig.js'
 
 /** Offered by default: needs no setup at all. */
 export const DEFAULT_LOCALHOST_NAME = 'resumestudio.localhost'
@@ -86,7 +87,7 @@ export function isLoopbackHostname(hostname: string): boolean {
 /** Where the system hosts file lives on this platform. */
 export function hostsFilePath(): string {
   if (process.platform === 'win32') {
-    const root = process.env.SystemRoot?.trim() || 'C:\\Windows'
+    const root = runtimeConfig.windowsRoot()
     return path.join(root, 'System32', 'drivers', 'etc', 'hosts')
   }
   return '/etc/hosts'

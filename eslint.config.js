@@ -446,7 +446,7 @@ export default tseslint.config(
   {
     files: ['shared/types.ts'],
     rules: {
-      'no-restricted-syntax': ['error', {
+      'no-restricted-syntax': ['error', noRawControlChars, {
         selector: 'ImportDeclaration[importKind!="type"]',
         message: 'shared/types.ts has zero runtime imports — it is the bottom of the stack (CLAUDE.md §3).',
       }],
@@ -502,6 +502,30 @@ export default tseslint.config(
         argsIgnorePattern: '^_',
         varsIgnorePattern: '^_',
         caughtErrors: 'none',
+      }],
+    },
+  },
+
+  /**
+   * Every environment variable the server reads goes through
+   * `platform/runtimeConfig.ts`, so there is one typed list of them and one
+   * place that decides what unset means. Writing the environment is fine; the
+   * modules that do it for the process (the .env loader, the settings
+   * projection, the web-host defaults and layout, the desktop launcher and its
+   * helpers) are exempt, as are functions taking an injectable `env` argument.
+   */
+  {
+    files: ['server/**/*.ts'],
+    ignores: [
+      'server/platform/runtimeConfig.ts', 'server/platform/env.ts', 'server/platform/settings.ts',
+      'server/webhost/webhostEnv.ts', 'server/webhost/webhostLayout.ts', 'server/desktop/**',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', noRawControlChars, {
+        selector:
+          "MemberExpression[object.type='MemberExpression'][object.object.name='process'][object.property.name='env']"
+          + ":not([parent.type='AssignmentExpression'][parent.left.type='MemberExpression']):not([parent.operator='delete'])",
+        message: 'Read environment variables through server/platform/runtimeConfig.ts (typed, read at call time).',
       }],
     },
   },

@@ -27,6 +27,7 @@ import {
 } from './releases.js'
 import { ChecksumError, UpdateFailure } from './verify.js'
 import { APP_VERSION, APP_VERSION_LABEL } from '../version.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 export type UpdateState =
   | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
@@ -240,7 +241,7 @@ export function getUpdateStatus(): UpdateStatusView {
     //
     // `||`, not `??`: a set-but-EMPTY RESUME_APP_VERSION is "unset" as far as
     // we're concerned, and `??` would happily report an empty version string.
-    currentVersion: cfg?.appVersion?.trim() || process.env.RESUME_APP_VERSION?.trim() || APP_VERSION,
+    currentVersion: cfg?.appVersion?.trim() || runtimeConfig.appVersion() || APP_VERSION,
     // Formatted server-side so every display site agrees, and so a dev server
     // can never present itself as the released build (see server/version.ts).
     versionLabel: APP_VERSION_LABEL,

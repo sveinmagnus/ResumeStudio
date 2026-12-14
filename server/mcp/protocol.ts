@@ -33,6 +33,7 @@ import { grantOf } from '../agents/agentTokens.js'
 import { APP_VERSION } from '../version.js'
 import { toolsFor, ToolError } from './tools.js'
 import { PROMPTS, SERVER_INSTRUCTIONS } from './prompts.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 type Rec = Record<string, unknown>
 
@@ -43,13 +44,12 @@ const LATEST = SUPPORTED_PROTOCOL_VERSIONS[0]
 export const MCP_CALLS_PER_MINUTE = 120
 
 export function isMcpEnabled(): boolean {
-  const v = process.env.RESUME_MCP_ENABLED?.trim().toLowerCase()
-  return v === '1' || v === 'true'
+  return runtimeConfig.mcpEnabled()
 }
 
 /** The public base this server is reached at, for OAuth discovery links. */
 export function publicBase(req: Request): string {
-  const configured = process.env.RESUME_APP_BASE_URL?.trim().replace(/\/+$/, '')
+  const configured = runtimeConfig.appBaseUrl()
   if (configured) return configured
   return `${req.protocol}://${req.get('host') ?? 'localhost'}`
 }

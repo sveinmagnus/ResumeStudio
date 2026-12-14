@@ -26,6 +26,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { fileURLToPath } from 'url'
+import { runtimeConfig } from './platform/runtimeConfig.js'
 
 function fromPackageJson(): string | null {
   // import.meta.url is "" in the esbuild CJS bundle (see app.ts/db.ts), but in
@@ -59,7 +60,7 @@ function fromPackageJson(): string | null {
  * by hand gets it wrong exactly where development actually happens.
  */
 function commitId(): string | null {
-  const baked = process.env.RESUME_BUILD_COMMIT?.trim()
+  const baked = runtimeConfig.buildCommit()
   if (baked) return baked.slice(0, 7)
   try {
     const out = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
@@ -72,7 +73,7 @@ function commitId(): string | null {
 }
 
 export const APP_VERSION: string =
-  process.env.RESUME_APP_VERSION?.trim() || fromPackageJson() || '0.0.0'
+  runtimeConfig.appVersion() || fromPackageJson() || '0.0.0'
 
 /**
  * Was this build produced by the tagged release workflow?
@@ -84,7 +85,7 @@ export const APP_VERSION: string =
  * users can actually download is the one CI made, and only CI can say so.
  */
 export const IS_RELEASE_BUILD: boolean =
-  process.env.RESUME_BUILD_CHANNEL?.trim().toLowerCase() === 'release'
+  runtimeConfig.isReleaseChannel()
 
 export const BUILD_COMMIT: string | null = commitId()
 

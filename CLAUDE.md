@@ -529,6 +529,9 @@ server/              ← Express API + SQLite persistence
 │   automatic-install choice and going back). See §14
 ├── env.ts (reads `.env` for the server build — the REAL environment always
 │   wins, so a stray file cannot override a systemd unit or a Docker -e)
+│   + runtimeConfig.ts (EVERY env variable the server reads, typed, read at
+│   call time so Settings' applyToEnv still takes effect live; ESLint refuses a
+│   process.env.X read anywhere else but the env writers)
 ├── auth.ts (session cookie OR Bearer service token; three modes derived from
 │   state, never declared: open / token / accounts) · accounts.ts (users,
 │   sessions, grants, recovery codes — the identity half) · passwords.ts

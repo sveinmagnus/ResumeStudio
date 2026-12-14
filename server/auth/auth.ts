@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express'
 import { timingSafeEqual } from 'crypto'
 import type { AccountsStore, Viewer } from './accounts.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /**
  * Authentication — turning a request into a `Viewer`, or a 401.
@@ -61,7 +62,7 @@ export type AuthMode = 'open' | 'token' | 'accounts' | 'setup'
  * loopback gains nothing from a lock with no key yet.
  */
 export function accountsRequired(): boolean {
-  return process.env.RESUME_REQUIRE_ACCOUNTS?.trim() === '1'
+  return runtimeConfig.requireAccounts()
 }
 
 /** Everything a service credential is allowed to be: everything, but nobody. */
@@ -89,11 +90,7 @@ export interface LocalIdentity {
 }
 
 export function localIdentity(): LocalIdentity {
-  return {
-    username: (process.env.RESUME_USER_USERNAME ?? '').trim(),
-    displayName: (process.env.RESUME_USER_DISPLAY_NAME ?? '').trim(),
-    email: (process.env.RESUME_USER_EMAIL ?? '').trim(),
-  }
+  return runtimeConfig.localIdentity()
 }
 
 /** The name to stamp on a save when nobody is signed in. Null when unset. */
@@ -106,7 +103,7 @@ function localViewerName(): string | null {
 // token with vi.stubEnv. Env doesn't change after boot, so runtime behaviour
 // is unchanged.
 function configuredToken(): Buffer | null {
-  const tok = process.env.RESUME_API_TOKEN?.trim()
+  const tok = runtimeConfig.apiToken()
   return tok ? Buffer.from(tok, 'utf8') : null
 }
 
@@ -122,7 +119,7 @@ interface NamedToken {
  * working. Malformed pairs are skipped.
  */
 function configuredNamedTokens(): NamedToken[] {
-  const raw = process.env.RESUME_API_TOKENS?.trim()
+  const raw = runtimeConfig.legacyApiTokens()
   if (!raw) return []
   const out: NamedToken[] = []
   for (const pair of raw.split(',')) {

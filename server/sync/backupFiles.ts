@@ -64,6 +64,7 @@ import {
   isStoreBackup, parseStoreBackup, parseStoreRegistry, UnreadableBackupError,
 } from './backup.js'
 import { isValidResumeId } from '../persistence/resumeId.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /**
  * The configured sync folder, or null when sync is off. Read lazily per call —
@@ -71,8 +72,7 @@ import { isValidResumeId } from '../persistence/resumeId.js'
  * onto `process.env` (see `settings.ts → applyToEnv`).
  */
 export function configuredBackupDir(): string | null {
-  const dir = process.env.RESUME_BACKUP_DIR?.trim()
-  return dir ? dir : null
+  return runtimeConfig.backupDir() || null
 }
 
 // ─── Formats ────────────────────────────────────────────────────────────────
