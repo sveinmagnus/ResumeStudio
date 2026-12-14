@@ -263,6 +263,11 @@ export interface ResumeDb extends RegistryStore {
    * Give every ownerless resume to `userId`, returning how many moved. The
    * bootstrap's second half: on an upgrade those rows are the existing CVs, and
    * an unowned row is visible to nobody but an owner.
+   *
+   * The ONE resume method without a `Viewer`, deliberately. It is reachable
+   * from `POST /api/auth/bootstrap` — but only while `hasAnyUser()` is false,
+   * checked inside `createFirstOwner`'s transaction, so there is nobody yet to
+   * scope against (CLAUDE.md §16).
    */
   claimUnownedResumes(userId: string): number
   /**
@@ -946,21 +951,6 @@ function defaultDb(): ResumeDb {
   return _default
 }
 
-export const listResumes = (viewer: Viewer): ResumeMeta[] => defaultDb().listResumes(viewer)
-export const createResume = (viewer: Viewer, input: CreateResumeInput): ResumeMeta =>
-  defaultDb().createResume(viewer, input)
-export const getResume = (viewer: Viewer, id: string): ResumeFull | null =>
-  defaultDb().getResume(viewer, id)
-export const saveResume = (
-  viewer: Viewer, id: string, data: unknown, locales?: LocaleUpdate, expectedVersion?: number,
-  savedBy?: string | null,
-): SaveResult => defaultDb().saveResume(viewer, id, data, locales, expectedVersion, savedBy)
-export const deleteResume = (viewer: Viewer, id: string): boolean =>
-  defaultDb().deleteResume(viewer, id)
-export const renameResume = (viewer: Viewer, id: string, name: string): boolean =>
-  defaultDb().renameResume(viewer, id, name)
-export const setVisibility = (viewer: Viewer, id: string, visibility: Visibility): boolean =>
-  defaultDb().setVisibility(viewer, id, visibility)
 /**
  * What to tell someone whose database will not open.
  *
@@ -991,45 +981,8 @@ export function describeCorruptDb(
   ]
 }
 
-export const setOwner = (viewer: Viewer, id: string, ownerId: string | null): boolean =>
-  defaultDb().setOwner(viewer, id, ownerId)
-export const listSnapshots = (viewer: Viewer, resumeId: string): SnapshotMeta[] =>
-  defaultDb().listSnapshots(viewer, resumeId)
-export const getSnapshot = (
-  viewer: Viewer, resumeId: string, snapshotId: number,
-): Record<string, unknown> | null => defaultDb().getSnapshot(viewer, resumeId, snapshotId)
-export const storageStats = (viewer: Viewer): StorageStats => defaultDb().storageStats(viewer)
-export const dumpResumes = (viewer: Viewer): ResumeBackupEntry[] => defaultDb().dumpResumes(viewer)
-export const restoreResumes = (
-  viewer: Viewer, entries: ResumeBackupEntry[], opts?: RestoreOptions,
-): RestoreSummary => defaultDb().restoreResumes(viewer, entries, opts)
-
 /** The accounts store on the default connection — what `routes/auth.ts` signs people in against. */
 export const getAccounts = (): AccountsStore => defaultDb().accounts
-export const getAgentTokens = (): AgentTokenStore => defaultDb().agentTokens
-export const getAgentStore = (): AgentStore => defaultDb().agents
-export const setAgentAccess = (viewer: Viewer, id: string, access: 'allowed' | 'blocked'): boolean =>
-  defaultDb().setAgentAccess(viewer, id, access)
-/**
- * The ONE resume method without a `Viewer`, and a deliberate exception.
- *
- * Every other one takes a required viewer so an unscoped call site is a type
- * error (CLAUDE.md §16). This is reachable from `POST /api/auth/bootstrap` and
- * therefore from a request — but only while `hasAnyUser()` is false, checked
- * inside `createFirstOwner`'s transaction, so there is no viewer to scope
- * against: nobody exists yet. Named here rather than left to be rediscovered,
- * because the value of an invariant is that its exceptions are written down.
- */
-export const claimUnownedResumes = (userId: string): number =>
-  defaultDb().claimUnownedResumes(userId)
-
-// Instance registry (Increment 1) — singleton wrappers, like the resume ops.
-export const listRegistry: RegistryStore['listRegistry'] = (kind) => defaultDb().listRegistry(kind)
-export const getRegistryEntry: RegistryStore['getRegistryEntry'] = (id) => defaultDb().getRegistryEntry(id)
-export const upsertRegistryEntry: RegistryStore['upsertRegistryEntry'] = (input) => defaultDb().upsertRegistryEntry(input)
-export const deleteRegistryEntry: RegistryStore['deleteRegistryEntry'] = (id) => defaultDb().deleteRegistryEntry(id)
-export const promoteFromResumes: RegistryStore['promoteFromResumes'] = (datas) => defaultDb().promoteFromResumes(datas)
-export const mergeRegistry: RegistryStore['mergeRegistry'] = (entries) => defaultDb().mergeRegistry(entries)
 
 /**
  * Is this the failure of a DAMAGED database file, rather than an ordinary

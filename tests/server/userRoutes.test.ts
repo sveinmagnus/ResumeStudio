@@ -53,7 +53,7 @@ beforeAll(async () => {
   process.env.RESUME_DB_PATH = ':memory:'
   const db = await import('../../server/persistence/db')
   const pw = await import('../../server/auth/passwords')
-  const usersRouter = (await import('../../server/routes/users')).default
+  const { createUsersRouter } = await import('../../server/routes/users')
   const auth = await import('../../server/auth/auth')
   hashPassword = pw.hashPassword
   accounts = db.getAccounts()
@@ -63,7 +63,7 @@ beforeAll(async () => {
 
   app = express()
   app.use(express.json())
-  app.use('/api/users', usersRouter)
+  app.use('/api/users', createUsersRouter(db.getDefaultDb))
 })
 
 afterAll(() => {

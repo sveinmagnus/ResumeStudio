@@ -3,23 +3,23 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import rateLimit from 'express-rate-limit'
 import { authMiddleware, setAccountsStore } from './auth/auth.js'
-import { getAccounts, getDefaultDb } from './persistence/db.js'
+import { getDefaultDb, type ResumeDb } from './persistence/db.js'
 import { isDesktop } from './platform/settings.js'
 import { isLoopbackHostname } from './platform/localHost.js'
 import { csrfMiddleware } from './auth/csrf.js'
 import { SESSION_COOKIE } from './auth/auth.js'
-import authRouter from './routes/auth.js'
-import usersRouter from './routes/users.js'
-import resumeRouter from './routes/resume.js'
-import registryRouter from './routes/registry.js'
+import { createAuthRouter } from './routes/auth.js'
+import { createUsersRouter } from './routes/users.js'
+import { createResumeRouter } from './routes/resume.js'
+import { createRegistryRouter } from './routes/registry.js'
 import translateRouter from './routes/translate.js'
 import summarizeRouter from './routes/summarize.js'
 import llmRouter from './routes/llm.js'
-import backupRouter from './routes/backup.js'
+import { createBackupRouter } from './routes/backup.js'
 import settingsRouter from './routes/settings.js'
 import updateRouter from './routes/update.js'
 import { noteWriteActivity } from './update/activity.js'
-import agentsRouter from './routes/agents.js'
+import { createAgentsRouter } from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
 import { createOAuthRouter } from './mcp/oauth.js'
 
@@ -74,15 +74,23 @@ function isAllowedHost(host: string | undefined): boolean {
 /**
  * Build the Express app (routes, middleware, security headers) WITHOUT
  * starting a listener. `index.ts` calls this then listens; tests call it and
- * drive it with supertest. Production behaviour is identical to the previous
- * inline bootstrap.
+ * drive it with supertest.
+ *
+ * The database arrives as a GETTER, handed to every router that reads it, so
+ * nothing below opens one itself: the default opens the configured database on
+ * first use (as `index.ts` relies on, to refuse a damaged one first), and a test
+ * can pass its own.
  */
-export function createApp(): Express {
+export interface AppDeps {
+  db?: () => ResumeDb
+}
+
+export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // The auth middleware resolves session cookies against the accounts store but
   // does not build one: this file is the only place that knows how the database
   // is opened. Until a user exists this changes nothing — `authMode()` still
   // reports token or open — so an install without accounts behaves as it did.
-  setAccountsStore(getAccounts())
+  setAccountsStore(db().accounts)
 
   const isProd = process.env.NODE_ENV === 'production'
   const app = express()
@@ -308,7 +316,7 @@ export function createApp(): Express {
    */
   app.use('/api', csrfMiddleware(SESSION_COOKIE))
 
-  app.use('/api/auth', apiLimiter, authRouter)
+  app.use('/api/auth', apiLimiter, createAuthRouter(db))
   // Not behind authMiddleware as a whole: the reset and invite routes must be
   // reachable by someone who cannot sign in. The router applies it internally,
   // above the routes that need a viewer.
@@ -319,7 +327,7 @@ export function createApp(): Express {
     app.use(path, recoveryLimiter)
   }
   app.use('/api/users/accept', acceptLimiter)
-  app.use('/api/users', apiLimiter, usersRouter)
+  app.use('/api/users', apiLimiter, createUsersRouter(db))
 
   // ── Resume API (auth-gated) ──────────────────────────────────────────────
   // A save marks the instance busy, so an automatic update waits for a quiet
@@ -328,10 +336,10 @@ export function createApp(): Express {
     if (req.method !== 'GET' && req.method !== 'HEAD') noteWriteActivity()
     next()
   })
-  app.use('/api/resumes', apiLimiter, authMiddleware, resumeRouter)
+  app.use('/api/resumes', apiLimiter, authMiddleware, createResumeRouter(db))
 
   // ── Instance registry (auth-gated) — cross-resume canonical registries ─────
-  app.use('/api/registry', apiLimiter, authMiddleware, registryRouter)
+  app.use('/api/registry', apiLimiter, authMiddleware, createRegistryRouter(db))
 
   // ── Translation proxy (auth-gated) — drafts via self-hosted LibreTranslate ─
   // Both limiters: apiLimiter brakes failure-floods (401s), translateLimiter
@@ -348,7 +356,7 @@ export function createApp(): Express {
   app.use('/api/llm', apiLimiter, translateLimiter, authMiddleware, llmRouter)
 
   // ── Store backup / sync (auth-gated) — desktop build's Drive-folder sync ───
-  app.use('/api/backup', apiLimiter, authMiddleware, backupRouter)
+  app.use('/api/backup', apiLimiter, authMiddleware, createBackupRouter(db))
 
   // ── In-app settings (auth-gated) — desktop build only; env-managed on VPS ──
   /*
@@ -367,13 +375,13 @@ export function createApp(): Express {
 
   // ── External agents (MCP) ─────────────────────────────────────────────────
   // The person's side — tokens, inbox, decisions — is ordinary session-auth API.
-  app.use('/api/agents', apiLimiter, authMiddleware, agentsRouter)
+  app.use('/api/agents', apiLimiter, authMiddleware, createAgentsRouter(db))
   // The agent's side authenticates ONLY an agent token (see mcp/protocol.ts),
   // so it sits outside /api: no session middleware, no CSRF cookie semantics.
   // apiLimiter still brakes a flood of bad tokens (it counts failures).
-  app.use('/mcp', apiLimiter, createMcpRouter(getDefaultDb))
+  app.use('/mcp', apiLimiter, createMcpRouter(db))
   // OAuth 2.1 for MCP clients that connect by URL (hosted connectors).
-  app.use(createOAuthRouter(getDefaultDb, apiLimiter))
+  app.use(createOAuthRouter(db, apiLimiter))
 
   // ── JSON error handler for the API ─────────────────────────────────────────
   // Express's default handler renders an HTML error page; for /api that breaks

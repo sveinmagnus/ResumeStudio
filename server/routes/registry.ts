@@ -1,7 +1,5 @@
 import { Router, type Request, type Response } from 'express'
-import {
-  listRegistry, getRegistryEntry, upsertRegistryEntry, deleteRegistryEntry,
-} from '../persistence/db.js'
+import { type ResumeDb } from '../persistence/db.js'
 import { requireOwner } from '../auth/auth.js'
 import type { RegistryKind } from '../persistence/registryDb.js'
 
@@ -21,87 +19,89 @@ import type { RegistryKind } from '../persistence/registryDb.js'
  * PRIVACY.md has to say that a registry name is visible to everyone, because a
  * skill can be named after a client.
  */
-const router = Router()
+export function createRegistryRouter(db: () => ResumeDb): Router {
+  const router = Router()
 
-const KINDS = new Set<RegistryKind>(['skill', 'role', 'industry', 'category'])
-type IdParams = { id: string }
+  const KINDS = new Set<RegistryKind>(['skill', 'role', 'industry', 'category'])
+  type IdParams = { id: string }
 
-function isLocalized(v: unknown): v is Record<string, string> {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return false
-  return Object.values(v as Record<string, unknown>).every((s) => typeof s === 'string')
+  function isLocalized(v: unknown): v is Record<string, string> {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+    return Object.values(v as Record<string, unknown>).every((s) => typeof s === 'string')
+  }
+
+  /** GET /api/registry?kind=skill — list canonical entries (optionally one kind). */
+  router.get('/', (req: Request, res: Response): void => {
+    const kind = req.query.kind
+    if (kind !== undefined && (typeof kind !== 'string' || !KINDS.has(kind as RegistryKind))) {
+      res.status(400).json({ error: 'Unknown registry kind' })
+      return
+    }
+    res.json({ entries: db().listRegistry(kind as RegistryKind | undefined) })
+  })
+
+  /** GET /api/registry/:id — one entry. */
+  router.get('/:id', (req: Request<IdParams>, res: Response): void => {
+    const entry = db().getRegistryEntry(req.params.id)
+    if (!entry) { res.status(404).json({ error: 'Not found' }); return }
+    res.json({ entry })
+  })
+
+  /**
+   * POST /api/registry — create a canonical entry.
+   * Body: { kind, name: LocalizedString, extra? }.
+   */
+  router.post('/', (req: Request, res: Response): void => {
+    const body = req.body as Record<string, unknown> | undefined
+    if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
+    if (typeof body.kind !== 'string' || !KINDS.has(body.kind as RegistryKind)) {
+      res.status(400).json({ error: 'Unknown registry kind' }); return
+    }
+    if (!isLocalized(body.name)) { res.status(400).json({ error: 'name must be a localized string map' }); return }
+    const result = db().upsertRegistryEntry({
+      kind: body.kind as RegistryKind,
+      name: body.name,
+      extra: (body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra))
+        ? (body.extra as Record<string, unknown>) : {},
+    })
+    // Create can't conflict/not-found; narrow for the type. A create whose key
+    // already exists REUSES the canonical entry (201 for a fresh insert, 200 for
+    // a reuse) rather than 500ing on the UNIQUE(kind, key) index.
+    if (result.ok) res.status(result.created ? 201 : 200).json({ entry: result.entry })
+    else res.status(500).json({ error: 'Could not create entry' })
+  })
+
+  /**
+   * PUT /api/registry/:id — update a canonical entry (rename / re-classify).
+   * Body: { name, extra?, base_version? }. A stale base_version → 409 with the
+   * current entry, mirroring the resume optimistic-concurrency contract.
+   */
+  router.put('/:id', (req: Request<IdParams>, res: Response): void => {
+    const body = req.body as Record<string, unknown> | undefined
+    if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
+    if (!isLocalized(body.name)) { res.status(400).json({ error: 'name must be a localized string map' }); return }
+    const existing = db().getRegistryEntry(req.params.id)
+    if (!existing) { res.status(404).json({ error: 'Not found' }); return }
+
+    const base = body.base_version
+    const result = db().upsertRegistryEntry({
+      id: req.params.id,
+      kind: existing.kind,
+      name: body.name,
+      extra: (body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra))
+        ? (body.extra as Record<string, unknown>) : existing.extra,
+      expectedVersion: typeof base === 'number' ? base : undefined,
+    })
+    if (result.ok) { res.json({ entry: result.entry }); return }
+    if (result.reason === 'conflict') { res.status(409).json({ error: 'Version conflict', current: result.current }); return }
+    res.status(404).json({ error: 'Not found' })
+  })
+
+  /** DELETE /api/registry/:id — owner only; see the note at the top of this file. */
+  router.delete('/:id', (req: Request<IdParams>, res: Response): void => {
+    if (!requireOwner(res)) return
+    res.json({ deleted: db().deleteRegistryEntry(req.params.id) })
+  })
+
+  return router
 }
-
-/** GET /api/registry?kind=skill — list canonical entries (optionally one kind). */
-router.get('/', (req: Request, res: Response): void => {
-  const kind = req.query.kind
-  if (kind !== undefined && (typeof kind !== 'string' || !KINDS.has(kind as RegistryKind))) {
-    res.status(400).json({ error: 'Unknown registry kind' })
-    return
-  }
-  res.json({ entries: listRegistry(kind as RegistryKind | undefined) })
-})
-
-/** GET /api/registry/:id — one entry. */
-router.get('/:id', (req: Request<IdParams>, res: Response): void => {
-  const entry = getRegistryEntry(req.params.id)
-  if (!entry) { res.status(404).json({ error: 'Not found' }); return }
-  res.json({ entry })
-})
-
-/**
- * POST /api/registry — create a canonical entry.
- * Body: { kind, name: LocalizedString, extra? }.
- */
-router.post('/', (req: Request, res: Response): void => {
-  const body = req.body as Record<string, unknown> | undefined
-  if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
-  if (typeof body.kind !== 'string' || !KINDS.has(body.kind as RegistryKind)) {
-    res.status(400).json({ error: 'Unknown registry kind' }); return
-  }
-  if (!isLocalized(body.name)) { res.status(400).json({ error: 'name must be a localized string map' }); return }
-  const result = upsertRegistryEntry({
-    kind: body.kind as RegistryKind,
-    name: body.name,
-    extra: (body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra))
-      ? (body.extra as Record<string, unknown>) : {},
-  })
-  // Create can't conflict/not-found; narrow for the type. A create whose key
-  // already exists REUSES the canonical entry (201 for a fresh insert, 200 for
-  // a reuse) rather than 500ing on the UNIQUE(kind, key) index.
-  if (result.ok) res.status(result.created ? 201 : 200).json({ entry: result.entry })
-  else res.status(500).json({ error: 'Could not create entry' })
-})
-
-/**
- * PUT /api/registry/:id — update a canonical entry (rename / re-classify).
- * Body: { name, extra?, base_version? }. A stale base_version → 409 with the
- * current entry, mirroring the resume optimistic-concurrency contract.
- */
-router.put('/:id', (req: Request<IdParams>, res: Response): void => {
-  const body = req.body as Record<string, unknown> | undefined
-  if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
-  if (!isLocalized(body.name)) { res.status(400).json({ error: 'name must be a localized string map' }); return }
-  const existing = getRegistryEntry(req.params.id)
-  if (!existing) { res.status(404).json({ error: 'Not found' }); return }
-
-  const base = body.base_version
-  const result = upsertRegistryEntry({
-    id: req.params.id,
-    kind: existing.kind,
-    name: body.name,
-    extra: (body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra))
-      ? (body.extra as Record<string, unknown>) : existing.extra,
-    expectedVersion: typeof base === 'number' ? base : undefined,
-  })
-  if (result.ok) { res.json({ entry: result.entry }); return }
-  if (result.reason === 'conflict') { res.status(409).json({ error: 'Version conflict', current: result.current }); return }
-  res.status(404).json({ error: 'Not found' })
-})
-
-/** DELETE /api/registry/:id — owner only; see the note at the top of this file. */
-router.delete('/:id', (req: Request<IdParams>, res: Response): void => {
-  if (!requireOwner(res)) return
-  res.json({ deleted: deleteRegistryEntry(req.params.id) })
-})
-
-export default router
