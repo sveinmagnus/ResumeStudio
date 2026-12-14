@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { type ResumeDb } from '../persistence/db.js'
 import { viewerOf } from '../auth/auth.js'
 import { configuredBackupDir, recordDeletion } from '../sync/backupFiles.js'
+import { bodyOf, objectBody } from '../http/body.js'
 
 /**
  * Every handler passes `viewerOf(res)` into the db layer rather than deciding
@@ -31,11 +32,8 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * Returns the new ResumeMeta.
    */
   router.post('/', (req: Request, res: Response): void => {
-    const body = req.body as Record<string, unknown> | undefined
-    if (!body || typeof body !== 'object') {
-      res.status(400).json({ error: 'Request body must be a JSON object' })
-      return
-    }
+    const body = objectBody(req, res)
+    if (!body) return
     if (typeof body.name !== 'string' || body.name.trim() === '') {
       res.status(400).json({ error: 'name must be a non-empty string' })
       return
@@ -115,11 +113,8 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * resolve. Omit it to force-write (e.g. after the user picks "keep mine").
    */
   router.put('/:id', (req: Request<IdParams>, res: Response): void => {
-    const body = req.body as Record<string, unknown> | undefined
-    if (!body || typeof body !== 'object') {
-      res.status(400).json({ error: 'Request body must be a JSON object' })
-      return
-    }
+    const body = objectBody(req, res)
+    if (!body) return
     // For backwards continuity with the old shape we accept either {data: ...}
     // OR the resume payload itself as the body. The client sends {data, ...}.
     const data = 'data' in body ? body.data : body
@@ -182,11 +177,8 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * just to update a name. Body: { name }.
    */
   router.patch('/:id', (req: Request<IdParams>, res: Response): void => {
-    const body = req.body as Record<string, unknown> | undefined
-    if (!body || typeof body !== 'object') {
-      res.status(400).json({ error: 'Request body must be a JSON object' })
-      return
-    }
+    const body = objectBody(req, res)
+    if (!body) return
     if (typeof body.name !== 'string' || body.name.trim() === '') {
       res.status(400).json({ error: 'name must be a non-empty string' })
       return
@@ -212,7 +204,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * its owner, which is what makes the toggle safe to switch on.
    */
   router.post('/:id/visibility', (req: Request<IdParams>, res: Response): void => {
-    const raw = (req.body as Record<string, unknown> | undefined)?.visibility
+    const raw = bodyOf(req).visibility
     if (raw !== 'private' && raw !== 'instance') {
       res.status(400).json({ error: "visibility must be 'private' or 'instance'" })
       return
@@ -239,7 +231,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * arrives in before anybody claims it.
    */
   router.post('/:id/owner', (req: Request<IdParams>, res: Response): void => {
-    const raw = (req.body as Record<string, unknown> | undefined)?.owner_id
+    const raw = bodyOf(req).owner_id
     if (raw !== null && typeof raw !== 'string') {
       res.status(400).json({ error: 'owner_id must be a user id or null' })
       return

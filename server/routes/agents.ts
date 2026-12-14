@@ -22,6 +22,7 @@ import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS, type AgentTokenRow } from 
 import type { AgentTier, Viewer } from '../auth/accounts.js'
 import type { Changeset, EntryState } from '../agents/agentStore.js'
 import { isMcpEnabled, publicBase } from '../mcp/protocol.js'
+import { bodyOf } from '../http/body.js'
 
 export function createAgentsRouter(getDb: () => ResumeDb): Router {
   const router = Router()
@@ -77,7 +78,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const v = issuer(res)
     if (!v) { res.status(403).json({ error: 'Agent tokens are issued by a signed-in person.' }); return }
     if (!isMcpEnabled()) { res.status(409).json({ error: 'Turn on external agents (MCP) in Settings first.' }); return }
-    const body = (req.body ?? {}) as Rec
+    const body = bodyOf(req)
     const db = getDb()
 
     const name = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim() : ''
@@ -186,7 +187,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
 
   /** PUT /api/agents/resumes/:id/access — allow or refuse agents on this resume. */
   router.put('/resumes/:id/access', (req: Request<{ id: string }>, res: Response): void => {
-    const value = (req.body as Rec | undefined)?.agents
+    const value = bodyOf(req).agents
     if (value !== 'allowed' && value !== 'blocked') { res.status(400).json({ error: 'agents must be allowed or blocked' }); return }
     if (!getDb().setAgentAccess(viewerOf(res), req.params.id, value)) { res.status(404).json({ error: 'Not found' }); return }
     res.json({ agents: value })
@@ -206,7 +207,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const cs = changesetFor(res, req.params.id, 'write')
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'pending') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
-    const body = (req.body ?? {}) as Rec
+    const body = bodyOf(req)
     const accepted = indexList(body.accepted, cs.entries.length)
     const rejected = indexList(body.rejected, cs.entries.length)
     const stale = indexList(body.stale, cs.entries.length)
@@ -257,7 +258,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const cs = changesetFor(res, req.params.id, 'write')
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
-    const body = (req.body ?? {}) as Rec
+    const body = bodyOf(req)
     const reverted = indexList(body.reverted, cs.entries.length)
     if (!reverted) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
     const set = new Set(reverted)

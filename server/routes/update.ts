@@ -25,6 +25,7 @@ import {
 import { checkForUpdate } from '../update/releases.js'
 import { APP_VERSION } from '../version.js'
 import { requireOwner } from '../auth/auth.js'
+import { bodyOf } from '../http/body.js'
 
 const router = Router()
 
@@ -106,7 +107,7 @@ router.post('/install', (_req: Request, res: Response): void => {
 router.put('/auto', (req: Request, res: Response): void => {
   if (!requireOwner(res)) return
   if (refuseUnsupported(res)) return
-  const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled
+  const enabled = bodyOf(req).enabled
   if (typeof enabled !== 'boolean') {
     res.status(400).json({ error: 'enabled must be true or false.' })
     return

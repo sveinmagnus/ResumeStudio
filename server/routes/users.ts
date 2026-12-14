@@ -29,6 +29,7 @@ import {
 import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
 import { sessionCookie } from '../auth/cookies.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import { bodyOf, trimmedString as str } from '../http/body.js'
 
 export function createUsersRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -41,8 +42,6 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   function appBaseUrl(): string {
     return runtimeConfig.appBaseUrl()
   }
-
-  const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
   /**
    * A real signed-in person, or null.
@@ -72,7 +71,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
    * response reveals whether an account, an address, or a verification exists.
    */
   router.post('/forgot', (req: Request, res: Response): void => {
-    const login = str((req.body as Record<string, unknown> | undefined)?.login)
+    const login = str(bodyOf(req).login)
     const generic = { ok: true, sent: null }
 
     void (async () => {
@@ -100,7 +99,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
    */
   router.post('/reset', (req: Request, res: Response): void => {
     void (async () => {
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       const token = str(body.token)
       const problem = passwordProblem(body.password)
       if (problem) {
@@ -136,7 +135,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
    */
   router.post('/recover', (req: Request, res: Response): void => {
     void (async () => {
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       const login = str(body.login)
       const code = str(body.code)
       const problem = passwordProblem(body.password)
@@ -175,7 +174,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
    */
   router.post('/accept', (req: Request, res: Response): void => {
     void (async () => {
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       const accounts = db().accounts
       const grant = accounts.peekGrant(str(body.token))
       if (!grant || grant.kind !== 'invite') {
@@ -240,7 +239,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   /** POST /verify-email — { token }. Confirms an address can receive resets (D5). */
   router.post('/verify-email', (req: Request, res: Response): void => {
     const accounts = db().accounts
-    const token = str((req.body as Record<string, unknown> | undefined)?.token)
+    const token = str(bodyOf(req).token)
     const grant = accounts.peekGrant(token)
     if (!grant || grant.kind !== 'verify_email' || !grant.user_id || !grant.email) {
       res.status(400).json({ error: 'That link has expired or has already been used.' })
@@ -296,7 +295,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       const id = requirePerson(res)
       if (!id) return
       const accounts = db().accounts
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       const changesLogin = 'email' in body || typeof body.username === 'string'
 
       if (changesLogin) {
@@ -359,7 +358,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
     void (async () => {
       const id = requirePerson(res)
       if (!id) return
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       const problem = passwordProblem(body.password)
       if (problem) {
         res.status(400).json({ error: problem })
@@ -395,7 +394,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       if (!id) return
       const accounts = db().accounts
       const hash = accounts.getHash(id)
-      const current = str((req.body as Record<string, unknown> | undefined)?.current_password)
+      const current = str(bodyOf(req).current_password)
       if (!hash || !current || !(await verifyPassword(current, hash))) {
         res.status(403).json({ error: 'Enter your current password to replace your recovery codes.' })
         return
@@ -440,7 +439,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   /** POST /invite — { role?, email? }. Returns the link for the owner to pass on. */
   router.post('/invite', (req: Request, res: Response): void => {
     if (!requireOwner(res)) return
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
     const role: Role = body.role === 'owner' ? 'owner' : 'member'
     const email = str(body.email).toLowerCase() || undefined
     if (email && !isValidEmailAddress(email)) {
@@ -475,7 +474,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
 
     if (typeof body.display_name === 'string') {
       const name = body.display_name.trim()
@@ -539,7 +538,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    const disabled = (req.body as Record<string, unknown> | undefined)?.disabled !== false
+    const disabled = bodyOf(req).disabled !== false
     // Refusing to disable the last owner is what stops an instance locking
     // everybody out of its own administration.
     if (disabled && target.role === 'owner' && accounts.countOwners() <= 1) {
@@ -563,7 +562,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    const role: Role = (req.body as Record<string, unknown> | undefined)?.role === 'owner' ? 'owner' : 'member'
+    const role: Role = bodyOf(req).role === 'owner' ? 'owner' : 'member'
     if (role === 'member' && target.role === 'owner' && accounts.countOwners() <= 1) {
       res.status(409).json({ error: 'This is the only owner. Promote somebody else first.' })
       return

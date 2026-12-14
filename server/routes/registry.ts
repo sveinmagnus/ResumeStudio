@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { type ResumeDb } from '../persistence/db.js'
 import { requireOwner } from '../auth/auth.js'
 import type { RegistryKind } from '../persistence/registryDb.js'
+import { objectBody } from '../http/body.js'
 
 /**
  * Instance-level registry API (cross-resume registries, Increment 1).
@@ -52,8 +53,8 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
    * Body: { kind, name: LocalizedString, extra? }.
    */
   router.post('/', (req: Request, res: Response): void => {
-    const body = req.body as Record<string, unknown> | undefined
-    if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
+    const body = objectBody(req, res, 'Body must be an object')
+    if (!body) return
     if (typeof body.kind !== 'string' || !KINDS.has(body.kind as RegistryKind)) {
       res.status(400).json({ error: 'Unknown registry kind' }); return
     }
@@ -77,8 +78,8 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
    * current entry, mirroring the resume optimistic-concurrency contract.
    */
   router.put('/:id', (req: Request<IdParams>, res: Response): void => {
-    const body = req.body as Record<string, unknown> | undefined
-    if (!body || typeof body !== 'object') { res.status(400).json({ error: 'Body must be an object' }); return }
+    const body = objectBody(req, res, 'Body must be an object')
+    if (!body) return
     if (!isLocalized(body.name)) { res.status(400).json({ error: 'name must be a localized string map' }); return }
     const existing = db().getRegistryEntry(req.params.id)
     if (!existing) { res.status(404).json({ error: 'Not found' }); return }

@@ -44,6 +44,7 @@ import {
   clearBootstrapCode,
   hasBootstrapCode,
 } from '../auth/bootstrap.js'
+import { bodyOf } from '../http/body.js'
 
 export function createAuthRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -147,7 +148,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
         res.status(404).json({ error: 'Not found' })
         return
       }
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
       if (!bootstrapCodeMatches(body.code)) {
         res.status(401).json({ error: 'That code is not valid. Check the server log for the current one, or RESUME_BOOTSTRAP_CODE if you set it.' })
         return
@@ -213,7 +214,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
         res.json({ ok: true, auth_required: false })
         return
       }
-      const body = (req.body ?? {}) as Record<string, unknown>
+      const body = bodyOf(req)
 
       if (mode === 'token') {
         if (typeof body.token !== 'string' || !tokenIsValid(body.token)) {

@@ -6,6 +6,7 @@ import {
   MAX_TRANSLATE_CHARS,
 } from '../ai/translate.js'
 import { parseGlossary } from '../ai/glossary.js'
+import { bodyOf } from '../http/body.js'
 
 const router = Router()
 
@@ -27,10 +28,10 @@ router.get('/status', (_req: Request, res: Response): void => {
  */
 router.post('/', (req: Request, res: Response): void => {
   void (async () => {
-    const body = req.body as Record<string, unknown>
-    const text = body?.text
-    const source = body?.source
-    const target = body?.target
+    const body = bodyOf(req)
+    const text = body.text
+    const source = body.source
+    const target = body.target
 
     if (typeof text !== 'string' || typeof source !== 'string' || typeof target !== 'string') {
       res.status(400).json({ error: 'text, source and target are required strings' })
@@ -56,7 +57,7 @@ router.post('/', (req: Request, res: Response): void => {
     }
 
     try {
-      const translation = await translate(text, source, target, undefined, parseGlossary(body?.glossary))
+      const translation = await translate(text, source, target, undefined, parseGlossary(body.glossary))
       res.json({ translation })
     } catch (err) {
       if (err instanceof TranslateError) {

@@ -45,6 +45,7 @@ import {
 } from '../sync/backupFiles.js'
 import { buildBackupZip, readBackupZip, zipFileName } from '../sync/backupZip.js'
 import { isBackupRuntimeActive } from '../sync/backupRuntime.js'
+import { bodyOf } from '../http/body.js'
 
 export function createBackupRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -165,7 +166,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
       res.status(400).json({ error: 'No backup folder configured (set RESUME_BACKUP_DIR).' })
       return
     }
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
     const mode = body.mode === 'replace' ? 'replace' : 'merge'
     try {
       const scan = scanBackupDir(dir)

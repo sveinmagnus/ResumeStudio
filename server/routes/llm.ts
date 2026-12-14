@@ -3,6 +3,7 @@ import {
   ADVANCED_TIMEOUT_MS, chatComplete, isHighEndConfigured, llmInfo, LlmError, resolveConfig,
 } from '../ai/llm.js'
 import { listProviderModels } from '../ai/llmModels.js'
+import { bodyOf } from '../http/body.js'
 
 /**
  * The LLM backend: what's configured, what models it offers, and a single
@@ -92,9 +93,9 @@ router.get('/models', (_req: Request, res: Response): void => {
  */
 router.post('/complete', (req: Request, res: Response): void => {
   void (async () => {
-    const body = req.body as Record<string, unknown> | undefined
-    const prompt = body?.prompt
-    const advanced = body?.advanced === true
+    const body = bodyOf(req)
+    const prompt = body.prompt
+    const advanced = body.advanced === true
     if (typeof prompt !== 'string' || !prompt.trim()) {
       res.status(400).json({ error: 'prompt is required' })
       return
@@ -108,7 +109,7 @@ router.post('/complete', (req: Request, res: Response): void => {
       res.status(413).json({ error: `prompt exceeds ${promptCap} characters` })
       return
     }
-    const raw = body?.max_tokens
+    const raw = body.max_tokens
     const tokenCap = advanced ? ADVANCED_MAX_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS
     const maxTokens = typeof raw === 'number' && raw > 0
       ? Math.min(Math.floor(raw), tokenCap)

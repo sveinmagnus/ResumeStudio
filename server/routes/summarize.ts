@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express'
 import { LlmError } from '../ai/llm.js'
 import { summarize, MAX_SUMMARIZE_CHARS, MAX_CONTEXT_LINES, MAX_CONTEXT_LINE_CHARS } from '../ai/summarize.js'
+import { bodyOf } from '../http/body.js'
 
 /**
  * The Summarize FEATURE endpoint. Backend status and the model list moved to
@@ -32,9 +33,9 @@ function cleanContext(raw: unknown): string[] {
  */
 router.post('/', (req: Request, res: Response): void => {
   void (async () => {
-    const body = req.body as Record<string, unknown>
-    const text = body?.text
-    const locale = body?.locale
+    const body = bodyOf(req)
+    const text = body.text
+    const locale = body.locale
     if (typeof text !== 'string' || typeof locale !== 'string') {
       res.status(400).json({ error: 'text and locale are required strings' })
       return
@@ -49,8 +50,8 @@ router.post('/', (req: Request, res: Response): void => {
 
     try {
       // Anything but the one known alternative is the ordinary summary.
-      const mode = body?.mode === 'extract' ? 'extract' : 'summary'
-      const summary = await summarize(trimmed, locale, cleanContext(body?.context), undefined, mode)
+      const mode = body.mode === 'extract' ? 'extract' : 'summary'
+      const summary = await summarize(trimmed, locale, cleanContext(body.context), undefined, mode)
       res.json({ summary })
     } catch (err) {
       if (err instanceof LlmError) {

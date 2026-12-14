@@ -28,6 +28,7 @@ import {
 } from '../platform/localHost.js'
 import { viewerOf, requireOwner } from '../auth/auth.js'
 import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
+import { bodyOf } from '../http/body.js'
 
 const router = Router()
 
@@ -69,7 +70,7 @@ router.put('/', (req: Request, res: Response): void => {
       res.status(403).json({ error: 'Settings are managed by the server environment on this deployment.' })
       return
     }
-    const refused = Object.keys((req.body ?? {}) as Record<string, unknown>)
+    const refused = Object.keys(bodyOf(req))
       .filter((k) => !allowed.includes(k))
     if (refused.length > 0) {
       res.status(403).json({
@@ -82,7 +83,7 @@ router.put('/', (req: Request, res: Response): void => {
   // validateSettingsPatch. Keeping it there rather than inline here is the
   // point: this route's own copy of the provider list is what made the `llm`
   // translate provider unusable (offered by the UI, 400'd here).
-  const result = validateSettingsPatch((req.body ?? {}) as Record<string, unknown>)
+  const result = validateSettingsPatch(bodyOf(req))
   if ('error' in result) {
     res.status(400).json({ error: result.error })
     return
@@ -112,7 +113,7 @@ router.post('/translate/test', (req: Request, res: Response): void => {
   if (!requireOwner(res)) return
 
   void (async () => {
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
     const base = currentSettings()
     const merged: AppSettings = { ...base }
     // SECURITY: pending body values (esp. libretranslate_url) let the caller
@@ -164,7 +165,7 @@ router.post('/folders', (req: Request, res: Response): void => {
     res.status(403).json({ error: 'Folder browsing is only available in the desktop build.' })
     return
   }
-  const body = (req.body ?? {}) as Record<string, unknown>
+  const body = bodyOf(req)
   const dir = typeof body.path === 'string' ? body.path : undefined
   try {
     res.json(listFolders(dir))
@@ -203,7 +204,7 @@ router.put('/desktop', (req: Request, res: Response): void => {
     res.status(403).json({ error: 'Menu entries and launch at sign-in belong to the desktop build.' })
     return
   }
-  const body = (req.body ?? {}) as Record<string, unknown>
+  const body = bodyOf(req)
   const wanted: ['menu' | 'login', boolean][] = []
   if (typeof body.menuEntry === 'boolean') wanted.push(['menu', body.menuEntry])
   if (typeof body.launchAtLogin === 'boolean') wanted.push(['login', body.launchAtLogin])
@@ -226,7 +227,7 @@ router.post('/hostname', (req: Request, res: Response): void => {
     return
   }
   void (async () => {
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
     const action = body.action
     const hostname = typeof body.hostname === 'string' ? body.hostname.trim().toLowerCase() : ''
     if (!isValidLocalHostname(hostname)) {
@@ -258,7 +259,7 @@ router.post('/docker', (req: Request, res: Response): void => {
     return
   }
   void (async () => {
-    const action = (req.body as Record<string, unknown> | undefined)?.action
+    const action = bodyOf(req).action
     if (action === 'start') { res.json(await startTranslate()); return }
     if (action === 'stop') { res.json(await stopTranslate()); return }
     if (action === 'status') {
@@ -320,7 +321,7 @@ router.post('/llm/models', (req: Request, res: Response): void => {
   if (!requireOwner(res)) return
 
   void (async () => {
-    const cfg = settingsToLlmConfig(withPendingLlm((req.body ?? {}) as Record<string, unknown>))
+    const cfg = settingsToLlmConfig(withPendingLlm(bodyOf(req)))
     if (cfg.provider === 'off') { res.json({ models: [] }); return }
     res.json({ models: await listProviderModels(cfg) })
   })()
@@ -343,7 +344,7 @@ router.post('/llm/test', (req: Request, res: Response): void => {
   if (!requireOwner(res)) return
 
   void (async () => {
-    const cfg = settingsToLlmConfig(withPendingLlm((req.body ?? {}) as Record<string, unknown>))
+    const cfg = settingsToLlmConfig(withPendingLlm(bodyOf(req)))
     if (cfg.provider === 'off') { res.json({ reachable: false, message: 'No AI provider is selected.' }); return }
     if (!cfg.model) { res.json({ reachable: false, message: 'Set a model name first (e.g. "llama3.2:3b").' }); return }
     try {
@@ -373,7 +374,7 @@ router.post('/llm/docker', (req: Request, res: Response): void => {
     return
   }
   void (async () => {
-    const body = (req.body ?? {}) as Record<string, unknown>
+    const body = bodyOf(req)
     const action = body.action
     if (action === 'start') {
       const model = typeof body.model === 'string' && body.model.trim() ? body.model : currentSettings().llm_model

@@ -387,7 +387,9 @@ src/
 │   │   category vocabulary, shared by courses/certs/presentations/publications),
 │   │   employmentTypes,
 │   │   positionTypes, publicationTypes, recommendationRelationships, cefr
-│   │ — persistence/sync: api, localCache (per-id fallback+queue), connectivity,
+│   │ — persistence/sync: api (the one `api` object, composed from api/: http —
+│   │     fetch, CSRF and the error types — types, and accountApi / resumesApi /
+│   │     assistApi / adminApi by area), localCache (per-id fallback+queue), connectivity,
 │   │   syncEngine (PURE boot/drain decisions), diffResume, threeWayMerge (base/mine/
 │   │   theirs reconciliation so a 409 over non-overlapping edits never asks the user),
 │   │   storage (weight thresholds), backup (per-resume JSON), snapshotDiff, snapshotImages
@@ -598,6 +600,8 @@ server/              ← Express API + SQLite persistence
 │   stage the .tar.gz, the per-OS swap script, relaunch), integration (the
 │   app-menu entry + launch at sign-in on all three OSes; the OS is the record) —
 │   CJS-bundled, see §14)
+├── http/            ← body (bodyOf / objectBody / trimmedString — how every route reads
+│                      a JSON body: absent reads as {}, a required object answers 400)
 └── routes/          ← auth (login/logout/bootstrap/me), users (invites, the four
                         reset triggers, profiles, owner administration), resume,
                         registry, translate, llm, summarize, backup, settings, update,
