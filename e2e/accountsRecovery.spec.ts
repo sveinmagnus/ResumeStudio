@@ -266,7 +266,9 @@ test('the sign-in screen offers a forgotten-password link, and it mails a workin
 
   await ownerPage.goto('/')
   await signIn(ownerPage, OWNER.username, OWNER.recoveredPassword)
-  await expect(ownerPage.getByRole('alert')).toHaveText('Wrong username or password.')
+  // Filtered to the alert with text: UpdateStalledNotice keeps an empty
+  // role=alert live region mounted on every page, so there are always two.
+  await expect(ownerPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Wrong username or password.')
   await signIn(ownerPage, OWNER.username, OWNER.mailedPassword)
   await expect(ownerPage.getByRole('heading', { name: 'Your resumes' })).toBeVisible()
 
@@ -275,7 +277,7 @@ test('the sign-in screen offers a forgotten-password link, and it mails a workin
   await ownerPage.getByLabel('New password', { exact: true }).fill('some-other-passphrase')
   await ownerPage.getByLabel('Repeat the new password').fill('some-other-passphrase')
   await ownerPage.getByRole('button', { name: 'Set password' }).click()
-  await expect(ownerPage.getByRole('alert')).toHaveText(/expired or has already been used/)
+  await expect(ownerPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(/expired or has already been used/)
 })
 
 test('a login that does not exist gets the same answer and no message', async () => {
@@ -348,7 +350,7 @@ test('disabling an account ends the session it already had', async () => {
   // And the refusal is the same sentence a wrong password gets: "your account is
   // disabled" tells whoever is at the keyboard that the account exists.
   await signIn(memberPage, MEMBER.username, MEMBER.password)
-  await expect(memberPage.getByRole('alert')).toHaveText('Wrong username or password.')
+  await expect(memberPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Wrong username or password.')
 })
 
 // ─── Keeping a way back in after using one ──────────────────────────────────

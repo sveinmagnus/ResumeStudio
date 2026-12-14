@@ -185,13 +185,15 @@ test('sign-in takes the username or the email address, and refuses both alike', 
   await ownerPage.goto('/')
   await signOut(ownerPage, OWNER.displayName)
 
+  // Filtered to the alert with text: UpdateStalledNotice keeps an empty
+  // role=alert live region mounted on every page, so there are always two.
   // The refusal is deliberately the same sentence for a wrong password and for
   // an account that does not exist. Asserting both is the only way that stays
   // true — a helpful "no such user" is a one-line change away.
   await signIn(ownerPage, OWNER.username, 'not-the-password')
-  await expect(ownerPage.getByRole('alert')).toHaveText('Wrong username or password.')
+  await expect(ownerPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Wrong username or password.')
   await signIn(ownerPage, 'nobody-at-all', 'not-the-password')
-  await expect(ownerPage.getByRole('alert')).toHaveText('Wrong username or password.')
+  await expect(ownerPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Wrong username or password.')
 
   await signIn(ownerPage, OWNER.username, OWNER.password)
   await expect(ownerPage.getByRole('heading', { name: 'Your resumes' })).toBeVisible()
@@ -318,7 +320,7 @@ test('an owner-issued reset link sets a new password and ends the old session', 
   await memberPage.goto('/')
   await expect(memberPage.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await signIn(memberPage, MEMBER.username, MEMBER.password)
-  await expect(memberPage.getByRole('alert')).toHaveText('Wrong username or password.')
+  await expect(memberPage.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Wrong username or password.')
 
   await signIn(memberPage, MEMBER.username, MEMBER.newPassword)
   await expect(memberPage.getByRole('link', { name: RESUME_NAME })).toBeVisible()
