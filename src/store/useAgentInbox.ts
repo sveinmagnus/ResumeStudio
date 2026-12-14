@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { agentApi, type ResumeAgentState } from '../lib/agentApi'
-import { attentionCount, unreviewedIds } from '../lib/agentInbox'
+import { agentApi, type ResumeAgentState } from '../lib/agents/agentApi'
+import { attentionCount, unreviewedIds } from '../lib/agents/agentInbox'
 
 /**
  * The open resume's agent changesets, shared by the header badge, the inbox

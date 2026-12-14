@@ -10,7 +10,7 @@ import {
 import { useStore } from '../../src/store/useStore'
 import {
   setSkillRelationsForTest, setSkillDomainsForTest, setSkillDomainModelForTest,
-} from '../../src/lib/skillTaxonomy'
+} from '../../src/lib/skills/skillTaxonomy'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork } from '../fixtures'

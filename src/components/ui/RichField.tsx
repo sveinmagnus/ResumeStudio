@@ -5,13 +5,13 @@ import {
 } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../../shared/types'
-import { LOCALE_LABELS, bcp47 } from '../../lib/locales'
-import { canDraftBetween } from '../../lib/translateClient'
+import { LOCALE_LABELS, bcp47 } from '../../lib/core/locales'
+import { canDraftBetween } from '../../lib/ai/translateClient'
 import { useTranslationAvailable } from '../../store/useTranslation'
 import {
   sanitizeRich, cleanPastedHtml, plainToRichHtml, paraGapEm,
   hasRichFormatting, stripRichFormatting,
-} from '../../lib/richText'
+} from '../../lib/core/richText'
 import { useTranslationAssist } from './useTranslationAssist'
 import { UpdateTranslationButton } from './DualField'
 

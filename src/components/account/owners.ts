@@ -5,7 +5,7 @@
  * loaded) while the transfer dialog is lazy — sharing these from either of
  * those two files would put one of them back in the other's chunk.
  */
-import type { TeamUser } from '../../lib/api'
+import type { TeamUser } from '../../lib/sync/api'
 
 export const accountName = (user: TeamUser): string => user.display_name || user.username
 

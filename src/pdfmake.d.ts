@@ -2,7 +2,7 @@
  * Minimal ambient types for pdfmake's browser build submodules. We don't pull
  * in @types/pdfmake — the doc definition is built as loose `Record` shapes and
  * pdfmake validates at runtime, so we only need to type the entry points we
- * lazy-import in `lib/pdfExporter.ts`.
+ * lazy-import in `lib/export/pdfExporter.ts`.
  */
 declare module 'pdfmake/build/pdfmake' {
   interface PdfDocGenerator {
@@ -14,14 +14,14 @@ declare module 'pdfmake/build/pdfmake' {
   /**
    * A doc definition's `footer` callback. pdfmake hands it the total page count
    * once layout is done — the only public way to learn the real pagination, and
-   * how `countPdfPages` in lib/pdfExporter.ts gets a truthful number.
+   * how `countPdfPages` in lib/export/pdfExporter.ts gets a truthful number.
    */
   type FooterFn = (currentPage: number, pageCount: number, pageSize: unknown) => unknown
   /**
    * A font bundle as pdfmake ships them: the font files themselves keyed by the
    * name the PDF references, plus the family's style→filename map. Registering
    * one is how a family becomes available — see `FontContainer` consumers in
-   * lib/pdfExporter.ts.
+   * lib/export/pdfExporter.ts.
    */
   interface FontContainer {
     vfs: Record<string, string | { data: string, encoding?: string }>

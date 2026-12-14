@@ -12,9 +12,9 @@
  * resume outside the grant answers exactly as one that does not exist.
  */
 
-import type { Viewer } from '../accounts.js'
-import type { ResumeDb, ResumeMeta } from '../db.js'
-import { canWrite } from '../access.js'
+import type { Viewer } from '../auth/accounts.js'
+import type { ResumeDb, ResumeMeta } from '../persistence/db.js'
+import { canWrite } from '../auth/access.js'
 import { AGENT_SECTIONS, agentFieldsOf, isAgentSection } from './fields.js'
 import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'

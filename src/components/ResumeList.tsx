@@ -5,14 +5,14 @@ import {
 import {
   api, canWriteResume, type MeInfo, type ResumeMeta, type TeamUser,
   UnauthorizedError, ServerError,
-} from '../lib/api'
-import { fmtBytes, weightLevel, type ResumeStorageStats, type StorageStats } from '../lib/storage'
-import { isResumeStale } from '../lib/freshness'
-import { fmtRelativeTime, detectLocalesInData } from '../lib/locales'
-import { freshStore } from '../lib/freshStore'
-import { listDirty, listCached, type CachedResume } from '../lib/localCache'
-import { preferredSegment } from '../lib/resumeSlug'
-import { navigate, Link } from '../lib/router'
+} from '../lib/sync/api'
+import { fmtBytes, weightLevel, type ResumeStorageStats, type StorageStats } from '../lib/sync/storage'
+import { isResumeStale } from '../lib/insights/freshness'
+import { fmtRelativeTime, detectLocalesInData } from '../lib/core/locales'
+import { freshStore } from '../lib/core/freshStore'
+import { listDirty, listCached, type CachedResume } from '../lib/sync/localCache'
+import { preferredSegment } from '../lib/core/resumeSlug'
+import { navigate, Link } from '../lib/core/router'
 import { ImportScreen } from './ImportScreen'
 import { SyncPanel } from './SyncPanel'
 import { WhoKnowsWhatPanel } from './WhoKnowsWhatPanel'
@@ -55,7 +55,7 @@ function WeightNote({ stat }: { stat: ResumeStorageStats | undefined }) {
  *
  * The consequence is spelled out rather than left to the word "shared": an
  * instance-visible resume can be READ by every member and written by nobody but
- * its owner (`server/access.ts`). That asymmetry is what makes the switch safe
+ * its owner (`server/auth/access.ts`). That asymmetry is what makes the switch safe
  * to flip, and it is not something a toggle label conveys on its own.
  *
  * Renders nothing at all where sharing has no meaning: an instance without

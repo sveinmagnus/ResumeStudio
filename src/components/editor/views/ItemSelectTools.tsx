@@ -2,7 +2,7 @@
  * Bulk item selection for one section of a Resume View: All / None inline, plus
  * a "By type" dropdown of tri-state facet chips for sections that classify
  * their items (position/publication type, employment type, and the ROLES a
- * project or employment carries — see lib/viewItemSelect.ts).
+ * project or employment carries — see lib/views/viewItemSelect.ts).
  *
  * The facets live in a popover rather than an inline row because a role facet
  * can list many values; All/None stay inline as the common action. All the set
@@ -15,7 +15,7 @@ import { ChevronDown } from 'lucide-react'
 import {
   groupState, includeIds, excludeIds, toggleIds, typeGroups, isSingleSelectSection,
   type SelectableItem, type FacetGroupSet,
-} from '../../../lib/viewItemSelect'
+} from '../../../lib/views/viewItemSelect'
 import type { Role } from '../../../../shared/types'
 
 interface Props {

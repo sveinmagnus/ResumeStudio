@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import { ASSIST_MAX_TOKENS } from '../../src/lib/llmAssist'
+import { ASSIST_MAX_TOKENS } from '../../src/lib/ai/llmAssist'
 
 let app: Express
 

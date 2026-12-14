@@ -24,8 +24,8 @@
 
 import { useEffect, useRef } from 'react'
 import { useStore } from './useStore'
-import { api, RegistryConflictError } from '../lib/api'
-import { linkedNameSnapshot } from '../lib/registrySync'
+import { api, RegistryConflictError } from '../lib/sync/api'
+import { linkedNameSnapshot } from '../lib/skills/registrySync'
 import type { LocalizedString } from '../../shared/types'
 
 /** Debounce (ms) before a renamed shared entry is pushed to the canonical registry. */

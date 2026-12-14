@@ -5,11 +5,11 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsModal } from '../../src/components/SettingsModal'
-import { api, ServerError, type SettingsStatus, type UpdateStatus } from '../../src/lib/api'
+import { api, ServerError, type SettingsStatus, type UpdateStatus } from '../../src/lib/sync/api'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResume } from '../fixtures'
-import * as backup from '../../src/lib/backup'
+import * as backup from '../../src/lib/sync/backup'
 import { resolveConfirm } from '../helpers/confirm'
 
 const managedStatus = (over: Partial<SettingsStatus['settings']> = {}): SettingsStatus => ({

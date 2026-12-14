@@ -10,8 +10,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { buildSemanticDriftPrompt } from '../src/lib/semanticDrift'
-import { buildSectionAdvicePrompt, hasAdvisableContent } from '../src/lib/sectionAdvice'
+import { buildSemanticDriftPrompt } from '../src/lib/ai/advanced/semanticDrift'
+import { buildSectionAdvicePrompt, hasAdvisableContent } from '../src/lib/ai/advanced/sectionAdvice'
 import { emptyStore, makeProject, makeCourse } from './fixtures'
 import type { ResumeStore } from '../shared/types'
 

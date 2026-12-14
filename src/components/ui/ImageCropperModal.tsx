@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
 import {
   cropImageToDataUrl, fileToImage, revokeImageObjectUrl, computeCropRect,
-} from '../../lib/image'
+} from '../../lib/core/image'
 import { useDialog } from './useDialog'
 
 /**

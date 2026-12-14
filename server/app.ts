@@ -2,12 +2,12 @@ import express, { type Express } from 'express'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import rateLimit from 'express-rate-limit'
-import { authMiddleware, setAccountsStore } from './auth.js'
-import { getAccounts, getDefaultDb } from './db.js'
-import { isDesktop } from './settings.js'
-import { isLoopbackHostname } from './localHost.js'
-import { csrfMiddleware } from './csrf.js'
-import { SESSION_COOKIE } from './auth.js'
+import { authMiddleware, setAccountsStore } from './auth/auth.js'
+import { getAccounts, getDefaultDb } from './persistence/db.js'
+import { isDesktop } from './platform/settings.js'
+import { isLoopbackHostname } from './platform/localHost.js'
+import { csrfMiddleware } from './auth/csrf.js'
+import { SESSION_COOKIE } from './auth/auth.js'
 import authRouter from './routes/auth.js'
 import usersRouter from './routes/users.js'
 import resumeRouter from './routes/resume.js'
@@ -167,7 +167,7 @@ export function createApp(): Express {
   // domain and reads Host legitimately (and requires auth regardless).
   //
   // The accepted set widens to the user's own configured local name — see
-  // isAllowedHost, and server/localHost.ts for why `.localhost` is safe to
+  // isAllowedHost, and server/platform/localHost.ts for why `.localhost` is safe to
   // accept unconditionally while a `.local` name has to be configured first.
   if (isDesktop()) {
     app.use((req, res, next) => {

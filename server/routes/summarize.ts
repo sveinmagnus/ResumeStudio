@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express'
-import { LlmError } from '../llm.js'
-import { summarize, MAX_SUMMARIZE_CHARS, MAX_CONTEXT_LINES, MAX_CONTEXT_LINE_CHARS } from '../summarize.js'
+import { LlmError } from '../ai/llm.js'
+import { summarize, MAX_SUMMARIZE_CHARS, MAX_CONTEXT_LINES, MAX_CONTEXT_LINE_CHARS } from '../ai/summarize.js'
 
 /**
  * The Summarize FEATURE endpoint. Backend status and the model list moved to

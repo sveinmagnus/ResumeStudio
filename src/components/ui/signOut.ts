@@ -12,8 +12,8 @@
  * queue is named before anything is thrown away and the user can back out to
  * export a backup first.
  */
-import { api } from '../../lib/api'
-import { clearAllCaches, listDirty } from '../../lib/localCache'
+import { api } from '../../lib/sync/api'
+import { clearAllCaches, listDirty } from '../../lib/sync/localCache'
 import { confirmDialog } from './ConfirmDialog'
 
 /**

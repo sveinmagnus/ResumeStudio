@@ -4,22 +4,22 @@ import {
   makeWork, makeKeyCompetency, makeResume,
 } from './fixtures'
 import type { KeyCompetency, ResumeStore } from '../shared/types'
-import { buildCvDigest, buildBilingualDigest, itemLabel, itemFacts } from '../src/lib/cvDigest'
+import { buildCvDigest, buildBilingualDigest, itemLabel, itemFacts } from '../src/lib/ai/advanced/cvDigest'
 import { CV_SECTIONS, fieldOf, fieldsOf, isAdvisorSection, itemsOf } from '../shared/cvFields'
-import { validateFindings, InvalidFindingsError, FINDINGS_SCHEMA } from '../src/lib/assistFindings'
+import { validateFindings, InvalidFindingsError, FINDINGS_SCHEMA } from '../src/lib/ai/advanced/assistFindings'
 import {
   validateProposals, applyProposals, InvalidProposalsError,
   proposalsResponseSpec, PROPOSALS_SCHEMA,
-} from '../src/lib/assistProposals'
+} from '../src/lib/ai/advanced/assistProposals'
 import {
   validateMining, applyAchievements, buildMiningPrompt, InvalidMiningError,
   MINING_SCHEMA, MINING_SECTIONS, type Achievement,
-} from '../src/lib/achievementMining'
-import { validateProfileDraft, applyProfileDraft, buildProfilePrompt } from '../src/lib/profileGenerator'
-import { tidyIntro, buildIntroPrompt, DEFAULT_INTRO_FOCUS } from '../src/lib/introDraft'
-import { buildCvReviewPrompt } from '../src/lib/cvReview'
-import { buildViewSections } from '../src/lib/viewFilter'
-import { buildVoicePassPrompt } from '../src/lib/voicePass'
+} from '../src/lib/ai/advanced/achievementMining'
+import { validateProfileDraft, applyProfileDraft, buildProfilePrompt } from '../src/lib/ai/advanced/profileGenerator'
+import { tidyIntro, buildIntroPrompt, DEFAULT_INTRO_FOCUS } from '../src/lib/ai/advanced/introDraft'
+import { buildCvReviewPrompt } from '../src/lib/ai/advanced/cvReview'
+import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildVoicePassPrompt } from '../src/lib/ai/advanced/voicePass'
 
 /** A store with one project carrying text in both languages. */
 function storeWithProject(over: Partial<Parameters<typeof makeProject>[0]> = {}): ResumeStore {

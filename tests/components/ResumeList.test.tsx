@@ -5,8 +5,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ResumeList } from '../../src/components/ResumeList'
-import { api, type MeInfo, type ResumeMeta, type TeamUser } from '../../src/lib/api'
-import { savePending } from '../../src/lib/localCache'
+import { api, type MeInfo, type ResumeMeta, type TeamUser } from '../../src/lib/sync/api'
+import { savePending } from '../../src/lib/sync/localCache'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeResume, makeResumeMeta } from '../fixtures'
@@ -247,7 +247,7 @@ describe('<ResumeList>', () => {
       // A 401 is not an offline condition: showing cached CVs to whoever is at
       // the keyboard is exactly what the logout wipe exists to prevent.
       cache('a', 'Ada Lovelace')
-      const { UnauthorizedError } = await import('../../src/lib/api')
+      const { UnauthorizedError } = await import('../../src/lib/sync/api')
       vi.spyOn(api, 'listResumes').mockRejectedValue(new UnauthorizedError())
       const onUnauthorized = vi.fn()
 
@@ -333,7 +333,7 @@ describe('<ResumeList>', () => {
   })
 
   it('surfaces an auth failure to the parent', async () => {
-    const { UnauthorizedError } = await import('../../src/lib/api')
+    const { UnauthorizedError } = await import('../../src/lib/sync/api')
     vi.spyOn(api, 'listResumes').mockRejectedValue(new UnauthorizedError())
     const onUnauthorized = vi.fn()
     render(<ResumeList onUnauthorized={onUnauthorized} />)

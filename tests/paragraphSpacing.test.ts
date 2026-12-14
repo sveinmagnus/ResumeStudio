@@ -14,10 +14,10 @@
  * paragraph boundary, and the four renderers share ONE gap (`PARA_GAP_LINES`).
  */
 import { describe, it, expect } from 'vitest'
-import { parseRichBlocks, sanitizeRich, PARA_GAP_LINES } from '../src/lib/richText'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText, buildViewMarkdown } from '../src/lib/viewText'
-import { deriveTokens, DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
+import { parseRichBlocks, sanitizeRich, PARA_GAP_LINES } from '../src/lib/core/richText'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
+import { deriveTokens, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { emptyStore, makeResume, makeWork, makeView } from './fixtures'
 
 /** The same two-paragraph description, in each of the encodings we've shipped. */

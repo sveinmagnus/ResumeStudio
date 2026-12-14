@@ -4,20 +4,20 @@ import {
   makeIndustry, makeProjectSkill, makeProjectRole
 } from './fixtures'
 import type { ResumeStore, ResumeView } from '../shared/types'
-import { buildViewSections } from '../src/lib/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewFilter'
 import {
   auditCoverage, containsTerm, coverageTally, extractPostingTerms,
   validateAtsResponse, InvalidAtsResponseError, runLiteralAudit, buildAtsPrompt,
-} from '../src/lib/atsAudit'
+} from '../src/lib/ai/advanced/atsAudit'
 import {
   applyHygiene, buildHygienePrompt, hasRegistryContent, hygieneImpact,
   validateHygiene, InvalidHygieneError,
-} from '../src/lib/registryHygiene'
-import { countSkillReferences } from '../src/lib/merge'
-import { resolve } from '../src/lib/locales'
+} from '../src/lib/ai/advanced/registryHygiene'
+import { countSkillReferences } from '../src/lib/core/merge'
+import { resolve } from '../src/lib/core/locales'
 import {
   buildGlossary, scopeGlossary, glossaryFor, mentions, toPayload, MAX_SCOPED_TERMS,
-} from '../src/lib/glossary'
+} from '../src/lib/ai/glossary'
 
 // ── B4: ATS audit ────────────────────────────────────────────────────────────
 

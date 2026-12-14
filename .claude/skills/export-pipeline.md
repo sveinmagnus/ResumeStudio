@@ -1,6 +1,6 @@
 ---
 name: export-pipeline
-description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/viewFilter.ts, src/lib/pdfExporter.ts, src/lib/exporter.ts, src/lib/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
+description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/views/viewFilter.ts, src/lib/export/pdfExporter.ts, src/lib/export/exporter.ts, src/lib/export/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
 ---
 
 # Export pipeline (HTML preview, PDF, DOCX, text/Markdown)
@@ -49,7 +49,7 @@ sections, excluded items, and — if set — non-starred items). Then:
 Every full render path (plus one more consumer — `getItemTitle` /
 `getItemSubtitle` in `viewFilter.ts`, which feed the View-editor's item-toggle
 list) is driven by a **single section-descriptor catalog**
-(`lib/sectionCatalog.ts`, one descriptor per section with `summary()` /
+(`lib/views/sectionCatalog.ts`, one descriptor per section with `summary()` /
 `full()` data views returning **data only**). The per-path adapters own
 escaping and layout — there are no per-section switch statements left. So
 "support a section in exports" means **adding one descriptor**, not editing
@@ -66,7 +66,7 @@ credential URLs, referee contact details), and the HTML renderer separately
 never drew `plainBody`/`extraLines` at all. A consultant checking the preview
 was therefore reading a document that was not the one they sent.
 
-Optional content is now a **per-view choice**: `lib/sectionExtras.ts` declares
+Optional content is now a **per-view choice**: `lib/views/sectionExtras.ts` declares
 the groups a section offers, `SectionStyle.extras` records which are on
 (normalised at the render boundary), and every group defaults OFF. Two suites
 hold it — `tests/sectionCatalog.test.ts` (descriptor data equal across targets)
@@ -87,10 +87,10 @@ The fix puts each description in one module the adapters read:
 
 | Effect | Owner | Adapters read it as |
 |---|---|---|
-| Summary slot order, full-item date placement | `lib/itemLayout.ts` | runs / paragraphs / lines |
+| Summary slot order, full-item date placement | `lib/views/itemLayout.ts` | runs / paragraphs / lines |
 | Between-items rule | `viewStyle.dividerSpec` | CSS border, pdfmake table hairline, Word paragraph border |
 | Skill-chip fill | `viewStyle.tagChipHex` | CSS background, pdfmake run `background`, Word run shading |
-| Section heading glyph | `lib/sectionIcon.ts` | inline `<svg>`, pdfmake `svg` node, Word SVG picture |
+| Section heading glyph | `lib/export/sectionIcon.ts` | inline `<svg>`, pdfmake `svg` node, Word SVG picture |
 
 Targets that cannot do alpha take the composited colour (`flattenOnWhite`), so
 a rule is the same shade everywhere rather than each adapter guessing. Format
@@ -117,10 +117,10 @@ what it carries.
 
 **Rule: no English literal in a render path.** Anything the *app* supplies
 around the user's content is chrome, and chrome is localized — it lands in a
-file a client reads. Take the word from `lib/exportStrings.ts` (`xs` / `xt` /
+file a client reads. Take the word from `lib/export/exportStrings.ts` (`xs` / `xt` /
 `fmtYears`) or from the vocabulary's own home: months + "Present"
-(`lib/locales.ts`), section headings (`lib/sections.ts`), CEFR words
-(`lib/cefr.ts`), header field labels (`lib/viewHeader.ts`), and the
+(`lib/core/locales.ts`), section headings (`lib/core/sections.ts`), CEFR words
+(`lib/editor/cefr.ts`), header field labels (`lib/views/viewHeader.ts`), and the
 publication / position / relationship label sets. Never hardcode `'Skills: '`
 or `` `${n} yrs` `` inline — that class of literal is exactly what left the app
 offering 19 languages while translating 4, and it fails silently because
@@ -157,7 +157,7 @@ CLAUDE.md §12. Don't import `exportStrings.ts` from `components/`.
   PDF can't embed arbitrary fonts, so each family maps onto a pdfmake
   standard-14 base font; brand defaults are the Cartavio tokens (see the
   cartavio-brand skill).
-- `view.template_id` seeds a named **export template** (`lib/viewTemplates.ts`)
+- `view.template_id` seeds a named **export template** (`lib/views/viewTemplates.ts`)
   — style/header/footer + section detail presets. It's applied at view-edit
   time, not at render; the renderers see only the resulting concrete config.
 
@@ -180,7 +180,7 @@ security-review skill for the full rationale (imported content → preview/expor
 
 ## 4. Adding a section or field to exports
 
-1. Add (or extend) the **one descriptor** in `lib/sectionCatalog.ts` —
+1. Add (or extend) the **one descriptor** in `lib/views/sectionCatalog.ts` —
    title/subtitle + `summary()`/`full()` data views. Descriptors return
    **data only**; never build markup in a descriptor (the adapters own
    escaping). `ctx.target` may change LAYOUT (title sizing, spacing, how a
@@ -189,7 +189,7 @@ security-review skill for the full rationale (imported content → preview/expor
 2. Confirm the section is in `SECTIONS` with a `storeKey` and reaches views
    via `isExportableSection` + `normalizeViewSections`; give it a
    `defaultViewDetail` if it shouldn't start as `full`.
-3. A new *localized chrome string* goes in `lib/exportStrings.ts` (or the
+3. A new *localized chrome string* goes in `lib/export/exportStrings.ts` (or the
    vocabulary's own home) with all 15 locales — `localeCoverage.test.ts`
    fails otherwise.
 4. Respect `disabled`, exclusion, and `starred_only` by consuming the

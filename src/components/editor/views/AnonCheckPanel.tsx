@@ -14,10 +14,10 @@ import { useMemo, useState } from 'react'
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { AssistRun } from '../../ui/AssistRun'
-import { extractJson } from '../../../lib/llmAssist'
+import { extractJson } from '../../../lib/ai/llmAssist'
 import {
   findKnownLeaks, buildAnonCheckPrompt, validateAnonCheck, modelFindings, type AnonFinding,
-} from '../../../lib/anonCheck'
+} from '../../../lib/views/anonCheck'
 import type { ResumeView } from '../../../../shared/types'
 
 export function AnonCheckPanel({ view, locale }: { view: ResumeView; locale: string }) {

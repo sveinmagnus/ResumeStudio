@@ -5,13 +5,13 @@ import { useSortedItems } from '../../store/useSortedItems'
 import {
   loadSkillRelations, relatedSkillSuggestions, loadSkillDomains,
   loadSkillDomainModel, type SkillRelations, type SkillDomains, type SkillDomainModel,
-} from '../../lib/skillTaxonomy'
+} from '../../lib/skills/skillTaxonomy'
 import {
   autoCategorizeSkills, effectiveSkillCategory, UNCATEGORIZED_LABEL,
   skillCategoryList, categoryNameIndex, assignSkillCategory, deleteSkillCategory,
   renameSkillCategory, moveSkillCategory,
-} from '../../lib/skillCategorize'
-import { INFERRED_TIERS } from '../../lib/skillMatch'
+} from '../../lib/skills/skillCategorize'
+import { INFERRED_TIERS } from '../../lib/skills/skillMatch'
 import { DualField } from '../ui/DualField'
 import { TextField } from '../ui/Fields'
 import { EditorCard, AddButton, AddButtons, FieldRow } from '../ui/EditorCard'
@@ -24,16 +24,16 @@ import { RegistryHygienePanel } from '../ui/RegistryHygienePanel'
 import { useRegistryFilter, isMissingTranslation, type RegistryFilter, type NamedItem } from './useRegistryFilter'
 import { UsagePanel, projectGroup, employmentGroup, positionGroup } from './UsagePanel'
 import { TranslationPopover } from '../ui/TranslationPopover'
-import { resolve, fmtRange } from '../../lib/locales'
+import { resolve, fmtRange } from '../../lib/core/locales'
 import {
   mergeSkills, mergeRoles, mergeIndustries,
   countSkillReferences, countRoleReferences, countIndustryReferences,
-} from '../../lib/merge'
-import { usageOfSkill, usageOfRole, usageOfIndustry } from '../../lib/usage'
+} from '../../lib/core/merge'
+import { usageOfSkill, usageOfRole, usageOfIndustry } from '../../lib/core/usage'
 import {
   skillExperience, roleExperience, fmtYearsMonths, splitMonths, monthsToYears,
   type ExperienceSummary,
-} from '../../lib/experience'
+} from '../../lib/core/experience'
 import type {
   Skill, Role, Industry, Reference, ReferenceConsentStatus,
   LocalizedString, Project, WorkExperience,
@@ -457,7 +457,7 @@ function CategoryField({ value, categories, onChange, ariaLabel }: {
 /**
  * Read-only computed experience + editable ± adjustment (years/months) + a
  * read-only total. Shared by the Skill and Role editors. The experience itself
- * is derived from assignments (`lib/experience.ts`) and can't be typed; the two
+ * is derived from assignments (`lib/core/experience.ts`) and can't be typed; the two
  * small inputs edit a single signed decimal-year offset value.
  */
 function ExperienceField({ summary, onChangeOffsetYears }: {
@@ -1210,7 +1210,7 @@ export function ReferencesEditor() {
  * (see `Reference.consent_status`). Switching to "confirmed" stamps the date;
  * the timestamp is kept when the status changes away, as a record of what
  * happened. The inline warning only fires for export-included references — the
- * same rule as the Overview's consent warnings (`lib/freshness.ts`).
+ * same rule as the Overview's consent warnings (`lib/insights/freshness.ts`).
  */
 function ReferenceConsentRow({ reference }: { reference: Reference }) {
   const { updateItem } = useStore(useShallow((s) => ({ updateItem: s.updateItem })))

@@ -9,8 +9,8 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { Copy, Check, Link2, UserPlus } from 'lucide-react'
-import { ServerError, api, type Role, type TeamUser } from '../../lib/api'
-import { fmtRelativeTime } from '../../lib/locales'
+import { ServerError, api, type Role, type TeamUser } from '../../lib/sync/api'
+import { fmtRelativeTime } from '../../lib/core/locales'
 import { AccountPage, AccountField } from './AccountPage'
 import { confirmDialog } from '../ui/ConfirmDialog'
 

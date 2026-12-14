@@ -1,16 +1,16 @@
 import { useState, useCallback } from 'react'
 import { Users, Loader2, ChevronDown, ChevronRight, Share2, Check } from 'lucide-react'
-import { api, type ResumeMeta, UnauthorizedError } from '../lib/api'
-import { buildWhoKnowsWhat, type WhoKnowsWhat } from '../lib/whoKnowsWhat'
-import { publishToInstanceRegistry, type PublishTarget } from '../lib/registryPublish'
+import { api, type ResumeMeta, UnauthorizedError } from '../lib/sync/api'
+import { buildWhoKnowsWhat, type WhoKnowsWhat } from '../lib/skills/whoKnowsWhat'
+import { publishToInstanceRegistry, type PublishTarget } from '../lib/skills/registryPublish'
 import type { ResumeStore } from '../../shared/types'
-import { navigate } from '../lib/router'
+import { navigate } from '../lib/core/router'
 
 /**
  * Picker panel: a skill × person matrix across every resume in the instance —
  * the small-team "who knows what" view. Collapsed by default so the picker
  * stays fast; expanding fetches each resume's full data once and aggregates
- * (`lib/whoKnowsWhat.ts`). Only offered when there are ≥2 resumes to compare.
+ * (`lib/skills/whoKnowsWhat.ts`). Only offered when there are ≥2 resumes to compare.
  */
 export function WhoKnowsWhatPanel({ items, onUnauthorized }: {
   items: ResumeMeta[]

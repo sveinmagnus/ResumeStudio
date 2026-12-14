@@ -1,6 +1,6 @@
 /**
  * D1 — generate positioning Profiles with their competency bundles
- * (lib/profileGenerator.ts), from the whole CV plus a brief the user writes.
+ * (lib/ai/advanced/profileGenerator.ts), from the whole CV plus a brief the user writes.
  *
  * The brief textarea is the point of this panel, not decoration. A profile
  * claims what someone is FOR, and the CV cannot say which of several careers
@@ -22,7 +22,7 @@ import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
   applyProfileDraft, buildProfilePrompt, validateProfileDraft,
   DEFAULT_PROFILE_COUNT, type DraftProfile, type ProfileDraftResult,
-} from '../../lib/profileGenerator'
+} from '../../lib/ai/advanced/profileGenerator'
 
 export function ProfileGeneratorPanel() {
   const data = useStore((s) => s.data)

@@ -7,19 +7,19 @@ import { RichField } from '../ui/RichField'
 import { TextField, DateField } from '../ui/Fields'
 import { EditorCard, FieldRow } from '../ui/EditorCard'
 import { CountryField } from '../ui/CountryField'
-import { cardFacts } from '../../lib/cardFacts'
+import { cardFacts } from '../../lib/editor/cardFacts'
 import { SortableList } from '../ui/SortableList'
 import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
 import { Autocomplete } from '../ui/Autocomplete'
 import { TranslationPopover } from '../ui/TranslationPopover'
-import { resolve, fmtRange, fmtDate } from '../../lib/locales'
-import { RELATIONSHIP_OPTIONS, matchRelationshipKey, relationshipLabels } from '../../lib/recommendationRelationships'
-import { PUBLICATION_TYPES } from '../../lib/publicationTypes'
-import { POSITION_TYPES, positionTypeLabel } from '../../lib/positionTypes'
-import { EMPLOYMENT_TYPES, employmentTypeLabel } from '../../lib/employmentTypes'
-import { COURSE_CATEGORIES, courseCategoryLabel } from '../../lib/courseCategories'
-import { CEFR_CATEGORIES, CEFR_LEVELS, CEFR_LEVEL_DESC, cefrSummary } from '../../lib/cefr'
+import { resolve, fmtRange, fmtDate } from '../../lib/core/locales'
+import { RELATIONSHIP_OPTIONS, matchRelationshipKey, relationshipLabels } from '../../lib/editor/recommendationRelationships'
+import { PUBLICATION_TYPES } from '../../lib/editor/publicationTypes'
+import { POSITION_TYPES, positionTypeLabel } from '../../lib/editor/positionTypes'
+import { EMPLOYMENT_TYPES, employmentTypeLabel } from '../../lib/editor/employmentTypes'
+import { COURSE_CATEGORIES, courseCategoryLabel } from '../../lib/editor/courseCategories'
+import { CEFR_CATEGORIES, CEFR_LEVELS, CEFR_LEVEL_DESC, cefrSummary } from '../../lib/editor/cefr'
 import type {
   WorkExperience, Education, Course, Certification, Position,
   Presentation, HonorAward, Publication, SpokenLanguage, KeyQualification,
@@ -33,7 +33,7 @@ import { RegistryLightbox } from './RegistryCategoryView'
 import { confirmDialog } from '../ui/ConfirmDialog'
 import { ProfileGeneratorPanel } from '../ui/ProfileGeneratorPanel'
 import { WritingAssist } from '../ui/WritingAssist'
-import { UNASSIGNED_GROUP, chipDragId, parseChipDragId, reassignCompetency } from '../../lib/competencyBundles'
+import { UNASSIGNED_GROUP, chipDragId, parseChipDragId, reassignCompetency } from '../../lib/skills/competencyBundles'
 
 /** Current year+month as a YearMonth — the default "To" date for a new course. */
 function thisMonth(): { year: number; month: number } {
@@ -81,7 +81,7 @@ function ShortDescriptionField<K extends 'work_experiences' | 'educations' | 'co
 /**
  * The shared "Category" picker — an editor-only organizing type (never
  * exported). ONE vocabulary across Courses, Certifications, Presentations and
- * Publications (lib/courseCategories), so a view can select a subject area
+ * Publications (lib/editor/courseCategories), so a view can select a subject area
  * regardless of which section the evidence sits in.
  */
 function CategorySelect({ value, onChange }: { value: string | null | undefined; onChange: (v: string | null) => void }) {

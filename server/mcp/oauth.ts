@@ -26,11 +26,11 @@
 
 import express, { Router, type Request, type Response, type RequestHandler } from 'express'
 import { createHash } from 'node:crypto'
-import type { ResumeDb } from '../db.js'
-import { authMiddleware, viewerOf, authMode } from '../auth.js'
-import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS } from '../agentTokens.js'
-import type { AgentTier } from '../accounts.js'
-import type { CodeGrant } from '../oauthStore.js'
+import type { ResumeDb } from '../persistence/db.js'
+import { authMiddleware, viewerOf, authMode } from '../auth/auth.js'
+import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS } from '../agents/agentTokens.js'
+import type { AgentTier } from '../auth/accounts.js'
+import type { CodeGrant } from '../agents/oauthStore.js'
 import { isMcpEnabled, publicBase } from './protocol.js'
 
 type Rec = Record<string, unknown>

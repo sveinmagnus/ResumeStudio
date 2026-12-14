@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ImportScreen } from '../../src/components/ImportScreen'
-import { AI_IMPORT_SCHEMA } from '../../src/lib/aiImport'
+import { AI_IMPORT_SCHEMA } from '../../src/lib/import/aiImport'
 import { resetStore } from '../helpers/store-reset'
 
 describe('<ImportScreen>', () => {

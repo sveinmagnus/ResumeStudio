@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useStore } from '../../store/useStore'
-import { countryOptions, homeCountryCode, COUNTRY_NONE, COUNTRY_MULTI, isNoCountry, isMultinational } from '../../lib/countries'
+import { countryOptions, homeCountryCode, COUNTRY_NONE, COUNTRY_MULTI, isNoCountry, isMultinational } from '../../lib/core/countries'
 import { Autocomplete } from './Autocomplete'
 
 /**

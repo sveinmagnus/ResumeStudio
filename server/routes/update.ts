@@ -3,7 +3,7 @@
  *
  * INSTALLING needs a build that seeded the updater runtime
  * (`isUpdateSupported()`): the desktop launcher, and the web-host package
- * where it may update itself (`server/webhostUpdate.ts` — never a source
+ * where it may update itself (`server/webhost/webhostUpdate.ts` — never a source
  * checkout or a container). Drives the same runtime the system tray uses.
  *
  * ASKING is not. A hosted owner could otherwise never find out a release exists
@@ -24,7 +24,7 @@ import {
 } from '../update/runtime.js'
 import { checkForUpdate } from '../update/releases.js'
 import { APP_VERSION } from '../version.js'
-import { requireOwner } from '../auth.js'
+import { requireOwner } from '../auth/auth.js'
 
 const router = Router()
 

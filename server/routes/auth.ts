@@ -29,25 +29,25 @@ import {
   resolveViewer,
   presentedSession,
   legacyTokenNames,
-} from '../auth.js'
-import { getAccounts, claimUnownedResumes } from '../db.js'
+} from '../auth/auth.js'
+import { getAccounts, claimUnownedResumes } from '../persistence/db.js'
 import {
   hashPassword, verifyPassword, passwordProblem, lockedPasswordHash, needsRehash,
   isLockedPassword,
-} from '../passwords.js'
-import { usernameProblem, normaliseLogin, type AccountsStore } from '../accounts.js'
-import { newCsrfToken, csrfCookie } from '../csrf.js'
-import { sessionCookie, clearCookie } from '../cookies.js'
-import { isMailConfigured } from '../mail.js'
+} from '../auth/passwords.js'
+import { usernameProblem, normaliseLogin, type AccountsStore } from '../auth/accounts.js'
+import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
+import { sessionCookie, clearCookie } from '../auth/cookies.js'
+import { isMailConfigured } from '../platform/mail.js'
 import {
   bootstrapCodeMatches,
   clearBootstrapCode,
   hasBootstrapCode,
-} from '../bootstrap.js'
+} from '../auth/bootstrap.js'
 
 const router = Router()
 
-/** See server/cookies.ts for why `Secure` follows the connection, not NODE_ENV. */
+/** See server/auth/cookies.ts for why `Secure` follows the connection, not NODE_ENV. */
 const setCookieValue = (req: Request, sessionId: string): string =>
   sessionCookie(req, SESSION_COOKIE, sessionId)
 

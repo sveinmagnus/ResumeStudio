@@ -33,7 +33,7 @@ same order `.github/workflows/ci.yml` runs, so a local pass predicts a green CI.
    problems. *Never skip the build because typecheck was clean.*
 7. **Bundle budget** (`npm run check:bundle`, needs step 6's output) — asserts
    the initial payload and that the heavy chunks are still lazy. A static import
-   of `lib/exporter` or `lib/pdfExporter` fails here, not earlier.
+   of `lib/export/exporter` or `lib/export/pdfExporter` fails here, not earlier.
 
 For user-facing changes, add an **8th step: live verification** (§5). "Tests
 pass" ≠ "the feature works."

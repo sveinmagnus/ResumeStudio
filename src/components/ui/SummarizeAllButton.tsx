@@ -2,15 +2,15 @@ import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { Sparkles, Loader2, CircleStop, Hourglass } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useSummarizeAvailable } from '../../store/useTranslation'
-import { api } from '../../lib/api'
-import { getBulkPacing } from '../../lib/appPrefs'
+import { api } from '../../lib/sync/api'
+import { getBulkPacing } from '../../lib/core/appPrefs'
 import { confirmChoiceDialog } from './ConfirmDialog'
 import { useAssistStatus } from './AdvancedAssistCard'
 import {
   emptySummaryTargets, applySummaries, summaryFields, runSummaryBatch, autoPacingMs,
   loadBulkRun, saveBulkRun, startBulkRun, continueTargets, remainderAfter,
   type SummaryTarget, type BulkRun,
-} from '../../lib/summarizeBatch'
+} from '../../lib/ai/summarizeBatch'
 
 /**
  * "Bulk summarize" (or "Bulk extract" for testimonials, whose short line is a

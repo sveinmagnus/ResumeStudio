@@ -1,6 +1,6 @@
 /**
- * Where a model's reply enters the app, the server (`server/llm.ts`, every
- * one-click assist) and the browser (`src/lib/llmAssist.ts`, a reply pasted
+ * Where a model's reply enters the app, the server (`server/ai/llm.ts`, every
+ * one-click assist) and the browser (`src/lib/ai/llmAssist.ts`, a reply pasted
  * back from the user's own AI) must agree on what is thinking and what is
  * answer. One definition, so they cannot drift.
  */

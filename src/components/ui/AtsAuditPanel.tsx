@@ -21,8 +21,8 @@ import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
   buildAtsPrompt, coverageTally, runLiteralAudit, validateAtsResponse,
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
-} from '../../lib/atsAudit'
-import { buildViewText } from '../../lib/viewText'
+} from '../../lib/ai/advanced/atsAudit'
+import { buildViewText } from '../../lib/export/viewText'
 import type { ResumeView } from '../../../shared/types'
 
 const STATUS_ICON: Record<TermStatus, React.ReactNode> = {

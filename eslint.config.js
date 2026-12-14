@@ -323,7 +323,7 @@ export default tseslint.config(
           selector:
             'ImportDeclaration[source.value=/(^|\\/)(exporter|pdfExporter)$/]',
           message:
-            'Import lib/exporter and lib/pdfExporter with a dynamic import() only — ' +
+            'Import lib/export/exporter and lib/export/pdfExporter with a dynamic import() only — ' +
             'a static import puts ~350 kB (DOCX) or ~1.2 MB (pdfmake) in the initial bundle.',
         },
         {
@@ -460,7 +460,7 @@ export default tseslint.config(
    */
   {
     files: ['src/lib/**/*.ts'],
-    ignores: ['src/lib/router.ts'],
+    ignores: ['src/lib/core/router.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         paths: [{

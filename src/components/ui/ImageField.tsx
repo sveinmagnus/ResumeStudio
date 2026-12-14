@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Upload, X, ImageOff } from 'lucide-react'
-import { fileToResizedDataUrl } from '../../lib/image'
+import { fileToResizedDataUrl } from '../../lib/core/image'
 import { ImageCropperModal } from './ImageCropperModal'
 
 /**

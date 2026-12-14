@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest'
-import { navigate, stampHistoryState, takePendingRestore } from '../src/lib/router'
+import { navigate, stampHistoryState, takePendingRestore } from '../src/lib/core/router'
 
 /**
  * Per-history-entry UI state: the thing that makes browser Back return you to

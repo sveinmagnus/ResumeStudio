@@ -3,7 +3,7 @@
  *
  * Ownership decides who may edit, and an import always makes the importer the
  * owner: a backup file carries an `author` block, but a file cannot prove who
- * wrote it, so nothing in it is allowed to assign anything (server/db.ts →
+ * wrote it, so nothing in it is allowed to assign anything (server/persistence/db.ts →
  * setOwner). This control is the correction for that guess, and without one a
  * wrong guess would be permanent.
  *
@@ -13,7 +13,7 @@
  */
 import { Suspense, lazy, useState } from 'react'
 import { UserCog } from 'lucide-react'
-import type { ResumeMeta, TeamUser } from '../../lib/api'
+import type { ResumeMeta, TeamUser } from '../../lib/sync/api'
 import { ownerLabel } from './owners'
 
 const OwnerDialog = lazy(() =>

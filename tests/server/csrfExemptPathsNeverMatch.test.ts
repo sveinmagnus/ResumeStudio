@@ -36,7 +36,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import { SESSION_COOKIE } from '../../server/auth'
+import { SESSION_COOKIE } from '../../server/auth/auth'
 
 let app: Express
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { UserRound, ChevronDown, LogOut, Users } from 'lucide-react'
-import { api, type MeInfo } from '../../lib/api'
-import { Link, navigate } from '../../lib/router'
+import { api, type MeInfo } from '../../lib/sync/api'
+import { Link, navigate } from '../../lib/core/router'
 import { signOut } from '../ui/signOut'
 
 /**

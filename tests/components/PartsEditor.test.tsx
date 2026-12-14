@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/views/PartsEditor'
-import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
+import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 import type { SectionStyle } from '../../shared/types'
 
 /** The option menu button whose accessible name starts with `name` (then ": <current>"). */

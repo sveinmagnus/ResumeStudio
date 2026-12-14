@@ -39,13 +39,13 @@ decide who gets to see what:
 - **Imported files** — CVpartner JSON, LinkedIn `.zip`, Europass XML, JSON
   Resume, AI-import JSON, backup archives. These are untrusted input to a parser.
 - **Rendering user content** — the HTML preview and the exporters. Escaping is
-  security-critical here (`lib/richText.ts`, `lib/viewFilter.ts`,
-  `lib/viewStyle.ts`, `lib/viewHeader.ts`).
-- **Authentication and sessions** — `server/auth.ts`, `server/accounts.ts`,
-  `server/passwords.ts` and `server/routes/auth.ts`: anything that gets a
+  security-critical here (`lib/core/richText.ts`, `lib/views/viewFilter.ts`,
+  `lib/views/viewStyle.ts`, `lib/views/viewHeader.ts`).
+- **Authentication and sessions** — `server/auth/auth.ts`, `server/auth/accounts.ts`,
+  `server/auth/passwords.ts` and `server/routes/auth.ts`: anything that gets a
   request treated as a signed-in user without a valid credential, or that makes
   a revoked session keep working.
-- **Authorization and scoping** — `server/access.ts` and the `Viewer` every
+- **Authorization and scoping** — `server/auth/access.ts` and the `Viewer` every
   database method takes. On an instance with accounts, a member reading,
   writing, exporting or merely *learning the existence of* a résumé that is not
   theirs is the highest-severity class of bug in this project. That includes
@@ -55,23 +55,23 @@ decide who gets to see what:
   and reset emails all end at one redemption path. A grant that survives its
   expiry, survives being used, redeems for the wrong account, or leaves old
   sessions alive afterwards is in scope.
-- **External agents over MCP** — `server/mcp/`, `server/agentTokens.ts`,
-  `server/agentStore.ts`, `server/oauthStore.ts` and the browser's Agent inbox.
+- **External agents over MCP** — `server/mcp/`, `server/agents/agentTokens.ts`,
+  `server/agents/agentStore.ts`, `server/agents/oauthStore.ts` and the browser's Agent inbox.
   An agent token reaching a résumé its grant or its issuer could not, an agent
   replacing or removing anything without a person accepting it, a patch applied
   over text it did not read, agent text that reaches an export as markup, or an
   OAuth flow that hands out a token without the signed-in person's consent.
-- **The CSRF brake** — the double-submit token in `server/csrf.ts` and the
+- **The CSRF brake** — the double-submit token in `server/auth/csrf.ts` and the
   `Sec-Fetch-Site` guard in `server/app.ts`, including anything that widens the
   exempt list.
-- **The mail transport** — `server/mail.ts`. Header injection through any value
+- **The mail transport** — `server/platform/mail.ts`. Header injection through any value
   that reaches a header or an SMTP verb, and anything that makes the server a
   usable relay or mail bomb.
 - **The server API generally** — rate limiting, the security headers in
   `server/app.ts`, and the SQLite layer.
 - **The auto-updater** — signature/checksum handling, the download host
   allowlist, the desktop's staged file swap, and the web-host package's
-  self-install (`server/webhostUpdate.ts`) and loader (`server/webhostLayout.ts`).
+  self-install (`server/webhost/webhostUpdate.ts`) and loader (`server/webhost/webhostLayout.ts`).
 - **Secret handling** — API keys and SMTP credentials are write-only over the
   API and must never be echoed back; password hashes and session ids must not
   appear in responses or logs.
@@ -164,7 +164,7 @@ Not a guarantee, but so you know what has already been considered.
 
 - Every database method takes a required `Viewer`, so a query that has not
   thought about scoping does not compile. The rules themselves live in exactly
-  one module (`server/access.ts`); routes ask rather than remember.
+  one module (`server/auth/access.ts`); routes ask rather than remember.
 - A résumé a viewer may not see is reported **exactly as one that does not
   exist**. A distinct 403 would turn the API into an oracle for which ids are
   real, and in a firm the résumés are the people — "there is a CV here you may

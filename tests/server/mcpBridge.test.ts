@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { ResumeDb } from '../../server/db'
+import type { ResumeDb } from '../../server/persistence/db'
 
 let server: Server
 let url: string
@@ -22,7 +22,7 @@ beforeAll(async () => {
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
   delete process.env.RESUME_API_TOKEN
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   db = getDefaultDb()
   const app = createApp()
   await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', () => resolve()) })

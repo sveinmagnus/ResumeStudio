@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, Loader2, X, Sparkles, AlertCircle } from 'lucide-react'
-import { api, type UpdateStatus, UnauthorizedError } from '../lib/api'
+import { api, type UpdateStatus, UnauthorizedError } from '../lib/sync/api'
 
 interface UpdateBannerProps {
   onUnauthorized: () => void

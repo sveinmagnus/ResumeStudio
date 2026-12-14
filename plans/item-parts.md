@@ -22,7 +22,7 @@ client, or both.
 
 ## The model
 
-Every section has a fixed set of **parts** (`lib/itemParts.ts →
+Every section has a fixed set of **parts** (`lib/views/itemParts.ts →
 SECTION_PARTS`): the facts an item can show. A project has name, client,
 roles, industries, dates, location, team size, allocation, lead-in,
 description, highlights, skills and further-reading link. Each part is either

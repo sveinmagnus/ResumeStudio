@@ -9,12 +9,12 @@ import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
 import { emptyStore, makeView, makeCourse } from '../fixtures'
-import { buildViewHtml, buildViewSections } from '../../src/lib/viewFilter'
+import { buildViewHtml, buildViewSections } from '../../src/lib/views/viewFilter'
 
 /**
  * Stub the lazily-imported PDF module.
  *
- * ViewEditor runs a 700 ms debounced `import('lib/pdfExporter')` to get the
+ * ViewEditor runs a 700 ms debounced `import('lib/export/pdfExporter')` to get the
  * exact page count. Unmocked, every test that mounts the editor pulls in
  * pdfmake (~1.2 MB plus ~0.9 MB of font vfs) and lays out a real PDF —
  * synchronous CPU work that starves the timer queue `waitFor`/`findBy` poll
@@ -25,7 +25,7 @@ import { buildViewHtml, buildViewSections } from '../../src/lib/viewFilter'
  * Nothing in this file asserts on the page count, so stubbing it removes the
  * work rather than hiding a behaviour.
  */
-vi.mock('../../src/lib/pdfExporter', () => ({
+vi.mock('../../src/lib/export/pdfExporter', () => ({
   countPdfPages: vi.fn().mockResolvedValue(1),
   fitPdfLayout: vi.fn().mockResolvedValue({ pages: 1, fit: {} }),
   exportPdf: vi.fn().mockResolvedValue(undefined),
@@ -34,7 +34,7 @@ vi.mock('../../src/lib/pdfExporter', () => ({
 // The list-page export tests assert on the download call (file per view, one
 // per pick) — jsdom would otherwise silently "download" via a blob anchor.
 const downloadText = vi.fn()
-vi.mock('../../src/lib/download', () => ({
+vi.mock('../../src/lib/core/download', () => ({
   downloadText: (...args: unknown[]) => downloadText(...args),
   downloadBlob: vi.fn(),
 }))
@@ -42,8 +42,8 @@ vi.mock('../../src/lib/download', () => ({
 // Wrap (not replace) buildViewText so the locale each export ran with is
 // observable while the real output still flows to the download mock.
 const buildViewTextSpy = vi.fn()
-vi.mock('../../src/lib/viewText', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('../../src/lib/viewText')>()
+vi.mock('../../src/lib/export/viewText', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../../src/lib/export/viewText')>()
   return {
     ...mod,
     buildViewText: (...args: Parameters<typeof mod.buildViewText>) => {

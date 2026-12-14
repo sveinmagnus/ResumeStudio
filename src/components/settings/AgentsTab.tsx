@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bot, Copy, Check, KeyRound, Loader2, AlertCircle } from 'lucide-react'
 import { useSettingsForm } from './context'
-import { agentApi, type AgentStatus, type AgentToken, type AgentTier, type AuditEntry } from '../../lib/agentApi'
-import { api, type ResumeMeta } from '../../lib/api'
-import { fmtRelativeTime } from '../../lib/locales'
+import { agentApi, type AgentStatus, type AgentToken, type AgentTier, type AuditEntry } from '../../lib/agents/agentApi'
+import { api, type ResumeMeta } from '../../lib/sync/api'
+import { fmtRelativeTime } from '../../lib/core/locales'
 
 /**
  * Settings → AI agents: the switch that lets external AI tools connect over

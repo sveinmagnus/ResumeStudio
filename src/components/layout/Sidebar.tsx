@@ -1,8 +1,8 @@
 import { useEffect, type MouseEvent } from 'react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { Link, isPlainLeftClick } from '../../lib/router'
-import { SECTIONS, GROUP_LABELS, GROUP_ORDER, canonicalSectionKey } from '../../lib/sections'
+import { Link, isPlainLeftClick } from '../../lib/core/router'
+import { SECTIONS, GROUP_LABELS, GROUP_ORDER, canonicalSectionKey } from '../../lib/core/sections'
 import {
   LayoutDashboard, User, FileText, Briefcase, Building2, Users,
   GraduationCap, BookOpen, Award, Layers, Languages, Presentation,
@@ -37,7 +37,7 @@ export interface SidebarProps {
   onClose?: () => void
   /**
    * The URL segment nav links spell the resume as — the readable address when
-   * one is known (`lib/resumeSlug.ts`), else the id. Must agree with what
+   * one is known (`lib/core/resumeSlug.ts`), else the id. Must agree with what
    * EditorRoute's store→URL effect writes, or every nav click would push a
    * second history entry just to change the spelling.
    */

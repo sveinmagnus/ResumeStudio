@@ -12,14 +12,14 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { LOCALE_LABELS, LOCALE_CODES, MONTH_ABBR, PRESENT, fmtRange } from '../src/lib/locales'
-import { SECTION_HEADINGS } from '../src/lib/sections'
-import { EXPORT_STRINGS, xs, xt, fmtYears } from '../src/lib/exportStrings'
-import { CEFR_CATEGORIES, CEFR_GROUPS } from '../src/lib/cefr'
-import { POSITION_TYPES } from '../src/lib/positionTypes'
-import { PUBLICATION_TYPES } from '../src/lib/publicationTypes'
-import { RELATIONSHIP_OPTIONS } from '../src/lib/recommendationRelationships'
-import { defaultHeaderFields, headerFieldLabel } from '../src/lib/viewHeader'
+import { LOCALE_LABELS, LOCALE_CODES, MONTH_ABBR, PRESENT, fmtRange } from '../src/lib/core/locales'
+import { SECTION_HEADINGS } from '../src/lib/core/sections'
+import { EXPORT_STRINGS, xs, xt, fmtYears } from '../src/lib/export/exportStrings'
+import { CEFR_CATEGORIES, CEFR_GROUPS } from '../src/lib/editor/cefr'
+import { POSITION_TYPES } from '../src/lib/editor/positionTypes'
+import { PUBLICATION_TYPES } from '../src/lib/editor/publicationTypes'
+import { RELATIONSHIP_OPTIONS } from '../src/lib/editor/recommendationRelationships'
+import { defaultHeaderFields, headerFieldLabel } from '../src/lib/views/viewHeader'
 import type { LocalizedString, HeaderField } from '../shared/types'
 
 const CODES = Object.keys(LOCALE_LABELS)

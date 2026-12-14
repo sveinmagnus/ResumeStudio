@@ -3,8 +3,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { backgroundFlush } from '../src/store/useResumePersistence'
-import { savePending, loadPending } from '../src/lib/localCache'
-import { api, ConflictError, NotFoundError } from '../src/lib/api'
+import { savePending, loadPending } from '../src/lib/sync/localCache'
+import { api, ConflictError, NotFoundError } from '../src/lib/sync/api'
 import { emptyStore, makeResume, makeResumeMeta } from './fixtures'
 
 const dirty = (id: string, baseVersion = 3) =>

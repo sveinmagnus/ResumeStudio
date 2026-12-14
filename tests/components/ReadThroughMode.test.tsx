@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { ReadThroughMode } from '../../src/components/editor/views/ReadThroughMode'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import { loadFlags } from '../../src/lib/readThrough'
+import { loadFlags } from '../../src/lib/views/readThrough'
 import { emptyStore, makeResume, makeProject, makeView } from '../fixtures'
 
 function seed() {

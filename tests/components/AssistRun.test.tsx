@@ -8,8 +8,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AssistRun, resetAssistConsent } from '../../src/components/ui/AssistRun'
-import { resetLlmAvailability } from '../../src/lib/llmClient'
-import { api } from '../../src/lib/api'
+import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
+import { api } from '../../src/lib/sync/api'
 
 const LOCAL = { configured: true, provider: 'ollama', model: 'llama3.2:3b', local: true, highEnd: false }
 const REMOTE = { configured: true, provider: 'openai', model: 'gpt-4o-mini', local: false, highEnd: false }

@@ -27,19 +27,19 @@ import { AssistFindingsPanel } from '../ui/AssistFindingsPanel'
 import { AssistProposalsPanel } from '../ui/AssistProposalsPanel'
 import { CollapsibleSection } from '../ui/CollapsibleSection'
 import { JobFitPanel } from '../ui/JobFitPanel'
-import { backendName } from '../../lib/llmAssist'
-import { openSettings } from '../../lib/settingsBus'
-import { validateFindings, type FindingsResult } from '../../lib/assistFindings'
-import { validateProposals, type ProposalsResult } from '../../lib/assistProposals'
-import { buildCvReviewPrompt } from '../../lib/cvReview'
-import { buildVoicePassPrompt } from '../../lib/voicePass'
-import { buildSemanticDriftPrompt } from '../../lib/semanticDrift'
+import { backendName } from '../../lib/ai/llmAssist'
+import { openSettings } from '../../lib/core/settingsBus'
+import { validateFindings, type FindingsResult } from '../../lib/ai/advanced/assistFindings'
+import { validateProposals, type ProposalsResult } from '../../lib/ai/advanced/assistProposals'
+import { buildCvReviewPrompt } from '../../lib/ai/advanced/cvReview'
+import { buildVoicePassPrompt } from '../../lib/ai/advanced/voicePass'
+import { buildSemanticDriftPrompt } from '../../lib/ai/advanced/semanticDrift'
 import {
   applyAchievements, buildMiningPrompt, validateMining,
   type Achievement, type MiningResult,
-} from '../../lib/achievementMining'
-import { translateAchievements } from '../../lib/achievementTranslate'
-import { sectionLabel } from '../../lib/sections'
+} from '../../lib/ai/advanced/achievementMining'
+import { translateAchievements } from '../../lib/ai/advanced/achievementTranslate'
+import { sectionLabel } from '../../lib/core/sections'
 
 function ErrorLine({ error }: { error: string | null }) {
   if (!error) return null

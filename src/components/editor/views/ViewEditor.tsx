@@ -4,30 +4,30 @@ import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { DualField } from '../../ui/DualField'
-import { SECTIONS } from '../../../lib/sections'
-import { sortItems } from '../../../lib/sectionSort'
-import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/viewOrder'
+import { SECTIONS } from '../../../lib/core/sections'
+import { sortItems } from '../../../lib/editor/sectionSort'
+import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { LOCALE_LABELS } from '../../../lib/locales'
+import { LOCALE_LABELS } from '../../../lib/core/locales'
 import {
   getItemTitle, getItemSubtitle, selectedViewProfile,
-} from '../../../lib/viewFilter'
+} from '../../../lib/views/viewFilter'
 import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
-} from '../../../lib/viewSectionPlan'
-import { DEFAULT_VIEW_STYLE, normalizeFullLayout } from '../../../lib/viewStyle'
-import { summaryLayoutLabel } from '../../../lib/itemLayout'
-import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/appPrefs'
-import { skillCategoryList } from '../../../lib/skillCategorize'
-import { withHeaderDefaults, withFooterDefaults } from '../../../lib/viewHeader'
+} from '../../../lib/views/viewSectionPlan'
+import { DEFAULT_VIEW_STYLE, normalizeFullLayout } from '../../../lib/views/viewStyle'
+import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
+import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/core/appPrefs'
+import { skillCategoryList } from '../../../lib/skills/skillCategorize'
+import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewHeader'
 import { ItemSelectTools } from './ItemSelectTools'
 import { AnonCheckPanel } from './AnonCheckPanel'
 import { PageFitPanel } from './PageFitPanel'
-import { selectOnly, isSingleSelectSection } from '../../../lib/viewItemSelect'
-import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../lib/viewTemplates'
+import { selectOnly, isSingleSelectSection } from '../../../lib/views/viewItemSelect'
+import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../lib/views/viewTemplates'
 import { useViewPreview } from './useViewPreview'
 import { useViewExport, viewExportLocale } from './useViewExport'
 import { ExportMenu } from './ExportMenu'
@@ -41,7 +41,7 @@ import {
   PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen,
 } from 'lucide-react'
 import { ReadThroughMode } from './ReadThroughMode'
-import { countFlags } from '../../../lib/readThrough'
+import { countFlags } from '../../../lib/views/readThrough'
 import {
   DetailToggle, SectionStylePanel, sectionModes, type SectionMode,
   SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS,
@@ -55,7 +55,7 @@ import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
 import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
 import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
-import { unreviewedInView } from '../../../lib/agentInbox'
+import { unreviewedInView } from '../../../lib/agents/agentInbox'
 
 // ─── Content sections (excludes non-content + the skill/role registries) ─────
 const CONTENT_SECTIONS = SECTIONS.filter(isExportableSection)

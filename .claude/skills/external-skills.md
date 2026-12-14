@@ -8,7 +8,7 @@ the task calls for them.
 
 | Skill | Path | Use here for |
 |---|---|---|
-| **docx** | `C:\Users\svein\.agents\skills\docx\SKILL.md` | Inspecting/validating the OOXML inside files produced by `lib/exporter.ts` — real QA of DOCX exports (content, styles, structure), not just "export didn't throw". |
+| **docx** | `C:\Users\svein\.agents\skills\docx\SKILL.md` | Inspecting/validating the OOXML inside files produced by `lib/export/exporter.ts` — real QA of DOCX exports (content, styles, structure), not just "export didn't throw". |
 | **pdf** | `C:\Users\svein\.agents\skills\pdf\SKILL.md` | Extracting text/structure from PDFs — verifying the print-pipeline output, and working with PDF CVs in the AI-import flow. |
 
 Also available globally but rarely relevant to this project: `pptx`, `xlsx`

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ArrowDownUp, ListPlus, Filter } from 'lucide-react'
 import { useStore } from '../../store/useStore'
-import { availableSortModes, SORT_LABELS, type SortMode } from '../../lib/sectionSort'
-import { bulkSpec } from '../../lib/bulkImport'
+import { availableSortModes, SORT_LABELS, type SortMode } from '../../lib/editor/sectionSort'
+import { bulkSpec } from '../../lib/import/bulkImport'
 import { BulkImportModal } from './BulkImportModal'
 import { SummarizeAllButton } from './SummarizeAllButton'
 import { SectionAdviceButton } from './SectionAdviceButton'
-import { summaryFields } from '../../lib/summarizeBatch'
-import { typeGroups, typeFilterKey, type SelectableItem } from '../../lib/viewItemSelect'
+import { summaryFields } from '../../lib/ai/summarizeBatch'
+import { typeGroups, typeFilterKey, type SelectableItem } from '../../lib/views/viewItemSelect'
 import type { SectionKey } from '../../../shared/types'
 
 type ArraySection = SectionKey

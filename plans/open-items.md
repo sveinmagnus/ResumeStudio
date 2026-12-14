@@ -31,7 +31,7 @@ Effort: **S** ≈ a session, **M** ≈ a day, **L** ≈ multi-day / touches the 
 
 These come from the advanced-assist menu; twelve of its eighteen candidates
 shipped (CLAUDE.md §15). Each builds on the shared vocabulary in `shared/cvFields.ts`,
-`lib/cvDigest.ts`, `lib/assistFindings.ts` and `lib/assistProposals.ts` — build on
+`lib/ai/advanced/cvDigest.ts`, `lib/ai/advanced/assistFindings.ts` and `lib/ai/advanced/assistProposals.ts` — build on
 those rather than forking them, and read §15 before starting any of them.
 
 ### B3. Interview defensibility brief — **the best value-per-hour left**
@@ -43,7 +43,7 @@ defend this?" pass — and needs no data-model change.
 
 ### F1. Staffing fit across resumes
 Given a posting, rank everyone in the instance and say why. Bid support, built on
-`lib/whoKnowsWhat.ts` and the instance registry. Nothing else in the app reasons
+`lib/skills/whoKnowsWhat.ts` and the instance registry. Nothing else in the app reasons
 across resumes, and it is the feature that makes the multi-resume model earn its
 keep for a consultancy.
 **Effort: M–L** — needs a whole-instance prompt bundle and a new panel beside
@@ -52,7 +52,7 @@ keep for a consultancy.
 ### C2. Native multi-language authoring
 Today: write one language, translate, review. Instead, one call writes the field
 in every `supported_locale` natively, with the CV's existing translated pairs
-supplied as a glossary (C3, `lib/glossary.ts`, already built) so terminology stays
+supplied as a glossary (C3, `lib/ai/glossary.ts`, already built) so terminology stays
 stable across the document. Turns the dual-view pattern from "write then
 translate" into "write once, get both" — which is the app's stated core promise.
 **Effort: M.**
@@ -73,7 +73,7 @@ Real value, real cost.
 **Effort: L.**
 
 ### E1. Fit-to-N-pages by tightening rather than cutting — ⚠️ reverses a decision
-`lib/pageFit.ts` proposes whole items to drop and explicitly "never rewrites prose
+`lib/views/pageFit.ts` proposes whole items to drop and explicitly "never rewrites prose
 to fit". A high-end model could propose tightened wording instead. Worth doing
 only if you actively want it, and it should be a separate opt-in mode beside the
 cut-items one, not a replacement.
@@ -97,7 +97,7 @@ Each of these has a trigger. Until it fires, building it is speculative.
 inside the resume JSON, so every auto-save PUT re-sends them and the localStorage
 pending record carries them against a ~5 MB cap.
 
-The measurement half shipped: `server/storage.ts` → `payloadStats`,
+The measurement half shipped: `server/persistence/storage.ts` → `payloadStats`,
 `db.storageStats()`, `GET /api/resumes/storage`, per-card weight warnings at
 1 MB / 2.5 MB, and a DB-size footer on the picker. Snapshots are already stored
 image-free (`stripSnapshotImages`).
@@ -165,7 +165,7 @@ a CI type-check gate must not float on a compiler that changes under it.
 ## 3. Closed — do not re-propose
 
 ### A native SQLite driver — **removed on purpose, do not bring one back**
-Storage is `node:sqlite`, reached only through `server/sqlite.ts`. Do not
+Storage is `node:sqlite`, reached only through `server/persistence/sqlite.ts`. Do not
 reintroduce `better-sqlite3` (or any native addon) for performance or for an
 API convenience — the facade already supplies the two things that were actually
 used, `pragma()` and `transaction()`, and extending it is cheaper than the cost
@@ -197,7 +197,7 @@ reads — section headings, months and "Present", header field labels, skill-mat
 columns, CEFR words, publication/position/relationship picks — is localized for
 all 15 offered locales. The boundary is load-bearing: a string is localized if it
 lands in an exported `.pdf`/`.docx`/`.txt`, and stays a hardcoded English literal
-if it only ever shows in the editor. ESLint enforces it — `lib/exportStrings.ts`
+if it only ever shows in the editor. ESLint enforces it — `lib/export/exportStrings.ts`
 cannot be imported from `src/components/**`.
 
 ### Application / tender log per view — **dropped, out of scope**
@@ -208,7 +208,7 @@ extracted into targeted views. Don't re-propose pipeline/CRM features.
 ### Cover letters — **dropped, then un-dropped and shipped**
 Recorded because the reasoning flipped: letters were cut as "a different document
 class with its own lifecycle", then built anyway as their own view-referencing
-entity (`CoverLettersEditor`, `lib/coverLetter.ts`, shape v10). Nothing to do —
+entity (`CoverLettersEditor`, `lib/export/coverLetter.ts`, shape v10). Nothing to do —
 listed so the old "don't build this" note doesn't resurface.
 
 ### Automatic field-level merge — **was out of scope, now built**
@@ -216,7 +216,7 @@ The offline-editing plan explicitly excluded it: "a three-way merge over the
 registries / embedded arrays / sort_order is its own project and risks silent
 corruption." That call was right at the time and wrong by the end: the whole-
 document conflict modal became the most-complained-about surface in the app.
-`lib/threeWayMerge.ts` does it, and the corruption risk is answered by only
+`lib/sync/threeWayMerge.ts` does it, and the corruption risk is answered by only
 auto-applying when the merge finds *zero* contested values.
 
 ---
@@ -233,7 +233,7 @@ Salvaged from the code-quality review so it isn't rediscovered the hard way.
 - **The per-section editors in `SimpleEditors.tsx` looking alike.** Each is a
   declarative field list with genuinely different fields — repetitive by nature,
   readable as-is.
-- **`translateClient.LOCALE_TO_SERVICE` duplicating `server/translate.ts`.**
+- **`translateClient.LOCALE_TO_SERVICE` duplicating `server/ai/translate.ts`.**
   Deliberate, commented, and guarded by `tests/localeCoverage.test.ts`; the two
   build trees are kept uncoupled on purpose.
 - **The hand-rolled router, no-Tailwind styling, and the lazy export chunks.**

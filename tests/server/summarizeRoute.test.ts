@@ -4,8 +4,8 @@ import request from 'supertest'
 
 const calls: unknown[][] = []
 let nextError: Error | null = null
-vi.mock('../../server/summarize', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/summarize')>()
+vi.mock('../../server/ai/summarize', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/summarize')>()
   return {
     ...actual,
     summarize: (...args: unknown[]) => {
@@ -17,7 +17,7 @@ vi.mock('../../server/summarize', async (importOriginal) => {
 })
 
 const { default: router } = await import('../../server/routes/summarize')
-const { LlmError } = await import('../../server/llm')
+const { LlmError } = await import('../../server/ai/llm')
 
 function app() {
   const a = express()

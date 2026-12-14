@@ -10,8 +10,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { CvAdvisors } from '../../src/components/editor/CvAdvisors'
 import { resetStore } from '../helpers/store-reset'
-import { resetLlmAvailability } from '../../src/lib/llmClient'
-import { api } from '../../src/lib/api'
+import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
+import { api } from '../../src/lib/sync/api'
 
 const OFF = { configured: false, provider: '', model: '', local: false }
 const SMALL = { configured: true, provider: 'ollama', model: 'llama3.2:3b', local: true, high_end: false }

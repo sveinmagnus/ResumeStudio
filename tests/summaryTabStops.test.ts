@@ -11,15 +11,15 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
-import { normalizeParts, buildSummary, resolveParts } from '../src/lib/itemParts'
+import { normalizeParts, buildSummary, resolveParts } from '../src/lib/views/itemParts'
 import {
   segmentColumns, orderedSegments, tabStopsEm, estimateTextWidthEm, TAB_GAP_EM,
-} from '../src/lib/itemLayout'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText } from '../src/lib/viewText'
-import { buildPdfDocDefinition } from '../src/lib/pdfExporter'
-import { exportDocx } from '../src/lib/exporter'
-import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
+} from '../src/lib/views/itemLayout'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText } from '../src/lib/export/viewText'
+import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
+import { exportDocx } from '../src/lib/export/exporter'
+import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { emptyStore, makeResume, makeCourse, makeView } from './fixtures'
 import type { ResumeStore, ResumeView, SectionStyle } from '../shared/types'
 

@@ -20,11 +20,11 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Sparkles, Loader2, AlertTriangle, Info, ShieldCheck, ChevronDown, ClipboardCopy } from 'lucide-react'
-import { api } from '../../lib/api'
+import { api } from '../../lib/sync/api'
 import { useAssistStatus, useExternalOnly } from './AdvancedAssistCard'
 import {
   providerBlurb, sizeHint, isRemote, backendName, looksWeakForWriting, MANUAL_BLURB,
-} from '../../lib/llmAssist'
+} from '../../lib/ai/llmAssist'
 import { selectRun, startAdvisor, useAdvisors, type AdvisorRef } from '../../store/useAdvisors'
 import { confirmDialog } from './ConfirmDialog'
 

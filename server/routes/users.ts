@@ -19,19 +19,19 @@
  */
 
 import { Router, type Request, type Response } from 'express'
-import { authMiddleware, viewerOf, requireOwner, SESSION_COOKIE } from '../auth.js'
-import { getAccounts } from '../db.js'
-import { hashPassword, verifyPassword, passwordProblem } from '../passwords.js'
-import { usernameProblem, normaliseLogin, type Role } from '../accounts.js'
+import { authMiddleware, viewerOf, requireOwner, SESSION_COOKIE } from '../auth/auth.js'
+import { getAccounts } from '../persistence/db.js'
+import { hashPassword, verifyPassword, passwordProblem } from '../auth/passwords.js'
+import { usernameProblem, normaliseLogin, type Role } from '../auth/accounts.js'
 import {
   isMailConfigured, sendResetMail, sendVerifyMail, isValidEmailAddress,
-} from '../mail.js'
-import { newCsrfToken, csrfCookie } from '../csrf.js'
-import { sessionCookie } from '../cookies.js'
+} from '../platform/mail.js'
+import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
+import { sessionCookie } from '../auth/cookies.js'
 
 const router = Router()
 
-/** See server/cookies.ts for why `Secure` follows the connection, not NODE_ENV. */
+/** See server/auth/cookies.ts for why `Secure` follows the connection, not NODE_ENV. */
 const newSessionCookie = (req: Request, sessionId: string): string =>
   sessionCookie(req, SESSION_COOKIE, sessionId)
 

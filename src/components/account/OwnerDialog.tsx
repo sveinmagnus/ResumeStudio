@@ -7,7 +7,7 @@
  */
 import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { api, ServerError, type ResumeMeta, type TeamUser } from '../../lib/api'
+import { api, ServerError, type ResumeMeta, type TeamUser } from '../../lib/sync/api'
 import { confirmDialog } from '../ui/ConfirmDialog'
 import { useDialog } from '../ui/useDialog'
 import { accountName, ownerLabel } from './owners'

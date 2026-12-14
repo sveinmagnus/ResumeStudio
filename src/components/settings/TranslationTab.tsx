@@ -7,7 +7,7 @@
  */
 
 import { Loader2, Check, AlertCircle, Languages, Server, Box, Power } from 'lucide-react'
-import { LOCALE_CODES, LOCALE_LABELS } from '../../lib/locales'
+import { LOCALE_CODES, LOCALE_LABELS } from '../../lib/core/locales'
 import { useSettingsForm, type UiProvider } from './context'
 
 export function TranslationTab() {

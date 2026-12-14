@@ -43,7 +43,7 @@ The full catalog with per-feature design detail is in
   Ollama / OpenAI / Anthropic / Google Gemini / Mistral / any OpenAI-compatible
   endpoint) drafts a one-line short description from a long one: per-column in
   `DualField`, or the whole section via "Bulk summarize" (confirmation-gated) in
-  the section bar (`lib/summarizeBatch.ts`). Drafts are always review-required.
+  the section bar (`lib/ai/summarizeBatch.ts`). Drafts are always review-required.
   The one-click buttons are hidden when nothing is configured; the larger
   assists still offer copy-prompt / paste-reply (§15). **Both paths send the item's
   HEADING with the text** (`summaryContext()`, derived from `cvFields`'
@@ -60,10 +60,10 @@ The full catalog with per-feature design detail is in
   `temperature` — current Claude models reject it, `content[].text` reply). The
   model field is a free-text input plus a **controlled pick-list**
   (`settings/ModelField.tsx`) of what the provider actually offers, fetched by
-  `server/llmModels.ts` (`GET /api/llm/models`, or a POST carrying the pending
+  `server/ai/llmModels.ts` (`GET /api/llm/models`, or a POST carrying the pending
   form values so a just-pasted key works before Save). **No hardcoded hosted
   model ids** — a curated shortlist rots and fails late (`gemini-2.5-flash` was
-  offered after Google retired it). Ollama keeps `lib/ollamaCatalog.ts` only
+  offered after Google retired it). Ollama keeps `lib/ai/ollamaCatalog.ts` only
   because it carries DOWNLOAD SIZES no endpoint reports. Not a `<datalist>`:
   browsers filter those by the input's current value, so the list vanished once
   a model was picked. The same model can also power **translation**
@@ -71,7 +71,7 @@ The full catalog with per-feature design detail is in
   engine — `llm.ts → chatComplete()` is the one shared chat round-trip.
   **A REASONING model thinks out loud first, and both halves of that bite.**
   `chatComplete` strips the `<thought>`/`<think>`/… wrapper (`stripReasoning`,
-  mirrored in `lib/llmAssist.ts` and cross-checked by
+  mirrored in `lib/ai/llmAssist.ts` and cross-checked by
   `tests/reasoningReply.test.ts`) because the deliberation is not the answer:
   `summarize.ts` takes the reply's FIRST LINE, and `extractJson` hunts for
   brackets — and thinking prose is full of them, which is how a production
@@ -99,26 +99,26 @@ The full catalog with per-feature design detail is in
 - **Resume Views & export** — targeted section/item selection, per-view style +
   header/footer, export templates, BYO-LLM tailoring, anonymization, skill
   matrix, per-view sort, a per-section **item-parts list** (order, show/hide,
-  bold and a heading/line fold for every fact of an item — `lib/itemParts.ts`);
+  bold and a heading/line fold for every fact of an item — `lib/views/itemParts.ts`);
   export to PDF / DOCX (lazy) / ATS text+Markdown /
   Europass XML / **JSON Resume** (jsonresume.org interchange) / **single-file
-  HTML** (fonts inlined, opens from disk — `lib/htmlExport.ts`); live preview
+  HTML** (fonts inlined, opens from disk — `lib/export/htmlExport.ts`); live preview
   pane, plus a **read-through mode** (the view as one flowing document with
-  flag-and-fix annotations that survive navigation — `lib/readThrough.ts`).
+  flag-and-fix annotations that survive navigation — `lib/views/readThrough.ts`).
   **Cover Letters** are their own entity referencing a view, with
-  PDF/DOCX/text export (`CoverLettersEditor`, `lib/coverLetter.ts`).
+  PDF/DOCX/text export (`CoverLettersEditor`, `lib/export/coverLetter.ts`).
 - **Import** — CVpartner JSON, LinkedIn (.zip), Europass XML, JSON Resume
   (positive detector, never the fallback), AI-assisted
-  PDF/Word (BYO-LLM), per-section bulk add (BYO-LLM, `lib/bulkImport.ts`),
+  PDF/Word (BYO-LLM), per-section bulk add (BYO-LLM, `lib/import/bulkImport.ts`),
   portable JSON backup, and the identity-bearing backups (a sync file, a
   whole-set `.zip`) which **merge by resume id** rather than creating copies.
 - **Truth & maintenance** — the Overview's structural, offline checks beside
-  drift: **claim–evidence** (`lib/claimEvidence.ts` — expert ratings with no
+  drift: **claim–evidence** (`lib/insights/claimEvidence.ts` — expert ratings with no
   dated usage, showcased-but-unused skills, unmentioned competencies) and
-  **repetition** (`lib/redundancy.ts` — the same sentence sold twice across
+  **repetition** (`lib/insights/redundancy.ts` — the same sentence sold twice across
   items); **reference consent tracking** (status + confirmed-date on each
   reference, warned via `freshness.ts` for export-included ones only); and the
-  **project debrief interview** (`lib/debrief.ts` — a recently-ended project
+  **project debrief interview** (`lib/ai/debrief.ts` — a recently-ended project
   nudges for a five-question debrief whose answers become highlights/skills/
   summary through review-required drafts; questions need no model, answers can
   go through BYO copy-paste).
@@ -133,14 +133,14 @@ The full catalog with per-feature design detail is in
   Agent inbox, and applied additions stay flagged until reviewed (§17).
 
 **Intentionally simple:** the router is a hand-rolled ~220-line History API
-hook (`src/lib/router.ts`, no dep; the URL is canonical, `EditorRoute`
+hook (`src/lib/core/router.ts`, no dep; the URL is canonical, `EditorRoute`
 two-way-syncs it — URL→store then store→URL, order load-bearing). Each
 history entry also carries a **UI snapshot** (scroll + expanded card) so Back
 returns you where you were; it is stamped CONTINUOUSLY, never at `navigate()`
 time, because `setActiveSection` clears `expandedItemId` before navigation
 runs. Restore uses `openItem` (not the toggling `setExpandedItem`).
 
-**A resume's URL is a readable address, not its UUID** (`lib/resumeSlug.ts`):
+**A resume's URL is a readable address, not its UUID** (`lib/core/resumeSlug.ts`):
 derived from the header email — `name-domain`, a DASH between the parts,
 symbols stripped within each, TLD dropped (`sveins@gmail.com` →
 `/r/sveins-gmail`), the TLD as a third dash-joined part when the short form
@@ -178,12 +178,12 @@ Wishlist: §12.
 | Build | Vite 8 (Rolldown) | `npm run dev` / `npm run build` / `npm run preview` |
 | Framework | React 19 + TypeScript | Strict mode on |
 | State | Zustand (single store) | See `src/store/useStore.ts` |
-| Persistence | Express + **`node:sqlite`** (multi-row `resumes` + scoped `resume_snapshots`) | See `server/`. `server/sqlite.ts` is the only module that touches it. Per-id localStorage fallback in `lib/localCache.ts` |
-| Routing | Hand-rolled History API hook | `src/lib/router.ts` — `useRoute()`, `navigate()`, `<Link>`. No dep. |
+| Persistence | Express + **`node:sqlite`** (multi-row `resumes` + scoped `resume_snapshots`) | See `server/`. `server/persistence/sqlite.ts` is the only module that touches it. Per-id localStorage fallback in `lib/sync/localCache.ts` |
+| Routing | Hand-rolled History API hook | `src/lib/core/router.ts` — `useRoute()`, `navigate()`, `<Link>`. No dep. |
 | Tests | Vitest (+ jsdom for browser-tied tests) | `npm test`, `npm run test:watch`, `npm run test:coverage` |
 | Icons | lucide-react | **Tree-shaken**: import each icon by name, never `import * as` |
 | DOCX export | `docx` npm package | **Lazy-loaded** (~378 kB chunk, ~106 kB gzip) — only fetched when the user clicks Export DOCX |
-| PDF export | `pdfmake` (vector) | **Lazy-loaded** (~950 kB lib + one font module per family — Roboto alone is ~835 kB) — one-click `.pdf` download built from the section catalog in `lib/pdfExporter.ts`, mirroring the DOCX exporter. Its own render engine, so it applies every view style control (§7) but is not pixel-identical to the HTML preview |
+| PDF export | `pdfmake` (vector) | **Lazy-loaded** (~950 kB lib + one font module per family — Roboto alone is ~835 kB) — one-click `.pdf` download built from the section catalog in `lib/export/pdfExporter.ts`, mirroring the DOCX exporter. Its own render engine, so it applies every view style control (§7) but is not pixel-identical to the HTML preview |
 | Drag-and-drop | `@dnd-kit/core` + `@dnd-kit/sortable` | Pointer + keyboard sensors |
 | Styling | Inline `<style>` blocks per component + CSS custom properties in `src/index.css` | No Tailwind, no CSS-in-JS lib — keep it that way |
 
@@ -208,9 +208,9 @@ Wishlist: §12.
   Every rule in it either enforces an invariant written down in this file or
   catches a class of bug the type system can't see. What it holds:
   - **Project invariants** (`no-restricted-syntax` / `no-restricted-imports`):
-    lucide namespace imports, a static import of `lib/exporter`/`lib/pdfExporter`,
+    lucide namespace imports, a static import of `lib/export/exporter`/`lib/export/pdfExporter`,
     `process.env` in client code, `transition: all`, `dangerouslySetInnerHTML`,
-    `target="_blank"` without `rel`, `lib/exportStrings` reaching into
+    `target="_blank"` without `rel`, `lib/export/exportStrings` reaching into
     `components/`, redefining a `.pf-*` primitive in a component `<style>`
     block (§6), and `font-size` below the 11px minimum (§6).
   - **A raw control character in a string literal** (`Literal[raw=…]`). A NUL
@@ -280,7 +280,7 @@ Wishlist: §12.
   a value USED (`slotsFor('toString').map(…)` throwing, so a crafted view
   crashed the exporter). `tests/lookup.test.ts` pins the helper AND its callers.
   The server mirrors the rule with `Object.hasOwn` (it targets ES2022, the
-  client ES2020) — `server/translate.ts` takes its locale off the request body.
+  client ES2020) — `server/ai/translate.ts` takes its locale off the request body.
 - **No `any`** unless interfacing with truly unknown shapes (e.g. raw imported JSON). Use `unknown` then narrow.
 - **No default exports** for components — use named exports, now enforced by `import-x/no-default-export` in `components/`/`lib/`/`store/`. (`main.tsx` and `App.tsx` are the only existing default exports; they are entry points and sit outside those paths.)
 - **Inline styles via `<style>` tag inside the component.** Each component owns its CSS. Tokens come from `src/index.css` (see §6). The only utility classes in `index.css` are widely-shared widgets: `.check-row`, `.skip-link`, `.sr-only`, `.pf-*` (plain-field primitives — wrap/label/input/year-stepper/ongoing). **`.pf-*` must stay in `index.css`, not a component's own `<style>` tag** — a component-scoped style block only exists in the DOM while that component is mounted, so a page using a bare `.pf-input` without ever mounting `TextField`/`DateField` gets an unstyled browser-default textbox (this regressed the registry `CategoryField` once already — see git history).
@@ -620,7 +620,7 @@ tests/               ← Vitest (lib/store/components/server); e2e/ holds the Pl
 1. **`types/`** has zero runtime imports. Pure type definitions.
 2. **`lib/`** is pure logic. No React. A few touch DOM/browser APIs but stay unit-testable (jsdom): `exporter.ts`, `viewFilter.ts`, `localCache.ts`, `richText.ts`, `image.ts`.
 3. **`store/`** owns mutable state. Only place where data lives.
-4. **`components/`** read from the store and call store actions. **No business logic in components — if a computation is more than one line, it goes in `lib/`** (see `lib/completeness.ts`).
+4. **`components/`** read from the store and call store actions. **No business logic in components — if a computation is more than one line, it goes in `lib/`** (see `lib/insights/completeness.ts`).
 
 ---
 
@@ -629,7 +629,7 @@ tests/               ← Vitest (lib/store/components/server); e2e/ holds the Pl
 The data model was carefully designed across several iterations. Don't change shapes without considering the consequences.
 
 ### Localization
-Every translatable field is a `LocalizedString = Record<string, string>` keyed by locale. Resolution chain (`lib/locales.ts → resolve()`):
+Every translatable field is a `LocalizedString = Record<string, string>` keyed by locale. Resolution chain (`lib/core/locales.ts → resolve()`):
 1. Requested locale
 2. Fallback locale (default `"en"`)
 3. First non-empty value (skips empty strings — see the bug fixed in commit `3da1b99`)
@@ -649,9 +649,9 @@ Every translatable field is a `LocalizedString = Record<string, string>` keyed b
 Some fields exist purely to organize the editor and are stripped from every
 export (like the anonymization/internal-notes fields):
 - **`category`** on **Course / Certification / Presentation / Publication** — ONE
-  shared, English-only vocabulary (`lib/courseCategories.ts`), mirroring
+  shared, English-only vocabulary (`lib/editor/courseCategories.ts`), mirroring
   employment/position types. Drives the per-section **type Filter** and the view
-  editor's "By type" quick-select (`lib/viewItemSelect.ts`), never a heading.
+  editor's "By type" quick-select (`lib/views/viewItemSelect.ts`), never a heading.
   One vocabulary across all four because the question it answers — which subject
   area is this — doesn't change with the section, so a view can select the
   security material whether it was a course, a certificate, a talk or a paper.
@@ -663,7 +663,7 @@ export (like the anonymization/internal-notes fields):
   control beside Sort — it hides rows in the editor only, never in views/exports.
 
 ### Rich text — ONE kind of line break
-Description-shaped fields store sanitised HTML (`lib/richText.ts`). The storage
+Description-shaped fields store sanitised HTML (`lib/core/richText.ts`). The storage
 shape is **canonical**: after `sanitizeRich` the root holds only `<p>`, `<ul>`
 and `<ol>`; a `<p>` holds only inline content. Every break — a `<br>`, a raw
 newline in a text node, a blank line — is turned into a **paragraph boundary**
@@ -720,7 +720,7 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
   profile" facet that shipped in v11 — see `migrate.ts → migrateBundleMembership`.
 
 ### Resume Views
-`ResumeView` (in `data.views`) is the "targeted resume" config: name, localized intro, enabled sections in display order, excluded-items list, starred-only toggle, optional page limit. `lib/viewFilter.ts → applyView()` produces a filtered `ResumeStore`; the exporter and HTML renderer consume it.
+`ResumeView` (in `data.views`) is the "targeted resume" config: name, localized intro, enabled sections in display order, excluded-items list, starred-only toggle, optional page limit. `lib/views/viewFilter.ts → applyView()` produces a filtered `ResumeStore`; the exporter and HTML renderer consume it.
 
 ### What's an entity vs. an embedded array
 - Tables (`projects`, `educations`, `courses`, …) live as top-level arrays in `ResumeStore`.
@@ -770,7 +770,7 @@ CSS custom properties in `src/index.css` are the design system:
 
 **Fonts are self-hosted** (`public/fonts/*.woff2` + `@font-face`, preloaded from `index.html`) — no Google Fonts CDN (GDPR, offline, `font-src 'self'`). Don't reintroduce a fonts CDN.
 
-**Configurable view fonts** (`lib/fonts.ts`): a catalog of brand + common cross-platform families. A view's `heading_font`/`body_font` is a catalog id or `'inherit'` (the app-wide default, stored in `lib/appPrefs.ts` localStorage, edited in Settings). `viewStyle.withResolvedFonts` maps `'inherit'` → the concrete id at each export boundary (the pure exporters take an optional `globalFonts` param). PDF can't embed arbitrary fonts, so each family maps onto a pdfmake standard-14 base font (`pdfFont`: Times/Helvetica/Courier — no binaries; brand fonts keep embedded Roboto). Word references the name (can't embed) → `installUrl` surfaces a "download & install" link. **We deliberately do NOT bundle new font binaries** (the chosen "light" approach) — don't add `@fontsource`/font files without confirming.
+**Configurable view fonts** (`lib/views/fonts.ts`): a catalog of brand + common cross-platform families. A view's `heading_font`/`body_font` is a catalog id or `'inherit'` (the app-wide default, stored in `lib/core/appPrefs.ts` localStorage, edited in Settings). `viewStyle.withResolvedFonts` maps `'inherit'` → the concrete id at each export boundary (the pure exporters take an optional `globalFonts` param). PDF can't embed arbitrary fonts, so each family maps onto a pdfmake standard-14 base font (`pdfFont`: Times/Helvetica/Courier — no binaries; brand fonts keep embedded Roboto). Word references the name (can't embed) → `installUrl` surfaces a "download & install" link. **We deliberately do NOT bundle new font binaries** (the chosen "light" approach) — don't add `@fontsource`/font files without confirming.
 
 **Minimum text size is 11px** (bumped in v0.3.1). Don't add new text below 11px.
 
@@ -794,7 +794,7 @@ When adding a component, copy the inline `<style>` pattern from an existing one 
 
 ## 7. The store — patterns to follow
 
-> Before changing `src/store/**`, `lib/localCache.ts`, or the auto-save / boot /
+> Before changing `src/store/**`, `lib/sync/localCache.ts`, or the auto-save / boot /
 > undo flow, read the **store & persistence skill**
 > (`.claude/skills/store-and-persistence.md`) — it spells out the
 > `loadStore`-vs-`replaceData` split and the `mutationCount`/`mutate()` contract
@@ -831,7 +831,7 @@ must not auto-save, sync, snapshot or land on the undo stack. But it also must
 not evaporate — it lived only in Zustand memory, so every reload (and every
 `loadStore`, i.e. also a remote-update reload and a snapshot restore) silently
 dropped the user back to Custom. It is stored per resume in localStorage
-(`lib/sortPrefs.ts`), restored inside `loadStore`, and written by BOTH
+(`lib/editor/sortPrefs.ts`), restored inside `loadStore`, and written by BOTH
 `setSectionSort` and the flip-to-Custom that `moveItem` performs — persisting
 one without the other resurrects a stale mode over a hand-baked order.
 
@@ -857,14 +857,14 @@ every filtered-out item.
 
 ### Adding a new section
 1. Add the array to `ResumeStore` in `shared/types.ts`.
-2. Add the empty array to both `emptyStore()` and `freshStore()` in `lib/freshStore.ts`.
-3. Add an entry to `SECTIONS` in `lib/sections.ts`. Sidebar *group* order comes from `GROUP_ORDER` (export-first); SECTIONS order drives the view editor's default section sequence. If the section is edited on another section's page, extend `canonicalSectionKey()`.
+2. Add the empty array to both `emptyStore()` and `freshStore()` in `lib/core/freshStore.ts`.
+3. Add an entry to `SECTIONS` in `lib/core/sections.ts`. Sidebar *group* order comes from `GROUP_ORDER` (export-first); SECTIONS order drives the view editor's default section sequence. If the section is edited on another section's page, extend `canonicalSectionKey()`.
 4. Add the icon import to `Sidebar.tsx`'s `ICON_MAP`.
 5. Create the editor component and wire it into `App.tsx`'s `EditorRoute` switch (the key is auto a valid URL segment; EditorRoute validates against SECTIONS). Any new `lib/`, `store/`, `server/` or `scripts/` module also needs its line in the §3 map — `npm run check:arch` will tell you.
 6. If sortable by `sort_order`, wrap `<EditorCard>`s in `<SortableList section="…" ids={…}>`. Else pass `sortable={false}` to each card.
-7. If it should appear in Resume View exports: add **one descriptor** to `lib/sectionCatalog.ts` (title/subtitle + `summary()`/`full()` data views). Every render path (HTML/PDF, DOCX, text/Markdown) consumes the catalog through its generic adapter. Descriptors return **data only** — adapters own escaping; never build markup in a descriptor. **`ctx.target` selects LAYOUT ONLY** (title sizing, spacing, title composition) — never which FACTS an item carries. Optional facts are per-VIEW, declared as a group in `lib/sectionExtras.ts` and read via `ctx.extras`; see the note below on why. Views pick it up via `isExportableSection` + `normalizeViewSections`; give it a `defaultViewDetail` if not `full`. A **synthetic** section (derives its items instead of owning a store array, like `promoted_projects`) is declared once in `lib/viewSectionPlan.ts` — add its `RENDER_KEY` entry and a `sectionItems` branch there, never a `key === '…'` check in a renderer. See the **export-pipeline** and **security** skills.
+7. If it should appear in Resume View exports: add **one descriptor** to `lib/views/sectionCatalog.ts` (title/subtitle + `summary()`/`full()` data views). Every render path (HTML/PDF, DOCX, text/Markdown) consumes the catalog through its generic adapter. Descriptors return **data only** — adapters own escaping; never build markup in a descriptor. **`ctx.target` selects LAYOUT ONLY** (title sizing, spacing, title composition) — never which FACTS an item carries. Optional facts are per-VIEW, declared as a group in `lib/views/sectionExtras.ts` and read via `ctx.extras`; see the note below on why. Views pick it up via `isExportableSection` + `normalizeViewSections`; give it a `defaultViewDetail` if not `full`. A **synthetic** section (derives its items instead of owning a store array, like `promoted_projects`) is declared once in `lib/views/viewSectionPlan.ts` — add its `RENDER_KEY` entry and a `sectionItems` branch there, never a `key === '…'` check in a renderer. See the **export-pipeline** and **security** skills.
 8. If you add a configurable **style/header field** to a view, it is untrusted-import surface — sanitise at the render boundary (`viewStyle.ts → deriveTokens` / `viewHeader.ts → withHeaderDefaults`) and add a breakout regression test. See the security skill.
-9. If sortable by something other than `sort_order`, wire it into `lib/sectionSort.ts`.
+9. If sortable by something other than `sort_order`, wire it into `lib/editor/sectionSort.ts`.
 
 **Every export states the same facts (July 2026).** The catalog used to carry a
 different set of fields per target: the DOCX shape printed a project's team
@@ -877,7 +877,7 @@ abroad) were editable but reached no export at all.
 
 The fix is one rule: **content is identical in the preview, the PDF, the Word
 file and the ATS text; anything optional is chosen per view, not per target.**
-`lib/sectionExtras.ts` declares the switchable groups per section (`links`,
+`lib/views/sectionExtras.ts` declares the switchable groups per section (`links`,
 `metrics`, `contact`, …); `SectionStyle.extras` stores which are on, normalised
 against the declared keys at the render boundary (untrusted-import surface, as
 in step 8). **Every group defaults OFF**, including the ones that used to ship
@@ -898,10 +898,10 @@ instead of placing it in the details line the control reorders.
 
 The rule extends: **a style control reaches every target that can express it,
 and the description of the effect lives in ONE module, not in each adapter.**
-`lib/itemLayout.ts` owns slot ordering (summary + full item) for all four
+`lib/views/itemLayout.ts` owns slot ordering (summary + full item) for all four
 renderers; `viewStyle.dividerSpec` describes the between-items rule in terms
 CSS, pdfmake and Word can each draw; `viewStyle.tagChipHex` is the one chip
-fill; `lib/sectionIcon.ts` builds the one heading glyph. Format differences are
+fill; `lib/export/sectionIcon.ts` builds the one heading glyph. Format differences are
 fine and expected — a short rule is a background gradient in CSS, a
 fixed-`widths` table in pdfmake and a one-cell table in Word — but they are
 three renderings of one spec, never three opinions.
@@ -909,7 +909,7 @@ three renderings of one spec, never three opinions.
 **An item is a list of PARTS (December 2026).** The dozen controls that each
 described a slice of an item — slot order, bold slots, optional-field groups,
 hide dates, short-description placement, title/date placement — became one
-list per section and mode (`lib/itemParts.ts`): each part ordered, shown or
+list per section and mode (`lib/views/itemParts.ts`): each part ordered, shown or
 hidden, bold or not, and placed above or below a FOLD (full: the heading row
 vs the details line and blocks; summary: line one vs line two). Descriptors
 in `sectionCatalog` now declare part VALUES only; `buildFull`/`buildSummary`
@@ -946,7 +946,7 @@ headed for an ATS needs that label too.
 
 **A view can order a section its own way (December 2026).** Sort mode
 `'view'` ("Custom (this view)", views only — the editor never offers it)
-reads `ViewSection.order`, a list of the section's item ids (`lib/viewOrder.ts`).
+reads `ViewSection.order`, a list of the section's item ids (`lib/views/viewOrder.ts`).
 The master order (`sort_order`) stays the default every view inherits, and it
 is still needed: Profiles, Key competencies, Languages, References and the
 Showcase have no dates to sort by. The list holds every item, excluded ones
@@ -960,7 +960,7 @@ export follows it.
 
 **Page breaks and the spill fit (December 2026).** A section can start on a new
 page (`SectionStyle.page_break_before`); the text exports have no pages and
-ignore it. With the break on, the SPILL FIT (`lib/pageBreaks.ts`, on unless
+ignore it. With the break on, the SPILL FIT (`lib/views/pageBreaks.ts`, on unless
 `spill_fit: false`) keeps the sections before it from ending on a page of a few
 stray lines: it tightens their spacing a step at a time (`fit_step` on the
 resolved style — line height and gaps, never text or font size, at most
@@ -982,15 +982,15 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
 > sequence (250 ms queue / 1 s PUT / abort / 409 routing), and the offline →
 > reconnect-drain → conflict machinery. Summary of the architecture:
 
-- **Source of truth**: SQLite via Express (`server/db.ts`) — `resumes` (one row
+- **Source of truth**: SQLite via Express (`server/persistence/db.ts`) — `resumes` (one row
   per CV, with a **`version`** optimistic-concurrency token) + `resume_snapshots`
   (FK, `ON DELETE CASCADE`). **Outbound queue / offline fallback**: one
-  `PendingRecord` per resume in localStorage (`lib/localCache.ts`); a dirty
+  `PendingRecord` per resume in localStorage (`lib/sync/localCache.ts`); a dirty
   record is an unsynced edit awaiting flush. **In-memory**: the Zustand store
   holds one resume at a time (`currentResumeId`).
 - **Conflict** = 409 from a stale `base_version`. A 409 is **not** a conflict by
   itself: `useResumePersistence` first tries a **three-way merge**
-  (`lib/threeWayMerge.ts`) of `base` / `mine` / `theirs`, and when the two sides'
+  (`lib/sync/threeWayMerge.ts`) of `base` / `mine` / `theirs`, and when the two sides'
   edits don't overlap it applies the result via `replaceData` and re-saves at the
   server's version — silently, no modal. Only a value BOTH sides changed
   differently reaches the non-blocking `ConflictModal`, which then lists just
@@ -1006,14 +1006,14 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
   - Array ORDER is deliberately not merged: every sortable section displays by
     `sort_order`, never by position in the JSON, so merging it would invent a
     conflict nobody can see.
-  - Sync decisions are pure functions in `lib/syncEngine.ts`; connectivity
-    recovery is health-poll-confirmed (`lib/connectivity.ts`).
-- **Backup** (`lib/backup.ts`, per-resume `BackupV1`): loading one from the
+  - Sync decisions are pure functions in `lib/sync/syncEngine.ts`; connectivity
+    recovery is health-poll-confirmed (`lib/sync/connectivity.ts`).
+- **Backup** (`lib/sync/backup.ts`, per-resume `BackupV1`): loading one from the
   picker creates a **new** resume, because that download carries no identity.
   Distinct from the server's identity-bearing sync files (§14), which merge by
   resume id instead.
 - **Live sync (desktop)**: the sync folder holds **one file per resume**
-  (`server/backupFiles.ts`) and is kept current in BOTH directions while the app
+  (`server/sync/backupFiles.ts`) and is kept current in BOTH directions while the app
   runs, not only at launch — `backupScheduler` writes our edits out,
   `backupWatcher` (fs.watch + folder-fingerprint poll backstop) merges other
   machines' edits in as a sync service drops them into the folder. The open
@@ -1024,7 +1024,7 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
 - **Snapshots** (server-side, 50/resume, deduped, stored **image-free** via
   `stripSnapshotImages`; restore re-attaches current images). The History modal
   restores via **`replaceData`** so a restore is undoable + re-saved.
-- **Data-shape versioning** (`lib/migrate.ts`): `shape_version` (absent = 1;
+- **Data-shape versioning** (`lib/core/migrate.ts`): `shape_version` (absent = 1;
   `CURRENT_SHAPE_VERSION` = 14). `migrateStore()` is the single choke point for
   data entering from outside (`loadStore` + snapshot restore; `replaceData`
   never migrates). Migrations are **idempotent shape-sniffers**. Newer-build
@@ -1037,7 +1037,7 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
   **v14** (`stripSkillTags` — the scaffold-era `skill_tags` array, declared on
   ten entities and read by none, is dropped on load rather than left to linger
   in stored resumes). The full version history lives in the header comment of
-  `lib/migrate.ts`.
+  `lib/core/migrate.ts`.
 - **Translation assist**: the client never calls a translation backend directly
   — `POST /api/translate` proxies to the configured provider
   (`TRANSLATE_PROVIDER` ∈ `off|libretranslate|deepl|google|azure|llm`; unset +
@@ -1070,7 +1070,7 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
     (`translate_languages` → `ltLoadOnly()` → `LT_LOAD_ONLY`, read by
     docker-compose.yml). Each language is a few-hundred-MB Argos package.
     `en` is always installed (Argos pivots through it) and the current
-    primary/secondary are force-selected — see `lib/translateLanguages.ts`.
+    primary/secondary are force-selected — see `lib/ai/translateLanguages.ts`.
 
 ---
 
@@ -1080,14 +1080,14 @@ from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
 > — format quirks, importer invariants, table-test discipline. Read it before
 > touching `importer.ts` / `migrate.ts`.
 
-`src/lib/importer.ts` maps CVpartner JSON to `ResumeStore`. The two invariants
+`src/lib/import/importer.ts` maps CVpartner JSON to `ResumeStore`. The two invariants
 worth knowing without opening the skill: localized values come in two shapes
 (object AND interleaved array — `localized()` handles both; `int` → `en`), and
 the export's `language_codes` is unreliable, so locales are detected by
 recursive content scan. **If modifying the importer:** add cases to
 `tests/importer.test.ts` (table-driven, pins every documented behavior).
 
-### Per-section bulk add (`lib/bulkImport.ts`)
+### Per-section bulk add (`lib/import/bulkImport.ts`)
 
 The narrow sibling of `aiImport.ts`: it ADDS ITEMS TO ONE SECTION of the open
 resume instead of building a new one. The user pastes source material into
@@ -1189,8 +1189,8 @@ After any significant change: 1. `npm run lint` (clean) → 2. `npm run check:te
 
 ### Known quirks
 - An injected `PORT` means the CLIENT's port. `npm run dev:server` goes through `scripts/dev-server.mjs`, which pins the API to `RESUME_SERVER_PORT ?? 3001` before handing off to `server/index.ts` — so the in-app preview (which injects `PORT=5173`) no longer has Express win the race for 5173 and leave Vite's `/api` proxy pointing at nothing. Use `RESUME_SERVER_PORT`, never `PORT`, to move the API.
-- `.pdf` export is a **vector one-click download** via lazy-loaded `pdfmake` (`lib/pdfExporter.ts`) — no print dialog, no pop-up. Like the DOCX path it's a *separate* render engine (bundled Roboto font, not the brand Open Sans Condensed/Ubuntu), so its layout is close to but not pixel-identical with the HTML preview. Don't statically import `lib/pdfExporter.ts` or `pdfmake` from any always-loaded file.
-- The DOCX exporter (`lib/exporter.ts`) is lazy-loaded via dynamic import in `views/ViewEditor.tsx` (~378 kB chunk). Don't statically import it from any always-loaded file.
+- `.pdf` export is a **vector one-click download** via lazy-loaded `pdfmake` (`lib/export/pdfExporter.ts`) — no print dialog, no pop-up. Like the DOCX path it's a *separate* render engine (bundled Roboto font, not the brand Open Sans Condensed/Ubuntu), so its layout is close to but not pixel-identical with the HTML preview. Don't statically import `lib/export/pdfExporter.ts` or `pdfmake` from any always-loaded file.
+- The DOCX exporter (`lib/export/exporter.ts`) is lazy-loaded via dynamic import in `views/ViewEditor.tsx` (~378 kB chunk). Don't statically import it from any always-loaded file.
 - CVpartner project skills may have proficiency=0 across the board — don't assume non-zero.
 
 ### What NOT to change without good reason
@@ -1198,7 +1198,7 @@ After any significant change: 1. `npm run lint` (clean) → 2. `npm run check:te
 - The shared role/skill registry design.
 - The CVpartner importer's locale detection (handles real-world malformed exports).
 - The `loadStore` vs `replaceData` split (§7) — load-bearing for undo + auto-save.
-- The lazy import of `lib/exporter.ts` (removing it adds ~350 kB to the initial bundle).
+- The lazy import of `lib/export/exporter.ts` (removing it adds ~350 kB to the initial bundle).
 
 ---
 
@@ -1228,7 +1228,7 @@ v0.3.1 UX/accessibility wave, the v0.10 advanced-assist tier (twelve assists +
 the bilingual glossary), multi-user accounts with per-resume ownership (§16),
 the non-PWA offline shell, external agents over MCP (§17), and the 1.0.1 export parity work — one set of facts and
 one set of style choices across the preview, PDF, Word and ATS text, with the
-optional extras chosen per view (`lib/sectionExtras.ts`) rather than per target.
+optional extras chosen per view (`lib/views/sectionExtras.ts`) rather than per target.
 
 **Two things are settled and are not open questions:**
 
@@ -1236,7 +1236,7 @@ optional extras chosen per view (`lib/sectionExtras.ts`) rather than per target.
   English literal in a component is not a defect. **Export chrome is a different
   thing and is already localized** for all 15 locales; the boundary is that a
   string is localized if it lands in an exported `.pdf`/`.docx`/`.txt`. ESLint
-  enforces it — `lib/exportStrings.ts` cannot be imported from `src/components/**`.
+  enforces it — `lib/export/exportStrings.ts` cannot be imported from `src/components/**`.
 - **An application/tender log is out of scope** — it pulls the product toward
   bid-management software. This stays a resume tool.
 
@@ -1265,7 +1265,7 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
 
 - **Two server entries, one app.** `server/index.ts` (VPS/dev, `tsx`) and `server/desktop/launcher.ts` (desktop) both call `createApp()`. Don't fork app logic per entry — differences are env/wiring only.
 - **The launcher is bundled to CJS** (esbuild; only `systray2` is external — there is no native addon left to keep out). So **launcher code must not use `import.meta`/`__dirname`** — it uses env + `process.cwd()`. `app.ts`/`db.ts` guard `import.meta.url` (`import.meta.url ? … : process.cwd()`) because esbuild emits `""` for it; don't "simplify" that back or the bundle crashes at boot.
-- **The local address is a NAME, and the guard knows two kinds** (`server/localHost.ts`).
+- **The local address is a NAME, and the guard knows two kinds** (`server/platform/localHost.ts`).
   `resumestudio.localhost` needs no setup — RFC 6761 reserves the whole
   `.localhost` TLD for loopback, browsers resolve it internally, and it is not
   delegated in the DNS root, so `app.ts`'s rebinding guard accepts **any**
@@ -1287,17 +1287,17 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
   is the only candidate tried. The launcher only opens a configured name after
   `resolvesToLoopback()` confirms it reaches this machine — otherwise a removed
   hosts entry would present as "the app won't start".
-- **Paths come from `server/config.ts`** (pure). The launcher sets `RESUME_DB_PATH` + `RESUME_CLIENT_DIR` before `createApp()`/first DB use. **Data dir** is per-user OS-standard (`%APPDATA%\ResumeStudio`, `~/Library/Application Support/ResumeStudio`, `~/.local/share/resume-studio`), overridable via `RESUME_DATA_DIR` — matches Electron's `app.getPath('userData')`.
-- **Sync model = ONE FILE PER RESUME, NOT the live DB in the cloud folder.** `RESUME_BACKUP_DIR` holds `<slug>__<resume-id>.json` per resume (`resumestudio-resume/v1`), plus `resume-studio-registry.json` (`resumestudio-registry/v1`) and `resume-studio-deleted-resumes.json` (`resumestudio-tombstones/v1`), each written atomically — see `server/backupFiles.ts`. **One file per person because erasure has to be actionable per person:** a resume is one identified individual's data, and with a monolith "remove this person from the backups" meant rewriting a file containing everybody else. Merge is **newest-wins per resume by `saved_at`, union** (`db.restoreResumes`, `merge` mode). Live SQLite in a sync folder is intentionally avoided (corruption); `RESUME_DB_JOURNAL=TRUNCATE` is the documented escape hatch.
+- **Paths come from `server/platform/config.ts`** (pure). The launcher sets `RESUME_DB_PATH` + `RESUME_CLIENT_DIR` before `createApp()`/first DB use. **Data dir** is per-user OS-standard (`%APPDATA%\ResumeStudio`, `~/Library/Application Support/ResumeStudio`, `~/.local/share/resume-studio`), overridable via `RESUME_DATA_DIR` — matches Electron's `app.getPath('userData')`.
+- **Sync model = ONE FILE PER RESUME, NOT the live DB in the cloud folder.** `RESUME_BACKUP_DIR` holds `<slug>__<resume-id>.json` per resume (`resumestudio-resume/v1`), plus `resume-studio-registry.json` (`resumestudio-registry/v1`) and `resume-studio-deleted-resumes.json` (`resumestudio-tombstones/v1`), each written atomically — see `server/sync/backupFiles.ts`. **One file per person because erasure has to be actionable per person:** a resume is one identified individual's data, and with a monolith "remove this person from the backups" meant rewriting a file containing everybody else. Merge is **newest-wins per resume by `saved_at`, union** (`db.restoreResumes`, `merge` mode). Live SQLite in a sync folder is intentionally avoided (corruption); `RESUME_DB_JOURNAL=TRUNCATE` is the documented escape hatch.
 - **Identity is the id INSIDE the file; the filename is a hint.** `scanBackupDir` keys on `resume.id`, so two machines converge on one resume even mid-rename, and `writeResumeFiles` deletes the stale-named file afterwards. The slug is ASCII-folded (Nordic letters transliterated, combining marks stripped) so Windows/macOS/Linux derive byte-identical names from the same resume. A write pass **never deletes a file for an id it doesn't hold** — another machine may have just published a resume this one hasn't merged, and treating "not in my DB" as "delete" would make two machines erase each other's new work every round.
 - **Every inbound path merges by id.** `POST /api/backup/import` (zip, single resume file, or legacy combined JSON) shares `restoreResumes` with folder sync. This fixes a real duplication bug: dropping the sync file on the picker — the obvious way to set up a second computer — used to run each resume through `createResume`, minting a NEW id per import, which then synced back and duplicated machine one. `isMergeableBackupFormat` (client) is the router; `resumestudio/v1` deliberately does NOT match, because that download carries no identity and legitimately creates a new resume.
 - **Deletion propagates via tombstones.** `DELETE /api/resumes/:id` calls `recordDeletion`: removes the resume's file(s) and appends `{id, deleted_at}` to `resume-studio-deleted-resumes.json` — **id and timestamp only**, so the record that propagates an erasure is not itself personal data. `applyTombstoneRules` treats a delete as just another timestamped change: a copy saved AFTER the deletion is a revival and is kept. Erasure runs AFTER the merge so a stale file can't resurrect the resume, and a pending tombstone is checked against the LOCAL row's `saved_at` (a resume edited here but not yet published has no file arguing for it). Tombstones expire after `TOMBSTONE_TTL_MS` (1 year).
 - **Registries are carried twice, on purpose.** `resume-studio-registry.json` syncs the whole instance registry, AND each resume file embeds the canonical entries that resume references in full (id, kind, localized name, extra) — so a single file lifted out of the folder can recreate the registry it depends on in a fresh instance. `db.mergeRegistry` unions by key (newest-wins by `updated_at`, keeps the existing id, never deletes); a dangling `canonical_id` degrades to per-resume display, fixable by re-publishing.
 - **Sync runs continuously, both directions (not just at launch).** `backupScheduler` polls the DB and writes edits OUT on `backup_interval_ms`, gated on `storeSignature` = resumes **+ registry** (`resume-studio-registry.json` is its own file now, so gating on resume `saved_at` alone would leave it stale); `backupWatcher` (fs.watch on the folder + a `folderFingerprint` poll backstop for cloud/network folders where events are unreliable) merges other machines' edits IN. The fingerprint covers every JSON file's name/size/mtime — one file's mtime would miss another machine ADDING a person, which touches nothing existing. This matters because the app is normally left running for days, so a launch-only boot restore would rarely re-read the folder. Both are owned by `backupRuntime` and started/stopped together by `reconfigureBackup`/`stopBackup`. **Feedback-loop guard:** before merging, the watcher compares the folder's `backupSignature` to the live DB's — our own scheduler write matches, so it's a no-op. The watcher merge bumps each affected resume's `version`, which the open editor's `version` poll notices → `RemoteUpdateNotice` (reload); half-written files mid-sync land in `scan.unreadable`, which holds the change gate back so the next tick retries.
-- **The pre-split monolith is read, then retired.** `resume-studio-backup.json` (`resumestudio-store/v1`, `server/backup.ts`) still parses through `reconcileSources`, so an existing folder upgrades with nothing lost; once every resume it held has its own file, `writeResumeFiles` deletes it. Leaving it would keep a file holding everyone's CV that per-person erasure can't touch.
+- **The pre-split monolith is read, then retired.** `resume-studio-backup.json` (`resumestudio-store/v1`, `server/sync/backup.ts`) still parses through `reconcileSources`, so an existing folder upgrades with nothing lost; once every resume it held has its own file, `writeResumeFiles` deletes it. Leaving it would keep a file holding everyone's CV that per-person erasure can't touch.
 - **`db.close()`** does `wal_checkpoint(TRUNCATE)` then close. Keep shutdown ordering: `tray.kill()` → `flushBackup()` → `closeDefaultDb()` → `server.close()`.
 - **System-tray icon = the user's Quit affordance** (`desktop/tray.ts`, `systray2`). Tray Quit calls the same `shutdown()` — never add a "quit" control to the web UI. Gotchas: register `onClick`/`onError` only after `await systray.ready()`; the CJS↔ESM interop puts the `SysTray` constructor in different places under `tsx` vs the bundle (`tray.ts` resolves defensively). `systray2` is **external + vendored** in the build; best-effort (any failure → null, app keeps running).
-- **Three backup concepts, don't conflate:** `src/lib/backup.ts` = per-resume client download, no identity, creates a copy (`resumestudio/v1`); `server/backupFiles.ts` = the sync folder's per-resume files, identity-bearing (`resumestudio-resume/v1`); `server/backupZip.ts` = the manual "Export all resumes" archive, which is just those same files zipped (`GET /api/backup/export`, `POST /api/backup/import`). `server/backup.ts` is now only the LEGACY combined format's reader.
+- **Three backup concepts, don't conflate:** `src/lib/sync/backup.ts` = per-resume client download, no identity, creates a copy (`resumestudio/v1`); `server/sync/backupFiles.ts` = the sync folder's per-resume files, identity-bearing (`resumestudio-resume/v1`); `server/sync/backupZip.ts` = the manual "Export all resumes" archive, which is just those same files zipped (`GET /api/backup/export`, `POST /api/backup/import`). `server/sync/backup.ts` is now only the LEGACY combined format's reader.
 - **MACHINE-level settings are desktop-only; a hosted owner edits a named
   subset.** The launcher sets `RESUME_DESKTOP=1`; `settings.ts → isDesktop()`
   gates the full editable surface. `loadOrInitSettings()` seeds `settings.json`
@@ -1328,7 +1328,7 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
 - **Managed translate = the app drives Docker** (it doesn't bundle the engine). `translateDocker.ts` shells out argv-only; best-effort, never throws into the request path. After changing translate settings the client calls `resetTranslationAvailability()`. Keys are write-only over the API (`toView()` returns `*_set` booleans, never the value).
 - **Updates live in `server/update/`; each build brings an `UpdateInstaller`.** `update/runtime.ts` owns the check, the state machine and the status, and installs only through the installer it was seeded with — it knows nothing about swap scripts or version folders. A new way of installing is a new installer, never a branch in the runtime. **Desktop = staged-swap, not Electron** (`desktop/installer.ts`): `update/releases.ts` finds the per-platform `.tar.gz` (host-allowlisted — SSRF guard), `update/verify.ts` downloads and verifies it, the installer extracts with system `tar` and validates the tree. To replace files a running process can't overwrite (esp. `node.exe` on Windows) it writes a detached per-OS swap script (`buildSwapScript`) that waits for our PID, mirrors the staged build over `RESUME_INSTALL_DIR`, relaunches, and self-deletes. Gated by `isUpdateSupported()` — a source checkout or a container reports `supported:false` and 403s. `RESUME_NO_UPDATE` disables; `RESUME_UPDATE_REPO` overrides. Keep `assetNameFor` in `updater.ts` and its copy in `build-desktop.mjs` in sync.
 - **Every update is SIGNED, not just checksummed.** The `.sha256` sidecar must carry an Ed25519 signature (`<asset>.sha256.sig`) by a key in `update/releaseSignature.ts → RELEASE_PUBLIC_KEYS`; verification runs over the sidecar's exact bytes before it is parsed, and `installBlocker` treats an unsigned release as uninstallable. CI signs with the `RESUME_RELEASE_SIGNING_KEY` secret and FAILS the release without it — an unsigned release would install nowhere. An env var may REPLACE the trusted keys (`RESUME_UPDATE_PUBLIC_KEY`, for a fork) but never switch verification off.
-- **The web-host package updates itself; a server otherwise never does** (`server/webhostUpdate.ts`, WEBHOSTING.md §8). This reversed the old "a server must never rewrite its own files", so the conditions are narrow and each is checked in `selfUpdateBlocker`: started through the loader, not a container (`RESUME_IN_CONTAINER`, set in the Dockerfile), a SUPERVISOR that restarts it (Passenger/pm2 detected, anything else declared with `RESUME_SELF_UPDATE=1` — guessing wrong takes the site down), and a folder it can write (probed). It is an `UpdateInstaller` for the same `update/runtime.ts` (plus `autoInstall` and `rollback`), so status, progress and the tab's reload-on-new-version are shared with the desktop. Layout: `app.js` is a LOADER that is never replaced; each version lives in `versions/<v>/`; `current.json` switches atomically. A new version starts on TRIAL — the loader counts starts, the server confirms itself `CONFIRM_AFTER_MS` after boot, and an unconfirmed version is abandoned for `previous` after 3 starts or 5 minutes. The DB is copied (`VACUUM INTO`, newest 3 kept) before the switch, and nothing the running version needs is touched until then. The automatic install is OFF by default (`<data>/self-update/settings.json`), checks daily, waits for 10 minutes without a resume save (`update/activity.ts`), and never retries a version that already failed to start. Install, auto and rollback are owner-only. Status is readable by anyone signed in, so its messages carry no server paths (`UpdateFailure` is the only installer error text shown).
+- **The web-host package updates itself; a server otherwise never does** (`server/webhost/webhostUpdate.ts`, WEBHOSTING.md §8). This reversed the old "a server must never rewrite its own files", so the conditions are narrow and each is checked in `selfUpdateBlocker`: started through the loader, not a container (`RESUME_IN_CONTAINER`, set in the Dockerfile), a SUPERVISOR that restarts it (Passenger/pm2 detected, anything else declared with `RESUME_SELF_UPDATE=1` — guessing wrong takes the site down), and a folder it can write (probed). It is an `UpdateInstaller` for the same `update/runtime.ts` (plus `autoInstall` and `rollback`), so status, progress and the tab's reload-on-new-version are shared with the desktop. Layout: `app.js` is a LOADER that is never replaced; each version lives in `versions/<v>/`; `current.json` switches atomically. A new version starts on TRIAL — the loader counts starts, the server confirms itself `CONFIRM_AFTER_MS` after boot, and an unconfirmed version is abandoned for `previous` after 3 starts or 5 minutes. The DB is copied (`VACUUM INTO`, newest 3 kept) before the switch, and nothing the running version needs is touched until then. The automatic install is OFF by default (`<data>/self-update/settings.json`), checks daily, waits for 10 minutes without a resume save (`update/activity.ts`), and never retries a version that already failed to start. Install, auto and rollback are owner-only. Status is readable by anyone signed in, so its messages carry no server paths (`UpdateFailure` is the only installer error text shown).
 - **Version source of truth (don't reintroduce the v0.3.2 drift bug).** A *published* build's version is the **git tag** — `release.yml` derives it from `GITHUB_REF_NAME`, exports `RESUME_APP_VERSION`, and **hard-fails if `package.json` doesn't match the tag**. To cut a release: bump `package.json` **and** `package-lock.json`, commit, then tag `vX.Y.Z`. Local `npm run build:desktop` (no env) uses `package.json`.
 - **Two version strings, and only CI may claim the release one.** `APP_VERSION` stays a bare semver (the updater compares it to the latest release); `APP_VERSION_LABEL` is what humans read — `v<semver>` **only** when `RESUME_BUILD_CHANNEL=release`, which is set in exactly one place (`release.yml`, beside the tag check), otherwise `Dev-<commit>`. The channel is **declared, never sniffed**, for the same reason as `llm_high_end` (§15): a local `build:desktop` produces a near-identical tree, so anything the tree can observe about itself would let a working copy claim to be the artifact users downloaded. The tray, the Version tab, the picker footer and the update banner all render the server's label **verbatim** — don't re-add a `v` prefix at a display site, since `Dev-…` has no version number to prefix.
 - **Menu entry + launch at sign-in** (`desktop/integration.ts`, Settings → Start & menu).
@@ -1401,14 +1401,14 @@ whole CV and make comparative judgements about it.
   `prose: false` marks identity fields (customer, employer, school): readable,
   **never rewritable**. Distinct from `completeness.collectTrackedFields`, which
   is label-oriented for reporting; a cross-check test pins them together.
-- **`lib/cvDigest.ts`** — the ONE way a CV is rendered into a prompt, so an item
+- **`lib/ai/advanced/cvDigest.ts`** — the ONE way a CV is rendered into a prompt, so an item
   id in one advisor's reply resolves in another's validator. `buildBilingualDigest`
   reads **raw locale slots, never `resolve()`** — the fallback chain would show
   the English text in the Norwegian column and report perfect agreement.
-- **`lib/assistFindings.ts`** — advisory results (A1/A3/D3). Findings carry NO
+- **`lib/ai/advanced/assistFindings.ts`** — advisory results (A1/A3/D3). Findings carry NO
   replacement text; `ask` (a question back to the user) is the escape valve.
   Unknown references are **dropped with a note, not fatal** (viewTailor's rule).
-- **`lib/assistProposals.ts`** — field rewrites (A2). Carries the original for
+- **`lib/ai/advanced/assistProposals.ts`** — field rewrites (A2). Carries the original for
   before/after, refuses non-prose fields, and **re-checks at apply time**: the
   panel is non-blocking, so a field edited after the run is skipped rather than
   overwritten. The batch applies through `replaceData` as ONE undo step.
@@ -1499,7 +1499,7 @@ panels were wired; use it rather than reading `useAdvisors` directly, and use
 assists, so no assist result is lost to navigation any more.
 
 **A4 fills both language columns.** An accepted achievement is translated into
-the secondary locale (`lib/achievementTranslate.ts`, via the ordinary Draft path
+the secondary locale (`lib/ai/advanced/achievementTranslate.ts`, via the ordinary Draft path
 so it carries the C3 glossary) before the write, because a highlight landing in
 one column silently makes the other version of the CV say less. Best-effort: no
 translator configured means primary-only, which is what happened unconditionally
@@ -1507,7 +1507,7 @@ before.
 
 ### C3 — the invisible glossary (NOT gated; helps the small-model path)
 
-`lib/glossary.ts` harvests term pairs from the data that already holds them —
+`lib/ai/glossary.ts` harvests term pairs from the data that already holds them —
 the **registries** (`Skill`/`Role`/`Industry`/`SkillCategory` names are curated
 `LocalizedString`s) and short **identity** fields filled in both locales — plus
 a do-not-translate list from names written identically in both columns. Prose is
@@ -1517,7 +1517,7 @@ present in the field being translated, so a 300-entry glossary becomes three
 lines and a 3B model can obey it. Derived per call — no persistence, no shape
 bump. It rides the ordinary Draft button; there is no UI for it.
 
-Provider reach is uneven and `server/glossary.ts` owns that: **llm** gets a
+Provider reach is uneven and `server/ai/glossary.ts` owns that: **llm** gets a
 prompt block; **DeepL** gets a real glossary resource, cached by (pair + content
 hash) and best-effort (a failure translates without it); **Google v2** has no
 glossary API at all, so terminology is pinned structurally with `format=html`
@@ -1551,13 +1551,13 @@ you want to be read as having next.
 ## 16. Accounts, authorization and the ways back in
 
 The server used to authenticate a **secret**; it now authenticates a **person**,
-and scopes what that person can see. Read this before touching `server/auth.ts`,
-`server/accounts.ts`, `server/access.ts`, `db.ts`'s query layer, or any route
+and scopes what that person can see. Read this before touching `server/auth/auth.ts`,
+`server/auth/accounts.ts`, `server/auth/access.ts`, `db.ts`'s query layer, or any route
 that returns resume data.
 
 ### Three modes, derived from state — never declared
 
-`authMode()` (`server/auth.ts`) answers `open` / `token` / `accounts` by looking
+`authMode()` (`server/auth/auth.ts`) answers `open` / `token` / `accounts` by looking
 at what exists, not at configuration:
 
 - **accounts** — any user row exists. A session cookie is the way in.
@@ -1586,7 +1586,7 @@ and dead thereafter.
 
 ### Authorization lives in ONE module
 
-`server/access.ts` is the only place that decides who may read or write a
+`server/auth/access.ts` is the only place that decides who may read or write a
 resume, for the same reason `shared/lookup.ts` exists: a rule spread across eleven
 query sites gets written ten times.
 
@@ -1632,7 +1632,7 @@ old credential may be in someone else's hands.
 
 ### The `Secure` cookie flag follows the CONNECTION
 
-`server/cookies.ts` is the one place it is decided, and it keys on `req.secure`
+`server/auth/cookies.ts` is the one place it is decided, and it keys on `req.secure`
 — never on `NODE_ENV`. Deciding it from the build was wrong in both directions:
 a production server on plain http (a LAN box) set `Secure` on a cookie the
 browser then discarded, and TLS terminated at a proxy with `trust proxy` unset
@@ -1650,7 +1650,7 @@ so loudly at boot.
 
 ### Passwords and sessions
 
-`server/passwords.ts` is scrypt from `node:crypto` — no dependency, and no
+`server/auth/passwords.ts` is scrypt from `node:crypto` — no dependency, and no
 native addon (see `open-items.md` §3 for what the last one cost). Two things
 that bite: the memory cost at the configured parameters exceeds Node's default
 `maxmem` and must be passed explicitly, and the **async** form is mandatory —
@@ -1690,11 +1690,11 @@ because auto-save fires about once a second per open editor.
 
 ### Email is optional and must stay so
 
-`server/mail.ts` is off by default and unlocks exactly one thing: self-service
+`server/platform/mail.ts` is off by default and unlocks exactly one thing: self-service
 reset. **No CV content is ever emailed.** Addresses are **rejected, never
 sanitised** — a CR or LF injects a header, and `String.trim()` silently removes
 exactly those two characters, which is how an injected address once came out
-looking valid. Same rule as `server/resumeId.ts`.
+looking valid. Same rule as `server/persistence/resumeId.ts`.
 
 ### Identity without accounts
 
@@ -1713,9 +1713,9 @@ route is what makes the import rule safe to keep.
 
 An external AI (Claude Code, Claude Desktop, a hosted connector, an SDK script)
 connects to `/mcp` and reads and writes resumes directly. Read this before
-touching `server/mcp/`, `server/agentTokens.ts`, `server/agentStore.ts`,
-`server/oauthStore.ts`, `routes/agents.ts`, or the inbox
-(`src/lib/agentInbox.ts`, `shared/agentPatches.ts`, `ui/AgentInbox.tsx`).
+touching `server/mcp/`, `server/agents/agentTokens.ts`, `server/agents/agentStore.ts`,
+`server/agents/oauthStore.ts`, `routes/agents.ts`, or the inbox
+(`src/lib/agents/agentInbox.ts`, `shared/agentPatches.ts`, `ui/AgentInbox.tsx`).
 
 ### The rule everything else serves
 

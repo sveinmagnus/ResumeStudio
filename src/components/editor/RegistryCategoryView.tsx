@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/core'
 import { useDialog } from '../ui/useDialog'
 import { X, Trash2, ChevronUp, ChevronDown, Pencil } from 'lucide-react'
-import { resolve } from '../../lib/locales'
+import { resolve } from '../../lib/core/locales'
 import { TranslationPopover } from '../ui/TranslationPopover'
 import type { LocalizedString } from '../../../shared/types'
 

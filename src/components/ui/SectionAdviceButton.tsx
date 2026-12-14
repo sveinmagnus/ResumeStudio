@@ -25,9 +25,9 @@ import { useAdvancedAssist, ExternalAssistContext } from './AdvancedAssistCard'
 import { AssistFindingsPanel } from './AssistFindingsPanel'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import { useAdvisors, REVEAL_FRESH_MS } from '../../store/useAdvisors'
-import { validateFindings, type FindingsResult } from '../../lib/assistFindings'
-import { buildSectionAdvicePrompt, hasAdvisableContent } from '../../lib/sectionAdvice'
-import { sectionLabel } from '../../lib/sections'
+import { validateFindings, type FindingsResult } from '../../lib/ai/advanced/assistFindings'
+import { buildSectionAdvicePrompt, hasAdvisableContent } from '../../lib/ai/advanced/sectionAdvice'
+import { sectionLabel } from '../../lib/core/sections'
 
 export function SectionAdviceButton({ section }: { section: string }) {
   const { enabled } = useAdvancedAssist()

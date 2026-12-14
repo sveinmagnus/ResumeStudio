@@ -12,7 +12,7 @@
  *
  * That is not hypothetical here: three tracked files carried raw control bytes
  * when this check was written (AtsAuditPanel's NUL separator, and a 0x1F in
- * lib/viewItemSelect plus its test), and a fourth was written into CLAUDE.md
+ * lib/views/viewItemSelect plus its test), and a fourth was written into CLAUDE.md
  * while the ESLint rule for it was being documented.
  *
  * ESLint enforces the same thing, but only for .ts/.tsx — which is exactly

@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import {
   ResetScreen, RecoverScreen, ForgotScreen, AcceptInviteScreen, VerifyEmailScreen,
 } from '../../src/components/account/AccountScreens'
-import { ServerError, api } from '../../src/lib/api'
+import { ServerError, api } from '../../src/lib/sync/api'
 
 /** These screens read `?token=` once on mount, so the URL is set before render. */
 function at(path: string): void {

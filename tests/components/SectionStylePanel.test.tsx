@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SectionStylePanel } from '../../src/components/editor/views/SectionStylePanel'
-import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
+import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 import type { SectionStyle } from '../../shared/types'
 
 function setup(style: SectionStyle | undefined) {

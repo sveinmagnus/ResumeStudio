@@ -12,8 +12,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import { SESSION_COOKIE } from '../../server/auth'
-import type { AccountsStore } from '../../server/accounts'
+import { SESSION_COOKIE } from '../../server/auth/auth'
+import type { AccountsStore } from '../../server/auth/accounts'
 import {
   initUpdateRuntime, runCheck, __resetUpdateRuntimeForTests,
 } from '../../server/update/runtime'
@@ -31,7 +31,7 @@ beforeAll(async () => {
   delete process.env.RESUME_API_TOKEN
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   app = createApp()
   accounts = getDefaultDb().accounts
   const owner = accounts.createUser({ username: 'stine', displayName: 'Stine', pwHash: 'x', role: 'owner' })

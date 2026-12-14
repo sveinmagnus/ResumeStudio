@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { RichField } from '../../src/components/ui/RichField'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import { resetTranslationAvailability } from '../../src/lib/translateClient'
+import { resetTranslationAvailability } from '../../src/lib/ai/translateClient'
 
 /** Minimal clipboardData stand-in — fireEvent assigns it onto the event. */
 const clipboard = (data: Record<string, string>) => ({

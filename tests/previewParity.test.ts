@@ -17,12 +17,12 @@
  * reading a preview that is not the document they will send.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText, buildViewMarkdown } from '../src/lib/viewText'
-import { buildPdfDocDefinition } from '../src/lib/pdfExporter'
-import { exportDocx } from '../src/lib/exporter'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
+import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
+import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
-import { SECTION_EXTRAS } from '../src/lib/sectionExtras'
+import { SECTION_EXTRAS } from '../src/lib/views/sectionExtras'
 import {
   emptyStore, makeResume, makeProject, makeWork, makeEducation, makeCourse,
   makeCertification, makeKQ, makeKeyCompetency, makeRecommendation, makeSpokenLanguage,

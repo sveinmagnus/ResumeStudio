@@ -11,9 +11,9 @@
  * once on mount, POST it, and say plainly what happened.
  */
 import { useEffect, useState } from 'react'
-import { ServerError, api, type InviteInfo } from '../../lib/api'
-import { navigate } from '../../lib/router'
-import type { AccountScreen } from '../../lib/router'
+import { ServerError, api, type InviteInfo } from '../../lib/sync/api'
+import { navigate } from '../../lib/core/router'
+import type { AccountScreen } from '../../lib/core/router'
 import { AuthGate } from '../AuthGate'
 import { AuthShell, AuthField } from './AuthShell'
 import { RecoveryCodesPanel } from './RecoveryCodesPanel'
@@ -24,7 +24,7 @@ const PASSWORD_HINT = 'At least 12 characters. No other rules — length is what
 /**
  * The token from `?token=`, read once.
  *
- * The router keys on `pathname` alone (see `lib/router.ts`), so the query is
+ * The router keys on `pathname` alone (see `lib/core/router.ts`), so the query is
  * read here rather than routed on — which is all a single-use link needs.
  */
 function useLinkToken(): string {

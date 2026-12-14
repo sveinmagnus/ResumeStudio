@@ -13,7 +13,7 @@ import {
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeWork, makePresentation, makePublication, makeRecommendation, makeKQ, makeKeyCompetency } from '../fixtures'
-import { COURSE_CATEGORIES } from '../../src/lib/courseCategories'
+import { COURSE_CATEGORIES } from '../../src/lib/editor/courseCategories'
 import type { ResumeStore } from '../../shared/types'
 
 function seed(data: ResumeStore = emptyStore()) {

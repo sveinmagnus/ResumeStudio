@@ -28,7 +28,7 @@
  */
 
 import { create } from 'zustand'
-import { api } from '../lib/api'
+import { api } from '../lib/sync/api'
 import { lookup } from '../../shared/lookup'
 
 export type AdvisorId =

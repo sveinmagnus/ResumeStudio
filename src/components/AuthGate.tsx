@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { navigate } from '../lib/router'
-import { ServerError, UnauthorizedError, api, type AuthStatus, type BootstrapResult, forgetIdentity } from '../lib/api'
+import { navigate } from '../lib/core/router'
+import { ServerError, UnauthorizedError, api, type AuthStatus, type BootstrapResult, forgetIdentity } from '../lib/sync/api'
 import { AuthShell, AuthField } from './account/AuthShell'
 import { RecoveryCodesPanel } from './account/RecoveryCodesPanel'
 import { signOut } from './ui/signOut'

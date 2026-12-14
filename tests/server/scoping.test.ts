@@ -24,9 +24,9 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import request from 'supertest'
 import { zipSync, strToU8 } from 'fflate'
 import type { Express } from 'express'
-import { SESSION_COOKIE } from '../../server/auth'
-import { SYSTEM_VIEWER, type ResumeDb } from '../../server/db'
-import type { AccountsStore, UserRow, Viewer } from '../../server/accounts'
+import { SESSION_COOKIE } from '../../server/auth/auth'
+import { SYSTEM_VIEWER, type ResumeDb } from '../../server/persistence/db'
+import type { AccountsStore, UserRow, Viewer } from '../../server/auth/accounts'
 
 let app: Express
 let db: ResumeDb
@@ -57,7 +57,7 @@ beforeAll(async () => {
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
 
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   app = createApp()
   db = getDefaultDb()
   accounts = db.accounts

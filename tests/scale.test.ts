@@ -3,7 +3,7 @@
  *
  * What a realistic large CV actually weighs and costs.
  *
- * `src/lib/storage.ts` classifies payload weight against two thresholds, and
+ * `src/lib/sync/storage.ts` classifies payload weight against two thresholds, and
  * `plans/open-items.md` defers the content-addressed asset table until "the
  * picker actually warns on real data". Both were written from reasoning about
  * the shape of the data, and neither had ever been run against a CV the size
@@ -19,11 +19,11 @@
  */
 import { describe, it, expect } from 'vitest'
 import { makeLargeStore, storeBytes, ALL_LOCALES, fakeImage } from './helpers/largeStore'
-import { LARGE_RESUME_BYTES, RISK_RESUME_BYTES, weightLevel } from '../src/lib/storage'
-import { applyView, buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewSections } from '../src/lib/viewFilter'
-import { buildViewText } from '../src/lib/viewText'
-import { searchStore } from '../src/lib/contentSearch'
+import { LARGE_RESUME_BYTES, RISK_RESUME_BYTES, weightLevel } from '../src/lib/sync/storage'
+import { applyView, buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildViewText } from '../src/lib/export/viewText'
+import { searchStore } from '../src/lib/editor/contentSearch'
 import { makeView } from './fixtures'
 
 const MB = 1_000_000
@@ -66,7 +66,7 @@ describe('a realistic large CV — payload weight', () => {
   })
 
   // Snapshot weight is asserted where the stripping actually happens —
-  // `stripSnapshotImages` is private to server/db.ts, so testing it here would
+  // `stripSnapshotImages` is private to server/persistence/db.ts, so testing it here would
   // mean re-implementing it and proving only that the copy agrees with itself.
   // See tests/server/scale.test.ts.
 })

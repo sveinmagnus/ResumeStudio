@@ -7,7 +7,7 @@
  * no root to mount into. It reads the design tokens, so it still matches.
  */
 
-import { UPDATE_RELOAD_KEY, isFreshUpdateReload } from './lib/updateReload'
+import { UPDATE_RELOAD_KEY, isFreshUpdateReload } from './lib/core/updateReload'
 
 const BANNER_ID = 'sw-update'
 

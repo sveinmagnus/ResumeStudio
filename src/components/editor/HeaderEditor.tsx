@@ -4,9 +4,9 @@ import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { DualField } from '../ui/DualField'
 import { TextField, LocaleDateField } from '../ui/Fields'
-import { bcp47 } from '../../lib/locales'
+import { bcp47 } from '../../lib/core/locales'
 import { ImageField } from '../ui/ImageField'
-import { socialSiteName } from '../../lib/socialSite'
+import { socialSiteName } from '../../lib/views/socialSite'
 
 /**
  * Personal Details — the resume root's identity fields only

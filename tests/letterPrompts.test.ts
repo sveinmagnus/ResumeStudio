@@ -4,7 +4,7 @@
  * jsdom: the letter prompts embed a CV digest, which flattens rich text.
  */
 import { describe, it, expect } from 'vitest'
-import { buildLetterAnglesPrompt, buildLetterCritiquePrompt } from '../src/lib/letterAdvice'
+import { buildLetterAnglesPrompt, buildLetterCritiquePrompt } from '../src/lib/ai/advanced/letterAdvice'
 import { emptyStore, makeProject, makeResume, makeCoverLetter } from './fixtures'
 import type { ResumeStore } from '../shared/types'
 

@@ -1,6 +1,6 @@
 /**
  * "Suggest bullet points from the description" — one panel, two callers:
- * a project's highlights and a profile block's key points (lib/keyPoints.ts).
+ * a project's highlights and a profile block's key points (lib/ai/keyPoints.ts).
  *
  * Nothing is written until the user confirms, and every point starts TICKED:
  * unlike a new registry skill, adding a bullet to one item is local and trivially
@@ -16,11 +16,11 @@
 
 import { AssistRun } from './AssistRun'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
-import { ASSIST_MAX_TOKENS } from '../../lib/llmAssist'
+import { ASSIST_MAX_TOKENS } from '../../lib/ai/llmAssist'
 import { fieldScope } from '../../store/useAdvisors'
 import {
   buildKeyPointsPrompt, validateKeyPoints, type DraftPoint, type PointStyle,
-} from '../../lib/keyPoints'
+} from '../../lib/ai/keyPoints'
 import type { LocalizedString } from '../../../shared/types'
 
 interface Props {

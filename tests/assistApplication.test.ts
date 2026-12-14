@@ -4,13 +4,13 @@ import { emptyStore, makeEducation, makeProject, makeSkill, makeView, makeCoverL
 import type { CoverLetter, ResumeStore } from '../shared/types'
 import {
   buildJobFitPrompt, validateJobFit, fitTally, hasPosting, InvalidJobFitError,
-} from '../src/lib/jobFit'
+} from '../src/lib/ai/advanced/jobFit'
 import {
   buildLetterAnglesPrompt, buildLetterCritiquePrompt, hasLetterContext,
   validateLetterAngles, validateLetterCritique, InvalidLetterAdviceError,
-} from '../src/lib/letterAdvice'
-import { intakeInstructions, bulkSpec } from '../src/lib/bulkImport'
-import { buildViewSections } from '../src/lib/viewFilter'
+} from '../src/lib/ai/advanced/letterAdvice'
+import { intakeInstructions, bulkSpec } from '../src/lib/import/bulkImport'
+import { buildViewSections } from '../src/lib/views/viewFilter'
 
 function storeWithProject(): ResumeStore {
   const s = emptyStore()

@@ -16,10 +16,10 @@
  * says exactly which.
  */
 
-import type { Viewer } from '../accounts.js'
-import type { ResumeDb } from '../db.js'
-import { canWrite } from '../access.js'
-import type { ChangesetEntry, Changeset } from '../agentStore.js'
+import type { Viewer } from '../auth/accounts.js'
+import type { ResumeDb } from '../persistence/db.js'
+import { canWrite } from '../auth/access.js'
+import type { ChangesetEntry, Changeset } from '../agents/agentStore.js'
 import { resolveOp, type ResolvedOp, type OpContext } from './ops.js'
 import { applyPatches, createdIds, type Patch } from '../../shared/agentPatches.js'
 

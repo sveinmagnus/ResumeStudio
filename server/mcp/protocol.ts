@@ -26,10 +26,10 @@
  */
 
 import { Router, type Request, type Response } from 'express'
-import type { Viewer } from '../accounts.js'
-import type { ResumeDb } from '../db.js'
-import { authMode, presentedToken } from '../auth.js'
-import { grantOf } from '../agentTokens.js'
+import type { Viewer } from '../auth/accounts.js'
+import type { ResumeDb } from '../persistence/db.js'
+import { authMode, presentedToken } from '../auth/auth.js'
+import { grantOf } from '../agents/agentTokens.js'
 import { APP_VERSION } from '../version.js'
 import { toolsFor, ToolError } from './tools.js'
 import { PROMPTS, SERVER_INSTRUCTIONS } from './prompts.js'

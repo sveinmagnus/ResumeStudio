@@ -11,8 +11,8 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react'
-import { ServerError, api, type AccountProfile } from '../../lib/api'
-import { navigate } from '../../lib/router'
+import { ServerError, api, type AccountProfile } from '../../lib/sync/api'
+import { navigate } from '../../lib/core/router'
 import { AccountPage, AccountField } from './AccountPage'
 import { RecoveryCodesPanel } from './RecoveryCodesPanel'
 import { confirmDialog } from '../ui/ConfirmDialog'

@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, FolderOpen, Folder, ArrowUp, Home, Check, X, AlertCircle } from 'lucide-react'
-import { api, type FolderListing } from '../../lib/api'
+import { api, type FolderListing } from '../../lib/sync/api'
 
 interface FolderPickerProps {
   /** The currently-configured path, used as the starting folder (else Home). */

@@ -5,7 +5,7 @@
 // never entered. tests/image.test.ts stays in the node env for the pure
 // byte-parsing half.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { applyShapeMaskToDataUrl, imageUrlToResizedDataUrl } from '../src/lib/image'
+import { applyShapeMaskToDataUrl, imageUrlToResizedDataUrl } from '../src/lib/core/image'
 
 afterEach(() => {
   vi.restoreAllMocks()

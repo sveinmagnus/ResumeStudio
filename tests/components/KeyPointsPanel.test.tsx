@@ -16,9 +16,9 @@ import { ProjectsEditor } from '../../src/components/editor/ProjectsEditor'
 import { useStore } from '../../src/store/useStore'
 import { useAdvisors } from '../../src/store/useAdvisors'
 import { resetStore } from '../helpers/store-reset'
-import { resetLlmAvailability } from '../../src/lib/llmClient'
+import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { resetAssistConsent } from '../../src/components/ui/AssistRun'
-import { api } from '../../src/lib/api'
+import { api } from '../../src/lib/sync/api'
 import { emptyStore, makeProject, makeResume } from '../fixtures'
 
 const LOCAL = { configured: true, provider: 'ollama', model: 'llama3.2:3b', local: true, highEnd: false }

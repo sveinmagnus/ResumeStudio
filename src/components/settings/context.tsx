@@ -12,8 +12,8 @@
 import { createContext, useContext } from 'react'
 import type {
   SettingsStatus, UpdateStatus, UpdateCheck, DockerActionResult, MeInfo,
-} from '../../lib/api'
-import type { ModelOption } from '../../lib/modelPicker'
+} from '../../lib/sync/api'
+import type { ModelOption } from '../../lib/ai/modelPicker'
 
 /** The translation provider as the UI models it (Docker vs remote are one provider server-side). */
 export type UiProvider = 'off' | 'libre_docker' | 'libre_remote' | 'deepl' | 'google' | 'azure' | 'llm'

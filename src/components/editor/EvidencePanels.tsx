@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { Check, EyeOff, ArrowRight } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { claimEvidenceReport, type ClaimFinding } from '../../lib/claimEvidence'
-import { redundancyReport, type RedundancyFinding } from '../../lib/redundancy'
-import { snoozeUntil } from '../../lib/freshness'
+import { claimEvidenceReport, type ClaimFinding } from '../../lib/insights/claimEvidence'
+import { redundancyReport, type RedundancyFinding } from '../../lib/insights/redundancy'
+import { snoozeUntil } from '../../lib/insights/freshness'
 
 /**
  * The two structural Overview checks that sit beside drift:
- *  - claim–evidence (lib/claimEvidence.ts): claims the CV's own structure
+ *  - claim–evidence (lib/insights/claimEvidence.ts): claims the CV's own structure
  *    doesn't back — an expert rating with no dated usage, a showcased skill no
  *    project shows, a competency no engagement mentions;
- *  - repetition (lib/redundancy.ts): the same sentence sold twice across items.
+ *  - repetition (lib/insights/redundancy.ts): the same sentence sold twice across items.
  * Like drift, both are hints, not verdicts: every row navigates to the item,
  * and a dismissal snoozes it for a year via the shared attention machinery.
  */

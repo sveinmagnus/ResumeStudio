@@ -10,7 +10,7 @@ import type { SectionKey } from '../../../shared/types'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { confirmDialog } from './ConfirmDialog'
-import { sanitizeRich } from '../../lib/richText'
+import { sanitizeRich } from '../../lib/core/richText'
 
 type ArraySection = SectionKey
 
@@ -22,7 +22,7 @@ interface EditorCardProps {
   meta?: string
   /**
    * Short structured facts shown under the subtitle (a country, a team size —
-   * lib/cardFacts), so a list can be scanned for them without opening cards.
+   * lib/editor/cardFacts), so a list can be scanned for them without opening cards.
    */
   facts?: readonly string[]
   /**

@@ -24,7 +24,7 @@ beforeAll(async () => {
   process.env.RESUME_BOOTSTRAP_CODE = DECLARED
 
   const { createApp } = await import('../../server/app')
-  const { issueBootstrapCode } = await import('../../server/bootstrap')
+  const { issueBootstrapCode } = await import('../../server/auth/bootstrap')
   app = createApp()
   issueBootstrapCode()
 })

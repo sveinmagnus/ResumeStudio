@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SetupNotice } from '../../src/components/account/SetupNotice'
-import { api } from '../../src/lib/api'
-import * as router from '../../src/lib/router'
+import { api } from '../../src/lib/sync/api'
+import * as router from '../../src/lib/core/router'
 
 /**
  * The defect this pins, found by driving the real app rather than by any test:

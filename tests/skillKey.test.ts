@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { skillKey, normalizeKey } from '../shared/skillKey'
-import { skillKey as clientSkillKey } from '../src/lib/skillExtract'
-import { normalizeKey as clientNormalizeKey } from '../src/lib/skillMatch'
+import { skillKey as clientSkillKey } from '../src/lib/ai/skillExtract'
+import { normalizeKey as clientNormalizeKey } from '../src/lib/skills/skillMatch'
 
 /**
  * The key both the editor and the server's registry promotion intern on. If it

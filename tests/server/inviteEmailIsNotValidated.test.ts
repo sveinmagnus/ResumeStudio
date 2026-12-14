@@ -22,8 +22,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import { SESSION_COOKIE } from '../../server/auth'
-import type { AccountsStore, UserRow } from '../../server/accounts'
+import { SESSION_COOKIE } from '../../server/auth/auth'
+import type { AccountsStore, UserRow } from '../../server/auth/accounts'
 
 let app: Express
 let accounts: AccountsStore
@@ -40,7 +40,7 @@ beforeAll(async () => {
   process.env.RESUME_RECOVERY_RATE_LIMIT_MAX = '1000000'
 
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   app = createApp()
   accounts = getDefaultDb().accounts
   owner = accounts.createUser({ username: 'stine', displayName: 'Stine', pwHash: 'x', role: 'owner' })

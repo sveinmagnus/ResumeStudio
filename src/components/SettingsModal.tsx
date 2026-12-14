@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { X, Loader2, Check, Settings } from 'lucide-react'
-import { resetLlmAvailability } from '../lib/llmClient'
-import { looksHighEnd } from '../lib/llmAssist'
+import { resetLlmAvailability } from '../lib/ai/llmClient'
+import { looksHighEnd } from '../lib/ai/llmAssist'
 import { resetAssistConsent } from './ui/AssistRun'
-import { buildModelOptions, type LiveModel } from '../lib/modelPicker'
-import { forcedLanguages, resolveTranslateLanguages, DEFAULT_TRANSLATE_LANGUAGES } from '../lib/translateLanguages'
+import { buildModelOptions, type LiveModel } from '../lib/ai/modelPicker'
+import { forcedLanguages, resolveTranslateLanguages, DEFAULT_TRANSLATE_LANGUAGES } from '../lib/ai/translateLanguages'
 import {
   api, type SettingsStatus, type SettingsUpdate, type UpdateStatus, type UpdateCheck,
   type MeInfo, UnauthorizedError,
-} from '../lib/api'
-import { resetTranslationAvailability } from '../lib/translateClient'
+} from '../lib/sync/api'
+import { resetTranslationAvailability } from '../lib/ai/translateClient'
 import { useDialog } from './ui/useDialog'
 import { useStore } from '../store/useStore'
 import {
@@ -88,7 +88,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
   const [test, setTest] = useState<{ busy: boolean; text?: string; ok?: boolean }>({ busy: false })
   const [docker, setDocker] = useState<{ busy: boolean; text?: string; ok?: boolean }>({ busy: false })
   // Which languages the Docker LibreTranslate installs. The locales the user is
-  // editing in can't be deselected — see lib/translateLanguages.ts.
+  // editing in can't be deselected — see lib/ai/translateLanguages.ts.
   const [transLangs, setTransLangs] = useState<string[]>(DEFAULT_TRANSLATE_LANGUAGES)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const secondaryLocale = useStore((s) => s.secondaryLocale)

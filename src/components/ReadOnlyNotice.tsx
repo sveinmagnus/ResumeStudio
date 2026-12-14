@@ -3,7 +3,7 @@ import { useStore } from '../store/useStore'
 
 /**
  * Shown when the open resume belongs to a colleague and was shared with the
- * team: readable here, never writable (`server/access.ts`).
+ * team: readable here, never writable (`server/auth/access.ts`).
  *
  * NOT dismissible, unlike the other notices. The others warn about something
  * that might go wrong later; this one explains why the editor in front of you

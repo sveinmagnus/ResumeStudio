@@ -16,8 +16,8 @@ import { SectionAdviceButton } from '../../src/components/ui/SectionAdviceButton
 import { useStore } from '../../src/store/useStore'
 import { useAdvisors, REVEAL_FRESH_MS, fieldScope } from '../../src/store/useAdvisors'
 import { resetStore } from '../helpers/store-reset'
-import { resetLlmAvailability } from '../../src/lib/llmClient'
-import { api } from '../../src/lib/api'
+import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
+import { api } from '../../src/lib/sync/api'
 import { emptyStore, makeCourse } from '../fixtures'
 
 const RESUME = 'resume-1'

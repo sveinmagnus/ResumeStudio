@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Globe, ShieldCheck, Loader2, Trash2 } from 'lucide-react'
-import { api, type HostnameStatus } from '../../lib/api'
+import { api, type HostnameStatus } from '../../lib/sync/api'
 import { useSettingsForm } from './context'
 
 /** The two suggestions, and what picking each one commits the user to. */
@@ -30,7 +30,7 @@ const SUGGESTIONS = [
 ]
 
 /**
- * Mirrors the server's rule (server/localHost.ts) closely enough to enable or
+ * Mirrors the server's rule (server/platform/localHost.ts) closely enough to enable or
  * disable a button. The SERVER is authoritative — this only exists so a typo in
  * the custom field is visible before Save rather than as a 400 after it.
  */

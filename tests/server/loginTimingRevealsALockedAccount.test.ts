@@ -35,7 +35,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import type { AccountsStore } from '../../server/accounts'
+import type { AccountsStore } from '../../server/auth/accounts'
 
 let app: Express
 let accounts: AccountsStore
@@ -47,8 +47,8 @@ beforeAll(async () => {
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
 
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
-  const { hashPassword, lockedPasswordHash } = await import('../../server/passwords')
+  const { getDefaultDb } = await import('../../server/persistence/db')
+  const { hashPassword, lockedPasswordHash } = await import('../../server/auth/passwords')
   app = createApp()
   accounts = getDefaultDb().accounts
 

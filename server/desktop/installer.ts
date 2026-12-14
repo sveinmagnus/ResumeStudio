@@ -12,7 +12,7 @@
 import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
-import { resolvePaths } from '../config.js'
+import { resolvePaths } from '../platform/config.js'
 import { downloadVerified, ChecksumError } from '../update/verify.js'
 import { assetNameFor, type UpdateInfo } from '../update/releases.js'
 import type { UpdateInstaller } from '../update/runtime.js'

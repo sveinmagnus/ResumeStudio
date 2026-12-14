@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TeamScreen } from '../../src/components/account/TeamScreen'
-import { ServerError, api, type TeamUser } from '../../src/lib/api'
+import { ServerError, api, type TeamUser } from '../../src/lib/sync/api'
 import { resolveConfirm } from '../helpers/confirm'
 
 const USER = (over: Partial<TeamUser> = {}): TeamUser => ({

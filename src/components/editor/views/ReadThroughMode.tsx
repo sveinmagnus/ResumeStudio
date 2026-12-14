@@ -3,18 +3,18 @@ import { X, Flag, ArrowRight, Trash2, BookOpen } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../../ui/useDialog'
-import { applyView, viewProfileTagLine } from '../../../lib/viewFilter'
-import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/viewSectionPlan'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/sectionCatalog'
-import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/itemLayout'
-import { skillMatrixRows, fmtProficiency } from '../../../lib/skillMatrix'
-import { localizedSectionHeading } from '../../../lib/sections'
-import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/viewStyle'
-import { parseRichBlocks, plainParagraphs, type RichBlock, type RichRun } from '../../../lib/richText'
-import { resolve } from '../../../lib/locales'
+import { applyView, viewProfileTagLine } from '../../../lib/views/viewFilter'
+import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
+import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/views/sectionCatalog'
+import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/views/itemLayout'
+import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
+import { localizedSectionHeading } from '../../../lib/core/sections'
+import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/views/viewStyle'
+import { parseRichBlocks, plainParagraphs, type RichBlock, type RichRun } from '../../../lib/core/richText'
+import { resolve } from '../../../lib/core/locales'
 import {
   loadFlags, saveFlags, addFlag, removeFlag, updateFlagNote, findFlag, type ReadFlag,
-} from '../../../lib/readThrough'
+} from '../../../lib/views/readThrough'
 import type { LocalizedString, ResumeView } from '../../../../shared/types'
 
 /**
@@ -23,7 +23,7 @@ import type { LocalizedString, ResumeView } from '../../../../shared/types'
  * recruiter will, and capture reactions without switching into editing.
  *
  * A reaction is a FLAG on an item ("stale", "undersells it"), kept in
- * localStorage per view (lib/readThrough.ts) so leaving to fix the first one
+ * localStorage per view (lib/views/readThrough.ts) so leaving to fix the first one
  * doesn't lose the rest. This is editor chrome, not a fifth export target — the
  * render parity rules govern exports; this reuses the same catalog data views
  * so what it shows can't drift from what ships.
@@ -111,7 +111,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
                       <p key={row.name} className="rt-line">
                         <strong>{row.name}</strong>
                         {/* Editor chrome, so English units — the localized form
-                            is the exports' job (lib/exportStrings stays theirs). */}
+                            is the exports' job (lib/export/exportStrings stays theirs). */}
                         <span className="rt-meta-inline"> — {row.years ? `${row.years} yr${row.years === 1 ? '' : 's'}` : '—'} · {fmtProficiency(row.proficiency)}</span>
                       </p>
                     ))}

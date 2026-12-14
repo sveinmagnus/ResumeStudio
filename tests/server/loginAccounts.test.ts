@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import type { AccountsStore } from '../../server/accounts'
+import type { AccountsStore } from '../../server/auth/accounts'
 
 /**
  * POST /api/auth/login in ACCOUNTS mode — the door every person walks through.
@@ -27,8 +27,8 @@ beforeAll(async () => {
   delete process.env.RESUME_API_TOKENS
 
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
-  const { hashPassword, lockedPasswordHash } = await import('../../server/passwords')
+  const { getDefaultDb } = await import('../../server/persistence/db')
+  const { hashPassword, lockedPasswordHash } = await import('../../server/auth/passwords')
   app = createApp()
   accounts = getDefaultDb().accounts
 
@@ -88,7 +88,7 @@ describe('signing in', () => {
     // the one moment a hash stored at an older cost can be re-derived at
     // today's. Deliberately not via setPassword, which ends every session —
     // including the one being created.
-    const { needsRehash } = await import('../../server/passwords')
+    const { needsRehash } = await import('../../server/auth/passwords')
     const before = accounts.findByLogin('gammel')!
     expect(needsRehash(before.pw_hash)).toBe(true)
 

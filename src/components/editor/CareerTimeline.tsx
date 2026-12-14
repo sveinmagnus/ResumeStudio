@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { buildCareerTimeline, monthsToLabel, type CareerTimelineModel, type TimelineBar, type TimelineKind } from '../../lib/careerTimeline'
+import { buildCareerTimeline, monthsToLabel, type CareerTimelineModel, type TimelineBar, type TimelineKind } from '../../lib/insights/careerTimeline'
 import { useDialog } from '../ui/useDialog'
 
 /**
  * Career timeline card (roadmap F15) — a horizontal, overlap-packed view of
  * employments, education and projects on the Overview, surfacing gaps in the
  * work history (education counts as coverage, so study periods aren't gaps).
- * Pure geometry comes from lib/careerTimeline; this component only positions
+ * Pure geometry comes from lib/insights/careerTimeline; this component only positions
  * DOM elements as percentages of the [minMonths, maxMonths] span so it stays
  * responsive without SVG text scaling. A zoom button opens the same chart in a
  * full-viewport-width modal so short project bars become readable. Renders

@@ -17,9 +17,9 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
-import { buildViewHtml } from '../../../lib/viewFilter'
-import { NO_FIT, sameFit, type SpillFit } from '../../../lib/pageBreaks'
-import type { GlobalFonts } from '../../../lib/fonts'
+import { buildViewHtml } from '../../../lib/views/viewFilter'
+import { NO_FIT, sameFit, type SpillFit } from '../../../lib/views/pageBreaks'
+import type { GlobalFonts } from '../../../lib/views/fonts'
 
 /** A4 height at 96 dpi — rough; web fonts shift things slightly. */
 const A4_PX = 1123
@@ -149,7 +149,7 @@ export function useViewPreview(
     const t = window.setTimeout(() => {
       // Dynamic import: pdfExporter pulls in pdfmake, which must never join the
       // always-loaded bundle (CLAUDE.md §11).
-      void import('../../../lib/pdfExporter')
+      void import('../../../lib/export/pdfExporter')
         .then(({ fitPdfLayout }) => fitPdfLayout(data, view, exportLocale, globalFonts))
         .then((r) => {
           if (!alive) return

@@ -4,7 +4,7 @@ import express, { type Express } from 'express'
 
 /**
  * The outbound-mail boundary, captured rather than sent. Everything else in
- * server/mail stays real — `isMailConfigured` keeps reading the environment, so
+ * server/platform/mail stays real — `isMailConfigured` keeps reading the environment, so
  * the tests drive the same configured/unconfigured branches the routes do.
  * Transporting a real message would need an MTA; recording (to, link) is the
  * whole observable contract of these two functions from the router's side.
@@ -14,8 +14,8 @@ const mailbox = vi.hoisted(() => ({
   verify: [] as Array<{ to: string; link: string }>,
 }))
 
-vi.mock('../../server/mail', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/mail')>()
+vi.mock('../../server/platform/mail', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/platform/mail')>()
   const record = (box: Array<{ to: string; link: string }>) =>
     (to: string, link: string): Promise<{ ok: true }> => {
       box.push({ to, link })
@@ -41,7 +41,7 @@ vi.mock('../../server/mail', async (importOriginal) => {
  */
 
 let app: Express
-let accounts: Awaited<typeof import('../../server/db')>['getAccounts'] extends () => infer A ? A : never
+let accounts: Awaited<typeof import('../../server/persistence/db')>['getAccounts'] extends () => infer A ? A : never
 let hashPassword: (p: string) => Promise<string>
 /** The session cookie sent with the next request, or '' for anonymous. */
 let cookie: string
@@ -51,10 +51,10 @@ const SLOW = { timeout: 40_000 }
 
 beforeAll(async () => {
   process.env.RESUME_DB_PATH = ':memory:'
-  const db = await import('../../server/db')
-  const pw = await import('../../server/passwords')
+  const db = await import('../../server/persistence/db')
+  const pw = await import('../../server/auth/passwords')
   const usersRouter = (await import('../../server/routes/users')).default
-  const auth = await import('../../server/auth')
+  const auth = await import('../../server/auth/auth')
   hashPassword = pw.hashPassword
   accounts = db.getAccounts()
   // Without this the module has no store, `authMode()` reports `open`, and

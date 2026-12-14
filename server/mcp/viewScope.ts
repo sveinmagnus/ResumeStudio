@@ -6,7 +6,7 @@
  * excluded or disabled items, no switched-off sections, no other profile, no
  * internal notes, and an anonymized customer where the export prints one.
  *
- * A MIRROR of the filtering half of `src/lib/viewFilter.ts → applyView`.
+ * A MIRROR of the filtering half of `src/lib/views/viewFilter.ts → applyView`.
  * `tests/mcpMirrors.test.ts` runs both over the same fixtures (including the
  * anonymization regression cases) and compares the item ids and customer text
  * each section ends up with.

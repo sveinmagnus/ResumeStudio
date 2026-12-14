@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   UploadCloud, DownloadCloud, RefreshCw, Check, Loader2, AlertCircle, FolderSync, FolderClock,
 } from 'lucide-react'
-import { api, type BackupStatus, UnauthorizedError } from '../lib/api'
+import { api, type BackupStatus, UnauthorizedError } from '../lib/sync/api'
 import { confirmDialog } from './ui/ConfirmDialog'
-import { fmtRelativeTime } from '../lib/locales'
+import { fmtRelativeTime } from '../lib/core/locales'
 
 interface SyncPanelProps {
   /** Called after a restore changes the DB, so the picker can reload its list. */

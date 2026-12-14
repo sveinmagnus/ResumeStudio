@@ -5,11 +5,11 @@ import type { CoverLetter } from '../../../shared/types'
 import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType } from 'lucide-react'
 import { DualField } from '../ui/DualField'
 import { AssistRun } from '../ui/AssistRun'
-import { buildCoverLetterPrompt, buildCoverLetterText } from '../../lib/coverLetter'
+import { buildCoverLetterPrompt, buildCoverLetterText } from '../../lib/export/coverLetter'
 import { LetterAdvicePanel } from '../ui/LetterAdvicePanel'
-import { getDefaultFonts } from '../../lib/appPrefs'
-import { exportFilename } from '../../lib/exportFilename'
-import { downloadText } from '../../lib/download'
+import { getDefaultFonts } from '../../lib/core/appPrefs'
+import { exportFilename } from '../../lib/export/exportFilename'
+import { downloadText } from '../../lib/core/download'
 
 /**
  * Cover Letters — the document-builder sibling of Resume Views. A letter is its
@@ -132,10 +132,10 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
       if (kind === 'txt') {
         download(buildCoverLetterText(data, letter, primaryLocale), 'txt', 'text/plain;charset=utf-8')
       } else if (kind === 'pdf') {
-        const { exportCoverLetterPdf } = await import('../../lib/pdfExporter')
+        const { exportCoverLetterPdf } = await import('../../lib/export/pdfExporter')
         await exportCoverLetterPdf(data, letter, primaryLocale, globalFonts)
       } else {
-        const { exportCoverLetterDocx } = await import('../../lib/exporter')
+        const { exportCoverLetterDocx } = await import('../../lib/export/exporter')
         await exportCoverLetterDocx(data, letter, primaryLocale, globalFonts)
       }
     } catch (e) {

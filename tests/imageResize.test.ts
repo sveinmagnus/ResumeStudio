@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   fileToResizedDataUrl, imageUrlToResizedDataUrl, cropImageToDataUrl,
   applyShapeMaskToDataUrl, fileToImage, revokeImageObjectUrl,
-} from '../src/lib/image'
+} from '../src/lib/core/image'
 
 /** What the stubbed decoder will report for the next load. */
 let natural = { w: 1200, h: 600 }

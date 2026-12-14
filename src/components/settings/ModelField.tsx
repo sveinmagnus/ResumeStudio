@@ -24,7 +24,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw, ChevronDown, Check } from 'lucide-react'
 import { useSettingsForm } from './context'
-import { modelPlaceholder, noModelsHint } from '../../lib/cloudModelCatalog'
+import { modelPlaceholder, noModelsHint } from '../../lib/ai/cloudModelCatalog'
 
 export function ModelField() {
   const {

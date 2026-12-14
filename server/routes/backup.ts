@@ -1,7 +1,7 @@
 /**
  * Backup / sync API (auth-gated, mounted at /api/backup).
  *
- * Two halves that share one file format (`server/backupFiles.ts` — one file per
+ * Two halves that share one file format (`server/sync/backupFiles.ts` — one file per
  * resume, plus `resume-studio-registry.json`):
  *
  *   FOLDER SYNC (desktop) — the folder is configured server-side
@@ -34,17 +34,17 @@
 
 import { Router, type Request, type Response } from 'express'
 import express from 'express'
-import { dumpResumes, restoreResumes, listRegistry, mergeRegistry, deleteResume } from '../db.js'
-import { requireOwner, viewerOf } from '../auth.js'
-import { isUnrestricted } from '../access.js'
-import type { Viewer } from '../accounts.js'
-import { backupSignature, UnreadableBackupError } from '../backup.js'
+import { dumpResumes, restoreResumes, listRegistry, mergeRegistry, deleteResume } from '../persistence/db.js'
+import { requireOwner, viewerOf } from '../auth/auth.js'
+import { isUnrestricted } from '../auth/access.js'
+import type { Viewer } from '../auth/accounts.js'
+import { backupSignature, UnreadableBackupError } from '../sync/backup.js'
 import {
   configuredBackupDir, folderLastWrite, reconcileSources, scanBackupDir,
   writeResumeFiles, type ScannedFolder,
-} from '../backupFiles.js'
-import { buildBackupZip, readBackupZip, zipFileName } from '../backupZip.js'
-import { isBackupRuntimeActive } from '../backupRuntime.js'
+} from '../sync/backupFiles.js'
+import { buildBackupZip, readBackupZip, zipFileName } from '../sync/backupZip.js'
+import { isBackupRuntimeActive } from '../sync/backupRuntime.js'
 
 const router = Router()
 

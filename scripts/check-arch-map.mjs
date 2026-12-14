@@ -36,8 +36,8 @@ const SECTION = '## 3. Architecture map'
  * Regions, not the whole map, because basenames repeat: `backup`, `glossary`
  * and `storage` are each a client module and a server one, and six route
  * modules share a name with the implementation module they wrap. Searched
- * globally, deleting `server/storage.ts` from the map would still pass on the
- * strength of `lib/storage` — the exact silent-completeness failure this exists
+ * globally, deleting `server/persistence/storage.ts` from the map would still pass on the
+ * strength of `lib/sync/storage` — the exact silent-completeness failure this exists
  * to stop.
  *
  * `src/components` is deliberately absent: the map groups components by role
@@ -140,8 +140,8 @@ function deadPaths(block) {
     [...block.matchAll(/[A-Za-z0-9_.\-/]+\/[A-Za-z0-9_.-]+\.(?:ts|tsx|mjs|js|css|json|ya?ml)/g)]
       .map((m) => m[0]),
   )
-  // `src/` is elided through most of the map, so a bare `lib/viewFilter.ts` is a
-  // legitimate way to write `src/lib/viewFilter.ts`.
+  // `src/` is elided through most of the map, so a bare `lib/views/viewFilter.ts` is a
+  // legitimate way to write `src/lib/views/viewFilter.ts`.
   return [...written].filter((p) => !existsSync(p) && !existsSync(path.join('src', p)))
 }
 

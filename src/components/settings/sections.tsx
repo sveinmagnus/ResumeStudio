@@ -7,11 +7,11 @@
 import { useState } from 'react'
 import { Download, Type, Archive, Loader2 } from 'lucide-react'
 import { useStore } from '../../store/useStore'
-import { downloadBackup } from '../../lib/backup'
-import { api, UnauthorizedError } from '../../lib/api'
-import { fontOptions, type GlobalFonts } from '../../lib/fonts'
-import { neededFontInstalls } from '../../lib/fontDetect'
-import { getDefaultFonts, setDefaultFonts } from '../../lib/appPrefs'
+import { downloadBackup } from '../../lib/sync/backup'
+import { api, UnauthorizedError } from '../../lib/sync/api'
+import { fontOptions, type GlobalFonts } from '../../lib/views/fonts'
+import { neededFontInstalls } from '../../lib/views/fontDetect'
+import { getDefaultFonts, setDefaultFonts } from '../../lib/core/appPrefs'
 
 /**
  * The two manual backup actions, which answer different questions.
@@ -86,8 +86,8 @@ export function SaveToFileSection() {
 
 /**
  * App-wide default fonts new views inherit (client preference, localStorage —
- * see lib/appPrefs). A view can still override in its own styling. Shown on
- * every build since it isn't a server/env setting.
+ * see lib/core/appPrefs). A view can still override in its own styling. Shown on
+ * every build since it isn't a server/platform/env setting.
  */
 export function DefaultFontsSection() {
   const [fonts, setFonts] = useState<GlobalFonts>(getDefaultFonts)
@@ -98,7 +98,7 @@ export function DefaultFontsSection() {
     // Persists to appPrefs AND notifies any open preview panes.
     setDefaultFonts(next)
   }
-  // Only for a font this computer doesn't already have (lib/fontDetect).
+  // Only for a font this computer doesn't already have (lib/views/fontDetect).
   const installs = neededFontInstalls([fonts.heading, fonts.body])
   return (
     <section className="sm-sec">

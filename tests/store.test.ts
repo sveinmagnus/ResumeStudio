@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useStore, newId } from '../src/store/useStore'
-import { CURRENT_SHAPE_VERSION } from '../src/lib/migrate'
+import { CURRENT_SHAPE_VERSION } from '../src/lib/core/migrate'
 import { emptyStore, makeProject, makeWork, makeRole, makeSkill } from './fixtures'
 import type { RegistryEntry } from '../shared/types'
 

@@ -6,7 +6,7 @@ import {
   selectRun, unresolved, unseenRuns, hasRunning, useAdvisors, advisorSection,
   fieldScope, parseFieldScope, FIELD_ADVISORS,
 } from '../src/store/useAdvisors'
-import { applyAchievements, validateMining, buildMiningPrompt } from '../src/lib/achievementMining'
+import { applyAchievements, validateMining, buildMiningPrompt } from '../src/lib/ai/advanced/achievementMining'
 
 const RESUME = 'resume-1'
 

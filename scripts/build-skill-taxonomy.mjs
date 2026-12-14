@@ -6,7 +6,7 @@
  *   - src/generated/skillDomains.json        — name → fine-grained domain (auto-categorization)
  *   - src/generated/skillDomainModel.json    — token → domain weights (semantic auto-categorization tier)
  *
- * Both are lazy-loaded by lib/skillTaxonomy.ts so the runtime never fetches
+ * Both are lazy-loaded by lib/skills/skillTaxonomy.ts so the runtime never fetches
  * anything and CI never needs the source repo. Re-run this script (and commit
  * the results) when the library updates:
  *
@@ -132,7 +132,7 @@ console.log(`Wrote ${Object.keys(sortedDomains).length} domains (${fs.statSync(d
 // (strong, self-reinforcing signal). Weighted by IDF so a token shared across
 // many domains ("management", "engineer") counts little and a discriminative
 // one ("kubernetes", "gdpr") counts a lot. Kept precise + small: top 3 domains
-// per token, low-signal tokens pruned. The runtime matcher (lib/skillMatch.ts)
+// per token, low-signal tokens pruned. The runtime matcher (lib/skills/skillMatch.ts)
 // sums these weights over a query's tokens and only assigns above a confidence
 // margin, so this tier stays review-worthy but conservative.
 const STOP = new Set([

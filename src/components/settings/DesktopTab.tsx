@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { LayoutGrid, Loader2 } from 'lucide-react'
-import { api, UnauthorizedError, type DesktopIntegration } from '../../lib/api'
+import { api, UnauthorizedError, type DesktopIntegration } from '../../lib/sync/api'
 
 /** The platform's own name for each place, so the labels read naturally. */
 function placeNames(platform: string): { menu: string; login: string } {

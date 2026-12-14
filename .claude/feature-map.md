@@ -19,10 +19,10 @@ prescriptive.
   parts, symbols stripped within each, TLD dropped; the TLD as a third
   dash-joined part on collision (`/r/sveins-gmail-com`); the plain
   `/r/:uuid`, which stays a valid alias forever, when there's no email —
-  `lib/resumeSlug.ts`); header dropdown switches between them; hard-delete
+  `lib/core/resumeSlug.ts`); header dropdown switches between them; hard-delete
   with confirm (snapshots cascade). Each resume carries its own per-resume
   primary/secondary locales server-side. See §8.
-- **"Who knows what" skill matrix** (`lib/whoKnowsWhat.ts` +
+- **"Who knows what" skill matrix** (`lib/skills/whoKnowsWhat.ts` +
   `WhoKnowsWhatPanel`, picker) — the small-team affordance: with ≥2 resumes,
   the picker aggregates skills across everyone into a skill × person grid
   (proficiency per holder; a present-but-unrated ✓ for CVpartner's 0s; a
@@ -37,16 +37,16 @@ prescriptive.
   `canonical_id?` on each registry entry (the split: shared identity is the
   name; per-person facts proficiency/highlight/ordering stay on the resume).
   Pieces: server `registry_entries` table + CRUD + `promoteFromResumes`
-  (`server/registryDb.ts`, `/api/registry`, `shared/skillKey.ts` is the
-  key both sides intern on); pure `lib/registrySync.ts` (`overlayCanonicalNames` — canonical
-  name wins at load; `planPublish`/`applyCanonicalLinks`); `lib/registryPublish.ts`
+  (`server/persistence/registryDb.ts`, `/api/registry`, `shared/skillKey.ts` is the
+  key both sides intern on); pure `lib/skills/registrySync.ts` (`overlayCanonicalNames` — canonical
+  name wins at load; `planPublish`/`applyCanonicalLinks`); `lib/skills/registryPublish.ts`
   (the picker "Share…" orchestrator — create canonical + link + save, cross-
   resume dedup via a growing registry); `reconcileRegistry` store action (boot
   overlay, raw set — no auto-save); `useCanonicalRegistrySync` (EditorRoute —
   debounced rename→canonical push, NAME only, never per-resume `category_id`).
   The overlay is authoritative, so a locally-diverged name self-heals to
   canonical on load. Backups are portable: a resume file embeds the canonical
-  entries it references and `lib/registryReintern.ts` re-interns them on import,
+  entries it references and `lib/skills/registryReintern.ts` re-interns them on import,
   so one file can rebuild the registry it depends on in a fresh instance. A
   divergence surfaces as `RegistryConflictNotice`, and the desktop sync merges
   registries by key (`db.mergeRegistry`, driven by `backupWatcher`).
@@ -64,14 +64,14 @@ prescriptive.
   payload (and embedded-image share); the picker warns at 1 MB / 2.5 MB
   (localStorage-quota risk) and shows the DB size in the footer.
 - **Skill-taxonomy integration (Quadim library)** — the skill autocompletes
-  offer canonical names (committed slim JSON, lazy chunk; `lib/skillTaxonomy.ts`)
+  offer canonical names (committed slim JSON, lazy chunk; `lib/skills/skillTaxonomy.ts`)
   so new skills don't mint near-duplicates; free-text imports are
-  **normalized** to canonical spellings (`lib/skillNormalize.ts`); the Skill
+  **normalized** to canonical spellings (`lib/import/skillNormalize.ts`); the Skill
   Registry suggests **related skills** from the relatesTo graph; and imported
   skills carry an authoritative **classification** surfaced as the skill-matrix
   Category column. The Skill Registry's "By category" view also offers
-  **offline auto-categorization** (`lib/skillCategorize.ts` +
-  `lib/skillMatch.ts`): a one-click action fills each blank-category skill's
+  **offline auto-categorization** (`lib/skills/skillCategorize.ts` +
+  `lib/skills/skillMatch.ts`): a one-click action fills each blank-category skill's
   `category_id` from the library's fine-grained `domain` via a **layered
   matcher** — `exact`
   (normalized: case/punctuation/version-insensitive, "React.js"/"Java 8" land) →
@@ -106,13 +106,13 @@ prescriptive.
   categories' curated **`sort_order`** (not alphabetically) with **↑/↓
   reorder** and a **rename** affordance (a `TranslationPopover` editing the
   category's `LocalizedString` name — `moveSkillCategory` /
-  `renameSkillCategory` in `lib/skillCategorize.ts`); the quick-drop panel and
+  `renameSkillCategory` in `lib/skills/skillCategorize.ts`); the quick-drop panel and
   the category filter dropdown stay alphabetical. A category persists after
   its last skill leaves and is removed only by an explicit delete
   (`deleteSkillCategory`).
 - **Skills Showcase** is now a **virtual view section** (`technology_categories`,
   unchanged key for saved-view/template compatibility) that derives its
-  groups at render time from `lib/showcase.ts → showcaseGroups()`: every
+  groups at render time from `lib/views/showcase.ts → showcaseGroups()`: every
   non-excluded category (curated order), paired with its **highlighted**
   skills (alphabetical within a group). "Showcase a skill" = highlight it;
   its linked category picks the group. A category with zero qualifying
@@ -121,7 +121,7 @@ prescriptive.
   toggle (tags vs. one-line) — it does not change which skills appear.
 - **Freshness & expiry warnings** — the Overview's "Needs attention" panel
   flags expired/expiring certifications and long-running "ongoing" items, and
-  the picker badges resumes not updated in 6+ months (`lib/freshness.ts`). The
+  the picker badges resumes not updated in 6+ months (`lib/insights/freshness.ts`). The
   current engagement is auto-exempt (a single ongoing employment = the main
   job; a single open full-time project — 100% **or** unspecified allocation =
   the main project), and any remaining warning can be dismissed ("looks fine")
@@ -135,21 +135,21 @@ prescriptive.
   **export-included** references only (private entries never leave the machine):
   declined-but-exported (loudest), never-confirmed, and confirmations older
   than 24 months ("confirm again?"). Same snooze/dismiss machinery as the rest.
-- **Claim–evidence check** (`lib/claimEvidence.ts` + `EvidencePanels`) — the
-  inverse of `lib/experience.ts`: offline, structural findings for claims the
+- **Claim–evidence check** (`lib/insights/claimEvidence.ts` + `EvidencePanels`) — the
+  inverse of `lib/core/experience.ts`: offline, structural findings for claims the
   CV's own structure doesn't back. Four kinds: a proficiency ≥ 4 skill with no
   dated project usage (high) or thin usage (low), a showcased skill no project
   links, a role whose legacy years claim has no dated assignments, and a
   bundled competency whose title words appear in no project/employment prose.
   Hints, not verdicts — each row navigates to the item; dismissals snooze a
   year via `attention_dismissals` (`claim:<kind>:<id>`).
-- **Repetition check** (`lib/redundancy.ts` + `EvidencePanels`) — near-duplicate
+- **Repetition check** (`lib/insights/redundancy.ts` + `EvidencePanels`) — near-duplicate
   prose across DIFFERENT items (the same achievement pasted into both the
   employment and its project): exact + Jaccard sentence matching (≥ 8 tokens)
   and whole-field trigram similarity, across every locale, one finding per item
   pair with both sides clickable. Same-item overlap is by design (a summary
   restates its long description) and never flagged.
-- **Project debrief interview** (`lib/debrief.ts` + `DebriefModal`) — the
+- **Project debrief interview** (`lib/ai/debrief.ts` + `DebriefModal`) — the
   maintenance ritual: when an engagement ends (Overview nudges for projects
   ended within 6 months, `debriefCandidates`; also a per-card button in the
   Projects editor), the app asks 3–6 pointed questions DERIVED from what the
@@ -163,14 +163,14 @@ prescriptive.
 - **Targeted exports via Resume Views** — pick sections, exclude items,
   starred-only filter, custom intro, then export PDF (one-click vector
   download via lazy-loaded pdfmake), DOCX (lazy-loaded docx lib),
-  ATS-friendly **plain text / Markdown** (`lib/viewText.ts`), **Europass
-  XML** (`lib/exporterEuropass.ts` — the `SkillsPassport` format public
+  ATS-friendly **plain text / Markdown** (`lib/export/viewText.ts`), **Europass
+  XML** (`lib/export/exporterEuropass.ts` — the `SkillsPassport` format public
   tenders ask for, round-trip partner of the Europass importer; covers
   identity/work/education/languages only, by the schema's design, and builds
   a DOM serialized by XMLSerializer so escaping is structural), **JSON
-  Resume** (`lib/exporterJsonResume.ts` — the open jsonresume.org v1
+  Resume** (`lib/export/exporterJsonResume.ts` — the open jsonresume.org v1
   interchange object over the same `applyView` filter, anonymization rule
-  regression-tested), or a **single-file HTML** (`lib/htmlExport.ts` — the
+  regression-tested), or a **single-file HTML** (`lib/export/htmlExport.ts` — the
   `buildViewHtml` document made genuinely standalone: the six brand woff2
   fonts fetched and inlined as data: URIs, CSP rewritten for `file://`, images
   already data: URLs by construction; failed font fetches degrade to the
@@ -178,8 +178,8 @@ prescriptive.
   preview pane** in the view editor re-renders the document as you tune it
   (iframe + page-count estimate + optional pop-out window). All catalog-driven
   render paths share the
-  **section-descriptor catalog** (`lib/sectionCatalog.ts`).
-- **Read-through mode** (`views/ReadThroughMode.tsx` + `lib/readThrough.ts`) —
+  **section-descriptor catalog** (`lib/views/sectionCatalog.ts`).
+- **Read-through mode** (`views/ReadThroughMode.tsx` + `lib/views/readThrough.ts`) —
   a full-screen reading overlay ("Read through" in the view editor header):
   the view's content as ONE flowing document, rendered from the same section
   catalog the exports use (so it can't drift from what ships), with a **flag**
@@ -229,11 +229,11 @@ prescriptive.
   tokens / 180 s). Declared rather than detected — a small model answers a
   whole-CV review fluently and wrongly rather than failing, and no model name
   reliably reports capability. Shared vocabulary: `shared/cvFields.ts` (which
-  fields are prose and therefore rewritable), `lib/cvDigest.ts` (the one way a
+  fields are prose and therefore rewritable), `lib/ai/advanced/cvDigest.ts` (the one way a
   CV is rendered into a prompt; the bilingual variant reads RAW locale slots so
   the fallback chain can't hide the gap it's looking for),
-  `lib/assistFindings.ts` (advisory results — no replacement text, unknown refs
-  dropped not fatal) and `lib/assistProposals.ts` (field rewrites — carries the
+  `lib/ai/advanced/assistFindings.ts` (advisory results — no replacement text, unknown refs
+  dropped not fatal) and `lib/ai/advanced/assistProposals.ts` (field rewrites — carries the
   original, refuses non-prose fields, re-checks at apply time so a field edited
   after the run is skipped rather than overwritten; one `replaceData` per batch).
   Twelve shipped. The seven about the CV itself: **whole-CV review**,
@@ -245,26 +245,26 @@ prescriptive.
   to be read as having next), **view introduction draft** (written against the
   view's FILTERED content) and **per-section "what's missing"**.
   Then three more for the application itself: the **job fit report**
-  (`lib/jobFit.ts` — every requirement in a pasted posting scored
+  (`lib/ai/advanced/jobFit.ts` — every requirement in a pasted posting scored
   evidenced/adjacent/missing with CV item citations; `adjacent` is the valuable
   one, and an `evidenced` row whose citation doesn't resolve is downgraded rather
-  than believed), **letter angles + critique** (`lib/letterAdvice.ts` — three
+  than believed), **letter angles + critique** (`lib/ai/advanced/letterAdvice.ts` — three
   complete alternative letters with the trade-off spelled out, or a second read
   of the one you wrote, checked against the linked view's evidence), and
   **freeform intake** (`intakeInstructions` — the same `resumestudio-bulk/v1`
   contract read out of an email or meeting notes; the BYO copy-and-paste path is
   untouched, so quality-assured imports through an external model still work).
-  Then the **ATS keyword audit** (`lib/atsAudit.ts` — pass 1 is a literal search
+  Then the **ATS keyword audit** (`lib/ai/advanced/atsAudit.ts` — pass 1 is a literal search
   over `buildViewText`'s real output and needs NO model; three-way status where
   `elsewhere` means "in your CV but this view excluded it", fixable without
   writing a word; a `missing` term never gets a suggestion and an unquoted
   `covered` is downgraded, so it can't become a keyword stuffer) and
-  **registry hygiene** (`lib/registryHygiene.ts` — semantic merge + category
+  **registry hygiene** (`lib/ai/advanced/registryHygiene.ts` — semantic merge + category
   proposals; proposal-only by construction, nothing pre-ticked, no "select all"
   for merges, each row states what it deletes and how many references it
   rewrites, a confirm names the totals, and a skill the user categorised is
   never re-categorised). See CLAUDE.md §15.
-- **Bilingual glossary (C3)** (`src/lib/glossary.ts` + `server/glossary.ts`) —
+- **Bilingual glossary (C3)** (`src/lib/ai/glossary.ts` + `server/ai/glossary.ts`) —
   terminology consistency for the ORDINARY Draft translation, with no UI and no
   high-end gate. Harvested rather than inferred: registry names and short
   both-locale identity fields are already curated term pairs, and a name written
@@ -275,7 +275,7 @@ prescriptive.
   content hash, best-effort), **Google v2** via `format=html` + `notranslate`
   spans (v2 has no glossary API — that's v3 Advanced), LibreTranslate unchanged.
   This is the prevention for what A3 detects.
-- **Cover letters** (shape v10, `lib/coverLetter.ts` + `CoverLettersEditor`) —
+- **Cover letters** (shape v10, `lib/export/coverLetter.ts` + `CoverLettersEditor`) —
   their OWN entity (`data.cover_letters[]`), a document-builder sibling of
   Resume Views in the Export sidebar group. A letter is per-APPLICATION and
   REFERENCES a view (`view_id`) — the CV it accompanies — so you write several
@@ -291,7 +291,7 @@ prescriptive.
   view. Backup round-trips it (`BackupV1.cover_letters?`, `validateBackup` gates
   it as an id-array); `wipeLocale` clears its localized fields.
 - **Bulk item selection** in a section's expanded item list
-  (`ItemSelectTools` over pure `lib/viewItemSelect.ts`): **All / None** for
+  (`ItemSelectTools` over pure `lib/views/viewItemSelect.ts`): **All / None** for
   long sections, plus a **"By type"** popover of **tri-state facet chips** for
   sections whose items carry a classification — enum fields (Other roles →
   `position_type`, Publications → `publication_type`, Employment → type,
@@ -304,29 +304,29 @@ prescriptive.
   touch another section's exclusions. **Key Competencies have no facet** — a view
   shows the selected profile's bundle (below), not a per-item pick.
 - **View power features** — named **export templates** seeding
-  style/header/footer (`lib/viewTemplates.ts`), **BYO-LLM tailoring** from a
-  pasted job posting (`lib/viewTailor.ts`, no API key), a per-view
+  style/header/footer (`lib/views/viewTemplates.ts`), **BYO-LLM tailoring** from a
+  pasted job posting (`lib/ai/viewTailor.ts`, no API key), a per-view
   **anonymization toggle** (`force_anonymized` — anonymized customers +
   initial-redacted references), and a synthetic **Skill Matrix** section
-  (skill × years × proficiency × last-used; `lib/skillMatrix.ts`).
+  (skill × years × proficiency × last-used; `lib/views/skillMatrix.ts`).
 - **View customization** — per-view styling (density, body size, heading font,
-  accent color, page margin, tag style; `lib/viewStyle.ts`), per-section detail
+  accent color, page margin, tag style; `lib/views/viewStyle.ts`), per-section detail
   levels (off / summary / full) and style overrides, a configurable
   **header/footer** (which contact fields show — including the business AND
   personal websites and the generic "other social" slot (stored in the
   historical `Resume.twitter` field) — labels, separators, name/title type
   sizing, profile photo + company logo placement, footer copyright/note;
-  `lib/viewHeader.ts`), **per-view email/phone overrides** (a role with its own
+  `lib/views/viewHeader.ts`), **per-view email/phone overrides** (a role with its own
   communication channel: `ViewHeaderConfig.email_override`/`phone_override`,
   applied in `buildHeaderLines` so every render target agrees; blank = the
-  master value), and per-section sort modes (`lib/sectionSort.ts`). A view
+  master value), and per-section sort modes (`lib/editor/sectionSort.ts`). A view
   saved before a header field key existed still offers it: `withHeaderDefaults`
   appends missing default fields hidden, so nothing renders until opted in.
   **Untrusted view config (from imports) is sanitised at the render boundary —
   see the security skill before touching `viewStyle`/`viewHeader`/`viewFilter`.**
 - **Richer content** — limited **rich-text** descriptions (bold/italic/underline/
-  lists via an allowlist sanitiser, `lib/richText.ts`), uploaded profile photo +
-  company logo (canvas-downscaled to data URLs, `lib/image.ts`), and additional
+  lists via an allowlist sanitiser, `lib/core/richText.ts`), uploaded profile photo +
+  company logo (canvas-downscaled to data URLs, `lib/core/image.ts`), and additional
   sections: **Key Competencies**, **Recommendations**, and a synthetic
   **Promoted Projects** view section (the starred projects).
 - **Profiles & competency bundles** — the resume can hold several **Profiles**
@@ -349,7 +349,7 @@ prescriptive.
   replaced the inert `KeyCompetency.profile_id` grouping + "By profile" facet
   that shipped in v11 (`migrateBundleMembership`).
 - **Courses, Certifications, Presentations & Publications** share ONE
-  **editor-only Category** vocabulary (`lib/courseCategories.ts`, English-only,
+  **editor-only Category** vocabulary (`lib/editor/courseCategories.ts`, English-only,
   never exported) that drives the per-section type Filter **and** the view
   editor's "By type" quick-select — so a view can be built around a subject
   area regardless of which of the four sections the evidence sits in. A
@@ -363,14 +363,14 @@ prescriptive.
   a versioned format and a migration scaffold. Loading either kind of file
   from the picker creates a new resume (the in-editor "load file" button is
   gone — backup load is picker-only). The picker also imports **LinkedIn data
-  exports** (.zip of CSVs, lazy fflate; `lib/importerLinkedIn.ts`),
+  exports** (.zip of CSVs, lazy fflate; `lib/import/importerLinkedIn.ts`),
   **Europass CVs** (SkillsPassport XML + profile JSON;
-  `lib/importerEuropass.ts`) and **JSON Resume** files
-  (`lib/importerJsonResume.ts` — positive detector that can never claim our own
+  `lib/import/importerEuropass.ts`) and **JSON Resume** files
+  (`lib/import/importerJsonResume.ts` — positive detector that can never claim our own
   or CVpartner files; a skills entry with keywords becomes a SkillCategory
   plus member skills; JSON Resume "references" are testimonial quotes, so they
   land as Recommendations, not our contactable References).
-- **AI-assisted import from PDF/Word** (`lib/aiImport.ts`,
+- **AI-assisted import from PDF/Word** (`lib/import/aiImport.ts`,
   `components/AIImportModal.tsx`) — a *bring-your-own-LLM* flow, no external
   service or API key. The picker hands the user a downloadable template
   (`public/ai-import-template.md`, also served at `/ai-import-template.md`)
@@ -381,7 +381,7 @@ prescriptive.
   shared registries, wraps strings as `LocalizedString`, links projects to
   jobs by employer name) builds a new resume after a preview. AI-format files
   dropped on the normal import zone are auto-routed too.
-- **Per-section bulk add** (`lib/bulkImport.ts`,
+- **Per-section bulk add** (`lib/import/bulkImport.ts`,
   `components/ui/BulkImportModal.tsx`) — the narrow sibling of the AI import,
   for when a pile of material needs to land in ONE section of a resume that
   already exists. Every content section's `SortBar` carries a **Bulk add**
@@ -422,8 +422,8 @@ prescriptive.
   above / below it on its own. Composed once in `footerLines` and consumed by
   all three render paths, so a note can't sit beside the copyright in the PDF
   and above it in the preview. Absent = 'after' (how it always rendered).
-- **AI summarize assist** (`server/llm.ts` + `server/summarize.ts`, `server/ollamaDocker.ts`,
-  `lib/llmClient.ts`, `lib/summarizeBatch.ts`) — drafts a one-line short
+- **AI summarize assist** (`server/ai/llm.ts` + `server/ai/summarize.ts`, `server/ai/ollamaDocker.ts`,
+  `lib/ai/llmClient.ts`, `lib/ai/summarizeBatch.ts`) — drafts a one-line short
   description from a long one, mirroring the translate architecture: a
   pluggable server proxy (`LLM_PROVIDER` ∈ `off|ollama|openai|anthropic|gemini|mistral|compat`)
   with an app-driven **local Ollama in Docker** as the first-class option, keys
@@ -453,14 +453,14 @@ prescriptive.
   button restores any of them. Each row **expands to show what changed** vs the
   previous snapshot — items added/removed by title, plus per-field character
   deltas that name the field and language box ("Description (Norsk): +42
-  chars") — computed lazily by `lib/snapshotDiff.ts`. See §8.
+  chars") — computed lazily by `lib/sync/snapshotDiff.ts`. See §8.
 - **Undo / redo** (Ctrl/Cmd+Z; redo on Ctrl/Cmd+Shift+Z **or** Ctrl/Cmd+Y)
   with debounced history.
 - **Drag-and-drop reordering** (`@dnd-kit`) on every section that owns a
   `sort_order`; up/down arrow buttons kept for keyboard / accessibility.
 - **Registry merge** — "Merge this skill/role/industry into…" rewrites every
   reference and deletes the source, via the generic descriptor-table
-  `mergeRegistry(store, kind, source, target)` in `lib/merge.ts` (skills,
+  `mergeRegistry(store, kind, source, target)` in `lib/core/merge.ts` (skills,
   roles, industries; the named wrappers stay for readability). Role merges also
   rewrite linked employments (`WorkExperience.role_id`) alongside
   `project.roles[].role_id`. **Industries** are the third registry kind: a
@@ -470,14 +470,14 @@ prescriptive.
   free-text industries into `data.industries` (deduped) and produces the
   `industries[]` array; `mergeIndustries` rewrites the links (deduping when a
   project already lists the target).
-- **Global content search** (`lib/contentSearch.ts`) — a Ctrl/Cmd+K command
+- **Global content search** (`lib/editor/contentSearch.ts`) — a Ctrl/Cmd+K command
   palette (`GlobalSearch`) substring-searches every section, registry and the
   header, ranks title matches first, and jumps to the item.
-- **Career timeline** — an Overview card (`lib/careerTimeline.ts`) showing
+- **Career timeline** — an Overview card (`lib/insights/careerTimeline.ts`) showing
   employments, education + projects as an overlap-packed timeline with
   work-history-gap detection (education counts as coverage, so study periods
   aren't gaps) and a full-viewport-width zoom modal for readability.
-- **Cross-language drift check** (`lib/drift.ts`) — the Overview panel below
+- **Cross-language drift check** (`lib/insights/drift.ts`) — the Overview panel below
   translation completeness. Where completeness asks "is this field translated
   at all?", drift asks the follow-up the app's whole promise rests on: for a
   field filled in BOTH the editing-pair locales, have the two versions
@@ -537,7 +537,7 @@ prescriptive.
   persists in the list/filter/By-category view after its last skill leaves,
   and is removed ONLY by an explicit delete — see `skillCategoryList` /
   `assignSkillCategory` / `deleteSkillCategory` / `renameSkillCategory` /
-  `moveSkillCategory` in `lib/skillCategorize.ts`. Skill category headers also
+  `moveSkillCategory` in `lib/skills/skillCategorize.ts`. Skill category headers also
   render in their curated **`sort_order`** with **↑/↓ reorder** and a
   **rename** popover. (Role categories are still purely derived string groups —
   no entity, no empty-persistence, no reorder.) Both
@@ -584,8 +584,8 @@ prescriptive.
   treated as a revival and kept. **Export all resumes (.zip)** in Settings
   bundles the same files into one archive, and importing that zip (or any single
   resume file) **merges by resume id** instead of duplicating — the bug that made
-  setting up a second computer clone the whole list. `server/backupFiles.ts`,
-  `server/backupZip.ts`, `POST /api/backup/import`.
+  setting up a second computer clone the whole list. `server/sync/backupFiles.ts`,
+  `server/sync/backupZip.ts`, `POST /api/backup/import`.
 - **Automatic updates (desktop build)** — the system-tray "Check for updates"
   item (plus an in-app picker banner + Settings → Updates) checks GitHub
   Releases daily / on demand, toggles to "Install update (vX.Y.Z)" when a newer
@@ -596,10 +596,10 @@ prescriptive.
   update's checksum must carry an Ed25519 release signature
   (`server/update/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. The open
   tab **follows the restart** and reloads onto the new build
-  (`lib/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
+  (`lib/core/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
   opens a browser only when no tab checks in within 15 s
   (`update/runtime.ts → waitForClient`).
-- **Self-update for the web-host package** (`server/webhostUpdate.ts` +
+- **Self-update for the web-host package** (`server/webhost/webhostUpdate.ts` +
   `webhostLayout.ts` + `webhostLoader.ts`) — Settings → Version installs a
   release on a hosted server: signed download, unpacked into `versions/<v>/`
   beside the running one, DB copied (`VACUUM INTO`, newest 3), `current.json`
@@ -622,7 +622,7 @@ prescriptive.
   opt-in and starts tray-only (`RESUME_BACKGROUND`). The OS is the record.
 - **Web-host package + container image** — `npm run build:webhost` makes
   `resume-studio-webhost.zip` (one bundled `app.js` + `dist`, no npm install on
-  the host; `server/webhost.ts` + `webhostEnv.ts` supply hosted defaults), and
+  the host; `server/webhost/webhost.ts` + `webhostEnv.ts` supply hosted defaults), and
   the `Dockerfile` builds the same tree into `ghcr.io/sveinmagnus/resumestudio`.
   Both start in **`setup` mode** (`RESUME_REQUIRE_ACCOUNTS`): locked until the
   owner exists. See `WEBHOSTING.md`.
@@ -630,7 +630,7 @@ prescriptive.
 ## What's intentionally simple
 
 - The **router** is a hand-rolled ~220-line History API hook
-  (`src/lib/router.ts`) — no dep. Routes: `/` picker, `/r/:id` editor,
+  (`src/lib/core/router.ts`) — no dep. Routes: `/` picker, `/r/:id` editor,
   `/r/:id/:section` (active section in the URL — refresh keeps your place,
   Back walks sections), `/r/:id/views/:viewId` (one view open), plus a 404.
   The URL is canonical: `EditorRoute` two-way-syncs it with the store
@@ -648,26 +648,26 @@ Live preview pane in the Resume View editor, field-level translation assist
 support**, **offline editing + conflict safety**, the **downloadable desktop
 build + cross-computer JSON sync**.
 
-**June 2026 wave:** **section-descriptor catalog** (`lib/sectionCatalog.ts` —
+**June 2026 wave:** **section-descriptor catalog** (`lib/views/sectionCatalog.ts` —
 one descriptor feeds the editor titles + all render adapters), **export
-templates** (`lib/viewTemplates.ts`, via `template_id`), **BYO-LLM view
-tailoring** (`lib/viewTailor.ts`, paste a job posting), **per-view
+templates** (`lib/views/viewTemplates.ts`, via `template_id`), **BYO-LLM view
+tailoring** (`lib/ai/viewTailor.ts`, paste a job posting), **per-view
 anonymization** (`force_anonymized`), **ATS plain-text + Markdown exports**
-(`lib/viewText.ts`), **LinkedIn + Europass importers**, the **skill-matrix
-view section** (`lib/skillMatrix.ts`), **named tokens + saved_by attribution**
+(`lib/export/viewText.ts`), **LinkedIn + Europass importers**, the **skill-matrix
+view section** (`lib/views/skillMatrix.ts`), **named tokens + saved_by attribution**
 (`RESUME_API_TOKENS`), the full **Quadim skill-taxonomy integration**
-(`lib/skillTaxonomy.ts` autocomplete + relations; `lib/skillNormalize.ts`
+(`lib/skills/skillTaxonomy.ts` autocomplete + relations; `lib/import/skillNormalize.ts`
 import normalization + classification stamping; the matrix Category column),
-the **storage readout** (`server/storage.ts` + picker weight warnings),
-**freshness & expiry warnings** (`lib/freshness.ts`), and a **per-view export
+the **storage readout** (`server/persistence/storage.ts` + picker weight warnings),
+**freshness & expiry warnings** (`lib/insights/freshness.ts`), and a **per-view export
 locale** (`export_locale`).
 
 **July 2026 wave:** the **generic `mergeRegistry`** + an **Industry registry**
 (third mergeable kind; `Project.industry_id`, shape v3 migration interns
 existing/imported industry text), an **accessibility audit** (jest-axe
 regression suite + fixed unlabelled controls), the **career-timeline** Overview
-card (`lib/careerTimeline.ts`), and **global content search**
-(`lib/contentSearch.ts` + `GlobalSearch` palette, Ctrl/Cmd+K).
+card (`lib/insights/careerTimeline.ts`), and **global content search**
+(`lib/editor/contentSearch.ts` + `GlobalSearch` palette, Ctrl/Cmd+K).
 
 **2026-07 showcase unification** folded the separate "Skills Showcase" editor
 page and its `technology_categories[]`/`CategorySkill` structures into the
@@ -675,14 +675,14 @@ Skill registry's own category system: `SkillCategory` entities
 (`ResumeStore.skill_categories`, shape v6) linked from `Skill.category_id`, a
 `unifyShowcaseCategories` migration ("showcase wins" on conflict + carries
 forward `is_highlighted`), the Showcase reborn as a virtual view section
-deriving from highlighted+categorized skills (`lib/showcase.ts`), and
+deriving from highlighted+categorized skills (`lib/views/showcase.ts`), and
 By-category header **rename + ↑/↓ reorder** (see
 the showcase-unification plan, now in git history).
 
 **v0.8.x–v0.9.0 wave:** **cross-resume shared registries** (Stage-3 additive
 `canonical_id` links so a rename in one resume propagates to all; portable in
-backups + carried in the desktop sync — `server/registryDb.ts`,
-`lib/registrySync.ts`). The **Profiles rework** — a view renders exactly one
+backups + carried in the desktop sync — `server/persistence/registryDb.ts`,
+`lib/skills/registrySync.ts`). The **Profiles rework** — a view renders exactly one
 profile, its **tag line is the resume title** (the Personal Details "Title" was
 removed), a new per-view "Hide tag line" toggle, and a newly-added profile is
 excluded from existing views so it can't surface as a surprise second block.
@@ -702,7 +702,7 @@ and **"Bulk summarize"** (renamed from "Summarize all empty", now confirm-gated)
 
 **v0.9.2–v0.9.4 wave:** **continuous desktop sync** — the
 whole-store sync folder is now merged IN while the app runs, not only at launch
-(`server/backupWatcher.ts` = fs.watch on the folder + an mtime-poll backstop;
+(`server/sync/backupWatcher.ts` = fs.watch on the folder + an mtime-poll backstop;
 feedback-guarded against `backupScheduler`'s own writes), with a
 `RemoteUpdateNotice` in the open editor driven by a `version` poll
 (`useResumePersistence`). **Whole-store backup restore from the picker** — the
@@ -711,9 +711,9 @@ import dispatcher now defaults unrecognised input to Resume Studio's own content
 detector, so a self-export never restores blank (`importResumeStudio`,
 `isCVPartnerFormat`). A view **purpose note** (`ResumeView.purpose`) records why
 a view exists — read-only with an edit pencil, never exported. An AI **writing
-coach** (`lib/writingCoach.ts` + `WritingCoachPanel`) strengthens an existing
+coach** (`lib/ai/writingCoach.ts` + `WritingCoachPanel`) strengthens an existing
 description's prose without inventing facts. **Europass XML export**
-(`lib/exporterEuropass.ts`, `SkillsPassport` — DOM + `XMLSerializer`, the
+(`lib/export/exporterEuropass.ts`, `SkillsPassport` — DOM + `XMLSerializer`, the
 round-trip partner of the Europass importer). **Drift** false-positive fixes
 (numeral-vs-word, one-sided incidental numbers, short structured fields) + a
 per-finding **permanent ignore**. Overview panel/heading layout polish; the
@@ -722,7 +722,7 @@ editing** (v0.9.4) — a "Belongs to profiles" line on every competency card wit
 an edit pencil (multi-select popover to toggle profiles), plus **drag a
 competency chip between profile groups** in the By-profile view; both write the
 single source of truth (each profile's `competency_ids`), with the reassignment
-branching factored into pure, unit-tested `lib/competencyBundles.ts` (a chip id
+branching factored into pure, unit-tested `lib/skills/competencyBundles.ts` (a chip id
 carries source group + competency so a drop detaches only the dragged instance;
 dropping onto a profile that already holds it is a no-op; other profiles keep
 their shared memberships). **CI / supply-chain hardening** (v0.9.4) — every
@@ -744,7 +744,7 @@ per-section "what's missing", **B1** job-fit report, **B5** letter angles &
 critique, **C1** freeform intake (an upgrade to bulk add, not a new surface),
 **B4** ATS keyword audit (**pass 1 needs no model at all**), and **C4** registry
 hygiene (proposal-only by construction). Plus **C3**, the invisible bilingual
-glossary (`lib/glossary.ts` + `server/glossary.ts`) — NOT gated, and the thing
+glossary (`lib/ai/glossary.ts` + `server/ai/glossary.ts`) — NOT gated, and the thing
 that makes the small-model translate path behave. Their shared vocabulary is
 `cvFields` / `cvDigest` / `assistFindings` / `assistProposals`; build new
 advisors on those rather than forking them. See CLAUDE.md §15.
@@ -764,13 +764,13 @@ gap is ONE number, `PARA_GAP_LINES`, pinned across editor/HTML/DOCX/PDF by
 `tests/paragraphSpacing.test.ts`), **Back returns you where you were** (each
 history entry carries a scroll + expanded-card snapshot, stamped continuously),
 writing assist on every section, a **three-way merge on save conflict**
-(`lib/threeWayMerge.ts` — non-overlapping concurrent edits merge silently
+(`lib/sync/threeWayMerge.ts` — non-overlapping concurrent edits merge silently
 instead of raising a whole-document keep/discard), and **real `<a href>` sidebar
 navigation** (Ctrl-click / "Open in new tab" work on every section and view).
 
 **Per-person backup files (August 2026).** The sync folder went from one
 `resume-studio-backup.json` holding everybody to **one file per resume**
-(`server/backupFiles.ts`: `<slug>__<resume-id>.json` + `resume-studio-registry.json` +
+(`server/sync/backupFiles.ts`: `<slug>__<resume-id>.json` + `resume-studio-registry.json` +
 `resume-studio-deleted-resumes.json`), because a resume is one identified person's data and
 GDPR erasure has to be actionable at that granularity on disk, not only in the
 DB. Identity is the id INSIDE the file, so a rename moves the file rather than
@@ -780,7 +780,7 @@ honour — with the "an edit after the delete is a revival" rule so a stale
 deletion can't destroy newer work. Each resume file also embeds the canonical
 registry entries it references in full, so one file alone can rebuild them
 elsewhere. **Manual backup is now a zip** of exactly those files
-(`server/backupZip.ts`, Settings → Backup & export), and — the bug this fixes —
+(`server/sync/backupZip.ts`, Settings → Backup & export), and — the bug this fixes —
 **every inbound path merges by resume id** (`POST /api/backup/import`), where
 dropping the sync file on the picker used to run each resume through
 `createResume`, mint a new id, and duplicate the whole list back onto the first
@@ -790,12 +790,12 @@ machine. The legacy combined file is still read, then retired once superseded.
 authenticates a person and scopes what they see. The plan that carried the
 design is deleted (it shipped); the invariants are CLAUDE.md §16.
 
-- **Identity** — `server/accounts.ts` (users, sessions, grants, recovery codes),
-  `server/passwords.ts` (scrypt from `node:crypto`, no dependency and no native
+- **Identity** — `server/auth/accounts.ts` (users, sessions, grants, recovery codes),
+  `server/auth/passwords.ts` (scrypt from `node:crypto`, no dependency and no native
   addon). Login takes a username OR an email. Sessions never expire on a timer;
   they end on logout, a password change, or disable. The cookie carries an
   opaque id and the table stores its SHA-256.
-- **Authorization** — `server/access.ts` is the ONE place the rule lives, and
+- **Authorization** — `server/auth/access.ts` is the ONE place the rule lives, and
   every `ResumeDb` method takes a required `Viewer` so an unscoped call site is
   a type error. Private by default; sharing grants READ only; the owner sees
   everything. A row that exists but is not visible answers as not-found, never
@@ -803,10 +803,10 @@ design is deleted (it shipped); the invariants are CLAUDE.md §16.
 - **Four ways back in, one redemption** — an owner-issued link, a recovery code,
   `npm run recover` on the machine, and an optional reset email all mint a grant
   and end at one route.
-- **Email** (`server/mail.ts`) is optional and off by default: sendmail via
+- **Email** (`server/platform/mail.ts`) is optional and off by default: sendmail via
   argv-only `execFile`, or a hand-rolled SMTP client over `node:net`/`node:tls`.
   No CV content is ever sent. Addresses are rejected, never sanitised.
-- **CSRF** (`server/csrf.ts`) double-submit, because `SameSite` and
+- **CSRF** (`server/auth/csrf.ts`) double-submit, because `SameSite` and
   `Sec-Fetch-Site` are both signals the browser volunteers.
 - **The desktop build never asks anyone to log in**, and gained an identity
   anyway (Settings: username, display name, email) so a resume moving to a
@@ -828,13 +828,13 @@ deny-list.
 about the render paths.** The four targets used to disagree with each other in
 both directions, and both halves are now enforced by a suite:
 
-- **Content.** `lib/sectionCatalog.ts` carried a different set of FIELDS per
+- **Content.** `lib/views/sectionCatalog.ts` carried a different set of FIELDS per
   target — the Word and PDF files printed a project's team size, allocation and
   highlights while the HTML preview printed none of them, and the ATS text
   shipped less than either. Eight more fields were editable and reached no
   export at all. The rule is now: **content is identical in the preview, the
   PDF, the Word file and the ATS text, and anything optional is chosen per VIEW,
-  not per target** — `lib/sectionExtras.ts` declares the switchable groups per
+  not per target** — `lib/views/sectionExtras.ts` declares the switchable groups per
   section, `SectionStyle.extras` stores which are on, and **every group defaults
   OFF** (including the ones DOCX/PDF used to ship unconditionally, so an
   existing view renders less until it opts in — the point being that an export's
@@ -845,8 +845,8 @@ both directions, and both halves are now enforced by a suite:
   tags, item dividers, summary layout, full-item layout, aligned summary
   columns, section icons, and Word's line height), and two of the four
   full-item layouts rendered identically in the PDF and Word. So the description
-  of a visual effect now lives in ONE module — `lib/itemLayout.ts` (slot order),
-  `viewStyle.dividerSpec`, `viewStyle.tagChipHex`, `lib/sectionIcon.ts` — and
+  of a visual effect now lives in ONE module — `lib/views/itemLayout.ts` (slot order),
+  `viewStyle.dividerSpec`, `viewStyle.tagChipHex`, `lib/export/sectionIcon.ts` — and
   the adapters render it, rather than each holding an opinion.
   `tests/exportVisualParity.test.ts` flips each control and asserts the EXACT
   set of targets whose output moved, so a purely visual choice leaking into the
@@ -858,7 +858,7 @@ both directions, and both halves are now enforced by a suite:
 shapes were live: a function body interpolated into an exported date, and a
 crafted view crashing the exporter). A **local name for the desktop build**
 (`resumestudio.localhost`, no setup; `resumestudio.local` behind one elevated
-hosts-file write — `server/localHost.ts`) and **port 80 before 1923**. **Intel
+hosts-file write — `server/platform/localHost.ts`) and **port 80 before 1923**. **Intel
 macOS release assets**, without which the updater failed closed on every Intel
 Mac. A **completeness gate on the architecture map** (`npm run check:arch`) —
 CLAUDE.md §3 calls itself one line per file, and it was short by 48 of ~100 lib
@@ -876,8 +876,8 @@ within Vite 5 are gone; `npm audit` is clean). **ESLint** added as a CI gate
 (`npm run lint`) — deliberately not a style guide: every custom rule encodes an
 invariant from CLAUDE.md, including the lucide-namespace-import ban, the
 lazy-exporter rule, no `process.env` in client code, no `transition: all`, and
-`lib/exportStrings` being unreachable from `src/components/**`. The `uuid`
-package was dropped for `crypto.randomUUID` (`lib/uuid.ts`).
+`lib/export/exportStrings` being unreachable from `src/components/**`. The `uuid`
+package was dropped for `crypto.randomUUID` (`lib/core/uuid.ts`).
 
 **Quality gates (July 2026, 1.0 prep).** The pipeline is now: **lint →
 typecheck → test → build → bundle budget**, plus parallel **coverage

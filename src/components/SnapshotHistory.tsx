@@ -3,11 +3,11 @@ import { History, RotateCcw, X, Loader2, ChevronRight, ChevronDown } from 'lucid
 import { useDialog } from './ui/useDialog'
 import { confirmDialog } from './ui/ConfirmDialog'
 import { useStore } from '../store/useStore'
-import { api, type SnapshotMeta, UnauthorizedError } from '../lib/api'
-import { fmtRelativeTime } from '../lib/locales'
-import { reattachImages } from '../lib/snapshotImages'
-import { migrateStore } from '../lib/migrate'
-import { describeSnapshotChanges, type SnapshotChange } from '../lib/snapshotDiff'
+import { api, type SnapshotMeta, UnauthorizedError } from '../lib/sync/api'
+import { fmtRelativeTime } from '../lib/core/locales'
+import { reattachImages } from '../lib/sync/snapshotImages'
+import { migrateStore } from '../lib/core/migrate'
+import { describeSnapshotChanges, type SnapshotChange } from '../lib/sync/snapshotDiff'
 import type { ResumeStore } from '../../shared/types'
 
 /** Lazily-computed diff state for one expanded history row. */
@@ -108,7 +108,7 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
     setError(null)
     try {
       const data = await api.getSnapshot(resumeId, snap.id)
-      // Snapshots are stored image-free (see server/db.ts) — carry the current
+      // Snapshots are stored image-free (see server/persistence/db.ts) — carry the current
       // images over so restoring content never silently deletes the photo/logo.
       // Old snapshots may predate a shape migration, so bring them current too:
       // replaceData itself never migrates (in-app data is current by

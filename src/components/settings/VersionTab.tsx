@@ -7,7 +7,7 @@
  * app, and the web-host package where it may (a host that restarts it, a folder
  * it can write — `upd.unavailableReason` says which condition failed). The
  * web-host package also offers the automatic install and going back to the
- * version before (CLAUDE.md §14, server/webhostUpdate.ts).
+ * version before (CLAUDE.md §14, server/webhost/webhostUpdate.ts).
  *
  * ASKING is offered everywhere, and the difference matters: without
  * `/api/update/check-only` an owner whose server cannot update itself has no

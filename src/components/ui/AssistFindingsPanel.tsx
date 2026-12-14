@@ -1,5 +1,5 @@
 /**
- * Renders a list of advisory findings (lib/assistFindings.ts) as a work list.
+ * Renders a list of advisory findings (lib/ai/advanced/assistFindings.ts) as a work list.
  *
  * Shared by the whole-CV review, the cross-language meaning check and the
  * per-section "what's missing" pass — they differ in what they ask the model,
@@ -13,8 +13,8 @@
  */
 
 import { AlertTriangle, Info, CircleAlert, HelpCircle, ArrowRight, CheckCircle2, Check } from 'lucide-react'
-import type { Finding, FindingsResult } from '../../lib/assistFindings'
-import { sectionLabel } from '../../lib/sections'
+import type { Finding, FindingsResult } from '../../lib/ai/advanced/assistFindings'
+import { sectionLabel } from '../../lib/core/sections'
 import { useStore } from '../../store/useStore'
 import { unresolved, type AdvisorRun } from '../../store/useAdvisors'
 import { CollapsibleSection } from './CollapsibleSection'

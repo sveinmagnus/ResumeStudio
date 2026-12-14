@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import type { YearMonth } from '../../../shared/types'
 import { useStore } from '../../store/useStore'
-import { datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../../lib/localeDate'
+import { datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../../lib/core/localeDate'
 
 // ─── Plain text field (not localized) ─────────────────────────────────────────
 

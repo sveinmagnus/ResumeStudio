@@ -1,5 +1,5 @@
 /**
- * Renders proposed rewrites (lib/assistProposals.ts) as a tick-list of
+ * Renders proposed rewrites (lib/ai/advanced/assistProposals.ts) as a tick-list of
  * before/after pairs, and applies the accepted ones as ONE undo step.
  *
  * Everything starts UNTICKED. Pre-ticking would be the natural convenience and
@@ -11,9 +11,9 @@
 
 import { useMemo, useState } from 'react'
 import { Check, CheckCheck, Square, X } from 'lucide-react'
-import type { ProposalsResult } from '../../lib/assistProposals'
-import { applyProposals } from '../../lib/assistProposals'
-import { sectionLabel } from '../../lib/sections'
+import type { ProposalsResult } from '../../lib/ai/advanced/assistProposals'
+import { applyProposals } from '../../lib/ai/advanced/assistProposals'
+import { sectionLabel } from '../../lib/core/sections'
 import { useStore } from '../../store/useStore'
 import { unresolved, type AdvisorRun } from '../../store/useAdvisors'
 import { CollapsibleSection } from './CollapsibleSection'

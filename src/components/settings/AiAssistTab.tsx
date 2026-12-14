@@ -8,7 +8,7 @@ import { useId, useState } from 'react'
 import { Loader2, Check, AlertCircle, Server, Box, Power, Sparkles, Gauge } from 'lucide-react'
 import { useSettingsForm, type LlmUiProvider } from './context'
 import { ModelField } from './ModelField'
-import { getBulkPacing, setBulkPacing, BULK_PACING_CHOICES, type BulkPacing } from '../../lib/appPrefs'
+import { getBulkPacing, setBulkPacing, BULK_PACING_CHOICES, type BulkPacing } from '../../lib/core/appPrefs'
 
 /**
  * The pause between requests in a bulk run. Saved at once, in this browser:

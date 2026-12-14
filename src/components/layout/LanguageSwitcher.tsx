@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { LOCALE_LABELS } from '../../lib/locales'
+import { LOCALE_LABELS } from '../../lib/core/locales'
 import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from 'lucide-react'
 
 /**

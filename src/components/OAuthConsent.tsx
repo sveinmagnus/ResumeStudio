@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bot, Loader2, AlertCircle } from 'lucide-react'
-import { agentApi, type AgentTier, type ConsentInfo } from '../lib/agentApi'
-import { UnauthorizedError } from '../lib/api'
+import { agentApi, type AgentTier, type ConsentInfo } from '../lib/agents/agentApi'
+import { UnauthorizedError } from '../lib/sync/api'
 
 /**
  * `/oauth/authorize` — an MCP client asking the signed-in person to let it in.

@@ -28,15 +28,15 @@ import path from 'path'
 import { createApp } from '../app.js'
 import {
   getDefaultDb, closeDefaultDb, isCorruptDbError, describeCorruptDb, SYSTEM_VIEWER,
-} from '../db.js'
-import { resolvePaths } from '../config.js'
-import { loadOrInitSettings } from '../settings.js'
-import { scanBackupDir } from '../backupFiles.js'
-import { applyTombstoneRules } from '../backupWatcher.js'
-import { initBackupRuntime, reconfigureBackup, flushBackup, stopBackup } from '../backupRuntime.js'
-import { startTranslate } from '../translateDocker.js'
+} from '../persistence/db.js'
+import { resolvePaths } from '../platform/config.js'
+import { loadOrInitSettings } from '../platform/settings.js'
+import { scanBackupDir } from '../sync/backupFiles.js'
+import { applyTombstoneRules } from '../sync/backupWatcher.js'
+import { initBackupRuntime, reconfigureBackup, flushBackup, stopBackup } from '../sync/backupRuntime.js'
+import { startTranslate } from '../ai/translateDocker.js'
 import { findFreePort } from './freePort.js'
-import { resolvesToLoopback } from '../localHost.js'
+import { resolvesToLoopback } from '../platform/localHost.js'
 import { openBrowser } from './openBrowser.js'
 import {
   initDesktopIntegration, reconcileDesktopIntegration, BACKGROUND_ENV,

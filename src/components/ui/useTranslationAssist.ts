@@ -17,9 +17,9 @@
  * (primary→secondary or secondary→primary) without cross-talk.
  */
 import { useRef, useState } from 'react'
-import { api } from '../../lib/api'
-import { glossaryFor } from '../../lib/glossary'
-import { richTranslationUnits, richToPlain } from '../../lib/richText'
+import { api } from '../../lib/sync/api'
+import { glossaryFor } from '../../lib/ai/glossary'
+import { richTranslationUnits, richToPlain } from '../../lib/core/richText'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../../shared/types'
 

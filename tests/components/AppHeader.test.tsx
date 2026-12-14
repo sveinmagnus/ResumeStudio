@@ -8,8 +8,8 @@ import { AppHeader } from '../../src/components/AppHeader'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResumeMeta } from '../fixtures'
-import { SECTIONS } from '../../src/lib/sections'
-import { api } from '../../src/lib/api'
+import { SECTIONS } from '../../src/lib/core/sections'
+import { api } from '../../src/lib/sync/api'
 
 const projectsSection = SECTIONS.find((s) => s.key === 'projects')
 

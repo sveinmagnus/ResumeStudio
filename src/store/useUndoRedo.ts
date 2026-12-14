@@ -4,7 +4,7 @@
  * We subscribe to the store's `mutationCount`. Each increment is a user
  * mutation — we hand the PRE-mutation `data` to an `UndoHistory` and debounce
  * 500 ms, so a burst of edits (e.g. typing a sentence) collapses into one
- * undo step that reverts the whole burst. See `lib/undoHistory.ts` for the
+ * undo step that reverts the whole burst. See `lib/core/undoHistory.ts` for the
  * burst-capture rule and its unit tests.
  *
  * Undo / redo apply a snapshot via the store's `replaceData` action, which
@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './useStore'
-import { UndoHistory } from '../lib/undoHistory'
+import { UndoHistory } from '../lib/core/undoHistory'
 import type { ResumeStore } from '../../shared/types'
 
 const DEBOUNCE_MS = 500

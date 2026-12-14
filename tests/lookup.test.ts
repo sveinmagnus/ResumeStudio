@@ -14,14 +14,14 @@
  */
 import { describe, it, expect } from 'vitest'
 import { lookup } from '../shared/lookup'
-import { presentLabel, fmtDate, localeName } from '../src/lib/locales'
-import { fmtYears } from '../src/lib/exportStrings'
-import { dividerSpec, deriveTokens, bulletGlyph, DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
-import { slotsFor } from '../src/lib/itemLayout'
-import { sectionIconSvg } from '../src/lib/sectionIcon'
-import { renderKeyFor } from '../src/lib/viewSectionPlan'
-import { extrasFor } from '../src/lib/sectionExtras'
-import { availableSortModes } from '../src/lib/sectionSort'
+import { presentLabel, fmtDate, localeName } from '../src/lib/core/locales'
+import { fmtYears } from '../src/lib/export/exportStrings'
+import { dividerSpec, deriveTokens, bulletGlyph, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
+import { slotsFor } from '../src/lib/views/itemLayout'
+import { sectionIconSvg } from '../src/lib/export/sectionIcon'
+import { renderKeyFor } from '../src/lib/views/viewSectionPlan'
+import { extrasFor } from '../src/lib/views/sectionExtras'
+import { availableSortModes } from '../src/lib/editor/sectionSort'
 import type { ViewStyle } from '../shared/types'
 
 /** The inherited names a crafted import can name for free. */

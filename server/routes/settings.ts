@@ -14,19 +14,19 @@ import {
   type AppSettings,
   isDesktop, saveSettings, toView, currentSettings, settingsToTranslateConfig,
   settingsToLlmConfig, validateSettingsPatch, DOCKER_OLLAMA_URL,
-} from '../settings.js'
-import { isTranslationConfigured, translate, TranslateError } from '../translate.js'
-import { startTranslate, stopTranslate, translateReachable, dockerAvailable, DOCKER_TRANSLATE_URL } from '../translateDocker.js'
-import { isLlmConfigured, LlmError } from '../llm.js'
-import { summarize } from '../summarize.js'
-import { startOllama, stopOllama, ollamaReachable, dockerAvailable as ollamaDockerAvailable } from '../ollamaDocker.js'
-import { listProviderModels } from '../llmModels.js'
-import { reconfigureBackup } from '../backupRuntime.js'
-import { listFolders, FolderError } from '../folders.js'
+} from '../platform/settings.js'
+import { isTranslationConfigured, translate, TranslateError } from '../ai/translate.js'
+import { startTranslate, stopTranslate, translateReachable, dockerAvailable, DOCKER_TRANSLATE_URL } from '../ai/translateDocker.js'
+import { isLlmConfigured, LlmError } from '../ai/llm.js'
+import { summarize } from '../ai/summarize.js'
+import { startOllama, stopOllama, ollamaReachable, dockerAvailable as ollamaDockerAvailable } from '../ai/ollamaDocker.js'
+import { listProviderModels } from '../ai/llmModels.js'
+import { reconfigureBackup } from '../sync/backupRuntime.js'
+import { listFolders, FolderError } from '../sync/folders.js'
 import {
   hostnameStatus, installHostname, uninstallHostname, isValidLocalHostname,
-} from '../localHost.js'
-import { viewerOf, requireOwner } from '../auth.js'
+} from '../platform/localHost.js'
+import { viewerOf, requireOwner } from '../auth/auth.js'
 import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
 
 const router = Router()
@@ -78,7 +78,7 @@ router.put('/', (req: Request, res: Response): void => {
       return
     }
   }
-  // Validation is driven by the field table in server/settings.ts — see
+  // Validation is driven by the field table in server/platform/settings.ts — see
   // validateSettingsPatch. Keeping it there rather than inline here is the
   // point: this route's own copy of the provider list is what made the `llm`
   // translate provider unusable (offered by the UI, 400'd here).
@@ -185,7 +185,7 @@ router.post('/folders', (req: Request, res: Response): void => {
  * VPS, which is served on a real domain anyway.
  *
  * The hostname is validated here (`.local` / `.localhost` only) before it goes
- * anywhere near the file — see server/localHost.ts for why the suffixes are
+ * anywhere near the file — see server/platform/localHost.ts for why the suffixes are
  * constrained.
  */
 /**

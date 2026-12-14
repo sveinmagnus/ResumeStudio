@@ -3,11 +3,11 @@
  * presets, the user's own text, and that the choice reaches every export.
  */
 import { describe, it, expect } from 'vitest'
-import { teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/exportStrings'
-import { normalizeTeamFormat, normalizeOngoingLabel, resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
-import { fmtRange, LOCALE_LABELS } from '../src/lib/locales'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText } from '../src/lib/viewText'
+import { teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/export/exportStrings'
+import { normalizeTeamFormat, normalizeOngoingLabel, resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
+import { fmtRange, LOCALE_LABELS } from '../src/lib/core/locales'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText } from '../src/lib/export/viewText'
 import { emptyStore, makeResume, makeProject, makeView } from './fixtures'
 import type { ResumeView } from '../shared/types'
 

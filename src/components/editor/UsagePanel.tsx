@@ -12,7 +12,7 @@
 import { Briefcase, FolderKanban, Users } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { resolve, fmtRange } from '../../lib/locales'
+import { resolve, fmtRange } from '../../lib/core/locales'
 import type { Project, WorkExperience, Position, YearMonth, LocalizedString } from '../../../shared/types'
 
 /** One navigable group of usage rows. */

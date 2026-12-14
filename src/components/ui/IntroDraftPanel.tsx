@@ -1,6 +1,6 @@
 /**
  * D2 — draft a Resume View's introduction for a stated audience
- * (lib/introDraft.ts).
+ * (lib/ai/advanced/introDraft.ts).
  *
  * Sits under the introduction field, and writes into the PRIMARY locale column
  * only. The model was shown one language and read one language; filling the
@@ -18,7 +18,7 @@ import { useStore } from '../../store/useStore'
 import { AssistRun } from './AssistRun'
 import { useAdvisorRun } from '../../store/useAdvisorRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
-import { buildIntroPrompt, tidyIntro, type IntroFocus } from '../../lib/introDraft'
+import { buildIntroPrompt, tidyIntro, type IntroFocus } from '../../lib/ai/advanced/introDraft'
 import type { LocalizedString, ResumeView } from '../../../shared/types'
 
 interface Props {

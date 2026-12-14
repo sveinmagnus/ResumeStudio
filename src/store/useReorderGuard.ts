@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useStore } from './useStore'
-import { SORT_LABELS } from '../lib/sectionSort'
+import { SORT_LABELS } from '../lib/editor/sectionSort'
 import { confirmDialog } from '../components/ui/ConfirmDialog'
 import type { SectionKey } from '../../shared/types'
 

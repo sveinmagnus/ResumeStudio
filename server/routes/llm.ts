@@ -1,8 +1,8 @@
 import { Router, type Request, type Response } from 'express'
 import {
   ADVANCED_TIMEOUT_MS, chatComplete, isHighEndConfigured, llmInfo, LlmError, resolveConfig,
-} from '../llm.js'
-import { listProviderModels } from '../llmModels.js'
+} from '../ai/llm.js'
+import { listProviderModels } from '../ai/llmModels.js'
 
 /**
  * The LLM backend: what's configured, what models it offers, and a single

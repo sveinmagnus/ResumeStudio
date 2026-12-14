@@ -5,7 +5,7 @@
  * lines onto page three before Education's forced break.
  */
 import { describe, it, expect } from 'vitest'
-import { fitPdfLayout, buildPdfDocDefinition } from '../src/lib/pdfExporter'
+import { fitPdfLayout, buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { emptyStore, makeResume, makeProject, makeEducation, makeView } from './fixtures'
 import type { ResumeStore, ResumeView } from '../shared/types'
 

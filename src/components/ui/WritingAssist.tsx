@@ -31,15 +31,15 @@ import { useMemo } from 'react'
 import { Check, X, HelpCircle, AlertTriangle } from 'lucide-react'
 import { AssistRun } from './AssistRun'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
-import { ASSIST_MAX_TOKENS } from '../../lib/llmAssist'
+import { ASSIST_MAX_TOKENS } from '../../lib/ai/llmAssist'
 import { fieldScope } from '../../store/useAdvisors'
 import {
   buildCoachPrompt, buildDraftPrompt, validateCoachResponse,
   hasCoachableSource, hasDraftableFacts, isUnchangedRewrite,
-} from '../../lib/writingCoach'
-import { itemFacts } from '../../lib/cvDigest'
-import { sectionLabel } from '../../lib/sections'
-import { richToPlain, hasRichFormatting, plainToRichHtml } from '../../lib/richText'
+} from '../../lib/ai/writingCoach'
+import { itemFacts } from '../../lib/ai/advanced/cvDigest'
+import { sectionLabel } from '../../lib/core/sections'
+import { richToPlain, hasRichFormatting, plainToRichHtml } from '../../lib/core/richText'
 import type { LocalizedString } from '../../../shared/types'
 
 interface Props {

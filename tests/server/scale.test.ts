@@ -5,14 +5,14 @@
  * the browser. This measures what it costs the SERVER to keep — specifically
  * the one design decision that stops snapshot history from multiplying a
  * profile photo by fifty: `stripSnapshotImages`, which is private to
- * `server/db.ts` and therefore only observable through a real save.
+ * `server/persistence/db.ts` and therefore only observable through a real save.
  *
  * That privacy is the point. Asserting it against a re-implementation in the
  * test would prove the copy agrees with the copy; asserting it through
  * `saveResume` + `storageStats` proves the shipped path does it.
  */
 import { describe, it, expect } from 'vitest'
-import { createResumeDb, SYSTEM_VIEWER } from '../../server/db'
+import { createResumeDb, SYSTEM_VIEWER } from '../../server/persistence/db'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
 // measured before. Scoping has its own suite — tests/server/scoping.test.ts.

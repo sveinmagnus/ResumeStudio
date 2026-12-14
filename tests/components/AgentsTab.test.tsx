@@ -7,9 +7,9 @@ import userEvent from '@testing-library/user-event'
 import { AgentsTab } from '../../src/components/settings/AgentsTab'
 import { OAuthConsent } from '../../src/components/OAuthConsent'
 import { SettingsFormProvider, type SettingsForm } from '../../src/components/settings/context'
-import { agentApi, type AgentToken } from '../../src/lib/agentApi'
-import { api, UnauthorizedError } from '../../src/lib/api'
-import { parseRoute, pathFor } from '../../src/lib/router'
+import { agentApi, type AgentToken } from '../../src/lib/agents/agentApi'
+import { api, UnauthorizedError } from '../../src/lib/sync/api'
+import { parseRoute, pathFor } from '../../src/lib/core/router'
 
 function form(managed = true): SettingsForm {
   return { status: { managed, settings: {}, translate: { configured: false }, llm: { configured: false } } } as unknown as SettingsForm

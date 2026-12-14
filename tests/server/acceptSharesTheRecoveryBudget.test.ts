@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import type { AccountsStore } from '../../server/accounts'
+import type { AccountsStore } from '../../server/auth/accounts'
 
 /**
  * Accepting an invitation is throttled against GUESSING, not against arriving.
@@ -28,7 +28,7 @@ beforeAll(async () => {
   process.env.RESUME_RECOVERY_RATE_LIMIT_MAX = '3'
   delete process.env.RESUME_API_TOKEN
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   app = createApp()
   accounts = getDefaultDb().accounts
 })

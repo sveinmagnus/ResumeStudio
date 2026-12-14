@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react'
-import { Link } from '../../lib/router'
+import { Link } from '../../lib/core/router'
 import { useId, type ReactNode } from 'react'
 
 interface AccountFieldProps {

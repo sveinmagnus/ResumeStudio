@@ -11,9 +11,9 @@ import userEvent from '@testing-library/user-event'
 import { DebriefModal } from '../../src/components/editor/DebriefModal'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import { resetLlmAvailability } from '../../src/lib/llmClient'
-import { api, ASSIST_OFF } from '../../src/lib/api'
-import { DEBRIEF_SCHEMA } from '../../src/lib/debrief'
+import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
+import { api, ASSIST_OFF } from '../../src/lib/sync/api'
+import { DEBRIEF_SCHEMA } from '../../src/lib/ai/debrief'
 import { emptyStore, makeResume, makeProject, makeSkill } from '../fixtures'
 
 function seed() {

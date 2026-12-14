@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The shared item category (`lib/courseCategories.ts`) is EDITOR-ONLY: it
+ * The shared item category (`lib/editor/courseCategories.ts`) is EDITOR-ONLY: it
  * organizes the editor and drives view selection, and it must never be printed.
  *
  * Why this needs its own suite. The field is carried by four sections now
@@ -19,12 +19,12 @@
  * the editor label, across every adapter that renders these sections.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText, buildViewMarkdown } from '../src/lib/viewText'
-import { buildPdfDocDefinition } from '../src/lib/pdfExporter'
-import { exportDocx } from '../src/lib/exporter'
-import { buildJsonResume } from '../src/lib/exporterJsonResume'
-import { exportEuropassXml } from '../src/lib/exporterEuropass'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
+import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
+import { exportDocx } from '../src/lib/export/exporter'
+import { buildJsonResume } from '../src/lib/export/exporterJsonResume'
+import { exportEuropassXml } from '../src/lib/export/exporterEuropass'
 import { unzipSync, strFromU8 } from 'fflate'
 import {
   emptyStore, makeResume, makeView, makeCourse, makeCertification,

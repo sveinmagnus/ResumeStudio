@@ -1,5 +1,5 @@
 /**
- * C4 — registry hygiene review (lib/registryHygiene.ts).
+ * C4 — registry hygiene review (lib/ai/advanced/registryHygiene.ts).
  *
  * The safety requirements drive the whole layout:
  *
@@ -28,7 +28,7 @@ import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
   applyHygiene, buildHygienePrompt, hasRegistryContent, hygieneImpact, validateHygiene,
   type HygieneResult,
-} from '../../lib/registryHygiene'
+} from '../../lib/ai/advanced/registryHygiene'
 
 export function RegistryHygienePanel() {
   const data = useStore((s) => s.data)

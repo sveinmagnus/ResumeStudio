@@ -1,7 +1,7 @@
 import { useStore } from './useStore'
 import { useStableExpanded } from './useStableExpanded'
-import { sortItems } from '../lib/sectionSort'
-import { itemsMatchingTypeFilter, type SelectableItem } from '../lib/viewItemSelect'
+import { sortItems } from '../lib/editor/sectionSort'
+import { itemsMatchingTypeFilter, type SelectableItem } from '../lib/views/viewItemSelect'
 import type { ResumeStore, SectionKey } from '../../shared/types'
 
 type ArraySection = SectionKey

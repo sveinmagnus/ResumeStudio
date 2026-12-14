@@ -16,9 +16,9 @@
 
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { Gauge, ClipboardCopy } from 'lucide-react'
-import { assistStatusSnapshot, subscribeAssistStatus } from '../../lib/llmClient'
-import { supportsAdvanced } from '../../lib/llmAssist'
-import type { AssistStatus } from '../../lib/api'
+import { assistStatusSnapshot, subscribeAssistStatus } from '../../lib/ai/llmClient'
+import { supportsAdvanced } from '../../lib/ai/llmAssist'
+import type { AssistStatus } from '../../lib/sync/api'
 
 /**
  * The live backend status. Subscribed rather than fetched-once, so saving a

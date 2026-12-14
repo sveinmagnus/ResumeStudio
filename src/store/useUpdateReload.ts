@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
-import { listDirty } from '../lib/localCache'
+import { api } from '../lib/sync/api'
+import { listDirty } from '../lib/sync/localCache'
 import {
   INITIAL_WATCH, NO_OUTAGE, nextWatchStep, stalledReleaseUrl, trackOutage, UPDATE_RELOAD_KEY,
   type Outage, type WatchState,
-} from '../lib/updateReload'
+} from '../lib/core/updateReload'
 
 /**
  * Keeps this tab on the running build of the desktop app: through an update's
  * restart it keeps asking, and once the new version answers it reloads. See
- * `lib/updateReload.ts`. Stops after the first answer on a build that cannot
+ * `lib/core/updateReload.ts`. Stops after the first answer on a build that cannot
  * update itself (hosted, dev).
  *
  * Returns the release page to offer when the app has not come back from an

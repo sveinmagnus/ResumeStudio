@@ -23,7 +23,7 @@ import { useStore } from './useStore'
 import {
   selectRun, useAdvisors, type AdvisorId, type AdvisorRef, type AdvisorRun,
 } from './useAdvisors'
-import { extractJson } from '../lib/llmAssist'
+import { extractJson } from '../lib/ai/llmAssist'
 
 export interface AdvisorRunView<T> {
   /** Identifies this run — hand straight to `<AssistRun advisor={…}>`. */

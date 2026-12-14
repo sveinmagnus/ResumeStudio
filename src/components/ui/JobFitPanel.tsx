@@ -1,5 +1,5 @@
 /**
- * B1 — the job fit report (lib/jobFit.ts), as a card in the CV advisors block.
+ * B1 — the job fit report (lib/ai/advanced/jobFit.ts), as a card in the CV advisors block.
  *
  * Renders a table rather than a score. The rows are ordered gaps-first within
  * essentials, so what opens is the thing that would sink the application, and
@@ -22,8 +22,8 @@ import { CollapsibleSection } from './CollapsibleSection'
 import {
   buildJobFitPrompt, fitTally, hasPosting, validateJobFit,
   type FitStatus, type JobFitResult,
-} from '../../lib/jobFit'
-import { sectionLabel } from '../../lib/sections'
+} from '../../lib/ai/advanced/jobFit'
+import { sectionLabel } from '../../lib/core/sections'
 
 const STATUS_ICON: Record<FitStatus, React.ReactNode> = {
   evidenced: <CircleCheck size={13} />,

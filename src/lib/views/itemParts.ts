@@ -1,0 +1,880 @@
+/**
+ * Item parts — what a section's item is made of, and how a view lays it out.
+ *
+ * Every exportable section declares its PARTS (`SECTION_PARTS`): the facts an
+ * item can show. A view stores, per section and per mode, an ordered list of
+ * those parts, each shown or hidden and bold or not, split by a FOLD:
+ *
+ *   full      — above the fold is the heading row; below it the details line
+ *               (the remaining inline parts, in order) and then the blocks.
+ *   summary   — above the fold is the one-line summary; below it line two.
+ *   tabulated — every shown inline part is a column, in order.
+ *
+ * This replaced a dozen separate controls that each described a slice of the
+ * same thing (slot order, bold slots, optional-field groups, hide dates,
+ * short-description placement, title/date placement). A section nobody has
+ * edited has no stored list: its list is DERIVED from those older settings
+ * (`defaultFullParts` / `defaultSummaryParts`), so every view saved before
+ * renders exactly as it did. The first edit stores the whole list.
+ *
+ * A stored list is untrusted (it arrives in imported views): `normalizeParts`
+ * keeps only the section's own keys, each once, and appends any part the list
+ * does not mention with its default setting.
+ *
+ * The builders (`buildFull`, `buildSummary`) turn a descriptor's part VALUES
+ * plus a resolved list into the ItemView / SummaryView every adapter already
+ * renders. Pure module — no React, no DOM, no markup.
+ */
+
+import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../../shared/types'
+import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart } from './sectionCatalog'
+import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
+import { lookup } from '../../../shared/lookup'
+
+// ─── Part declarations ──────────────────────────────────────────────────────
+
+/**
+ * `inline` parts are short facts that share a line; the rest are BLOCKS that
+ * take lines of their own, and can never sit above the fold.
+ */
+export type PartKind = 'inline' | 'lead' | 'body' | 'points' | 'tags' | 'links' | 'lines'
+export type BlockKind = Exclude<PartKind, 'inline'>
+
+export interface PartDef {
+  key: string
+  /** Editor-facing name (English-only UI chrome). */
+  label: string
+  kind: PartKind
+  /** The summary slot this part filled before parts existed — drives the
+   *  derived summary order and the legacy bold/hidden slot settings. */
+  slot?: SummarySlot
+  /** Optional-field group that gated it (lib/views/sectionExtras) — off by default. */
+  group?: string
+  /** In the full heading row by default. */
+  head?: boolean
+  /** Hidden in full mode by default even without a group. */
+  fullOff?: boolean
+  /** Offered in summary mode (slot parts and the short description are). */
+  summary?: boolean
+  /** Joined to the previous shown inline part with this text instead of a
+   *  separator ("Jan 2024 (expires Jan 2027)"). */
+  glue?: string
+  /** As `glue`, in summary mode only. */
+  summaryGlue?: string
+  /** The only part `glue` attaches to; next to anything else it stands alone. */
+  glueTo?: string
+  /** The style field this part's row edits (shown as an option on the row). */
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
+}
+
+/** The heading anchor: which parts can stand in for an empty first one, and
+ *  the placeholder when none has a value. */
+export interface Anchor { chain: string[]; placeholder?: string }
+
+export interface SectionParts {
+  parts: PartDef[]
+  /** Full-mode render shape. */
+  shape?: 'default' | 'quote' | 'inline'
+  fullAnchor?: Anchor
+  summaryAnchor?: Anchor
+  /** Summary title separator: ' — ' (default) or ': ' (skill showcase). */
+  sep?: '—' | ':'
+}
+
+const short = (summary = true): PartDef =>
+  ({ key: 'short', label: 'Short description', kind: 'lead', summary, fullOff: true })
+const dates: PartDef = { key: 'dates', label: 'Dates', kind: 'inline', slot: 'date', summary: true, option: 'date_format' }
+const date: PartDef = { key: 'date', label: 'Date', kind: 'inline', slot: 'date', summary: true, option: 'date_format' }
+const description = (label = 'Description'): PartDef => ({ key: 'description', label, kind: 'body' })
+
+/**
+ * The parts of every section that renders items, keyed by RENDER key (a
+ * synthetic section such as promoted_projects uses the section it renders as).
+ * Declaration order is the default full-mode order: heading parts, then the
+ * details line in the order the exports always printed it (date last), then
+ * the blocks in the order every adapter drew them.
+ */
+export const SECTION_PARTS: Record<string, SectionParts> = {
+  projects: {
+    parts: [
+      { key: 'name', label: 'Project name', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'customer', label: 'Client', kind: 'inline', slot: 'org', summary: true },
+      { key: 'roles', label: 'Roles', kind: 'inline', slot: 'role', summary: true, option: 'role_separator' },
+      { key: 'industries', label: 'Industries', kind: 'inline', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
+      { key: 'team', label: 'Team size', kind: 'inline', group: 'metrics', summary: true, option: 'team_format' },
+      { key: 'allocation', label: 'Allocation', kind: 'inline', group: 'metrics', summary: true },
+      dates,
+      { key: 'short', label: 'Lead-in (short description)', kind: 'lead', group: 'lead', summary: true },
+      description(),
+      { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights' },
+      { key: 'skills', label: 'Skills', kind: 'tags', option: 'tag_style' },
+      { key: 'link', label: 'Further-reading link', kind: 'links', group: 'links' },
+      { key: 'contact', label: 'Primary contact person', kind: 'lines', group: 'contacts' },
+      { key: 'other_contacts', label: 'Other contact persons', kind: 'lines', group: 'contacts' },
+    ],
+    fullAnchor: { chain: ['name', 'customer'], placeholder: 'Untitled project' },
+    summaryAnchor: { chain: ['name', 'roles', 'customer'], placeholder: 'Project' },
+  },
+  work_experiences: {
+    parts: [
+      { key: 'employer', label: 'Employer', kind: 'inline', head: true, slot: 'org', summary: true },
+      { key: 'title', label: 'Position title', kind: 'inline', slot: 'title', summary: true },
+      { key: 'employment_type', label: 'Employment type', kind: 'inline', group: 'employment_type', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
+      dates,
+      short(),
+      description(),
+      { key: 'company_size', label: 'Company size', kind: 'lines', group: 'company_size' },
+      { key: 'link', label: 'Company website', kind: 'links', group: 'links' },
+    ],
+    fullAnchor: { chain: ['employer'], placeholder: 'Employer' },
+    summaryAnchor: { chain: ['title', 'employer'], placeholder: 'Role' },
+  },
+  educations: {
+    parts: [
+      { key: 'school', label: 'School', kind: 'inline', head: true, slot: 'org', summary: true },
+      { key: 'degree', label: 'Degree', kind: 'inline', slot: 'title', summary: true },
+      { key: 'exchange', label: 'Study abroad', kind: 'inline', group: 'exchange', summary: true },
+      { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
+      dates,
+      short(),
+      description(),
+      { key: 'grade', label: 'Grade', kind: 'lines', group: 'grade' },
+    ],
+    fullAnchor: { chain: ['school'] },
+    summaryAnchor: { chain: ['degree', 'school'], placeholder: 'Education' },
+  },
+  courses: {
+    parts: [
+      { key: 'name', label: 'Course', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'program', label: 'Programme', kind: 'inline', slot: 'org', summary: true },
+      dates,
+      short(),
+      description(),
+    ],
+    fullAnchor: { chain: ['name'] },
+    summaryAnchor: { chain: ['name'], placeholder: 'Course' },
+  },
+  certifications: {
+    parts: [
+      { key: 'name', label: 'Certification', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'organiser', label: 'Issuer', kind: 'inline', slot: 'org', summary: true },
+      { ...date, label: 'Issued' },
+      { key: 'expiry', label: 'Expiry', kind: 'inline', group: 'expiry', glue: ' ', glueTo: 'date', summary: true },
+      short(),
+      description(),
+      { key: 'link', label: 'Credential link', kind: 'links', group: 'links' },
+    ],
+    fullAnchor: { chain: ['name'] },
+    summaryAnchor: { chain: ['name'], placeholder: 'Certification' },
+  },
+  positions: {
+    parts: [
+      { key: 'organisation', label: 'Organisation', kind: 'inline', head: true, slot: 'org', summary: true },
+      { key: 'name', label: 'Role', kind: 'inline', slot: 'title', summary: true },
+      dates,
+      short(),
+      description(),
+    ],
+    fullAnchor: { chain: ['organisation', 'name'] },
+    summaryAnchor: { chain: ['name'], placeholder: 'Role' },
+  },
+  presentations: {
+    parts: [
+      { key: 'title', label: 'Title', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'event', label: 'Event', kind: 'inline', slot: 'org', summary: true },
+      dates,
+      short(),
+      description(),
+      { key: 'link', label: 'Talk or slides link', kind: 'links', group: 'links' },
+    ],
+    fullAnchor: { chain: ['title'] },
+    summaryAnchor: { chain: ['title'], placeholder: 'Presentation' },
+  },
+  honor_awards: {
+    parts: [
+      { key: 'name', label: 'Award', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'issuer', label: 'Issuer', kind: 'inline', slot: 'org', summary: true },
+      { key: 'for_work', label: 'Awarded for', kind: 'inline', group: 'for_work', summary: true },
+      date,
+      short(),
+      description(),
+    ],
+    fullAnchor: { chain: ['name'] },
+    summaryAnchor: { chain: ['name'], placeholder: 'Award' },
+  },
+  publications: {
+    parts: [
+      { key: 'title', label: 'Title', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'publisher', label: 'Publisher', kind: 'inline', slot: 'org', summary: true },
+      { key: 'coauthors', label: 'Co-authors', kind: 'inline', summary: true },
+      date,
+      short(),
+      description('Abstract'),
+      { key: 'link', label: 'Publication link', kind: 'links', group: 'links' },
+    ],
+    fullAnchor: { chain: ['title'] },
+    summaryAnchor: { chain: ['title'], placeholder: 'Publication' },
+  },
+  references: {
+    parts: [
+      { key: 'name', label: 'Name', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'person_title', label: 'Their title', kind: 'inline', slot: 'org', summary: true },
+      { key: 'company', label: 'Company', kind: 'inline', slot: 'org', summary: true, summaryGlue: ', ', glueTo: 'person_title' },
+      { key: 'relationship', label: 'Relationship', kind: 'lines', group: 'contact' },
+      { key: 'email', label: 'Email', kind: 'lines', group: 'contact' },
+      { key: 'phone', label: 'Phone', kind: 'lines', group: 'contact' },
+      { key: 'link', label: 'LinkedIn', kind: 'links', group: 'links' },
+    ],
+    fullAnchor: { chain: ['name'] },
+    summaryAnchor: { chain: ['name'], placeholder: 'Reference' },
+  },
+  recommendations: {
+    shape: 'quote',
+    parts: [
+      { key: 'recommender', label: 'Recommender', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'title_company', label: 'Their title and company', kind: 'inline', head: true, slot: 'org', summary: true },
+      { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'org', summary: true, summaryGlue: ' ', glueTo: 'title_company' },
+      date,
+      { key: 'short', label: 'Key extract', kind: 'lead', summary: true, fullOff: true },
+      description('Testimonial'),
+      { key: 'link', label: 'Link', kind: 'links', group: 'links' },
+    ],
+    summaryAnchor: { chain: ['recommender'], placeholder: 'Recommendation' },
+  },
+  spoken_languages: {
+    shape: 'inline',
+    parts: [
+      { key: 'name', label: 'Language', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'level', label: 'Level', kind: 'inline', slot: 'role', summary: true },
+      { key: 'cefr', label: 'Europass levels', kind: 'inline', slot: 'org', summary: true },
+    ],
+    fullAnchor: { chain: ['name'], placeholder: 'Language' },
+    summaryAnchor: { chain: ['name'], placeholder: 'Language' },
+  },
+  technology_categories: {
+    sep: ':',
+    parts: [
+      { key: 'name', label: 'Category', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'skills', label: 'Skills', kind: 'tags', slot: 'org', summary: true, option: 'tag_style' },
+    ],
+    summaryAnchor: { chain: ['name'], placeholder: 'Category' },
+  },
+  key_competencies: {
+    parts: [
+      { key: 'title', label: 'Competency', kind: 'inline', head: true, slot: 'title', summary: true },
+      short(),
+      description(),
+    ],
+    summaryAnchor: { chain: ['title'], placeholder: 'Competency' },
+  },
+  key_qualifications: {
+    parts: [
+      { key: 'tagline', label: 'Tag line', kind: 'inline', head: true, fullOff: true },
+      { key: 'text', label: 'Profile text', kind: 'body' },
+      { key: 'points', label: 'Key points', kind: 'points' },
+    ],
+  },
+}
+
+/** A section's part declarations, or none (the skill matrix, registries). */
+export function sectionParts(renderKey: string): SectionParts | null {
+  return lookup<SectionParts | null>(SECTION_PARTS, renderKey, null)
+}
+
+// ─── Stored settings ────────────────────────────────────────────────────────
+
+/**
+ * One part's place in a view's list. `head` = above the fold. `tab` (summary
+ * line one only) sets a tab stop after the part: what follows starts in a
+ * column that lines up down the section. Display only — off unless set.
+ */
+export interface PartSetting {
+  key: string
+  show: boolean
+  bold?: boolean
+  head?: boolean
+  tab?: boolean
+}
+
+/** A part as a resolved list holds it: every flag decided except the optional tab. */
+export type ResolvedPart = Required<Omit<PartSetting, 'tab'>> & { tab?: boolean }
+
+/** A resolved list: every part of the section, in order, fully specified. */
+export interface PartLayout {
+  parts: Array<ResolvedPart>
+  /** Full mode: draw the details line above the heading row. */
+  detailsFirst: boolean
+}
+
+const isBlock = (d: PartDef | undefined): boolean => !!d && d.kind !== 'inline'
+
+/**
+ * Normalise a stored list against the section's parts: unknown keys and
+ * repeats dropped, missing parts appended (hidden, below the fold, so a part a
+ * newer build adds does not silently appear in a view already arranged), a
+ * block never above the fold. Returns null when nothing usable was stored —
+ * the caller then derives the default.
+ */
+export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | 'summary'): PartSetting[] | null {
+  const sp = sectionParts(renderKey)
+  if (!sp || !Array.isArray(raw)) return null
+  const defs = offered(sp, mode)
+  const byKey = new Map(defs.map((d) => [d.key, d]))
+  const seen = new Set<string>()
+  const out: PartSetting[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const key = (r as { key?: unknown }).key
+    if (typeof key !== 'string' || !byKey.has(key) || seen.has(key)) continue
+    seen.add(key)
+    const o = r as Record<string, unknown>
+    const head = o.head === true && !isBlock(byKey.get(key))
+    out.push({
+      key,
+      show: o.show !== false,
+      // A heading part is bold unless the view un-bolded it: a list stored
+      // before a heading part COULD be un-bolded carries no bold flag on its
+      // heading parts, and they rendered bold.
+      bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
+      head,
+      ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
+    })
+  }
+  if (!out.length) return null
+  for (const d of defs) if (!seen.has(d.key)) out.push({ key: d.key, show: false, bold: false, head: false })
+  return out
+}
+
+/** The parts a mode offers: summary mode offers the summary-capable ones. */
+export function offered(sp: SectionParts, mode: 'full' | 'summary'): PartDef[] {
+  return mode === 'summary' ? sp.parts.filter((d) => d.summary) : sp.parts
+}
+
+/** What the older settings said about a section, for deriving its default list. */
+export interface LegacyInputs {
+  extras?: ReadonlySet<string>
+  hideDates?: boolean
+  summaryLayout?: SummaryLayout
+  boldSlots?: ReadonlySet<string>
+  hiddenSlots?: ReadonlySet<string>
+  shortDescLine?: 'inline' | 'below' | 'off'
+  /** `date_position` resolved: title-*-* or lead-*-*, date before or after org. */
+  datePosition?: string
+  /** Profile: show the tag line. */
+  kqTagline?: boolean
+}
+
+const groupOn = (d: PartDef, legacy: LegacyInputs): boolean =>
+  !d.group || !!legacy.extras?.has(d.group)
+
+/**
+ * The full-mode list a section gets when the view has not arranged one: the
+ * declaration order with optional groups off, dates last — or first among the
+ * details when the old full-item layout put the date before the organisation.
+ */
+export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): PartLayout | null {
+  const sp = sectionParts(renderKey)
+  if (!sp) return null
+  const pos = legacy.datePosition ?? ''
+  const dateFirst = pos.endsWith('date-org')
+  const parts: Array<ResolvedPart> = sp.parts.map((d) => {
+    let show = groupOn(d, legacy) && !d.fullOff
+    if (d.slot === 'date' && legacy.hideDates) show = false
+    if (d.key === 'tagline') show = !!legacy.kqTagline
+    return { key: d.key, show, bold: !!d.head, head: !!d.head }
+  })
+  if (dateFirst) {
+    const i = parts.findIndex((p) => lookupDef(sp, p.key)?.slot === 'date')
+    const firstDetail = parts.findIndex((p) => !p.head && !isBlock(lookupDef(sp, p.key)))
+    if (i > firstDetail && firstDetail >= 0) parts.splice(firstDetail, 0, parts.splice(i, 1)[0])
+  }
+  return { parts, detailsFirst: pos.startsWith('lead') }
+}
+
+/**
+ * The summary list a section gets when the view has not arranged one: the
+ * slots in the old summary-layout order (role directly before org, as it sat
+ * when it was part of the org slot), the old bold and hidden slot choices,
+ * and the short description where the old placement put it.
+ */
+export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}): PartLayout | null {
+  const sp = sectionParts(renderKey)
+  if (!sp) return null
+  const defs = offered(sp, 'summary')
+  const bold = legacy.boldSlots ?? new Set(['title'])
+  const hidden = legacy.hiddenSlots ?? new Set<string>()
+  const head: Array<ResolvedPart> = []
+  for (const slot of slotsFor(legacy.summaryLayout)) {
+    for (const d of defs.filter((x) => x.slot === slot)) {
+      let show = groupOn(d, legacy) && !hidden.has(slot)
+      if (slot === 'date' && legacy.hideDates) show = false
+      head.push({ key: d.key, show, bold: bold.has(slot), head: true })
+    }
+  }
+  const placed = new Set(head.map((p) => p.key))
+  const below: Array<ResolvedPart> = []
+  for (const d of defs) {
+    if (placed.has(d.key)) continue
+    if (d.kind === 'lead') {
+      const line = legacy.shortDescLine ?? 'below'
+      // Inline = after the core line, on it: a lead above the fold.
+      const entry = { key: d.key, show: line !== 'off' && groupOnForSummary(d), bold: false, head: line === 'inline' }
+      if (line === 'inline') head.push(entry)
+      else below.push(entry)
+      continue
+    }
+    // Facts the summary line never carried (industries, location…) are
+    // offered, but start hidden.
+    below.push({ key: d.key, show: false, bold: false, head: false })
+  }
+  return { parts: [...head, ...below], detailsFirst: false }
+}
+
+// The short description always showed in summary mode whatever the full-mode
+// lead-in group said — the group only promoted it in FULL items.
+const groupOnForSummary = (d: PartDef): boolean => d.kind === 'lead' || !d.group
+
+function lookupDef(sp: SectionParts, key: string): PartDef | undefined {
+  return sp.parts.find((d) => d.key === key)
+}
+
+/**
+ * The list a section renders with: the stored one when the view arranged it,
+ * else the default derived from the older settings.
+ */
+export function resolveParts(
+  renderKey: string, mode: 'full' | 'summary',
+  style: SectionStyle | undefined, view: ViewStyle | undefined, legacy: LegacyInputs,
+): PartLayout | null {
+  const stored = normalizeParts(mode === 'full' ? style?.full_parts : style?.summary_parts, renderKey, mode)
+  if (stored) {
+    return {
+      parts: stored.map((p) => ({ key: p.key, show: p.show, bold: !!p.bold, head: !!p.head, ...(p.tab ? { tab: true } : {}) })),
+      detailsFirst: mode === 'full' && style?.details_first === true,
+    }
+  }
+  const derived = mode === 'summary'
+    ? defaultSummaryParts(renderKey, { ...legacy, summaryLayout: legacy.summaryLayout ?? view?.summary_layout })
+    : defaultFullParts(renderKey, legacy)
+  if (!derived) return null
+  // The view-wide role list, when the view has one, arranges every section
+  // that has not been arranged itself.
+  const roles = normalizeRoles(mode === 'full' ? view?.default_full_parts : view?.default_summary_parts, mode)
+  const fromView = roles ? partsFromRoles(renderKey, mode, roles, derived) : null
+  const out = fromView ?? derived
+  if (mode === 'summary') return out
+  // The switch can be flipped before the list is ever rearranged: the
+  // section's own choice, else the view's.
+  const first = style?.details_first ?? (roles ? view?.default_details_first : undefined)
+  return first !== undefined ? { ...out, detailsFirst: first } : out
+}
+
+// ─── Part roles: the view-wide default ──────────────────────────────────────
+//
+// Sections do not share parts — a project has a client and roles, an education
+// a school and a degree — so a view-wide default cannot list parts. It lists
+// the ROLE each part plays instead, which every section has: the title, the
+// organisation, a sub-title, the dates, other facts, and the kinds of block.
+// A section that has not been arranged takes its order, fold and bold from the
+// view's role list; its own list, once arranged, still wins.
+
+export type PartRole =
+  | 'title' | 'org' | 'role' | 'date' | 'other'
+  | 'short' | 'body' | 'points' | 'tags' | 'lines' | 'links'
+
+export interface RoleDef { role: PartRole; label: string; block: boolean; summary: boolean }
+
+/** Every role, in the order a fresh default lists them. */
+export const PART_ROLES: RoleDef[] = [
+  { role: 'title', label: 'Title (project name, degree, position, course…)', block: false, summary: true },
+  { role: 'org', label: 'Organisation (client, school, employer, issuer…)', block: false, summary: true },
+  { role: 'role', label: 'Sub-title (a project\u2019s roles, a language level)', block: false, summary: true },
+  { role: 'date', label: 'Dates', block: false, summary: true },
+  { role: 'other', label: 'Other facts (industries, country, study abroad…)', block: false, summary: true },
+  { role: 'short', label: 'Short description', block: true, summary: true },
+  { role: 'body', label: 'Description', block: true, summary: false },
+  { role: 'points', label: 'Highlights and key points', block: true, summary: false },
+  { role: 'tags', label: 'Skills', block: true, summary: false },
+  { role: 'lines', label: 'Detail lines (grade, company size, contact)', block: true, summary: false },
+  { role: 'links', label: 'Links', block: true, summary: false },
+]
+
+/** The role a part plays. */
+export function roleOf(d: PartDef): PartRole {
+  switch (d.kind) {
+    case 'lead': return 'short'
+    case 'body': return 'body'
+    case 'points': return 'points'
+    case 'tags': return 'tags'
+    case 'lines': return 'lines'
+    case 'links': return 'links'
+    default: return d.slot ?? 'other'
+  }
+}
+
+/** One role's place in a view's default list. */
+export interface RoleSetting { role: PartRole; show: boolean; bold?: boolean; head?: boolean }
+
+/** The roles a mode offers. */
+export function offeredRoles(mode: 'full' | 'summary'): RoleDef[] {
+  return mode === 'summary' ? PART_ROLES.filter((r) => r.summary) : PART_ROLES
+}
+
+/**
+ * A stored role list made safe: known roles only, each once, blocks never above
+ * the fold, missing roles appended shown and below it (a role a newer build
+ * adds should appear, since roles hold the facts every section already shows).
+ * Null when nothing usable was stored.
+ */
+export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Array<Required<RoleSetting>> | null {
+  if (!Array.isArray(raw)) return null
+  const defs = new Map(offeredRoles(mode).map((r) => [r.role as string, r]))
+  const seen = new Set<string>()
+  const out: Array<Required<RoleSetting>> = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const role = (r as { role?: unknown }).role
+    if (typeof role !== 'string' || !defs.has(role) || seen.has(role)) continue
+    seen.add(role)
+    const o = r as Record<string, unknown>
+    const head = o.head === true && !defs.get(role)!.block
+    out.push({
+      role: role as PartRole,
+      show: o.show !== false,
+      bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
+      head,
+      ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
+    })
+  }
+  if (!out.length) return null
+  for (const d of offeredRoles(mode)) {
+    if (!seen.has(d.role)) out.push({ role: d.role, show: true, bold: false, head: false })
+  }
+  return out
+}
+
+/**
+ * The view's role list as it stands before anyone arranged it: derived from
+ * the view-wide summary layout and full-item layout, the settings it replaced.
+ */
+export function defaultRoles(mode: 'full' | 'summary', view: ViewStyle | undefined): Array<Required<RoleSetting>> {
+  const roles = offeredRoles(mode)
+  if (mode === 'summary') {
+    const order = slotsFor(view?.summary_layout)
+    const head = order.map((slot) => ({ role: slot as PartRole, show: true, bold: slot === 'title', head: true }))
+    const rest = roles.filter((r) => !order.includes(r.role as SummarySlot))
+      .map((r) => ({ role: r.role, show: true, bold: false, head: false }))
+    return [...head, ...rest]
+  }
+  const pos = view?.date_position ?? ''
+  const inline: PartRole[] = pos.endsWith('date-org')
+    ? ['title', 'date', 'role', 'org', 'other']
+    : ['title', 'org', 'role', 'other', 'date']
+  return [
+    ...inline.map((role) => ({ role, show: true, bold: role === 'title', head: role === 'title' })),
+    ...roles.filter((r) => r.block).map((r) => ({ role: r.role, show: true, bold: false, head: false })),
+  ]
+}
+
+/**
+ * A section's list from the view's role list. Order, fold and bold come from
+ * the roles (parts sharing a role keep the section's own order). Visibility is
+ * the role's AND the section's: a hidden role hides it everywhere, but a role
+ * shown here never switches ON a fact the section keeps off — the optional
+ * facts (a team size, a referee's phone number) stay chosen per section.
+ */
+export function partsFromRoles(
+  renderKey: string, mode: 'full' | 'summary', roles: Array<Required<RoleSetting>>, base: PartLayout,
+): PartLayout | null {
+  const sp = sectionParts(renderKey)
+  if (!sp) return null
+  const baseShow = new Map(base.parts.map((p) => [p.key, p.show]))
+  const defs = offered(sp, mode)
+  const parts: Array<ResolvedPart> = []
+  for (const r of roles) {
+    for (const d of defs.filter((x) => roleOf(x) === r.role)) {
+      // A short description on line one of a summary trails the line; in a
+      // full item it is a block, so it stays below the fold there.
+      const head = r.head && (d.kind === 'inline' || (mode === 'summary' && d.kind === 'lead'))
+      parts.push({ key: d.key, show: r.show && (baseShow.get(d.key) ?? false), bold: r.bold, head })
+    }
+  }
+  return { parts, detailsFirst: base.detailsFirst }
+}
+
+// ─── Values ─────────────────────────────────────────────────────────────────
+
+/** A date range, kept in pieces so a grid can column its ends. */
+export interface RangeValue { range: string; start: string; end: string }
+
+/** A part's value, as a descriptor produces it. Empty = absent. */
+export type PartValue = string | string[] | ItemPoint[] | ItemLink[] | RangeValue
+
+export type PartValues = Record<string, PartValue | undefined>
+
+const isRange = (v: PartValue | undefined): v is RangeValue =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && 'range' in v
+
+/** A value as one line of text ('' when absent). Lists join with ", ". */
+function textOf(v: PartValue | undefined): string {
+  if (v == null) return ''
+  if (typeof v === 'string') return v
+  if (isRange(v)) return v.range
+  return (v as unknown[])
+    .map((x) => (typeof x === 'string' ? x : ''))
+    .filter(Boolean).join(', ')
+}
+
+const hasValue = (v: PartValue | undefined): boolean =>
+  isRange(v) ? !!v.range : Array.isArray(v) ? v.length > 0 : !!v
+
+// ─── Building the views ─────────────────────────────────────────────────────
+
+/**
+ * Apply the anchor rule: when the first anchor part is SHOWN but empty, the
+ * next shown, non-empty part of the chain takes its place in the order (and
+ * leaves its own); when every one is empty, the placeholder stands in. A part
+ * the view HID is never promoted — hiding the name means no name.
+ */
+function anchored(
+  order: Array<ResolvedPart>, values: PartValues, anchor: Anchor | undefined,
+): { order: Array<ResolvedPart>; values: PartValues; anchorKey: string | null } {
+  if (!anchor?.chain.length) return { order, values, anchorKey: null }
+  const first = order.find((p) => p.key === anchor.chain[0])
+  if (!first?.show) return { order, values, anchorKey: null }
+  if (hasValue(values[first.key])) return { order, values, anchorKey: first.key }
+  for (const k of anchor.chain.slice(1)) {
+    const cand = order.find((p) => p.key === k)
+    if (!cand?.show || !hasValue(values[k])) continue
+    // The stand-in takes the anchor's place, its bold and its side of the fold.
+    const moved = order.filter((p) => p.key !== k)
+      .map((p) => (p.key === first.key ? { ...p, key: k } : p))
+    return { order: moved, values, anchorKey: k }
+  }
+  if (anchor.placeholder) {
+    return { order, values: { ...values, [first.key]: anchor.placeholder }, anchorKey: first.key }
+  }
+  return { order, values, anchorKey: first.key }
+}
+
+interface InlineOut { key: string; text: string; bold: boolean; value: PartValue | undefined }
+
+/** Shown inline parts with a value, glue applied (merged into the part before). */
+function inlineRun(
+  sp: SectionParts, parts: Array<ResolvedPart>, values: PartValues, mode: 'full' | 'summary',
+): InlineOut[] {
+  const out: InlineOut[] = []
+  for (const p of parts) {
+    const d = lookupDef(sp, p.key)
+    if (!d || d.kind !== 'inline' && !(mode === 'summary' && d.kind === 'tags')) continue
+    if (!p.show) continue
+    const v = values[p.key]
+    const text = textOf(v)
+    if (!text && !(Array.isArray(v) && v.length)) continue
+    const glue = mode === 'summary' ? d.summaryGlue ?? d.glue : d.glue
+    const prev = out[out.length - 1]
+    if (glue != null && prev && prev.key === d.glueTo && prev.text && typeof prev.value !== 'object') {
+      prev.text = `${prev.text}${glue}${text}`
+      continue
+    }
+    out.push({ key: p.key, text, bold: p.bold, value: v })
+  }
+  return out
+}
+
+/** The layout of a full item, independent of the content descriptor. */
+export interface FullBase {
+  titleStyle?: ItemView['titleStyle']
+  spacingBefore?: number
+  tagsLabel?: string
+}
+
+/**
+ * A full item from its part values and a resolved list. The heading row is the
+ * shown parts above the fold; the details line the shown inline parts below
+ * it, in order, with the date carried in ItemView.date when it sits at either
+ * end of that line (so every adapter's date styling still applies) and inline
+ * otherwise; the blocks follow in the list's order.
+ */
+export function buildFull(
+  renderKey: string, values: PartValues, layout: PartLayout, base: FullBase = {},
+  headSep: string = DEFAULT_HEADING_SEPARATOR,
+): ItemView {
+  const sp = sectionParts(renderKey)!
+  const shape = sp.shape ?? 'default'
+  const a = anchored(layout.parts, values, sp.fullAnchor)
+  // A heading row with nothing to say (its parts empty or hidden) takes the
+  // first anchor candidate that has a value — with the client as the heading
+  // and no client recorded, the project name leads rather than nothing.
+  const headHasValue = a.order.some((p) => p.head && p.show && hasValue(a.values[p.key]))
+  if (!headHasValue && sp.fullAnchor) {
+    const cand = sp.fullAnchor.chain
+      .map((k) => a.order.find((p) => p.key === k))
+      .find((p) => p?.show && hasValue(a.values[p.key]))
+    if (cand) a.order = a.order.map((p) => (p.key === cand.key ? { ...p, head: true, bold: true } : p))
+  }
+  const headParts = a.order.filter((p) => p.head)
+  const belowParts = a.order.filter((p) => !p.head)
+  const head = inlineRun(sp, headParts, a.values, 'full')
+  const below = inlineRun(sp, belowParts, a.values, 'full')
+  // Where the drawn blocks fall in the list splits the inline facts: the run
+  // before the first block is the details line; a run AFTER a block is a line
+  // of its own at that point (consecutive facts share it).
+  const drawn = (p: ResolvedPart) => {
+    const d = lookupDef(sp, p.key)
+    return !!d && d.kind !== 'inline' && p.show && hasValue(a.values[p.key])
+  }
+  const runs: Array<Array<ResolvedPart>> = [[]]
+  for (const p of belowParts) {
+    if (drawn(p)) runs.push([])
+    else runs[runs.length - 1].push(p)
+  }
+
+  const view: ItemView = {
+    layout: shape, title: '', date: '', meta: [], body: '', plainBody: '',
+    extraLines: [], links: [], tags: [], tagsLabel: base.tagsLabel ?? '', points: [],
+    attribution: '', attributionMeta: [], titleStyle: base.titleStyle ?? 'body',
+    spacingBefore: base.spacingBefore ?? 0,
+  }
+
+  // Blocks, in list order, with any later run of facts as a line between them.
+  const order: Array<BlockKind | 'facts'> = []
+  const factLines: Array<Array<{ text: string; bold: boolean }>> = []
+  let run = 0
+  for (const p of belowParts) {
+    const d = lookupDef(sp, p.key)
+    if (!d || !drawn(p)) continue
+    const v = a.values[p.key]
+    run += 1
+    switch (d.kind) {
+      case 'lead': view.plainBody = textOf(v); break
+      case 'body': view.body = textOf(v); break
+      case 'points': view.points = v as ItemPoint[]; break
+      case 'tags': view.tags = v as string[]; break
+      case 'links': view.links = [...view.links, ...(v as ItemLink[])]; break
+      case 'lines': view.extraLines = [...view.extraLines, ...(Array.isArray(v) ? v as string[] : [textOf(v)])]; break
+    }
+    if (d.kind !== 'inline' && !order.includes(d.kind)) order.push(d.kind)
+    const facts = shape === 'default' ? inlineRun(sp, runs[run], a.values, 'full') : []
+    if (facts.length) {
+      factLines.push(facts.map((x) => ({ text: x.text, bold: x.bold })))
+      order.push('facts')
+    }
+  }
+  view.blockOrder = order
+  if (factLines.length) view.factLines = factLines
+
+  if (shape === 'quote') {
+    view.attribution = head.map((h) => h.text).join(', ')
+    view.attributionMeta = below.map((b) => b.text)
+    return view
+  }
+
+  // An inline part whose value is a LIST of lines (a language's split
+  // Europass passport) drops below the line rather than joining it.
+  const details = shape === 'default' ? inlineRun(sp, runs[0], a.values, 'full') : below
+  const asLines = (r: InlineOut[]) => r.filter((x) => Array.isArray(x.value) && (x.value as unknown[]).length > 1)
+  for (const x of asLines(details)) view.extraLines = [...view.extraLines, ...(x.value as string[])]
+  const onLine = details.filter((x) => !asLines(details).includes(x))
+
+  view.title = head.map((h) => h.text).join(headSep)
+  view.headSep = headSep
+  if (shape === 'inline') {
+    view.meta = onLine.map((x) => x.text)
+    view.metaBold = onLine.map((x) => x.bold)
+    return view
+  }
+  // The heading's own per-part weight — carried only when some part of it is
+  // NOT bold, so an ordinary heading stays one plain string for the adapters.
+  if (head.some((h) => !h.bold)) view.titleSegs = head.map((h) => ({ text: h.text, bold: h.bold }))
+
+  const isDate = (x: InlineOut) => lookupDef(sp, x.key)?.slot === 'date'
+  const di = onLine.findIndex(isDate)
+  const rest = onLine.filter((_, i) => i !== di)
+  if (di >= 0 && (di === 0 || di === onLine.length - 1)) {
+    view.date = onLine[di].text
+    view.dateBold = onLine[di].bold
+    view.dateFirst = di === 0 && onLine.length > 1
+    view.meta = rest.map((x) => x.text)
+    view.metaBold = rest.map((x) => x.bold)
+  } else {
+    view.meta = onLine.map((x) => x.text)
+    view.metaBold = onLine.map((x) => x.bold)
+  }
+  view.metaFirst = layout.detailsFirst
+  return view
+}
+
+/**
+ * A summary line from part values and a resolved list. Parts above the fold
+ * make the line, in order, each its own segment with its own bold; the parts
+ * below it make line two (or, in a tabulated grid, more columns). A short
+ * description above the fold trails the line; below it, it heads line two.
+ */
+export function buildSummary(
+  renderKey: string, values: PartValues, layout: PartLayout, tabulated: boolean,
+  headSep: string = DEFAULT_HEADING_SEPARATOR,
+): SummaryView {
+  const sp = sectionParts(renderKey)!
+  const a = anchored(layout.parts, values, sp.summaryAnchor)
+  const parts: SummaryPart[] = []
+  // A stand-in for an empty anchor takes the anchor's slot, so a grid still
+  // columns it under the title and a reader of the parts finds the title.
+  const anchorDef = sp.summaryAnchor ? lookupDef(sp, sp.summaryAnchor.chain[0]) : undefined
+  const emit = (x: InlineOut) => {
+    const c = colOf.get(x.key)
+    const inCol = c ? { col: c } : {}
+    const d = x.key === a.anchorKey && anchorDef ? anchorDef : lookupDef(sp, x.key)
+    const slotKey = d?.slot === 'date'
+      ? undefined
+      : (d?.slot ?? x.key)
+    if (d?.slot === 'date') {
+      const v = x.value
+      if (isRange(v)) {
+        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, bold: x.bold, ...inCol })
+        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, bold: x.bold, ...inCol })
+        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, bold: x.bold, ...inCol })
+      } else {
+        parts.push({ key: 'date', value: x.text, part: x.key, bold: x.bold, ...inCol })
+      }
+      return
+    }
+    parts.push({
+      key: slotKey ?? x.key, value: x.text, part: x.key, bold: x.bold,
+      anchor: x.key === a.anchorKey,
+      ...inCol,
+    })
+  }
+  const headParts = a.order.filter((p) => p.head)
+  const belowParts = a.order.filter((p) => !p.head)
+  // Tab stops: each line-one part's column, decided by the LIST, not by which
+  // parts this item happens to have — an item missing a part still puts the
+  // next one in the column the other items put it in.
+  const colOf = new Map<string, number>()
+  let col = 0
+  let lastCol = 0
+  for (const p of headParts) {
+    const d = lookupDef(sp, p.key)
+    if (tabulated || !p.show || !d || !(d.kind === 'inline' || d.kind === 'tags')) continue
+    colOf.set(p.key, col)
+    lastCol = col
+    if (p.tab) col += 1
+  }
+  for (const x of inlineRun(sp, headParts, a.values, 'summary')) emit(x)
+
+  let trail = ''
+  let below = ''
+  const lead = (ps: Array<ResolvedPart>) =>
+    ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead').map((p) => textOf(a.values[p.key])).filter(Boolean)
+  if (!tabulated) trail = lead(headParts).join(headSep)
+
+  const belowInline = inlineRun(sp, belowParts, a.values, 'summary')
+  if (tabulated) {
+    for (const x of belowInline) emit(x)
+  } else {
+    below = [...lead(belowParts), ...belowInline.map((x) => x.text)].filter(Boolean).join(' · ')
+  }
+  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep, ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}) }
+}

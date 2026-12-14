@@ -5,8 +5,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ViewHeaderControls } from '../../src/components/editor/views/ViewHeaderControls'
-import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../src/lib/viewHeader'
-import * as imageLib from '../../src/lib/image'
+import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../src/lib/views/viewHeader'
+import * as imageLib from '../../src/lib/core/image'
 
 const header = () => ({ ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() })
 

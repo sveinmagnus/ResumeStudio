@@ -23,8 +23,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
-import { exportDocx, exportCoverLetterDocx } from '../src/lib/exporter'
-import { buildViewSections } from '../src/lib/viewFilter'
+import { exportDocx, exportCoverLetterDocx } from '../src/lib/export/exporter'
+import { buildViewSections } from '../src/lib/views/viewFilter'
 import {
   emptyStore, makeResume, makeView, makeProject, makeWork, makeEducation,
   makeKQ, makeKeyCompetency, makeSkill, makeSkillCategory, makeReference,

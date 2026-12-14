@@ -4,9 +4,9 @@
  * NOT the home country.
  */
 import { describe, it, expect } from 'vitest'
-import { applyCountryDisplay, normalizeCountryDisplay, withHomeCountry } from '../src/lib/countries'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText } from '../src/lib/viewText'
+import { applyCountryDisplay, normalizeCountryDisplay, withHomeCountry } from '../src/lib/core/countries'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText } from '../src/lib/export/viewText'
 import { emptyStore, makeResume, makeWork, makeEducation, makeProject, makeView } from './fixtures'
 import type { ResumeView, SectionStyle } from '../shared/types'
 

@@ -22,10 +22,10 @@
  * are supposed to look different.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildViewHtml } from '../src/lib/viewFilter'
-import { buildViewText, buildViewMarkdown } from '../src/lib/viewText'
-import { buildPdfDocDefinition } from '../src/lib/pdfExporter'
-import { exportDocx } from '../src/lib/exporter'
+import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
+import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
+import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
 import {
   emptyStore, makeResume, makeProject, makeView, makeCertification, makeEducation,

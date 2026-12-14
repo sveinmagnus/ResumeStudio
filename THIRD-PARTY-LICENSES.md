@@ -32,7 +32,7 @@ offline support, and the `font-src 'self'` CSP).
 
 Roboto arrives as part of pdfmake's font VFS. It is the only font Resume Studio
 embeds into a generated PDF; the other export families map onto the PDF
-standard-14 base fonts, which are not embedded (see `src/lib/fonts.ts`).
+standard-14 base fonts, which are not embedded (see `src/lib/views/fonts.ts`).
 
 ## Skill taxonomy data
 

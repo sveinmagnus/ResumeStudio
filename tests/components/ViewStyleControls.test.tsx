@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ViewStyleControls } from '../../src/components/editor/views/ViewStyleControls'
-import { DEFAULT_VIEW_STYLE } from '../../src/lib/viewStyle'
+import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 
 describe('<ViewStyleControls> — default item parts', () => {
   it('lays the two lists out as two columns, Summary/Tabulated left and Full right', async () => {

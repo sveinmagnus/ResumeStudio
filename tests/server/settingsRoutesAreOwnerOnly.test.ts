@@ -4,8 +4,8 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { Express } from 'express'
-import type { AccountsStore } from '../../server/accounts'
-import { OWNER_EDITABLE_KEYS } from '../../server/settings'
+import type { AccountsStore } from '../../server/auth/accounts'
+import { OWNER_EDITABLE_KEYS } from '../../server/platform/settings'
 
 /**
  * The settings endpoints that spend the operator's money are owner-only.
@@ -63,8 +63,8 @@ beforeAll(async () => {
   process.env.RESUME_DATA_DIR = dataDir
 
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
-  const { hashPassword } = await import('../../server/passwords')
+  const { getDefaultDb } = await import('../../server/persistence/db')
+  const { hashPassword } = await import('../../server/auth/passwords')
   app = createApp()
   accounts = getDefaultDb().accounts
 

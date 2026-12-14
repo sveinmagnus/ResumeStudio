@@ -5,8 +5,8 @@ import os from 'os'
 import path from 'path'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Express } from 'express'
-import { BACKUP_FILENAME } from '../../server/backup'
-import { REGISTRY_FILENAME, TOMBSTONE_FILENAME, resumeFileName } from '../../server/backupFiles'
+import { BACKUP_FILENAME } from '../../server/sync/backup'
+import { REGISTRY_FILENAME, TOMBSTONE_FILENAME, resumeFileName } from '../../server/sync/backupFiles'
 
 // Drive the real createApp() against an in-memory DB, with the backup folder
 // pointed at a throwaway temp dir per test run.

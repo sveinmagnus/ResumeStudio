@@ -5,9 +5,9 @@ import type {
   Reference, Resume, KeyCompetency, Recommendation, CoverLetter,
   ProjectSkill, ProjectRole, ProjectIndustry,
 } from '../shared/types'
-import { DEFAULT_VIEW_STYLE } from '../src/lib/viewStyle'
-import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../src/lib/viewHeader'
-import { CURRENT_SHAPE_VERSION } from '../src/lib/migrate'
+import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
+import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../src/lib/views/viewHeader'
+import { CURRENT_SHAPE_VERSION } from '../src/lib/core/migrate'
 import type { ResumeMeta, SnapshotMeta } from '../shared/contracts'
 
 export function emptyStore(): ResumeStore {

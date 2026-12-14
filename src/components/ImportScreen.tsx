@@ -4,28 +4,28 @@ import {
   isBackupFormat, importFromBackup, isMergeableBackupFormat,
   normalizeStoreShape, looksLikeResumeStore,
   UnsupportedBackupVersionError, InvalidBackupError,
-} from '../lib/backup'
-import { reinternBackupLinks } from '../lib/registryReintern'
-import { api, ServerError, type RestoreSummary } from '../lib/api'
-import { importFromCVPartner, isCVPartnerFormat } from '../lib/importer'
+} from '../lib/sync/backup'
+import { reinternBackupLinks } from '../lib/skills/registryReintern'
+import { api, ServerError, type RestoreSummary } from '../lib/sync/api'
+import { importFromCVPartner, isCVPartnerFormat } from '../lib/import/importer'
 import {
   isAIImportFormat, validateAIImport, importFromAIDraft, InvalidAIImportError,
-} from '../lib/aiImport'
-import { isLinkedInExport, importFromLinkedIn } from '../lib/importerLinkedIn'
+} from '../lib/import/aiImport'
+import { isLinkedInExport, importFromLinkedIn } from '../lib/import/importerLinkedIn'
 import {
   isEuropassJson, isEuropassXml, importFromEuropassJson, importFromEuropassXml,
-} from '../lib/importerEuropass'
-import { isJsonResumeFormat, importFromJsonResume } from '../lib/importerJsonResume'
+} from '../lib/import/importerEuropass'
+import { isJsonResumeFormat, importFromJsonResume } from '../lib/import/importerJsonResume'
 import { AIImportModal } from './AIImportModal'
-import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skillTaxonomy'
-import { normalizeImportedSkills } from '../lib/skillNormalize'
+import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skills/skillTaxonomy'
+import { normalizeImportedSkills } from '../lib/import/skillNormalize'
 import type { ResumeStore, CanonicalSnapshot } from '../../shared/types'
 
 const YEAR = new Date().getFullYear()
 
 /**
  * Caps on what a dropped .zip may inflate to in the browser, mirroring
- * `server/backupZip.ts → MAX_ENTRY_BYTES`. Generous: a real LinkedIn export's
+ * `server/sync/backupZip.ts → MAX_ENTRY_BYTES`. Generous: a real LinkedIn export's
  * largest CSV is a few MB, and the caps exist to stop a crafted archive, not to
  * police ordinary files.
  */
@@ -157,7 +157,7 @@ export function ImportScreen({ compact = false, onStartFresh, onImported, onRest
         const { unzipSync, strFromU8 } = await import('fflate')
         // Only the CSVs are read here, and only to answer "is this a LinkedIn
         // export?" — our own backup archive is forwarded to the server as the
-        // raw file, which applies its own per-entry cap (server/backupZip.ts).
+        // raw file, which applies its own per-entry cap (server/sync/backupZip.ts).
         // Filtering in `unzipSync` rather than after it is the whole point: an
         // entry excluded here is never inflated, so a zip that declares
         // gigabytes costs nothing. Without this a decompression bomb took the

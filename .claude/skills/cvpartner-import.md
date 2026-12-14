@@ -1,11 +1,11 @@
 ---
 name: cvpartner-import
-description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/importer.ts, src/lib/migrate.ts, the localized()/scanLocales logic, or the data model in shared/types.ts that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
+description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/import/importer.ts, src/lib/core/migrate.ts, the localized()/scanLocales logic, or the data model in shared/types.ts that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
 ---
 
 # CVpartner import & data model
 
-The importer (`src/lib/importer.ts`) maps a messy, real-world external format
+The importer (`src/lib/import/importer.ts`) maps a messy, real-world external format
 into our `ResumeStore`. It is the app's largest untrusted-input surface and the
 place where "looks fine, silently wrong" bugs breed. Read this before touching
 the importer, `migrate.ts`, or the model shapes they populate. Pairs with
@@ -27,7 +27,7 @@ CLAUDE.md §9.
 - **`language_codes` lies.** It often lists only `no` even when content is in
   `no/int/se/dk`. **Never trust it** — detect locales by scanning actual content
   (`scanLocales` in the importer; the generic version is
-  `lib/locales.ts → detectLocalesInData`). Order with `sortLocales`
+  `lib/core/locales.ts → detectLocalesInData`). Order with `sortLocales`
   (`no` first, then `en`, then the rest).
 - **Dates are stringly-typed.** `year_from`/`month_from` etc. are strings;
   `yearMonth()` parses them. `year_to === ''` (empty string) means **ongoing**
@@ -60,7 +60,7 @@ CLAUDE.md §9.
 
 ## 3. Data-model invariants anything populating the store must hold
 
-- **Resolve localized strings through `resolve()`** (`lib/locales.ts`) — request
+- **Resolve localized strings through `resolve()`** (`lib/core/locales.ts`) — request
   → fallback (`en`) → first non-empty. **Never** read `value[locale]` directly;
   empty-string handling lives in `resolve()`.
 - **Snapshot names are denormalized.** `ProjectSkill.name`, `CategorySkill.name`,

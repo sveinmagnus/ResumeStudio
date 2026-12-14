@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { createResumeDb, SYSTEM_VIEWER } from '../../server/db'
-import { localIdentity, resolveViewer } from '../../server/auth'
+import { createResumeDb, SYSTEM_VIEWER } from '../../server/persistence/db'
+import { localIdentity, resolveViewer } from '../../server/auth/auth'
 import type { Request } from 'express'
 
 /**

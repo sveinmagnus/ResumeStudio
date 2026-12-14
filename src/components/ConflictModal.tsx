@@ -1,7 +1,7 @@
 import { GitMerge, X, ArrowRight } from 'lucide-react'
 import type { ResumeStore } from '../../shared/types'
-import { diffStores, sectionLabel } from '../lib/diffResume'
-import type { MergeConflict } from '../lib/threeWayMerge'
+import { diffStores, sectionLabel } from '../lib/sync/diffResume'
+import type { MergeConflict } from '../lib/sync/threeWayMerge'
 import { useDialog } from './ui/useDialog'
 
 interface ConflictModalProps {
@@ -25,7 +25,7 @@ interface ConflictModalProps {
  *
  * Shown when a save was refused because the resume changed elsewhere AND the
  * two sets of edits genuinely overlap — non-overlapping edits are merged
- * silently upstream (`lib/threeWayMerge.ts`) and never reach this modal. So the
+ * silently upstream (`lib/sync/threeWayMerge.ts`) and never reach this modal. So the
  * primary display is the short list of contested values, not a document diff:
  * listing everything that differed was what made this modal read as "48 items
  * conflict" when one person had dragged a card.

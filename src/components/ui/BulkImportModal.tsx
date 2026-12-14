@@ -6,13 +6,13 @@ import {
   validateBulkImport, mapBulkItems, appendBulkItems, findDuplicates,
   bulkInstructions, intakeInstructions, InvalidBulkImportError,
   type BulkSectionSpec, type BulkImportIssue, type BulkRegistryAdditions,
-} from '../../lib/bulkImport'
+} from '../../lib/import/bulkImport'
 import { useStore } from '../../store/useStore'
 import { useDialog } from './useDialog'
 import { AssistRun } from './AssistRun'
 import { useAdvancedAssist } from './AdvancedAssistCard'
-import { extractJson } from '../../lib/llmAssist'
-import { downloadText } from '../../lib/download'
+import { extractJson } from '../../lib/ai/llmAssist'
+import { downloadText } from '../../lib/core/download'
 
 interface BulkImportModalProps {
   spec: BulkSectionSpec

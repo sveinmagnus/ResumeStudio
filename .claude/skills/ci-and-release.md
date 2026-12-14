@@ -115,7 +115,7 @@ Release. Structure and the races it was built to avoid:
      when the secret is missing or is not a key the app trusts.
   4. `resume-studio-webhost.zip` (+ `.sha256`, `.sha256.sig`) — the web-host
      package, which hosted installs also update themselves from
-     (`server/webhostUpdate.ts → WEBHOST_ASSET`; keep the name in sync).
+     (`server/webhost/webhostUpdate.ts → WEBHOST_ASSET`; keep the name in sync).
 
 ## 3. Cutting a release (checklist)
 

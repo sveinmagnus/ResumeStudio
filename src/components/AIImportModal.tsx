@@ -3,13 +3,13 @@ import { Sparkles, X, Download, Copy, Check, Upload, AlertTriangle, FileCheck2 }
 import {
   validateAIImport, importFromAIDraft, summarizeImportedStore,
   InvalidAIImportError, type AIImportIssue, type ImportSummary,
-} from '../lib/aiImport'
+} from '../lib/import/aiImport'
 import type { ResumeStore } from '../../shared/types'
 import { useDialog } from './ui/useDialog'
 import { AssistRun } from './ui/AssistRun'
-import { extractJson } from '../lib/llmAssist'
-import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skillTaxonomy'
-import { normalizeImportedSkills } from '../lib/skillNormalize'
+import { extractJson } from '../lib/ai/llmAssist'
+import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skills/skillTaxonomy'
+import { normalizeImportedSkills } from '../lib/import/skillNormalize'
 
 /** Public path the app serves the bundled template from (Vite copies public/ → dist/). */
 const TEMPLATE_PATH = '/ai-import-template.md'

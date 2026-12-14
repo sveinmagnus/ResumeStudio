@@ -8,8 +8,8 @@ import userEvent from '@testing-library/user-event'
 import { DualField } from '../../src/components/ui/DualField'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import { api } from '../../src/lib/api'
-import { resetTranslationAvailability } from '../../src/lib/translateClient'
+import { api } from '../../src/lib/sync/api'
+import { resetTranslationAvailability } from '../../src/lib/ai/translateClient'
 
 describe('<DualField>', () => {
   beforeEach(() => {

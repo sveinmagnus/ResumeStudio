@@ -15,12 +15,12 @@
  */
 
 import { Router, type Request, type Response } from 'express'
-import { viewerOf, authMode } from '../auth.js'
-import { getDefaultDb } from '../db.js'
-import { canWrite } from '../access.js'
-import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS, type AgentTokenRow } from '../agentTokens.js'
-import type { AgentTier, Viewer } from '../accounts.js'
-import type { Changeset, EntryState } from '../agentStore.js'
+import { viewerOf, authMode } from '../auth/auth.js'
+import { getDefaultDb } from '../persistence/db.js'
+import { canWrite } from '../auth/access.js'
+import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS, type AgentTokenRow } from '../agents/agentTokens.js'
+import type { AgentTier, Viewer } from '../auth/accounts.js'
+import type { Changeset, EntryState } from '../agents/agentStore.js'
 import { isMcpEnabled, publicBase } from '../mcp/protocol.js'
 
 const router = Router()

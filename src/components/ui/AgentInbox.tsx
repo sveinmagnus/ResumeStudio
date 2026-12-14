@@ -4,14 +4,14 @@ import { useDialog } from './useDialog'
 import { confirmDialog } from './ConfirmDialog'
 import { useStore } from '../../store/useStore'
 import { useAgentInbox } from '../../store/useAgentInbox'
-import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agentApi'
+import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agents/agentApi'
 import {
   revertEntries, entryPreview, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
   entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef,
-} from '../../lib/agentInbox'
-import { SECTIONS } from '../../lib/sections'
-import { LOCALE_LABELS } from '../../lib/locales'
-import { fmtRelativeTime } from '../../lib/locales'
+} from '../../lib/agents/agentInbox'
+import { SECTIONS } from '../../lib/core/sections'
+import { LOCALE_LABELS } from '../../lib/core/locales'
+import { fmtRelativeTime } from '../../lib/core/locales'
 
 /**
  * The person's side of an external agent's work on this resume.

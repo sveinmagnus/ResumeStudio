@@ -1,14 +1,14 @@
 ---
 name: store-and-persistence
-description: How Resume Studio's Zustand store and persistence layer actually work, and the invariants you must preserve. Use before changing anything in src/store/ (useStore, useResumePersistence, useUndoRedo), src/lib/localCache.ts, or the auto-save / boot / undo flow — or when adding a store action. Encodes the loadStore-vs-replaceData split and the mutationCount contract whose silent breakage has caused real bugs (merge not undoable, burst undo).
+description: How Resume Studio's Zustand store and persistence layer actually work, and the invariants you must preserve. Use before changing anything in src/store/ (useStore, useResumePersistence, useUndoRedo), src/lib/sync/localCache.ts, or the auto-save / boot / undo flow — or when adding a store action. Encodes the loadStore-vs-replaceData split and the mutationCount contract whose silent breakage has caused real bugs (merge not undoable, burst undo).
 ---
 
 # Store & persistence
 
 This is the highest-risk architectural area: the contracts here break
 *silently* — no type error, no crash, just "undo doesn't see it" or "it never
-saved." Read this before touching `src/store/**`, `src/lib/localCache.ts`, or
-`src/lib/api.ts`. Pairs with CLAUDE.md §7 (store) and §8 (persistence).
+saved." Read this before touching `src/store/**`, `src/lib/sync/localCache.ts`, or
+`src/lib/sync/api.ts`. Pairs with CLAUDE.md §7 (store) and §8 (persistence).
 
 ## 1. The one rule that matters: how data gets replaced
 
@@ -26,7 +26,7 @@ silently (a) never enters the undo stack and (b) may never auto-save —
 exactly the bug that made registry merges non-undoable until they were switched
 to `replaceData`.
 
-`loadStore` also runs the data-shape migration chain (`lib/migrate.ts →
+`loadStore` also runs the data-shape migration chain (`lib/core/migrate.ts →
 migrateStore()` — the single choke point for data entering from outside; the
 snapshot-restore site calls it manually before `replaceData`) and seeds
 primary/secondary locale (from the caller's `locales` arg, else from
@@ -92,7 +92,7 @@ with the server's current state (nothing written).
 
 ## 5. Boot sequence (server-first; dirty queue wins)
 
-In `useResumePersistence` (pure decisions in `lib/syncEngine.ts → decideBoot`):
+In `useResumePersistence` (pure decisions in `lib/sync/syncEngine.ts → decideBoot`):
 1. `api.loadResume(id)` succeeds → seed base `version` + locales. **If a dirty
    `PendingRecord` also exists, trust IT over the server copy**: load the local
    data and flush it with its stored `base_version` (clean push syncs; stale
@@ -124,13 +124,13 @@ dep). Keep it that way.
 
 ## 7. Offline, reconnect drain, and conflicts
 
-- **Connectivity** (`lib/connectivity.ts`): `navigator.onLine` + events, but
+- **Connectivity** (`lib/sync/connectivity.ts`): `navigator.onLine` + events, but
   recovery is confirmed by polling `api.health()` (NIC up ≠ server answering).
 - **Reconnect drain**: on a real offline→online transition (and online boot)
   the active resume re-flushes via `flushToServer`; **every other dirty
   resume** drains via `backgroundFlush` (`selectDrainTargets`); a 409 there is
   left dirty so the conflict surfaces when that resume is next opened.
-- **Conflict UX**: `ConflictModal` shows a `lib/diffResume.ts` summary and
+- **Conflict UX**: `ConflictModal` shows a `lib/sync/diffResume.ts` summary and
   offers **keep mine** (re-PUT at the server's version) or **discard mine**.
   Non-blocking — the editor stays usable; the `conflict` SaveStatus badge
   re-opens it.
@@ -141,7 +141,7 @@ dep). Keep it that way.
 ## 8. Undo / redo
 
 `useUndoRedo` subscribes to `mutationCount`, debounces 500 ms, and pushes the
-**pre-mutation** snapshot to a pure `UndoHistory` (`src/lib/undoHistory.ts`).
+**pre-mutation** snapshot to a pure `UndoHistory` (`src/lib/core/undoHistory.ts`).
 Apply happens via `replaceData` (so the undone state saves), with a one-shot
 `suppressNext` flag so the resulting bump isn't re-recorded. Burst capture (one
 undo step per typing burst) lives in `UndoHistory` and is unit-tested — if you

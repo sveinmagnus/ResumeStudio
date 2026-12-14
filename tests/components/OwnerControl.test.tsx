@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { OwnerControl } from '../../src/components/account/OwnerControl'
-import { api, ServerError, type ResumeMeta, type TeamUser } from '../../src/lib/api'
+import { api, ServerError, type ResumeMeta, type TeamUser } from '../../src/lib/sync/api'
 import { resolveConfirm, confirmDialogVisible } from '../helpers/confirm'
 import { makeResumeMeta } from '../fixtures'
 

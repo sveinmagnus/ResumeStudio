@@ -50,7 +50,7 @@ export interface ProjectContact {
   phone: string | null
   email: string | null
   /** The contact a bid names first. At most one per project; when none is
-   *  marked, the first contact stands in (`lib/projectContacts.ts`). */
+   *  marked, the first contact stands in (`lib/core/projectContacts.ts`). */
   primary: boolean
 }
 
@@ -103,7 +103,7 @@ export interface Resume {
    * attention" panel: a warning key (e.g. `cert:<id>`, `stale:projects:<id>`)
    * → the ISO timestamp until which that warning stays suppressed. Lets the
    * consultant dismiss a flag they've judged irrelevant so it doesn't reappear
-   * for a year (see `lib/freshness.ts`). Additive + optional — absent on data
+   * for a year (see `lib/insights/freshness.ts`). Additive + optional — absent on data
    * written before this shipped; consumers default to `{}`. Lives on the
    * resume (not a top-level store array) so it round-trips through the backup
    * `profile` and never widens the section-key unions.
@@ -112,7 +112,7 @@ export interface Resume {
   /**
    * Cross-language "check" findings the consultant has judged false positives
    * and PERMANENTLY ignored — a list of `DriftFinding.dismissKey`s (see
-   * `lib/drift.ts`). Unlike `attention_dismissals` this never expires: a drift
+   * `lib/insights/drift.ts`). Unlike `attention_dismissals` this never expires: a drift
    * false positive (a name that just reads differently across languages) stays
    * a false positive. Additive + optional — absent on older data; consumers
    * default to `[]`. Rides the backup `profile` like `attention_dismissals`.
@@ -129,7 +129,7 @@ export interface Skill {
   /**
    * @deprecated as a user-editable total. Now a LEGACY FALLBACK base: the
    * skill's years of experience are computed from the calendar span of the
-   * projects that reference it (`lib/experience.ts → skillExperience`); this
+   * projects that reference it (`lib/core/experience.ts → skillExperience`); this
    * stored number is only used when the skill has no dated project usage (so
    * imported numbers aren't lost). The user-facing knob is
    * `experience_offset_years`.
@@ -188,10 +188,10 @@ export interface Skill {
  * consultant's own organisation of the Skill registry, referenced by
  * `Skill.category_id`. Also the source of the Skills Showcase export section:
  * every HIGHLIGHTED skill (`Skill.is_highlighted`) linked to a category is
- * rendered under that category's name (see `lib/showcase.ts`).
+ * rendered under that category's name (see `lib/views/showcase.ts`).
  *
  * Deliberately NOT a `SectionKey` / generic-CRUD section (see
- * `lib/skillCategorize.ts` for its dedicated pure helpers) — a category
+ * `lib/skills/skillCategorize.ts` for its dedicated pure helpers) — a category
  * persists after its last skill leaves (or is emptied by "Clear category"),
  * and is removed ONLY by an explicit delete, so generic array CRUD would be
  * the wrong shape for it.
@@ -213,7 +213,7 @@ export interface SkillCategory {
  * The canonical, instance-owned half of a registry entry — the SHARED identity
  * a `canonical_id` link points at (see `Skill.canonical_id` and
  * CLAUDE.md §14). Lives on the SERVER
- * (`server/registryDb.ts`), fetched via `api.listRegistry()`; this is the
+ * (`server/persistence/registryDb.ts`), fetched via `api.listRegistry()`; this is the
  * client mirror. Per-person facts (proficiency, highlight, ordering) are NOT
  * here — they stay on the resume's own registry entry.
  */
@@ -268,7 +268,7 @@ export interface Role {
   /**
    * @deprecated as a user-editable total. Now a LEGACY FALLBACK base: a role's
    * years of experience are computed from the calendar span of the projects,
-   * employments and other-roles that link it (`lib/experience.ts →
+   * employments and other-roles that link it (`lib/core/experience.ts →
    * roleExperience`); this stored number is only used when the role has no
    * dated assignments (so imported numbers aren't lost). The user-facing knob
    * is `years_of_experience_offset`.
@@ -411,7 +411,7 @@ export interface Project {
   disabled: boolean
   /**
    * When the project was last debriefed (the guided post-engagement interview,
-   * `lib/debrief.ts`) — stamped on apply, also by "mark as debriefed". Gates
+   * `lib/ai/debrief.ts`) — stamped on apply, also by "mark as debriefed". Gates
    * the Overview's "recently finished — debrief it?" nudge so a captured
    * project stops nagging. Editor-only, never exported. Additive/optional.
    */
@@ -499,7 +499,7 @@ export interface Course {
   /** When it finished (shape v11). `null` = ongoing (like other date ranges). */
   end: YearMonth | null
   /**
-   * Editor-only classification (see lib/courseCategories.ts) for grouping and
+   * Editor-only classification (see lib/editor/courseCategories.ts) for grouping and
    * filtering while editing + quick view-selection. NEVER exported. Additive/
    * optional — absent reads as "no category".
    */
@@ -519,7 +519,7 @@ export interface Certification {
   /** Single-line summary shown in SUMMARY mode. Additive/optional. */
   short_description?: LocalizedString
   /**
-   * Editor-only classification (see lib/courseCategories.ts), shared with
+   * Editor-only classification (see lib/editor/courseCategories.ts), shared with
    * Courses. NEVER exported. Additive/optional.
    */
   category?: string | null
@@ -560,7 +560,7 @@ export interface Position {
   description: LocalizedString
   /** Single-line summary shown in SUMMARY mode. Additive/optional. */
   short_description?: LocalizedString
-  /** Classification for sorting/filtering (board_member, volunteer, mentor…; see lib/positionTypes.ts). Additive/optional. */
+  /** Classification for sorting/filtering (board_member, volunteer, mentor…; see lib/editor/positionTypes.ts). Additive/optional. */
   position_type?: string | null
   start: YearMonth | null
   end: YearMonth | null
@@ -598,7 +598,7 @@ export interface Presentation {
   /** When it was last given (shape v13). `null` = ongoing (like other ranges). */
   end: YearMonth | null
   /**
-   * Editor-only classification (see lib/courseCategories.ts), the same
+   * Editor-only classification (see lib/editor/courseCategories.ts), the same
    * vocabulary Courses and Certifications use. NEVER exported. Additive/
    * optional — absent reads as "no category".
    */
@@ -635,7 +635,7 @@ export interface Publication {
   date: YearMonth | null
   publication_type: 'article' | 'research' | 'whitepaper' | 'book' | 'book_chapter' | 'blog_post' | 'report' | 'thesis'
   /**
-   * Editor-only classification (see lib/courseCategories.ts), the same
+   * Editor-only classification (see lib/editor/courseCategories.ts), the same
    * vocabulary Courses and Certifications use. Orthogonal to
    * {@link Publication.publication_type}, which says what KIND of artefact this
    * is and IS exported; the category says what subject area it belongs to and
@@ -671,7 +671,7 @@ export interface Reference {
   /**
    * Consent tracking (see {@link ReferenceConsentStatus}). Additive/optional —
    * absent reads as 'not_asked'. Drives the Overview's consent warnings
-   * (`lib/freshness.ts`): an export-included reference without confirmed
+   * (`lib/insights/freshness.ts`): an export-included reference without confirmed
    * consent is flagged, and a confirmation ages out after a couple of years.
    */
   consent_status?: ReferenceConsentStatus
@@ -773,7 +773,7 @@ export type DividerStyle = 'line' | 'thick' | 'dashed' | 'dotted' | 'double' | '
 
 /**
  * The glyph drawn before each item heading when item bullets are on. Purely
- * cosmetic; the concrete character each maps to lives in lib/viewStyle.ts
+ * cosmetic; the concrete character each maps to lives in lib/views/viewStyle.ts
  * (`bulletGlyph`) so every render path uses the same one.
  *  - disc   — • (default)
  *  - dash   — –
@@ -787,7 +787,7 @@ export interface ViewStyle {
   density: Density
   body_size: BodySize
   /**
-   * Heading font — a font-catalog id (`lib/fonts.ts`) or the sentinel
+   * Heading font — a font-catalog id (`lib/views/fonts.ts`) or the sentinel
    * `'inherit'` (use the app-wide default). The legacy `HeadingFont` ids
    * (`condensed`/`sans`/`serif`) are kept in the catalog so old views resolve
    * unchanged. Widened from the old `HeadingFont` enum.
@@ -817,7 +817,7 @@ export interface ViewStyle {
   /**
    * The view-wide default item parts, by ROLE (title, organisation, dates,
    * description…): the order, fold and bold every section takes until it is
-   * arranged itself. See lib/itemParts → partsFromRoles. Untrusted-import
+   * arranged itself. See lib/views/itemParts → partsFromRoles. Untrusted-import
    * surface, normalised at the render boundary (normalizeRoles).
    */
   default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
@@ -892,7 +892,7 @@ export interface SectionStyle {
   /**
    * With `page_break_before`: when the sections before the break spill onto
    * one more page than they need, tighten their spacing until they fit back
-   * (lib/pageBreaks.ts). Spacing only — never the text, never the font size.
+   * (lib/views/pageBreaks.ts). Spacing only — never the text, never the font size.
    * Absent = on; only an explicit `false` turns it off.
    */
   spill_fit?: boolean
@@ -918,7 +918,7 @@ export interface SectionStyle {
   starred_only?: boolean
   /**
    * Optional content groups switched ON for this section — the keys declared
-   * by `lib/sectionExtras.ts` (e.g. 'links', 'metrics', 'contact'). Absent or
+   * by `lib/views/sectionExtras.ts` (e.g. 'links', 'metrics', 'contact'). Absent or
    * empty = the core facts only, which is the default for every section.
    *
    * A content choice living on `SectionStyle` for the same reason as
@@ -979,7 +979,7 @@ export interface SectionStyle {
    * The section's item parts as this view arranges them in FULL mode — order,
    * show/hide, bold and the fold (`head` = in the heading row). Absent: the
    * list is derived from the older settings, so a view saved before parts
-   * existed renders unchanged. See lib/itemParts. Untrusted-import surface,
+   * existed renders unchanged. See lib/views/itemParts. Untrusted-import surface,
    * normalised against the section's parts at the render boundary.
    */
   full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
@@ -1016,7 +1016,7 @@ export interface SectionStyle {
 
 /**
  * How a section's items are ordered — the persisted order is always `sort_order`
- * ("custom"); the rest are computed views (see `lib/sectionSort.ts`). Defined
+ * ("custom"); the rest are computed views (see `lib/editor/sectionSort.ts`). Defined
  * here (a pure type) so `ViewSection.sort` can reference it; `sectionSort.ts`
  * re-exports it.
  */
@@ -1042,7 +1042,7 @@ export interface ViewSection {
   sort?: SortMode
   /**
    * The section's items in this view's own order, read when `sort` is 'view'
-   * (lib/viewOrder). Every item's id, excluded ones included, so re-including
+   * (lib/views/viewOrder). Every item's id, excluded ones included, so re-including
    * one restores its place. Untrusted: normalised at the render boundary.
    */
   order?: string[]
@@ -1092,7 +1092,7 @@ export type LogoPlacement = 'none' | 'left' | 'center' | 'right'
 export interface HeaderTextStyle {
   /** Explicit point size; null = derive from the view's body-size scale. */
   size_pt: number | null
-  /** Font family — a font-catalog id (`lib/fonts.ts`) or the sentinel `'body'`
+  /** Font family — a font-catalog id (`lib/views/fonts.ts`) or the sentinel `'body'`
    *  (use the view's body font). Widened from the old `HeadingFont` enum. */
   font: string
 }
@@ -1195,7 +1195,7 @@ export interface ResumeView {
    */
   force_anonymized?: boolean
   page_limit: number | null
-  /** Last applied export template (lib/viewTemplates.ts), or null when fully custom. Informational — manual tweaks don't clear it. */
+  /** Last applied export template (lib/views/viewTemplates.ts), or null when fully custom. Informational — manual tweaks don't clear it. */
   template_id: string | null
   /**
    * Persisted default export locale for this view (roadmap F11): a Board CV is
@@ -1261,7 +1261,7 @@ export interface CoverLetter {
 
 export interface ResumeStore {
   /**
-   * Data-shape version stamp (see `lib/migrate.ts`). Absent on data written
+   * Data-shape version stamp (see `lib/core/migrate.ts`). Absent on data written
    * before versioning existed (treated as 1). Bumped only for STRUCTURAL
    * migrations — additive optional fields stay covered by render-boundary
    * defaults (`with*Defaults`) and do not bump it. An older app may load data
@@ -1294,9 +1294,9 @@ export interface ResumeStore {
    * the By-category view and filters until it's EXPLICITLY deleted (the
    * header trash button / "Delete category…"). Additive/optional; the
    * displayed list is the union of this and the categories actually used by
-   * skills (`lib/skillCategorize.ts → skillCategoryList`). Not a CRUD section
+   * skills (`lib/skills/skillCategorize.ts → skillCategoryList`). Not a CRUD section
    * — see `SectionKey` below. Also the source of the Skills Showcase export
-   * section (`lib/showcase.ts`) — a former, separate `technology_categories`
+   * section (`lib/views/showcase.ts`) — a former, separate `technology_categories`
    * structure was unified into this.
    */
   skill_categories?: SkillCategory[]

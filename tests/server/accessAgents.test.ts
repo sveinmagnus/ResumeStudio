@@ -9,9 +9,9 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest'
-import { canRead, canWrite, canReshare, canSetAgentAccess, isUnrestricted, readableWhere, writableWhere } from '../../server/access'
-import type { AgentGrant, Viewer } from '../../server/accounts'
-import { createResumeDb, type ResumeDb } from '../../server/db'
+import { canRead, canWrite, canReshare, canSetAgentAccess, isUnrestricted, readableWhere, writableWhere } from '../../server/auth/access'
+import type { AgentGrant, Viewer } from '../../server/auth/accounts'
+import { createResumeDb, type ResumeDb } from '../../server/persistence/db'
 
 const grant = (g: Partial<AgentGrant> = {}): AgentGrant => ({
   tokenId: 't1', tokenName: 'Agent', tier: 'propose', resumeIds: 'own', viewId: null, locales: null, ...g,

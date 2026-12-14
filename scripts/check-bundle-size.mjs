@@ -66,7 +66,7 @@ function main() {
     problems.push(
       `Initial payload ${initial.toFixed(1)} kB gzipped exceeds the ${BUDGETS.initialGzipKb} kB budget `
       + `(+${(initial - BUDGETS.initialGzipKb).toFixed(1)} kB). Something that should be lazy probably isn't — `
-      + 'check for a static import of lib/exporter, lib/pdfExporter, or a namespace import of lucide-react.',
+      + 'check for a static import of lib/export/exporter, lib/export/pdfExporter, or a namespace import of lucide-react.',
     )
   }
 

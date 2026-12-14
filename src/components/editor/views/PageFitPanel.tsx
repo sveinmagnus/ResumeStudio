@@ -4,17 +4,17 @@
  * Subtractive by design: it proposes whole ITEMS to leave out and applies them
  * through the view's own `excluded_item_ids`, exactly as if you'd unticked them.
  * Reversible, scoped to this view, master CV untouched. It will never offer to
- * shorten your prose — see lib/pageFit.ts.
+ * shorten your prose — see lib/views/pageFit.ts.
  */
 
 import { useState } from 'react'
 import { Scissors } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { AssistRun } from '../../ui/AssistRun'
-import { extractJson } from '../../../lib/llmAssist'
+import { extractJson } from '../../../lib/ai/llmAssist'
 import {
   buildPageFitPrompt, validatePageFit, applyCuts, type FitSuggestion,
-} from '../../../lib/pageFit'
+} from '../../../lib/views/pageFit'
 import type { ResumeView } from '../../../../shared/types'
 
 interface Props {

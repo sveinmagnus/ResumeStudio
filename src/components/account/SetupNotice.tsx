@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type AuthStatus } from '../../lib/api'
-import { navigate } from '../../lib/router'
+import { api, type AuthStatus } from '../../lib/sync/api'
+import { navigate } from '../../lib/core/router'
 
 /**
  * The way accounts are discovered on an instance that does not have them yet.

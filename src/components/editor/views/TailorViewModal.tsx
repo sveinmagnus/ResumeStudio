@@ -5,11 +5,11 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   buildTailorPrompt, validateTailorResponse, applyTailorResponse,
   InvalidTailorResponseError, type TailorIssue, type TailorResult,
-} from '../../../lib/viewTailor'
+} from '../../../lib/ai/viewTailor'
 import { useDialog } from '../../ui/useDialog'
 import { AssistRun } from '../../ui/AssistRun'
-import { extractJson } from '../../../lib/llmAssist'
-import { downloadText } from '../../../lib/download'
+import { extractJson } from '../../../lib/ai/llmAssist'
+import { downloadText } from '../../../lib/core/download'
 
 interface TailorViewModalProps {
   /** Add the tailored view to the store and open it. */

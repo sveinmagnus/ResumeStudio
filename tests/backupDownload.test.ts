@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { emptyStore, makeResume, makeSkill } from './fixtures'
 
 /**
- * `downloadBackup` is the one part of lib/backup.ts with side effects: it asks
+ * `downloadBackup` is the one part of lib/sync/backup.ts with side effects: it asks
  * the server for the instance registry, builds the file, and hands it to the
  * download helper. Both edges are mocked, so what is asserted is the wiring —
  * that the registry is embedded when available, that a registry failure still
@@ -12,10 +12,10 @@ import { emptyStore, makeResume, makeSkill } from './fixtures'
 const listRegistry = vi.fn()
 const downloadText = vi.fn()
 
-vi.mock('../src/lib/api', () => ({ api: { listRegistry: () => listRegistry() } }))
-vi.mock('../src/lib/download', () => ({ downloadText: (...args: unknown[]) => downloadText(...args) }))
+vi.mock('../src/lib/sync/api', () => ({ api: { listRegistry: () => listRegistry() } }))
+vi.mock('../src/lib/core/download', () => ({ downloadText: (...args: unknown[]) => downloadText(...args) }))
 
-const { downloadBackup } = await import('../src/lib/backup')
+const { downloadBackup } = await import('../src/lib/sync/backup')
 
 beforeEach(() => {
   listRegistry.mockReset()

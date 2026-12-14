@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import type { AccountsStore } from '../../server/accounts'
+import type { AccountsStore } from '../../server/auth/accounts'
 
 /**
  * The D3 migration: named tokens become real accounts, once, at bootstrap.
@@ -34,8 +34,8 @@ beforeAll(async () => {
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
 
   const { createApp } = await import('../../server/app')
-  const { getAccounts } = await import('../../server/db')
-  const { issueBootstrapCode } = await import('../../server/bootstrap')
+  const { getAccounts } = await import('../../server/persistence/db')
+  const { issueBootstrapCode } = await import('../../server/auth/bootstrap')
   app = createApp()
   accounts = getAccounts()
   code = issueBootstrapCode()

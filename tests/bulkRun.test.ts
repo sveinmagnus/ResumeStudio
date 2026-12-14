@@ -11,8 +11,8 @@ import {
   loadBulkRun, saveBulkRun, startBulkRun, continueTargets, remainderAfter, runSummaryBatch,
   autoPacingMs, emptySummaryTargets, MAX_FIELD_FAILURES, MAX_QUOTA_WAIT_MS, QUOTA_BACKOFF_MS,
   type BulkRun, type SummaryTarget, type BatchHooks,
-} from '../src/lib/summarizeBatch'
-import { getBulkPacing, setBulkPacing } from '../src/lib/appPrefs'
+} from '../src/lib/ai/summarizeBatch'
+import { getBulkPacing, setBulkPacing } from '../src/lib/core/appPrefs'
 import { emptyStore, makeResume, makeCourse } from './fixtures'
 import type { ResumeStore } from '../shared/types'
 

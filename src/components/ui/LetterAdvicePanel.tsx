@@ -1,5 +1,5 @@
 /**
- * B5 — three angles, and a critique (lib/letterAdvice.ts), under the letter body.
+ * B5 — three angles, and a critique (lib/ai/advanced/letterAdvice.ts), under the letter body.
  *
  * Two passes in one card because they're the two halves of the same moment: you
  * either haven't decided what to say yet, or you've said it and want a second
@@ -19,12 +19,12 @@ import {
 import { useStore } from '../../store/useStore'
 import { AssistRun } from './AssistRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
-import { extractJson } from '../../lib/llmAssist'
+import { extractJson } from '../../lib/ai/llmAssist'
 import {
   buildLetterAnglesPrompt, buildLetterCritiquePrompt, hasLetterContext,
   validateLetterAngles, validateLetterCritique,
   type CritiqueResult, type CritiqueSeverity, type LetterAngle,
-} from '../../lib/letterAdvice'
+} from '../../lib/ai/advanced/letterAdvice'
 import type { CoverLetter, LocalizedString } from '../../../shared/types'
 
 const SEVERITY_ICON: Record<CritiqueSeverity, React.ReactNode> = {

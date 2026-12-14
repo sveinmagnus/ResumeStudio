@@ -7,8 +7,8 @@ import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
   type PartDef, type PartLayout, type PartRole,
-} from '../../../lib/itemParts'
-import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/viewStyle'
+} from '../../../lib/views/itemParts'
+import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
 import { OptionMenu } from './OptionMenu'
 
@@ -356,7 +356,7 @@ const ROLE_SEPS: Array<[string, string]> = [
 ]
 
 // Wording presets, labelled with examples (the export wording follows the
-// view's export language — lib/exportStrings).
+// view's export language — lib/export/exportStrings).
 const TEAM_OPTIONS: Array<[string, string]> = [
   ['{team_of}', 'Team of 5'], ['{team_size}', 'Team size: 5'], ['{people}', '5 people'],
 ]

@@ -21,8 +21,8 @@
  * mechanism — see server/routes/users.ts.
  */
 
-import { getAccounts, closeDefaultDb } from '../server/db.js'
-import { GRANT_TTL_MS } from '../server/accounts.js'
+import { getAccounts, closeDefaultDb } from '../server/persistence/db.js'
+import { GRANT_TTL_MS } from '../server/auth/accounts.js'
 
 function baseUrl() {
   const configured = (process.env.RESUME_APP_BASE_URL ?? '').trim().replace(/\/+$/, '')

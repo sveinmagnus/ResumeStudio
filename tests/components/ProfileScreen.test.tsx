@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProfileScreen } from '../../src/components/account/ProfileScreen'
-import { ServerError, api, type AccountProfile } from '../../src/lib/api'
+import { ServerError, api, type AccountProfile } from '../../src/lib/sync/api'
 import { resolveConfirm } from '../helpers/confirm'
 
 const PROFILE = (over: Partial<AccountProfile> = {}): AccountProfile => ({

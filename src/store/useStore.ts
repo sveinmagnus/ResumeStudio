@@ -1,12 +1,12 @@
 import { create } from 'zustand'
-import { uuidv4 } from '../lib/uuid'
+import { uuidv4 } from '../lib/core/uuid'
 import type { ResumeStore, Resume, RegistryEntry } from '../../shared/types'
-import { detectLocalesInData, sortLocales } from '../lib/locales'
-import { migrateStore, isNewerShape } from '../lib/migrate'
-import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/freshStore'
-import { sortItems, type SortMode } from '../lib/sectionSort'
-import { loadSortPrefs, saveSortPrefs } from '../lib/sortPrefs'
-import { overlayCanonicalNames } from '../lib/registrySync'
+import { detectLocalesInData, sortLocales } from '../lib/core/locales'
+import { migrateStore, isNewerShape } from '../lib/core/migrate'
+import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/core/freshStore'
+import { sortItems, type SortMode } from '../lib/editor/sectionSort'
+import { loadSortPrefs, saveSortPrefs } from '../lib/editor/sortPrefs'
+import { overlayCanonicalNames } from '../lib/skills/registrySync'
 
 interface AppState {
   data: ResumeStore
@@ -22,7 +22,7 @@ interface AppState {
   hasData: boolean
   /**
    * True when the loaded resume was last saved by a build with a NEWER data
-   * shape than this one (see `lib/migrate.ts → isNewerShape`). The editor
+   * shape than this one (see `lib/core/migrate.ts → isNewerShape`). The editor
    * shows a best-effort warning; editing stays enabled. Reset on unload.
    */
   dataFromNewerApp: boolean
@@ -37,7 +37,7 @@ interface AppState {
   /**
    * Per-section EDITOR type filter (UI-only, NOT persisted, no effect on views
    * or exports). Keyed by section → an opaque `typeFilterKey(facet, value)`
-   * (see lib/viewItemSelect); an unset/empty section shows all items. Lets the
+   * (see lib/views/viewItemSelect); an unset/empty section shows all items. Lets the
    * consultant narrow a section to one type while editing, like the registries'
    * category view.
    */
@@ -72,7 +72,7 @@ interface AppState {
 
   // ── Load actions (do NOT bump mutationCount) ──────────────────────────────
   /**
-   * Replace data with a server/backup payload. Resets mutationCount.
+   * Replace data with a server/sync/backup payload. Resets mutationCount.
    * Optional `locales` seeds primary/secondary from the resume row; if omitted
    * the previous derive-from-data behaviour applies.
    */
@@ -136,7 +136,7 @@ interface AppState {
   /**
    * Dismiss a "Needs attention" warning until the given ISO timestamp — the
    * consultant has judged it doesn't need attention, so it stays suppressed
-   * (see `lib/freshness.ts → snoozeUntil`). Persisted on the resume so it
+   * (see `lib/insights/freshness.ts → snoozeUntil`). Persisted on the resume so it
    * syncs/backs-up. No-op when there's no loaded resume.
    */
   dismissAttention: (key: string, until: string) => void
@@ -158,7 +158,7 @@ interface AppState {
    * Append a new item. It is placed at the TOP of the custom (`sort_order`)
    * order — a freshly added item shouldn't sink to the bottom of a
    * reverse-timeline list (until it's dated the date-sort views float it up
-   * too; see `lib/sectionSort`). By default the new item's card is opened;
+   * too; see `lib/editor/sectionSort`). By default the new item's card is opened;
    * pass `{ open: false }` when creating a registry entry from inside another
    * editor so it doesn't steal focus (and collapse) the parent card.
    */
@@ -265,7 +265,7 @@ export const useStore = create<AppState>((set, get) => {
         // one place a reload, a remote-update reload and a snapshot restore all
         // funnel through, and blanking it here is what made a chosen sort look
         // like it had reverted to Custom on its own. The type filter IS reset —
-        // see lib/sortPrefs.ts on why a hidden-rows state must not persist.
+        // see lib/editor/sortPrefs.ts on why a hidden-rows state must not persist.
         //
         // Keyed on `currentResumeId` (the row id the URL and picker use), which
         // the load effect sets before calling this. NOT `data.resume.id`: that

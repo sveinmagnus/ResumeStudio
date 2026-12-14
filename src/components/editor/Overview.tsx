@@ -2,12 +2,12 @@ import { useState, useEffect, useRef } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { LOCALE_LABELS, resolve, fmtDate } from '../../lib/locales'
-import { computeCompleteness, computeSectionCoverage, type MissingField, type SectionCoverage } from '../../lib/completeness'
-import { computeDrift } from '../../lib/drift'
-import { freshnessReport, snoozeUntil } from '../../lib/freshness'
-import { debriefCandidates } from '../../lib/debrief'
-import { wipeLocale } from '../../lib/wipeLocale'
+import { LOCALE_LABELS, resolve, fmtDate } from '../../lib/core/locales'
+import { computeCompleteness, computeSectionCoverage, type MissingField, type SectionCoverage } from '../../lib/insights/completeness'
+import { computeDrift } from '../../lib/insights/drift'
+import { freshnessReport, snoozeUntil } from '../../lib/insights/freshness'
+import { debriefCandidates } from '../../lib/ai/debrief'
+import { wipeLocale } from '../../lib/core/wipeLocale'
 import { CareerTimeline } from './CareerTimeline'
 import { CvAdvisors } from './CvAdvisors'
 import { DebriefModal } from './DebriefModal'
@@ -214,7 +214,7 @@ export function Overview() {
         </div>
       )}
 
-      {/* Recently finished projects — the debrief nudge (lib/debrief.ts).
+      {/* Recently finished projects — the debrief nudge (lib/ai/debrief.ts).
           Offered while the memory is fresh; a dismissal snoozes it for a year
           like any attention row, and applying (or "nothing new") retires it. */}
       {debriefs.length > 0 && (

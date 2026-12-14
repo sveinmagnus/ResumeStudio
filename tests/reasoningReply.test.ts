@@ -18,11 +18,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   extractJson, stripReasoning as stripClient, REASONING_TAGS as CLIENT_TAGS,
-} from '../src/lib/llmAssist'
+} from '../src/lib/ai/llmAssist'
 import {
   stripReasoning as stripServer, REASONING_TAGS as SERVER_TAGS, chatComplete, LlmError,
   type LlmConfig,
-} from '../server/llm'
+} from '../server/ai/llm'
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 

@@ -7,15 +7,15 @@
  * synchronously. Every path stamps `last_exported_at` on success and funnels
  * failures into one dismissible error.
  */
-import { spillBlocks, NO_FIT, type SpillFit } from '../../../lib/pageBreaks'
+import { spillBlocks, NO_FIT, type SpillFit } from '../../../lib/views/pageBreaks'
 import { useState } from 'react'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
-import type { GlobalFonts } from '../../../lib/fonts'
-import { buildViewText, buildViewMarkdown } from '../../../lib/viewText'
-import { exportEuropassXml } from '../../../lib/exporterEuropass'
-import { buildJsonResume } from '../../../lib/exporterJsonResume'
-import { exportFilename } from '../../../lib/exportFilename'
-import { downloadText } from '../../../lib/download'
+import type { GlobalFonts } from '../../../lib/views/fonts'
+import { buildViewText, buildViewMarkdown } from '../../../lib/export/viewText'
+import { exportEuropassXml } from '../../../lib/export/exporterEuropass'
+import { buildJsonResume } from '../../../lib/export/exporterJsonResume'
+import { exportFilename } from '../../../lib/export/exportFilename'
+import { downloadText } from '../../../lib/core/download'
 
 export type TextExportKind = 'txt' | 'md' | 'xml' | 'jsonresume'
 export type ExportKind = 'pdf' | 'docx' | 'html' | TextExportKind
@@ -47,7 +47,7 @@ export function viewExportLocale(data: ResumeStore, view: ResumeView, fallback: 
  */
 async function spillFitFor(data: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts): Promise<SpillFit> {
   if (!spillBlocks(view).length) return NO_FIT
-  const { fitPdfLayout } = await import('../../../lib/pdfExporter')
+  const { fitPdfLayout } = await import('../../../lib/export/pdfExporter')
   return (await fitPdfLayout(data, view, locale, globalFonts)).fit
 }
 
@@ -60,19 +60,19 @@ export async function runViewExport(
 ): Promise<void> {
   switch (kind) {
     case 'pdf': {
-      const { exportPdf } = await import('../../../lib/pdfExporter')
+      const { exportPdf } = await import('../../../lib/export/pdfExporter')
       await exportPdf(data, view, locale, globalFonts)
       return
     }
     case 'docx': {
       const fit = await spillFitFor(data, view, locale, globalFonts)
-      const { exportDocx } = await import('../../../lib/exporter')
+      const { exportDocx } = await import('../../../lib/export/exporter')
       await exportDocx(data, view, locale, globalFonts, fit)
       return
     }
     case 'html': {
       const fit = await spillFitFor(data, view, locale, globalFonts)
-      const { collectFontAssets, buildStandaloneViewHtml } = await import('../../../lib/htmlExport')
+      const { collectFontAssets, buildStandaloneViewHtml } = await import('../../../lib/export/htmlExport')
       const fonts = await collectFontAssets()
       const html = buildStandaloneViewHtml(data, view, locale, globalFonts, fonts, fit)
       downloadText(html, exportFilename(data.resume?.full_name, view.name, 'html'), 'text/html;charset=utf-8')
@@ -101,7 +101,7 @@ export interface ViewExport {
   clearError: () => void
   exportPdf: () => void
   exportDocx: () => void
-  /** Single-file standalone HTML — fonts inlined, opens from disk (lib/htmlExport). */
+  /** Single-file standalone HTML — fonts inlined, opens from disk (lib/export/htmlExport). */
   exportHtml: () => void
   /** The synchronous string exports: ATS text, Markdown, Europass XML. */
   exportTextual: (kind: TextExportKind) => void

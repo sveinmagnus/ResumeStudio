@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../store/useSortedItems'
-import { suggestSkillNames } from '../../lib/skillTaxonomy'
+import { suggestSkillNames } from '../../lib/skills/skillTaxonomy'
 import { DualField } from '../ui/DualField'
 import { RichField } from '../ui/RichField'
 import { TextField, DateField } from '../ui/Fields'
@@ -12,24 +12,24 @@ import { SortBar } from '../ui/SortBar'
 import { SectionIntro } from '../ui/SectionIntro'
 import { Autocomplete } from '../ui/Autocomplete'
 import { CountryField } from '../ui/CountryField'
-import { cardFacts } from '../../lib/cardFacts'
+import { cardFacts } from '../../lib/editor/cardFacts'
 import { SkillTranslationPopover } from './RegistryEditors'
 import { TranslationPopover } from '../ui/TranslationPopover'
-import { effectiveSkillCategory, categoryNameIndex } from '../../lib/skillCategorize'
+import { effectiveSkillCategory, categoryNameIndex } from '../../lib/skills/skillCategorize'
 import { AssistRun } from '../ui/AssistRun'
 import { useAdvisorRun } from '../../store/useAdvisorRun'
 import { fieldScope } from '../../store/useAdvisors'
 import { KeyPointsPanel } from '../ui/KeyPointsPanel'
 import { WritingAssist } from '../ui/WritingAssist'
-import { toHighlights } from '../../lib/keyPoints'
-import { extractJson, ASSIST_MAX_TOKENS } from '../../lib/llmAssist'
+import { toHighlights } from '../../lib/ai/keyPoints'
+import { extractJson, ASSIST_MAX_TOKENS } from '../../lib/ai/llmAssist'
 import {
   buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary,
   type ExtractionResult, type SkillSuggestion,
-} from '../../lib/skillExtract'
-import { resolve, fmtRange } from '../../lib/locales'
+} from '../../lib/ai/skillExtract'
+import { resolve, fmtRange } from '../../lib/core/locales'
 import { DebriefModal } from './DebriefModal'
-import { newContact, setPrimaryContact, removeContact } from '../../lib/projectContacts'
+import { newContact, setPrimaryContact, removeContact } from '../../lib/core/projectContacts'
 import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../../shared/types'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
@@ -544,7 +544,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
 
 /**
  * "Suggest skills from the description" — reads the project's prose and offers
- * the skills it evidences, resolved against the registry (lib/skillExtract.ts).
+ * the skills it evidences, resolved against the registry (lib/ai/skillExtract.ts).
  *
  * Nothing is written until the user confirms, and the two groups are ticked
  * differently on purpose: linking an EXISTING registry skill is cheap and

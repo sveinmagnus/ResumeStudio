@@ -9,7 +9,7 @@ import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm, confirmDialogVisible } from '../helpers/confirm'
 import { emptyStore, makeWork, makeCourse } from '../fixtures'
-import { typeFilterKey } from '../../src/lib/viewItemSelect'
+import { typeFilterKey } from '../../src/lib/views/viewItemSelect'
 
 function seedTwoWork() {
   useStore.setState({

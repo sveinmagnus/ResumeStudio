@@ -15,9 +15,9 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
-import { SESSION_COOKIE } from '../../server/auth'
-import type { ResumeDb } from '../../server/db'
-import type { AccountsStore, UserRow, Viewer } from '../../server/accounts'
+import { SESSION_COOKIE } from '../../server/auth/auth'
+import type { ResumeDb } from '../../server/persistence/db'
+import type { AccountsStore, UserRow, Viewer } from '../../server/auth/accounts'
 import { emptyStore, makeProject, makeView, makeKQ, makeKeyCompetency } from '../fixtures'
 import { pkceChallenge } from '../../server/mcp/oauth'
 import { resetMcpRateLimits } from '../../server/mcp/protocol'
@@ -86,7 +86,7 @@ beforeAll(async () => {
   process.env.RESUME_MCP_ENABLED = '1'
   delete process.env.RESUME_API_TOKEN
   const { createApp } = await import('../../server/app')
-  const { getDefaultDb } = await import('../../server/db')
+  const { getDefaultDb } = await import('../../server/persistence/db')
   app = createApp()
   db = getDefaultDb()
   accounts = db.accounts

@@ -1,9 +1,9 @@
-import { DEFAULT_VIEW_STYLE } from '../../../lib/viewStyle'
-import { fontOptions } from '../../../lib/fonts'
-import { neededFontInstalls } from '../../../lib/fontDetect'
-import { getDefaultFonts } from '../../../lib/appPrefs'
+import { DEFAULT_VIEW_STYLE } from '../../../lib/views/viewStyle'
+import { fontOptions } from '../../../lib/views/fonts'
+import { neededFontInstalls } from '../../../lib/views/fontDetect'
+import { getDefaultFonts } from '../../../lib/core/appPrefs'
 import type { ViewStyle, Density, BodySize, PageMargin, DividerStyle, BulletStyle, SortMode } from '../../../../shared/types'
-import { SORT_LABELS } from '../../../lib/sectionSort'
+import { SORT_LABELS } from '../../../lib/editor/sectionSort'
 import { RotateCcw, Download } from 'lucide-react'
 import { Select } from './Select'
 import { BULLET_STYLE_OPTIONS } from './styleOptions'
@@ -174,7 +174,7 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
         // Offer to install the chosen fonts that aren't guaranteed on the
         // machine, so Word (and the reader's copy) matches the preview.
         const g = getDefaultFonts()
-        // Only for a font this computer doesn't already have (lib/fontDetect).
+        // Only for a font this computer doesn't already have (lib/views/fontDetect).
         const installs = neededFontInstalls([effectiveFont(style.heading_font, g.heading), effectiveFont(style.body_font, g.body)])
         if (!installs.length) return null
         return (

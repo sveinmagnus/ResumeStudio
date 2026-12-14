@@ -4,10 +4,10 @@
  * `npm install` on the server.
  *
  *   release-webhost/resume-studio/
- *     app.js             ← the LOADER (server/webhostLoader.ts), CommonJS so a
+ *     app.js             ← the LOADER (server/webhost/webhostLoader.ts), CommonJS so a
  *                          Passenger "Application startup file" can load it.
  *                          Picks the version to run; a self-update never replaces it
- *     current.json       ← which version runs (server/webhostLayout.ts)
+ *     current.json       ← which version runs (server/webhost/webhostLayout.ts)
  *     versions/<version>/
  *       server.js        ← the whole server, bundled by esbuild
  *       dist/            ← the built React client
@@ -78,7 +78,7 @@ fs.mkdirSync(versionOut, { recursive: true })
 // ── 1. Bundle the server, and the loader in front of it ─────────────────────
 log(`bundling server → versions/${VERSION}/server.js …`)
 await esbuild.build({
-  entryPoints: [path.join(root, 'server', 'webhost.ts')],
+  entryPoints: [path.join(root, 'server', 'webhost', 'webhost.ts')],
   outfile: path.join(versionOut, 'server.js'),
   bundle: true,
   platform: 'node',
@@ -97,7 +97,7 @@ await esbuild.build({
 
 log('bundling loader → app.js …')
 await esbuild.build({
-  entryPoints: [path.join(root, 'server', 'webhostLoader.ts')],
+  entryPoints: [path.join(root, 'server', 'webhost', 'webhostLoader.ts')],
   outfile: path.join(out, 'app.js'),
   bundle: true,
   platform: 'node',

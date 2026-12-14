@@ -1,9 +1,9 @@
 import { Router, type Request, type Response } from 'express'
 import {
   listRegistry, getRegistryEntry, upsertRegistryEntry, deleteRegistryEntry,
-} from '../db.js'
-import { requireOwner } from '../auth.js'
-import type { RegistryKind } from '../registryDb.js'
+} from '../persistence/db.js'
+import { requireOwner } from '../auth/auth.js'
+import type { RegistryKind } from '../persistence/registryDb.js'
 
 /**
  * Instance-level registry API (cross-resume registries, Increment 1).

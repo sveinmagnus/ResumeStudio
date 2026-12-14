@@ -3,13 +3,13 @@ import {
   listResumes, createResume, getResume, saveResume,
   deleteResume, renameResume, listSnapshots, getSnapshot,
   storageStats, setVisibility, setOwner,
-} from '../db.js'
-import { viewerOf } from '../auth.js'
-import { configuredBackupDir, recordDeletion } from '../backupFiles.js'
+} from '../persistence/db.js'
+import { viewerOf } from '../auth/auth.js'
+import { configuredBackupDir, recordDeletion } from '../sync/backupFiles.js'
 
 /**
  * Every handler passes `viewerOf(res)` into the db layer rather than deciding
- * anything itself — the rules live in `server/access.ts`, and a route that
+ * anything itself — the rules live in `server/auth/access.ts`, and a route that
  * reimplemented one would be a second copy to keep in step.
  *
  * The consequence worth knowing when reading the 404s below: a resume that

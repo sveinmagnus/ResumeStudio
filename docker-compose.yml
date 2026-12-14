@@ -19,7 +19,7 @@ services:
       # this is deliberately a subset rather than every locale the app offers.
       #
       # The desktop app SETS this env var from Settings → Translation languages
-      # (server/settings.ts → applyToEnv), so the container it starts installs
+      # (server/platform/settings.ts → applyToEnv), so the container it starts installs
       # exactly what the user picked. The default below is the historic set
       # (en + Norwegian Bokmål, Swedish, Danish) and applies when you run
       # `docker compose up` by hand. `en` is always included by the app: Argos

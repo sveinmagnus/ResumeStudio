@@ -15,13 +15,13 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createResumeDb, isCorruptDbError, SYSTEM_VIEWER, describeCorruptDb } from '../../server/db'
+import { createResumeDb, isCorruptDbError, SYSTEM_VIEWER, describeCorruptDb } from '../../server/persistence/db'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
 // measured before. Scoping has its own suite — tests/server/scoping.test.ts.
 const V = SYSTEM_VIEWER
 
-import { scanBackupDir, writeResumeFiles } from '../../server/backupFiles'
+import { scanBackupDir, writeResumeFiles } from '../../server/sync/backupFiles'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rs-drill-'))
 

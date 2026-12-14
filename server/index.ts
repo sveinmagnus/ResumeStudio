@@ -1,11 +1,11 @@
-import { loadDotEnv } from './env.js'
+import { loadDotEnv } from './platform/env.js'
 import { createApp } from './app.js'
-import { getAccounts, getDefaultDb, isCorruptDbError, describeCorruptDb } from './db.js'
-import { resolvePaths } from './config.js'
-import { isTokenConfigured } from './auth.js'
-import { issueBootstrapCode, bootstrapBanner, declaredBootstrapCode } from './bootstrap.js'
-import { applyServerSettings } from './settings.js'
-import { mayLoseSecureFlag } from './cookies.js'
+import { getAccounts, getDefaultDb, isCorruptDbError, describeCorruptDb } from './persistence/db.js'
+import { resolvePaths } from './platform/config.js'
+import { isTokenConfigured } from './auth/auth.js'
+import { issueBootstrapCode, bootstrapBanner, declaredBootstrapCode } from './auth/bootstrap.js'
+import { applyServerSettings } from './platform/settings.js'
+import { mayLoseSecureFlag } from './auth/cookies.js'
 
 /**
  * Runs before `PORT` below and before `createApp()` is CALLED — not before the
@@ -51,7 +51,7 @@ app.listen(PORT, () => {
   console.log(`Resume Studio server [${mode}] → ${url}`)
 
   /*
-   * The `Secure` flag follows the connection now (server/cookies.ts), which
+   * The `Secure` flag follows the connection now (server/auth/cookies.ts), which
    * fixes sign-in over plain http but introduces one way to be quietly worse
    * off: TLS terminated upstream, with `trust proxy` unset, means the app sees
    * http and omits the flag. Previously that combination produced a login loop

@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SyncPanel } from '../../src/components/SyncPanel'
-import { api, type BackupStatus } from '../../src/lib/api'
+import { api, type BackupStatus } from '../../src/lib/sync/api'
 import { resolveConfirm } from '../helpers/confirm'
 
 const configured = (over: Partial<Extract<BackupStatus, { configured: true }>> = {}): BackupStatus => ({

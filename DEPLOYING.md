@@ -18,7 +18,7 @@ the app does not defend that port for you.
 **owner** and claims every résumé already in the database. Everyone after that
 arrives by invitation as a **member**: they own what they create, can share a
 résumé read-only with the rest of the instance, and can neither read nor write
-anything else. The owner reads and writes everything. `server/access.ts` is the
+anything else. The owner reads and writes everything. `server/auth/access.ts` is the
 whole rule, written once and asked by the query layer rather than remembered at
 eleven call sites. §7 spells out what each role can reach.
 
@@ -110,7 +110,7 @@ Both matter, and neither is cosmetic:
 1. **The cookies only get their `Secure` flag in production.**
    `server/routes/auth.ts → setCookieValue` builds
    `rs_session=…; Path=/; HttpOnly; SameSite=Strict` and appends `Secure` only
-   when `process.env.NODE_ENV === 'production'`; `server/csrf.ts → csrfCookie`
+   when `process.env.NODE_ENV === 'production'`; `server/auth/csrf.ts → csrfCookie`
    does the same. Without it, the cookie carrying a live session is sent over
    plain HTTP as readily as over TLS — so anything that can strip TLS, or reach
    the app on an http:// URL, collects a working credential.
@@ -126,7 +126,7 @@ that reason.
 ### `.env` is a fallback; the real environment wins
 
 `server/index.ts` reads a `.env` from the process's **working directory** before
-anything consults a variable, with a small parser in `server/env.ts` rather than
+anything consults a variable, with a small parser in `server/platform/env.ts` rather than
 a `dotenv` dependency. It applies only keys that are **not already set**, which
 is the right way round for a service: a systemd `EnvironmentFile=`, a Docker
 `-e` or a CI secret is the deliberate configuration, and a `.env` somebody left
@@ -303,7 +303,7 @@ the proxy.** Two policies intersect, and a generic one will break the editor.
 
 Two request headers are load-bearing and must reach the app unmodified. Every
 state-changing request from the browser carries an `X-CSRF-Token` header that
-has to match the readable `rs_csrf` cookie (`server/csrf.ts`), and `app.ts`
+has to match the readable `rs_csrf` cookie (`server/auth/csrf.ts`), and `app.ts`
 rejects a write whose `Sec-Fetch-Site` the browser reported as `cross-site`. A
 proxy that strips unknown headers breaks every save; one that invents a
 `Sec-Fetch-Site` breaks the guard. Neither Caddy nor the nginx block above does
@@ -500,7 +500,7 @@ Mail is what a hosted operator can set through the gear icon, because a server i
 exactly the deployment where the reset email matters and exactly the one where
 editing the environment means a restart. `GET /api/settings` reports
 `managed: false` here, plus an `editable_keys` list; an **owner** may write only
-those keys (`server/settings.ts → OWNER_EDITABLE_KEYS`):
+those keys (`server/platform/settings.ts → OWNER_EDITABLE_KEYS`):
 
 ```
 mail_transport  mail_from  sendmail_path

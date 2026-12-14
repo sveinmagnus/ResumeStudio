@@ -25,7 +25,7 @@
  * fall out of date — and anything no test touches is reported by name rather
  * than quietly left out of the numbers.
  *
- * Modules are keyed by PATH (`lib/richText`, `server/access`,
+ * Modules are keyed by PATH (`lib/core/richText`, `server/auth/access`,
  * `server/routes/users`), never by basename. Three basenames collide between
  * src/lib and server (backup, glossary, storage) and six more collide inside
  * server itself (auth, backup, llm, settings, summarize, translate), so a
@@ -52,13 +52,13 @@
  *   node scripts/mutation-run.mjs                 # every module with a test
  *   node scripts/mutation-run.mjs richText access # just these (bare name is fine
  *                                                 #   when it is unambiguous;
- *                                                 #   otherwise server/backup)
+ *                                                 #   otherwise server/sync/backup)
  *   node scripts/mutation-run.mjs --limit 10      # the next 10 unmeasured
  *   node scripts/mutation-run.mjs --force         # re-measure everything (a sweep)
  *   node scripts/mutation-run.mjs                 # …and this resumes that sweep
  *   node scripts/mutation-run.mjs --from 52       # start at the 52nd queued
- *   node scripts/mutation-run.mjs --from lib/api  # …or name it
- *   node scripts/mutation-run.mjs --force server/db --budget 20
+ *   node scripts/mutation-run.mjs --from lib/sync/api  # …or name it
+ *   node scripts/mutation-run.mjs --force server/persistence/db --budget 20
  *                                                 # a true figure for a module
  *                                                 #   the default budget caps
  *   node scripts/mutation-run.mjs --report        # print what's been measured
@@ -91,7 +91,7 @@ const survivorsOnly = argv.includes('--survivors')
 const limitIdx = argv.indexOf('--limit')
 const limit = limitIdx >= 0 ? Number(argv[limitIdx + 1]) : Infinity
 /**
- * `--from 52` or `--from lib/anonCheck` — start the queue at that module.
+ * `--from 52` or `--from lib/views/anonCheck` — start the queue at that module.
  *
  * For the module that hangs, or the one a crash landed on: everything before it
  * keeps its result, and the run picks up from there rather than being restarted
@@ -106,13 +106,13 @@ const from = fromIdx >= 0 ? String(argv[fromIdx + 1] ?? '') : ''
  *
  * The default exists so a whole-tree run terminates, and the run summary names
  * every module that hit it. But the cut within a tier is alphabetical, which is
- * arbitrary: `server/db` is reached by 17 suites, takes 8, and the ones it
+ * arbitrary: `server/persistence/db` is reached by 17 suites, takes 8, and the ones it
  * drops include `scoping.test.ts` — the route × role matrix, i.e. exactly the
  * suite that exercises the authorization rule this module turns into SQL. Its
  * number is therefore not what a reader assumes it is.
  *
  * Rather than guess at a better ranking, this makes the true figure obtainable
- * for one module at a time: `--force server/db --budget 20`. Slow on purpose,
+ * for one module at a time: `--force server/persistence/db --budget 20`. Slow on purpose,
  * which is why it is not the default.
  */
 const budgetIdx = argv.indexOf('--budget')
@@ -140,7 +140,7 @@ const names = argv.filter((a, i) => !a.startsWith('--')
 /**
  * Every mutable module, read off disk each run — never a checked-in list.
  *
- * Keys are paths (`lib/richText`, `server/routes/users`); see the header for the
+ * Keys are paths (`lib/core/richText`, `server/routes/users`); see the header for the
  * nine basename collisions that forces.
  */
 function sourceModules() {
@@ -317,7 +317,7 @@ function testsFor(key) {
    * settings, summarize, translate), so for a route that path names the suite
    * for a DIFFERENT module. The keys were made path-shaped to fix exactly this
    * collision and this lookup was left behind: server/routes/summarize was
-   * measured against server/summarize.ts's suite alone and died with "No tests
+   * measured against server/ai/summarize.ts's suite alone and died with "No tests
    * were executed", while routes/auth and routes/settings quietly carried an
    * unrelated suite into their numbers.
    *
@@ -325,17 +325,17 @@ function testsFor(key) {
    * every case (routes/users is covered by userRoutes.test.ts, singular), so
    * where there is no match the mount scan below is what finds the coverage.
    */
-  const own = (key.startsWith('server/routes/')
-    ? [`tests/server/${base}Routes.test.ts`]
-    : key.startsWith('server/')
-      ? [`tests/server/${base}.test.ts`]
-      : [`tests/${base}.test.ts`, `tests/${base}.test.tsx`])
-    .filter((p) => existsSync(path.join(ROOT, p)))
+  // Tests are grouped in folders that mirror the source, so the same-name test
+  // is found by name: under tests/server/ for a server module, elsewhere for lib.
+  const wanted = key.startsWith('server/routes/') ? [`${base}Routes.test.ts`] : [`${base}.test.ts`, `${base}.test.tsx`]
+  const own = allTestFiles().map((t) => t.path)
+    .filter((p) => wanted.includes(p.slice(p.lastIndexOf('/') + 1)))
+    .filter((p) => p.startsWith('tests/server/') === key.startsWith('server/'))
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // The key IS the tail of the import specifier, so one pattern serves all
   // three shapes: '…/src/lib/richText', '…/server/access', '…/server/routes/
-  // users'. The closing quote is what stops `server/backup` also matching
-  // server/backupFiles, backupZip, backupWatcher and the rest.
+  // users'. The closing quote is what stops `server/sync/backup` also matching
+  // server/sync/backupFiles, backupZip, backupWatcher and the rest.
   const spec = new RegExp(`['"][^'"]*${escaped}['"]`, 'g')
   /**
    * Does this test file import the module AT RUNTIME?
@@ -343,7 +343,7 @@ function testsFor(key) {
    * `import type { AccountsStore } from '…/server/accounts'` is erased by the
    * compiler and covers nothing — but it matched the old specifier test, so a
    * type-only importer took a slot in the budget and pushed out a suite that
-   * actually drives the module. Measured: two of server/accounts' nine slots
+   * actually drives the module. Measured: two of server/auth/accounts' nine slots
    * were type-only, and userRoutes.test.ts fell off the end because of it, which
    * showed up as sixteen mutants going from covered to no-coverage.
    */
@@ -420,7 +420,7 @@ function resolveName(name) {
  * One-time migration of a report written before keys carried paths.
  *
  * Every entry that predates server/ being in scope is a src/lib module, so
- * `richText` maps to `lib/richText` unambiguously. Migrating rather than
+ * `richText` maps to `lib/core/richText` unambiguously. Migrating rather than
  * re-measuring matters because those 105 files cost hours to produce, and the
  * alternative is a resumable runner that silently isn't.
  */
@@ -826,8 +826,8 @@ function main() {
     }
     // Show the test set when it isn't the obvious same-name one, so a surprising
     // score (or runtime) is traceable to what actually ran.
-    const sameName = `tests/${key.startsWith('server/') ? 'server/' : ''}${baseOf(key)}.test.ts`
-    const via = tests.length === 1 && tests[0] === sameName ? '' : ` (via ${tests.join(', ')})`
+    const sameName = `/${baseOf(key)}.test.ts`
+    const via = tests.length === 1 && tests[0].endsWith(sameName) ? '' : ` (via ${tests.join(', ')})`
     process.stdout.write(`[${i + 1}/${todo.length}] ${key}${via} … `)
     let result = runOne(key, tests)
     if (result.error && TRANSIENT.test(result.error)) {

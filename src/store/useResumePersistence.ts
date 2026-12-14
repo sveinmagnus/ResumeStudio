@@ -25,14 +25,14 @@ import {
   isAbortError,
   type MeInfo,
   type ResumeMeta,
-} from '../lib/api'
+} from '../lib/sync/api'
 import type { ResumeStore, RegistryEntry } from '../../shared/types'
 import { type SaveState } from './saveState'
-import { loadPending, savePending, clearPending, listDirty, clearAllCaches } from '../lib/localCache'
-import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } from '../lib/connectivity'
-import { decideBoot, selectDrainTargets, type BootAction } from '../lib/syncEngine'
-import { mergeStores, type MergeConflict } from '../lib/threeWayMerge'
-import { navigate } from '../lib/router'
+import { loadPending, savePending, clearPending, listDirty, clearAllCaches } from '../lib/sync/localCache'
+import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } from '../lib/sync/connectivity'
+import { decideBoot, selectDrainTargets, type BootAction } from '../lib/sync/syncEngine'
+import { mergeStores, type MergeConflict } from '../lib/sync/threeWayMerge'
+import { navigate } from '../lib/core/router'
 
 export type AppLoad = 'loading' | 'auth' | 'ready' | 'not-found'
 
@@ -159,7 +159,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
   /**
    * The DOCUMENT at `baseVersion` — what our edits are derived from. Held so a
    * refused save can be three-way merged instead of thrown at the user as a
-   * whole-document choice (see `lib/threeWayMerge.ts`).
+   * whole-document choice (see `lib/sync/threeWayMerge.ts`).
    *
    * In memory only, deliberately. The obvious alternative is to persist it
    * beside the queued edit, but a pending record already carries the whole
@@ -355,7 +355,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
 
     /**
      * Lock the editor when the loaded resume is somebody else's, shared with
-     * the team: readable, never writable (`server/access.ts`).
+     * the team: readable, never writable (`server/auth/access.ts`).
      *
      * Returns whether the resume is writable. Called BEFORE `applyBoot`,
      * because the boot decision itself has to change: a queued offline edit

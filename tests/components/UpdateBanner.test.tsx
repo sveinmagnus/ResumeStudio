@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpdateBanner } from '../../src/components/UpdateBanner'
-import { api, type UpdateStatus } from '../../src/lib/api'
+import { api, type UpdateStatus } from '../../src/lib/sync/api'
 
 const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   supported: true,

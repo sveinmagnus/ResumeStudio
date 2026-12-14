@@ -4,17 +4,17 @@ import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../ui/useDialog'
 import { AssistRun } from '../ui/AssistRun'
-import { extractJson } from '../../lib/llmAssist'
+import { extractJson } from '../../lib/ai/llmAssist'
 import {
   debriefQuestions, buildDebriefPrompt, validateDebrief, applyDebrief,
   type DebriefDraft,
-} from '../../lib/debrief'
-import { resolveSuggestions, type ExtractionResult } from '../../lib/skillExtract'
-import { resolve, fmtRange } from '../../lib/locales'
+} from '../../lib/ai/debrief'
+import { resolveSuggestions, type ExtractionResult } from '../../lib/ai/skillExtract'
+import { resolve, fmtRange } from '../../lib/core/locales'
 import type { Project } from '../../../shared/types'
 
 /**
- * The project debrief interview (lib/debrief.ts): structural questions, the
+ * The project debrief interview (lib/ai/debrief.ts): structural questions, the
  * consultant's answers, and a review list of drafted highlights / skill links /
  * short description. Everything applies through ONE `replaceData` so the whole
  * debrief is a single undo step; nothing writes until the user ticks and

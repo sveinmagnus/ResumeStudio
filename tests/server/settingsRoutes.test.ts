@@ -4,11 +4,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { Express } from 'express'
-import { TranslateError, type TranslateConfig } from '../../server/translate'
-import { LlmError, type LlmConfig } from '../../server/llm'
-import type { DockerActionResult, ReachResult } from '../../server/translateDocker'
-import type { LlmModel } from '../../server/llmModels'
-import { DOCKER_TRANSLATE_URL, DOCKER_OLLAMA_URL, OWNER_EDITABLE_KEYS } from '../../server/settings'
+import { TranslateError, type TranslateConfig } from '../../server/ai/translate'
+import { LlmError, type LlmConfig } from '../../server/ai/llm'
+import type { DockerActionResult, ReachResult } from '../../server/ai/translateDocker'
+import type { LlmModel } from '../../server/ai/llmModels'
+import { DOCKER_TRANSLATE_URL, DOCKER_OLLAMA_URL, OWNER_EDITABLE_KEYS } from '../../server/platform/settings'
 
 /*
  * The provider / Docker / scheduler boundaries, overridable per test.
@@ -35,29 +35,29 @@ const boundary = vi.hoisted(() => ({
   backupCalls: [] as { dir: string | null; intervalMs: number }[],
 }))
 
-vi.mock('../../server/translate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/translate')>()
+vi.mock('../../server/ai/translate', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/translate')>()
   const translate: typeof actual.translate = (text, source, target, cfg, glossary) =>
     boundary.translate ? boundary.translate(text, source, target, cfg) : actual.translate(text, source, target, cfg, glossary)
   return { ...actual, translate }
 })
 
-vi.mock('../../server/summarize', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/summarize')>()
+vi.mock('../../server/ai/summarize', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/summarize')>()
   const summarize: typeof actual.summarize = (text, locale, context, cfg) =>
     boundary.summarize ? boundary.summarize(text, locale, context ?? [], cfg) : actual.summarize(text, locale, context, cfg)
   return { ...actual, summarize }
 })
 
-vi.mock('../../server/llmModels', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/llmModels')>()
+vi.mock('../../server/ai/llmModels', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/llmModels')>()
   const listProviderModels: typeof actual.listProviderModels = (cfg) =>
     boundary.listModels ? boundary.listModels(cfg) : actual.listProviderModels(cfg)
   return { ...actual, listProviderModels }
 })
 
-vi.mock('../../server/translateDocker', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/translateDocker')>()
+vi.mock('../../server/ai/translateDocker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/translateDocker')>()
   const startTranslate: typeof actual.startTranslate = () =>
     boundary.startTranslate ? boundary.startTranslate() : actual.startTranslate()
   const stopTranslate: typeof actual.stopTranslate = () =>
@@ -69,8 +69,8 @@ vi.mock('../../server/translateDocker', async (importOriginal) => {
   return { ...actual, startTranslate, stopTranslate, dockerAvailable, translateReachable }
 })
 
-vi.mock('../../server/ollamaDocker', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/ollamaDocker')>()
+vi.mock('../../server/ai/ollamaDocker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/ai/ollamaDocker')>()
   const startOllama: typeof actual.startOllama = (model) =>
     boundary.startOllama ? boundary.startOllama(model) : actual.startOllama(model)
   const stopOllama: typeof actual.stopOllama = () =>
@@ -85,8 +85,8 @@ vi.mock('../../server/ollamaDocker', async (importOriginal) => {
 // The real reconfigureBackup starts a scheduler + fs watcher against the DB;
 // the route's contract is the call itself (folder or null, interval), so it is
 // recorded instead of run.
-vi.mock('../../server/backupRuntime', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../server/backupRuntime')>()
+vi.mock('../../server/sync/backupRuntime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../server/sync/backupRuntime')>()
   const reconfigureBackup: typeof actual.reconfigureBackup = (dir, intervalMs) => {
     boundary.backupCalls.push({ dir, intervalMs })
   }
@@ -117,7 +117,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  const { stopBackup } = await import('../../server/backupRuntime')
+  const { stopBackup } = await import('../../server/sync/backupRuntime')
   stopBackup()
   for (const k of ['RESUME_DB_PATH', 'RESUME_RATE_LIMIT_MAX', 'RESUME_TRANSLATE_RATE_LIMIT_MAX', 'RESUME_DESKTOP', 'RESUME_DATA_DIR', 'LIBRETRANSLATE_URL', 'LIBRETRANSLATE_API_KEY', 'RESUME_BACKUP_DIR', 'RESUME_BACKUP_INTERVAL_MS', 'TRANSLATE_PROVIDER', 'DEEPL_API_KEY', 'GOOGLE_TRANSLATE_API_KEY', 'AZURE_TRANSLATOR_KEY', 'AZURE_TRANSLATOR_REGION', 'RESUME_LOCAL_HOSTNAME', 'RESUME_LOCAL_PORT', 'LT_LOAD_ONLY', 'LLM_PROVIDER', 'LLM_MODEL', 'LLM_OLLAMA_URL', 'LLM_OPENAI_API_KEY', 'LLM_COMPAT_URL', 'LLM_COMPAT_API_KEY', 'LLM_ANTHROPIC_API_KEY', 'LLM_GEMINI_API_KEY', 'LLM_MISTRAL_API_KEY', 'LLM_HIGH_END', 'MAIL_TRANSPORT', 'MAIL_FROM', 'SENDMAIL_PATH', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURITY', 'SMTP_USER', 'SMTP_PASS', 'RESUME_APP_BASE_URL']) {
     delete process.env[k]

@@ -4,8 +4,8 @@ import {
   isTranslationConfigured,
   TranslateError,
   MAX_TRANSLATE_CHARS,
-} from '../translate.js'
-import { parseGlossary } from '../glossary.js'
+} from '../ai/translate.js'
+import { parseGlossary } from '../ai/glossary.js'
 
 const router = Router()
 
@@ -20,7 +20,7 @@ router.get('/status', (_req: Request, res: Response): void => {
  * Returns: { translation }.
  *
  * `glossary` is optional terminology the CLIENT derived from the resume and
- * scoped to this text (src/lib/glossary.ts) — the server has no access to the
+ * scoped to this text (src/lib/ai/glossary.ts) — the server has no access to the
  * CV, so it cannot build it itself. Untrusted, so it is capped and
  * charset-cleaned by `parseGlossary` before it can reach a prompt or an
  * upstream API. Absent or unusable simply means translating without it.

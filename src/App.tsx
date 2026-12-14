@@ -8,7 +8,7 @@ import { AuthGate } from './components/AuthGate'
 import { AppHeader } from './components/AppHeader'
 import { Sidebar } from './components/layout/Sidebar'
 import { AdvisorToast } from './components/ui/AdvisorToast'
-import { SECTIONS, canonicalSectionKey } from './lib/sections'
+import { SECTIONS, canonicalSectionKey } from './lib/core/sections'
 import { Overview } from './components/editor/Overview'
 import { HeaderEditor } from './components/editor/HeaderEditor'
 import { ProjectsEditor } from './components/editor/ProjectsEditor'
@@ -39,10 +39,10 @@ import {
   useRoute, navigate, Link, stampHistoryState, takePendingRestore, isPublicAccountScreen,
   parseRoute, pathFor,
   type AccountScreen,
-} from './lib/router'
-import { resolveSegment, preferredSegment, isSlugSegment, type SlugCandidate } from './lib/resumeSlug'
-import { dropLegacyCache, listCached } from './lib/localCache'
-import { api, forgetIdentity, UnauthorizedError, type MeInfo } from './lib/api'
+} from './lib/core/router'
+import { resolveSegment, preferredSegment, isSlugSegment, type SlugCandidate } from './lib/core/resumeSlug'
+import { dropLegacyCache, listCached } from './lib/sync/localCache'
+import { api, forgetIdentity, UnauthorizedError, type MeInfo } from './lib/sync/api'
 
 // One-shot legacy-cache cleanup on first module load. The pre-multi-resume
 // localStorage key holds data that can't safely be attributed to any one
@@ -182,7 +182,7 @@ function AccountChunk({ children }: { children: ReactNode }) {
  * Turn the URL's id segment into (resumeId, urlId) before the editor mounts.
  *
  * The segment is either the UUID or the resume's readable address derived from
- * the person's email (`lib/resumeSlug.ts`). A UUID passes straight through and
+ * the person's email (`lib/core/resumeSlug.ts`). A UUID passes straight through and
  * starts loading immediately; a slug has to be resolved against the resume
  * list first — and the list is fetched either way, because choosing the
  * PREFERRED spelling (short slug / full slug / id) needs the other resumes'

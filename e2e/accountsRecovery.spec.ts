@@ -10,7 +10,7 @@
  *
  * MAIL IS CAPTURED, NOT MOCKED. The server talks SMTP to a sink this file
  * listens on (`serverHarness.ts`), so the message asserted below is the one
- * `server/mail.ts` actually put on the wire — headers, framing and all. A test
+ * `server/platform/mail.ts` actually put on the wire — headers, framing and all. A test
  * that stubbed the send would prove the route was reached and nothing about
  * what reached the reader.
  *
