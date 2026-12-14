@@ -11,6 +11,7 @@
  */
 import { Briefcase, FolderKanban, Users } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { resolve, fmtRange } from '../../lib/locales'
 import type { Project, WorkExperience, Position, YearMonth, LocalizedString } from '../../types'
 
@@ -82,7 +83,7 @@ export function UsagePanel({ groups, emptyNote }: {
   /** Shown after the bold "Unused" when nothing references this entry. */
   emptyNote: string
 }) {
-  const { setActiveSection, setExpandedItem } = useStore()
+  const { setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
   const nonEmpty = groups.filter((g) => g.rows.length > 0)
 
   if (nonEmpty.length === 0) {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { LOCALE_LABELS, resolve, fmtDate } from '../../lib/locales'
 import { computeCompleteness, computeSectionCoverage, type MissingField, type SectionCoverage } from '../../lib/completeness'
 import { computeDrift } from '../../lib/drift'
@@ -17,7 +18,7 @@ interface CoreStat { label: string; count: number; key: string }
 interface CompactStat { label: string; count: number; key: string }
 
 export function Overview() {
-  const { data, setActiveSection, setExpandedItem, replaceData, setPrimaryLocale, setSecondaryLocale, primaryLocale, secondaryLocale, dismissAttention, clearAttentionDismissal, dismissDrift } = useStore()
+  const { data, setActiveSection, setExpandedItem, replaceData, setPrimaryLocale, setSecondaryLocale, primaryLocale, secondaryLocale, dismissAttention, clearAttentionDismissal, dismissDrift } = useStore(useShallow((s) => ({ data: s.data, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem, replaceData: s.replaceData, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, dismissAttention: s.dismissAttention, clearAttentionDismissal: s.clearAttentionDismissal, dismissDrift: s.dismissDrift })))
   const locales = data.resume?.supported_locales || ['en']
 
   // Core experience: the substantive content sections — get prominent cards.

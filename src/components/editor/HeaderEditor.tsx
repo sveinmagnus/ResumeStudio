@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { DualField } from '../ui/DualField'
 import { TextField, LocaleDateField } from '../ui/Fields'
 import { bcp47 } from '../../lib/locales'
@@ -21,7 +22,7 @@ import { socialSiteName } from '../../lib/socialSite'
  * an always-editable input invites the accidental edit these two never need.
  */
 export function HeaderEditor() {
-  const { data, updateResume } = useStore()
+  const { data, updateResume } = useStore(useShallow((s) => ({ data: s.data, updateResume: s.updateResume })))
   const r = data.resume
   if (!r) return null
 

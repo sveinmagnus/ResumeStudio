@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../store/useSortedItems'
 import { suggestSkillNames } from '../../lib/skillTaxonomy'
 import { DualField } from '../ui/DualField'
@@ -33,7 +34,7 @@ import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkil
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const projects = useSortedItems('projects')
 
   // The open debrief is tracked by ID, not object, so the modal re-reads the
@@ -157,7 +158,7 @@ export function ProjectsEditor() {
 // ── Highlights (localized bullet list) ──────────────────────────────────────
 
 function HighlightsEditor({ project }: { project: Project }) {
-  const { updateItem, primaryLocale } = useStore()
+  const { updateItem, primaryLocale } = useStore(useShallow((s) => ({ updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
 
   const update = (idx: number, value: LocalizedString) => {
     updateItem('projects', project.id, { highlights: project.highlights.map((h, i) => (i === idx ? value : h)) })
@@ -206,7 +207,7 @@ function HighlightsEditor({ project }: { project: Project }) {
 // ── Client contact persons (for using the project as a bid reference) ───────
 
 function ProjectContactsEditor({ project }: { project: Project }) {
-  const { updateItem } = useStore()
+  const { updateItem } = useStore(useShallow((s) => ({ updateItem: s.updateItem })))
   const contacts = project.contacts ?? []
   const save = (next: ProjectContact[]) => updateItem('projects', project.id, { contacts: next })
   const patch = (id: string, change: Partial<ProjectContact>) =>
@@ -260,7 +261,7 @@ function ProjectContactsEditor({ project }: { project: Project }) {
  * duplicates in the Industry Registry.
  */
 function ProjectIndustriesEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore()
+  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
 
   const remove = (piId: string) =>
     updateItem('projects', project.id, { industries: project.industries.filter((pi) => pi.id !== piId) })
@@ -346,7 +347,7 @@ function RegistryLinkChip({ label, onRemove, renderPopover }: {
  * entry it edits the project's local snapshot instead.
  */
 function ProjectIndustryChip({ project, pi, onRemove }: { project: Project; pi: ProjectIndustry; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const industry = data.industries.find((i) => i.id === pi.industry_id)
   const label = resolve(industry?.name ?? pi.name, primaryLocale) || '(unnamed industry)'
 
@@ -372,7 +373,7 @@ function ProjectIndustryChip({ project, pi, onRemove }: { project: Project; pi: 
 // ── Project roles ────────────────────────────────────────────────────────────
 
 function ProjectRolesEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore()
+  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
 
   const remove = (rid: string) => updateItem('projects', project.id, { roles: project.roles.filter((r) => r.id !== rid) })
 
@@ -433,7 +434,7 @@ function ProjectRolesEditor({ project }: { project: Project }) {
  * registry link edits the project's local snapshot instead.
  */
 function ProjectRoleChip({ project, pr, onRemove }: { project: Project; pr: ProjectRole; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const role = pr.role_id ? data.roles.find((x) => x.id === pr.role_id) : null
   const label = resolve(role?.name ?? pr.name, primaryLocale) || '(unnamed role)'
 
@@ -459,7 +460,7 @@ function ProjectRoleChip({ project, pr, onRemove }: { project: Project; pr: Proj
 // ── Project skills ───────────────────────────────────────────────────────────
 
 function ProjectSkillsEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore()
+  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
   const catNamesById = categoryNameIndex(data.skill_categories ?? [], primaryLocale)
 
   const remove = (sid: string) => updateItem('projects', project.id, { skills: project.skills.filter((s) => s.id !== sid) })
@@ -557,7 +558,7 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
   /** Beside the skill search field rather than stacked above it. */
   inline?: boolean
 }) {
-  const { data, primaryLocale } = useStore()
+  const { data, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale })))
   // The run outlives this panel: the card it sits in unmounts the moment you
   // click another project (CLAUDE.md §15 — the same reason the Overview
   // advisors moved here first). The parse re-resolves against the LIVE
@@ -715,7 +716,7 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
  * snapshot is re-derived from the registry name on every render.
  */
 function ProjectSkillChip({ ps, onRemove }: { ps: ProjectSkill; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const skill = data.skills.find((x) => x.id === ps.skill_id)
   const label = resolve(skill?.name ?? ps.name, primaryLocale) || '(unlinked)'
 

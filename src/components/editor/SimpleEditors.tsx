@@ -1,5 +1,6 @@
 import { useState, useId, useEffect, useRef, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../store/useSortedItems'
 import { DualField } from '../ui/DualField'
 import { RichField } from '../ui/RichField'
@@ -100,7 +101,7 @@ function CategorySelect({ value, onChange }: { value: string | null | undefined;
 // ── Employment ────────────────────────────────────────────────────────────────
 
 export function WorkEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('work_experiences')
   const add = () => {
     const w: WorkExperience = {
@@ -181,7 +182,7 @@ function RoleTypeLinks({ roleIds, onChange, hint }: {
   onChange: (roleIds: string[]) => void
   hint: string
 }) {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const [editingId, setEditingId] = useState<string | null>(null)
   const linked = roleIds
     .map((id) => data.roles.find((r) => r.id === id))
@@ -275,7 +276,7 @@ function RoleTypeLinks({ roleIds, onChange, hint }: {
 // ── Education ────────────────────────────────────────────────────────────────
 
 export function EducationEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('educations')
   const add = () => {
     const e: Education = {
@@ -328,7 +329,7 @@ export function EducationEditor() {
 // ── Courses ──────────────────────────────────────────────────────────────────
 
 export function CoursesEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('courses')
   const add = () => {
     const c: Course = {
@@ -378,7 +379,7 @@ export function CoursesEditor() {
 // ── Certifications ───────────────────────────────────────────────────────────
 
 export function CertificationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('certifications')
   const add = () => {
     const c: Certification = {
@@ -425,7 +426,7 @@ export function CertificationsEditor() {
 // ── Positions ────────────────────────────────────────────────────────────────
 
 export function PositionsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('positions')
   const add = () => {
     const p: Position = {
@@ -482,7 +483,7 @@ export function PositionsEditor() {
 // ── Presentations ────────────────────────────────────────────────────────────
 
 export function PresentationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('presentations')
   const add = () => {
     const p: Presentation = {
@@ -532,7 +533,7 @@ export function PresentationsEditor() {
 // ── Publications ─────────────────────────────────────────────────────────────
 
 export function PublicationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('publications')
   const add = () => {
     const p: Publication = {
@@ -594,7 +595,7 @@ export function PublicationsEditor() {
 // ── Awards ───────────────────────────────────────────────────────────────────
 
 export function AwardsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('honor_awards')
   const add = () => {
     const a: HonorAward = {
@@ -674,7 +675,7 @@ function LanguageCefrEditor({ lang }: { lang: SpokenLanguage }) {
 }
 
 export function SpokenLanguagesEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('spoken_languages')
   const add = () => {
     const l: SpokenLanguage = { id: newId(), resume_id: data.resume!.id, name: {}, level: {}, sort_order: items.length, disabled: false }
@@ -741,7 +742,7 @@ function bundlesContaining(quals: KeyQualification[], id: string): KeyQualificat
  * page performs. Used by both the list-view card and the by-profile lightbox.
  */
 function ProfileMembershipEditor({ competencyId }: { competencyId: string }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -860,7 +861,7 @@ function ProfileDropGroup({ id, label, count, muted, children }: {
  * are left untouched — only the dragged instance's profile changes.
  */
 function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const byId = new Map(data.key_competencies.map((c) => [c.id, c]))
   const inSome = new Set<string>()
   const groups = data.key_qualifications.filter((q) => !q.disabled).map((p) => {
@@ -923,7 +924,7 @@ function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 export function KeyCompetenciesEditor() {
-  const { data, primaryLocale, addItem, updateItem, removeItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem, removeItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem })))
   const items = useSortedItems('key_competencies')
   const [byProfile, setByProfile] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -1053,7 +1054,7 @@ export function KeyCompetenciesEditor() {
 // ── Recommendations ────────────────────────────────────────────────────────
 
 export function RecommendationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('recommendations')
   const add = () => {
     const r: Recommendation = {
@@ -1205,7 +1206,7 @@ function SortableCompetencyRow({
  * profile (`competency_ids`).
  */
 function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const [expanded, setExpanded] = useState<string | null>(null)
   const [addingExisting, setAddingExisting] = useState(false)
   // Ids ticked in the "Add existing" multi-select panel (batch add).
@@ -1388,7 +1389,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
 }
 
 export function ProfileEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore()
+  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('key_qualifications')
   const add = () => {
     const k: KeyQualification = {

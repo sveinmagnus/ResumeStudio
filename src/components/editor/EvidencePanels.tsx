@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, EyeOff, ArrowRight } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { claimEvidenceReport, type ClaimFinding } from '../../lib/claimEvidence'
 import { redundancyReport, type RedundancyFinding } from '../../lib/redundancy'
 import { snoozeUntil } from '../../lib/freshness'
@@ -15,7 +16,7 @@ import { snoozeUntil } from '../../lib/freshness'
  * and a dismissal snoozes it for a year via the shared attention machinery.
  */
 export function EvidencePanels() {
-  const { data, primaryLocale, setActiveSection, setExpandedItem, dismissAttention } = useStore()
+  const { data, primaryLocale, setActiveSection, setExpandedItem, dismissAttention } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem, dismissAttention: s.dismissAttention })))
   const dismissals = data.resume?.attention_dismissals ?? {}
 
   const claims = claimEvidenceReport(data, primaryLocale, dismissals)

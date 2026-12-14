@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { buildCareerTimeline, monthsToLabel, type CareerTimelineModel, type TimelineBar, type TimelineKind } from '../../lib/careerTimeline'
 import { useDialog } from '../ui/useDialog'
 
@@ -15,7 +16,7 @@ import { useDialog } from '../ui/useDialog'
  * nothing when there's no dated history to draw.
  */
 export function CareerTimeline() {
-  const { data, primaryLocale, setActiveSection, setExpandedItem } = useStore()
+  const { data, primaryLocale, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
   const [zoomed, setZoomed] = useState(false)
 
   const model = useMemo(

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useReorderGuard } from '../../store/useReorderGuard'
 import { useAgentInbox } from '../../store/useAgentInbox'
 import {
@@ -50,10 +51,9 @@ export function EditorCard({
   section, id, title, subtitle, meta, facts, preview, starred, disabled,
   canStar = true, canDisable = true, sortable = true, children,
 }: EditorCardProps) {
-  const { expandedItemId, setExpandedItem, updateItem, removeItem, reorderItem } = useStore()
+  const { open, setExpandedItem, updateItem, removeItem, reorderItem } = useStore(useShallow((s) => ({ open: s.expandedItemId === id, setExpandedItem: s.setExpandedItem, updateItem: s.updateItem, removeItem: s.removeItem, reorderItem: s.reorderItem })))
   const secondaryLocale = useStore((s) => s.secondaryLocale)
   const guard = useReorderGuard(section)
-  const open = expandedItemId === id
   // An AI agent added this and nobody has reviewed it yet (see AgentInbox).
   const byAgent = useAgentInbox((s) => s.unreviewed.has(id))
 

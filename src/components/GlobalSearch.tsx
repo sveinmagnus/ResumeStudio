@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, type KeyboardEvent } from 'react'
 import { Search, X } from 'lucide-react'
 import { useStore } from '../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { searchStore, type SearchHit } from '../lib/contentSearch'
 import { canonicalSectionKey } from '../lib/sections'
 import { useDialog } from './ui/useDialog'
@@ -12,7 +13,7 @@ import { useDialog } from './ui/useDialog'
  */
 export function GlobalSearch({ onClose }: { onClose: () => void }) {
   const dialogRef = useDialog<HTMLDivElement>(onClose)
-  const { data, primaryLocale, setActiveSection, setExpandedItem } = useStore()
+  const { data, primaryLocale, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
 

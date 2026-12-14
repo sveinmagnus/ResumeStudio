@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import type { CoverLetter } from '../../types'
 import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType } from 'lucide-react'
 import { DualField } from '../ui/DualField'
@@ -17,7 +18,7 @@ import { downloadText } from '../../lib/download'
  * (no deep-linking yet — unlike views, which the sidebar links into).
  */
 export function CoverLettersEditor() {
-  const { data, addItem, removeItem, updateItem, primaryLocale } = useStore()
+  const { data, addItem, removeItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
   const letters = data.cover_letters ?? []
   const [activeId, setActiveId] = useState<string | null>(null)
 
@@ -116,7 +117,7 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
   onUpdate: (patch: Partial<CoverLetter>) => void
   primaryLocale: string
 }) {
-  const { data } = useStore()
+  const { data } = useStore(useShallow((s) => ({ data: s.data })))
   const [editingName, setEditingName] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const globalFonts = getDefaultFonts()

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { X, Copy, Check, ClipboardPaste, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../ui/useDialog'
 import { AssistRun } from '../ui/AssistRun'
 import { extractJson } from '../../lib/llmAssist'
@@ -21,7 +22,7 @@ import type { Project } from '../../types'
  * copy-prompt / paste-reply path is the (first-class) way through.
  */
 export function DebriefModal({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { data, primaryLocale, replaceData, updateItem } = useStore()
+  const { data, primaryLocale, replaceData, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, replaceData: s.replaceData, updateItem: s.updateItem })))
   const dialogRef = useDialog(onClose)
 
   const questions = useMemo(() => debriefQuestions(project, primaryLocale), [project, primaryLocale])

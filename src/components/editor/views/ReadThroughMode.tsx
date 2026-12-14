@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { X, Flag, ArrowRight, Trash2, BookOpen } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../../ui/useDialog'
 import { applyView, viewProfileTagLine } from '../../../lib/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/viewSectionPlan'
@@ -32,7 +33,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
   locale: string
   onClose: () => void
 }) {
-  const { data, setActiveSection, setExpandedItem } = useStore()
+  const { data, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ data: s.data, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
   const dialogRef = useDialog(onClose)
   const resumeId = data.resume?.id ?? ''
 

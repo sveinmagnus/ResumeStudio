@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { LOCALE_LABELS } from '../../lib/locales'
 import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from 'lucide-react'
 
@@ -13,7 +14,7 @@ import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from '
  * outside-click + Esc close, focus returns to the trigger on Esc).
  */
 export function LanguageSwitcher() {
-  const { data, primaryLocale, secondaryLocale, setPrimaryLocale, setSecondaryLocale, detectAndSetLocales, addSupportedLocale } = useStore()
+  const { data, primaryLocale, secondaryLocale, setPrimaryLocale, setSecondaryLocale, detectAndSetLocales, addSupportedLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, detectAndSetLocales: s.detectAndSetLocales, addSupportedLocale: s.addSupportedLocale })))
   const locales = data.resume?.supported_locales || ['en']
   const addable = Object.keys(LOCALE_LABELS).filter((c) => !locales.includes(c))
   // The resume's other languages: everything it supports minus the pair already

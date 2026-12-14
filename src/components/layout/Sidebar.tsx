@@ -1,5 +1,6 @@
 import { useEffect, type MouseEvent } from 'react'
 import { useStore } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { Link, isPlainLeftClick } from '../../lib/router'
 import { SECTIONS, GROUP_LABELS, GROUP_ORDER, canonicalSectionKey } from '../../lib/sections'
 import {
@@ -44,7 +45,7 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
-  const { data, activeSection, activeViewId, currentResumeId } = useStore()
+  const { data, activeSection, activeViewId, currentResumeId } = useStore(useShallow((s) => ({ data: s.data, activeSection: s.activeSection, activeViewId: s.activeViewId, currentResumeId: s.currentResumeId })))
   const linkId = urlId ?? currentResumeId ?? ''
 
   // Close on Esc + lock body scroll while the drawer is open. The CSS media

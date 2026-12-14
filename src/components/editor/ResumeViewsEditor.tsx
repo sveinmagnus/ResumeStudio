@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { buildViewSections } from '../../lib/viewFilter'
 import { DEFAULT_VIEW_STYLE } from '../../lib/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../../lib/viewHeader'
@@ -20,7 +21,7 @@ import { Styles } from './views/Styles'
 
 export function ResumeViewsEditor() {
   // activeViewId lives in the store so the sidebar can deep-link a view.
-  const { data, addItem, removeItem, updateItem, activeViewId, setActiveView } = useStore()
+  const { data, addItem, removeItem, updateItem, activeViewId, setActiveView } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, activeViewId: s.activeViewId, setActiveView: s.setActiveView })))
 
   const views = data.views
 

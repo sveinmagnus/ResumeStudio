@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { Profiler } from 'react'
+import { render, screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorCard } from '../../src/components/ui/EditorCard'
 import { SortableList } from '../../src/components/ui/SortableList'
@@ -177,5 +178,20 @@ describe('<EditorCard> — facts', () => {
     seedWithCourse()
     render(card({ facts: ['Sweden', 'Team of 7'] }))
     expect(screen.getByText('Sweden · Team of 7')).toBeInTheDocument()
+  })
+})
+
+describe('<EditorCard> — subscriptions', () => {
+  beforeEach(() => resetStore())
+
+  it('does not re-render on store changes that do not concern it', () => {
+    seedWithCourse()
+    let renders = 0
+    render(<Profiler id="card" onRender={() => { renders++ }}>{card()}</Profiler>)
+    const before = renders
+    act(() => { useStore.setState({ mutationCount: 5, expandedItemId: 'someone-else' }) })
+    expect(renders).toBe(before)
+    act(() => { useStore.setState({ expandedItemId: 'c1' }) })
+    expect(renders).toBeGreaterThan(before)
   })
 })

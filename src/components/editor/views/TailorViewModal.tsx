@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Sparkles, X, Copy, Check, AlertTriangle, FileCheck2, Wand2 } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import {
   buildTailorPrompt, validateTailorResponse, applyTailorResponse,
   InvalidTailorResponseError, type TailorIssue, type TailorResult,
@@ -24,7 +25,7 @@ interface TailorViewModalProps {
  */
 export function TailorViewModal({ onApply, onClose }: TailorViewModalProps) {
   const dialogRef = useDialog(onClose)
-  const { data, primaryLocale } = useStore()
+  const { data, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale })))
   const [posting, setPosting] = useState('')
   const [copied, setCopied] = useState(false)
   const [responseText, setResponseText] = useState('')

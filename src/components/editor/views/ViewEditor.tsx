@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type CSS
 import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { DualField } from '../../ui/DualField'
 import { SECTIONS } from '../../../lib/sections'
 import { sortItems } from '../../../lib/sectionSort'
@@ -148,7 +149,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   onDelete: () => void
   onUpdate: (patch: Partial<ResumeView>) => void
 }) {
-  const { data, primaryLocale } = useStore()
+  const { data, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale })))
   const sectionSort = useStore((s) => s.sectionSort)
   // Items an AI agent added that no person has looked at yet, which this view
   // would export. Said before an export, never discovered in one.

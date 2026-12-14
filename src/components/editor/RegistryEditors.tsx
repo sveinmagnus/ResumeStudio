@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useId, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../store/useSortedItems'
 import {
   loadSkillRelations, relatedSkillSuggestions, loadSkillDomains,
@@ -526,7 +527,7 @@ function SkillEditBody({ skill, allSkills, categories, catNamesById, onMerge }: 
   catNamesById: Map<string, string>
   onMerge: (sourceId: string, targetId: string) => void
 }) {
-  const { data, primaryLocale, updateItem, replaceData } = useStore()
+  const { data, primaryLocale, updateItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem, replaceData: s.replaceData })))
   const u = usageOfSkill(data, skill.id)
   const currentCategoryName = skill.category_id ? catNamesById.get(skill.category_id) ?? null : null
   return (
@@ -571,7 +572,7 @@ function SkillEditBody({ skill, allSkills, categories, catNamesById, onMerge }: 
 }
 
 export function SkillsEditor() {
-  const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore()
+  const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [view, setView] = useState<'list' | 'category'>('list')
@@ -799,7 +800,7 @@ function RoleEditBody({ role, allRoles, categories, onMerge }: {
   categories: string[]
   onMerge: (sourceId: string, targetId: string) => void
 }) {
-  const { data, primaryLocale, updateItem } = useStore()
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const u = usageOfRole(data, role.id)
   return (
     <>
@@ -837,7 +838,7 @@ function RoleEditBody({ role, allRoles, categories, onMerge }: {
 }
 
 export function RolesEditor() {
-  const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore()
+  const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
   const [view, setView] = useState<'list' | 'category'>('list')
   // Category view opens the full editor in a lightbox for the clicked role.
@@ -987,7 +988,7 @@ export function RolesEditor() {
 // ── Industry registry (A8.1) ─────────────────────────────────────────────────
 
 export function IndustriesEditor() {
-  const { data, primaryLocale, addItem, updateItem, replaceData } = useStore()
+  const { data, primaryLocale, addItem, updateItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
 
   const sortedItems = useSortedItems('industries')
@@ -1157,7 +1158,7 @@ function MergeRow({
 // ── References ───────────────────────────────────────────────────────────────
 
 export function ReferencesEditor() {
-  const { data, addItem, updateItem } = useStore()
+  const { data, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem })))
   const items = data.references
   const add = () => {
     const ref: Reference = {
@@ -1212,7 +1213,7 @@ export function ReferencesEditor() {
  * same rule as the Overview's consent warnings (`lib/freshness.ts`).
  */
 function ReferenceConsentRow({ reference }: { reference: Reference }) {
-  const { updateItem } = useStore()
+  const { updateItem } = useStore(useShallow((s) => ({ updateItem: s.updateItem })))
   const selectId = useId()
   const status = reference.consent_status ?? 'not_asked'
 
@@ -1293,7 +1294,7 @@ function ReferenceConsentRow({ reference }: { reference: Reference }) {
  * and vice versa, so the two never disagree.
  */
 function ReferenceContextLink({ reference }: { reference: Reference }) {
-  const { data, primaryLocale, updateItem, setActiveSection, setExpandedItem } = useStore()
+  const { data, primaryLocale, updateItem, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
 
   const linked = reference.project_id
     ? data.projects.find((p) => p.id === reference.project_id)
