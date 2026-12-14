@@ -230,9 +230,10 @@ Salvaged from the code-quality review so it isn't rediscovered the hard way.
 - **Inline `<style>` blocks per component** (~80 components). A documented
   architecture choice (CLAUDE.md §6), not duplication. Only *duplicated class
   definitions across components* violate it.
-- **The per-section editors in `SimpleEditors.tsx` looking alike.** Each is a
+- **The per-section editors in `editor/sections/` looking alike.** Each is a
   declarative field list with genuinely different fields — repetitive by nature,
-  readable as-is.
+  readable as-is. The identical shell around them (intro, sort bar, sortable
+  list, Add) is `ListSection`; the fields stay written out per section.
 - **`translateClient.LOCALE_TO_SERVICE` duplicating `server/ai/translate.ts`.**
   Deliberate, commented, and guarded by `tests/localeCoverage.test.ts`; the two
   build trees are kept uncoupled on purpose.

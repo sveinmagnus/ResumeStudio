@@ -4,9 +4,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  SkillsEditor, RolesEditor, IndustriesEditor, ReferencesEditor,
-} from '../../src/components/editor/RegistryEditors'
+import { SkillsEditor } from '../../src/components/editor/registries/SkillsEditor'
+import { RolesEditor } from '../../src/components/editor/registries/RolesEditor'
+import { IndustriesEditor } from '../../src/components/editor/registries/IndustriesEditor'
+import { ReferencesEditor } from '../../src/components/editor/sections/ReferencesEditor'
 import { useStore } from '../../src/store/useStore'
 import {
   setSkillRelationsForTest, setSkillDomainsForTest, setSkillDomainModelForTest,

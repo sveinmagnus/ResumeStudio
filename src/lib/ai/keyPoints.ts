@@ -4,7 +4,7 @@
  *
  * Only highlights, deliberately: a profile block's `key_points` looks like the
  * obvious second target, but that UI is DEPRECATED — the standalone Key
- * Competencies section owns those (see the note in SimpleEditors and
+ * Competencies section owns those (see the note in editor/sections/ProfileEditor and
  * migrate.extractKeyPointsToCompetencies). Wiring an assist into a retired
  * surface would drag it back.
  *

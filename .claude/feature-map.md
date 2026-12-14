@@ -545,7 +545,7 @@ prescriptive.
   `RegistryLightbox` (a skill's category is the consultant's own organisation;
   distinct from the Quadim `classification`); the shared `TranslationPopover`
   used for the rename affordance (and every registry-chip translation edit)
-  lives in `components/ui/TranslationPopover.tsx` — not `RegistryEditors.tsx`,
+  lives in `components/ui/TranslationPopover.tsx` — not `editor/registries/`,
   to avoid a circular import with `RegistryCategoryView.tsx`.
 - **External agents over MCP** (`server/mcp/`, CLAUDE.md §17) — AI tools
   connect to `/mcp` (Streamable HTTP, hand-rolled stateless JSON-RPC) with a

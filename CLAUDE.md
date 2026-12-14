@@ -493,9 +493,11 @@ src/
 │   │                  AgentInbox (MCP proposals + unreviewed agent additions, §17)
 │   ├── settings/    ← SettingsTabs + the tabs (Translation, AiAssist incl. ModelField,
 │   │                  Sync, Address, Agents, Version) + FolderPicker + a shared context
-│   └── editor/      ← Overview, HeaderEditor, ProjectsEditor, SimpleEditors (every
+│   └── editor/      ← Overview, HeaderEditor, ProjectsEditor, sections/ (one file per
 │                      list section INCLUDING Profiles + Key Competencies and their
-│                      bundles), RegistryEditors, RegistryCategoryView, CareerTimeline,
+│                      bundles, on the shared ListSection shell + sectionFields),
+│                      registries/ (Skills, Roles, Industries + registryFields),
+│                      RegistryCategoryView, CareerTimeline,
 │                      UsagePanel, CvAdvisors (§15), EvidencePanels (the claim-evidence
 │                      + repetition Overview cards), DebriefModal (the debrief
 │                      interview, opened from a project card + the Overview nudge),

@@ -1,7 +1,7 @@
 /**
  * Registry "by category" view — grouped, compact, drag-to-recategorize.
  *
- * Shared by the Skill and Role registries (see RegistryEditors.tsx): items
+ * Shared by the Skill and Role registries (see editor/registries/): items
  * group under category headers (an id-linked `SkillCategory` for skills, a
  * plain string for roles — see `CatItem.category`); drag a chip onto another
  * header to recategorize it, click a chip to open its editor in a lightbox.

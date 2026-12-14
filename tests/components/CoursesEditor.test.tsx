@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { CoursesEditor } from '../../src/components/editor/SimpleEditors'
+import { CoursesEditor } from '../../src/components/editor/sections/CoursesEditor'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { makeResume } from '../fixtures'

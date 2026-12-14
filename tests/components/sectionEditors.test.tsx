@@ -5,11 +5,17 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentType } from 'react'
-import {
-  WorkEditor, EducationEditor, CertificationsEditor, PositionsEditor,
-  PresentationsEditor, PublicationsEditor, AwardsEditor, SpokenLanguagesEditor,
-  ProfileEditor, KeyCompetenciesEditor, RecommendationsEditor,
-} from '../../src/components/editor/SimpleEditors'
+import { WorkEditor } from '../../src/components/editor/sections/WorkEditor'
+import { EducationEditor } from '../../src/components/editor/sections/EducationEditor'
+import { CertificationsEditor } from '../../src/components/editor/sections/CertificationsEditor'
+import { PositionsEditor } from '../../src/components/editor/sections/PositionsEditor'
+import { PresentationsEditor } from '../../src/components/editor/sections/PresentationsEditor'
+import { PublicationsEditor } from '../../src/components/editor/sections/PublicationsEditor'
+import { AwardsEditor } from '../../src/components/editor/sections/AwardsEditor'
+import { SpokenLanguagesEditor } from '../../src/components/editor/sections/SpokenLanguagesEditor'
+import { ProfileEditor } from '../../src/components/editor/sections/ProfileEditor'
+import { KeyCompetenciesEditor } from '../../src/components/editor/sections/KeyCompetenciesEditor'
+import { RecommendationsEditor } from '../../src/components/editor/sections/RecommendationsEditor'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeWork, makePresentation, makePublication, makeRecommendation, makeKQ, makeKeyCompetency } from '../fixtures'
@@ -43,7 +49,7 @@ const ADD_CASES: { name: string; Comp: ComponentType; section: SectionKey; addLa
   { name: 'KeyCompetenciesEditor', Comp: KeyCompetenciesEditor, section: 'key_competencies', addLabel: /add competency/i },
 ]
 
-describe('SimpleEditors — add behaviour', () => {
+describe('section editors — add behaviour', () => {
   beforeEach(() => resetStore())
 
   for (const { name, Comp, section, addLabel } of ADD_CASES) {
@@ -63,7 +69,7 @@ describe('SimpleEditors — add behaviour', () => {
   }
 })
 
-describe('SimpleEditors — editing seeded items', () => {
+describe('section editors — editing seeded items', () => {
   beforeEach(() => resetStore())
 
   it('WorkEditor shows an existing employer when the card is expanded', () => {

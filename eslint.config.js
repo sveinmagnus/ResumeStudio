@@ -276,7 +276,7 @@ export default tseslint.config(
            * The collision is the other half of the same hazard, and it was live
            * when this rule was written: PageFitPanel defined its own `.pf-wrap`
            * (there "pf" meant PageFit), globally overriding the shared primitive
-           * that Fields, SimpleEditors and RegistryEditors all use, for as long
+           * that Fields and the section and registry editors all use, for as long
            * as that panel was mounted. Component <style> blocks are not scoped.
            *
            * USING the class is fine — this only matches a template literal, i.e.
