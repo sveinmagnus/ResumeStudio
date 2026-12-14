@@ -1,7 +1,7 @@
 /**
  * Sign release checksum sidecars: for each `<asset>.sha256` given, write
  * `<asset>.sha256.sig` — an Ed25519 signature over the file's exact bytes,
- * base64 on one line. The updaters (server/desktop/releaseSignature.ts) refuse
+ * base64 on one line. The updaters (server/update/releaseSignature.ts) refuse
  * any download whose sidecar does not carry one.
  *
  *   RESUME_RELEASE_SIGNING_KEY="<PEM private key>" node scripts/sign-release.mjs release-dist/*.sha256
@@ -28,11 +28,11 @@ try { key = createPrivateKey(pem) } catch { fail('RESUME_RELEASE_SIGNING_KEY is 
 if (key.asymmetricKeyType !== 'ed25519') fail('RESUME_RELEASE_SIGNING_KEY must be an Ed25519 key.')
 
 // The trusted keys, read from the source the app is built from.
-const source = fs.readFileSync(path.join(root, 'server', 'desktop', 'releaseSignature.ts'), 'utf8')
+const source = fs.readFileSync(path.join(root, 'server', 'update', 'releaseSignature.ts'), 'utf8')
 const block = /RELEASE_PUBLIC_KEYS[^=]*=\s*\[([\s\S]*?)\]/.exec(source)?.[1] ?? ''
 const trusted = [...block.matchAll(/'([A-Za-z0-9+/=]+)'/g)].map((m) =>
   createPublicKey({ key: Buffer.from(m[1], 'base64'), format: 'der', type: 'spki' }))
-if (trusted.length === 0) fail('no public keys found in server/desktop/releaseSignature.ts.')
+if (trusted.length === 0) fail('no public keys found in server/update/releaseSignature.ts.')
 
 const files = process.argv.slice(2)
 if (files.length === 0) fail('name at least one .sha256 file to sign.')

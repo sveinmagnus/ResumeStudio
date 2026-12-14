@@ -5,9 +5,12 @@ import path from 'path'
 import { createHash } from 'crypto'
 import {
   parseVersion, compareVersions, assetNameFor, isAllowedHost, checkForUpdate, installTarget,
-  checksumNameFor, parseChecksum, sha256File, fetchChecksum, installBlocker,
-  stageUpdate, ChecksumError, fetchSignedChecksum, type UpdateInfo,
-} from '../../server/desktop/updater'
+  checksumNameFor, installBlocker, type UpdateInfo,
+} from '../../server/update/releases'
+import {
+  parseChecksum, sha256File, fetchChecksum, ChecksumError, fetchSignedChecksum,
+} from '../../server/update/verify'
+import { stageUpdate } from '../../server/desktop/installer'
 import { trustTestKey, signSidecar, signWithUntrustedKey } from '../helpers/releaseKeys'
 
 describe('parseVersion', () => {

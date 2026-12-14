@@ -1,0 +1,452 @@
+/**
+ * The DESKTOP build's update installer: stage the verified `.tar.gz` in the data
+ * folder, then hand over to a detached per-OS swap script that waits for this
+ * process to exit, mirrors the staged build over the install folder and
+ * relaunches — the only way a running process can replace its own locked files
+ * cross-platform (esp. node.exe on Windows). See DESKTOP.md §6.
+ *
+ * Plugged into the shared update runtime (`../update/runtime.ts`) as one
+ * `UpdateInstaller`; the web-host package's is `../webhostUpdate.ts`.
+ */
+
+import fs from 'fs'
+import path from 'path'
+import { spawn } from 'child_process'
+import { resolvePaths } from '../config.js'
+import { downloadVerified, ChecksumError } from '../update/verify.js'
+import { assetNameFor, type UpdateInfo } from '../update/releases.js'
+import type { UpdateInstaller } from '../update/runtime.js'
+
+type FetchLike = typeof fetch
+
+/** Set on the swap script's environment; read once by the relaunched launcher. */
+export const RELAUNCH_ENV = 'RESUME_UPDATE_RELAUNCH'
+
+export interface DesktopInstallerOptions {
+  /** The portable build root (folder holding node[.exe] + app/ + shims). */
+  installDir: string
+  /** Begin the launcher's graceful shutdown, so the swap script can take over. */
+  requestShutdown: () => void
+  log: (msg: string) => void
+}
+
+/** The desktop build's installer: stage, write the swap script, shut down. */
+export function createDesktopInstaller(o: DesktopInstallerOptions): UpdateInstaller {
+  return {
+    assetName: assetNameFor(),
+    async install(target, onProgress) {
+      const stagingRoot = path.join(resolvePaths().dataDir, 'updates')
+      const staged = await stageUpdate(target, stagingRoot, onProgress)
+      o.log(`  update     : staged v${staged.version} — applying & restarting`)
+      applyStaged(staged, o)
+    },
+  }
+}
+
+/** Write the swap script, spawn it detached, then ask the launcher to shut down. */
+function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): void {
+  const script = buildSwapScript({
+    installDir: o.installDir,
+    stagedDir: s.dir,
+    stagingVersionDir: path.dirname(s.dir),
+    pid: process.pid,
+  })
+  fs.writeFileSync(script.path, script.contents)
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(script.path, 0o755) } catch { /* best-effort */ }
+  }
+  const child = spawn(script.spawn.cmd, script.spawn.args, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    // Inherited down the chain (coordinator → shim → node), so the relaunched
+    // launcher knows a browser tab may already be waiting for it.
+    env: { ...process.env, [RELAUNCH_ENV]: '1' },
+  })
+  child.unref()
+  // Give the detached process a beat to start watching our PID, then shut down.
+  setTimeout(() => o.requestShutdown(), 400)
+}
+
+// ── Extract (system tar; .tar.gz works cross-platform with bsdtar/GNU tar) ────
+
+/**
+ * Extract a `.tar.gz` into `destDir` using the system `tar`. argv-only spawn
+ * (never a shell string), mirroring `translateDocker.ts`. Rejects on a non-zero
+ * exit. Present on Win10 1803+ (bsdtar), macOS, and Linux.
+ */
+export function extractArchive(archivePath: string, destDir: string): Promise<void> {
+  fs.mkdirSync(destDir, { recursive: true })
+  // Run with cwd = the archive's dir and a BARE archive filename: a Windows
+  // drive letter in the -f path (C:\…) is misread as a remote host (`host:path`)
+  // by GNU tar. The -C dest dir is never host-parsed, so it can stay absolute.
+  const cwd = path.dirname(archivePath)
+  const file = path.basename(archivePath)
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn('tar', ['-xzf', file, '-C', destDir], { cwd, stdio: 'ignore' })
+    child.on('error', (err) => reject(new Error(`Could not run tar: ${err.message}`)))
+    child.on('close', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`tar exited with code ${code}`))
+    })
+  })
+}
+
+/**
+ * The launcher binary name inside an extracted/installed build, for the
+ * structural sanity check and the swap script.
+ */
+export function nodeBinaryName(platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? 'node.exe' : 'node'
+}
+
+/**
+ * After extraction, confirm the tree looks like a real Resume Studio build
+ * (the bundled launcher + a node binary). Guards against relaunching a broken
+ * or foreign archive. Returns true when the staged dir is safe to install.
+ */
+export function looksLikeValidBuild(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  return (
+    fs.existsSync(path.join(dir, 'app', 'launcher.cjs')) &&
+    fs.existsSync(path.join(dir, nodeBinaryName(platform)))
+  )
+}
+
+export interface StagedUpdate {
+  /** Directory holding the extracted, validated new build. */
+  dir: string
+  version: string
+}
+
+/**
+ * Download + verify + extract + validate a release into
+ * `<stagingRoot>/<version>/`. Cleans any prior staging for the same version
+ * first. Throws if the asset is missing, the download is incomplete, the
+ * SHA-256 doesn't match its published sidecar, or the extracted tree fails
+ * validation — nothing is installed unless every check passes.
+ */
+export async function stageUpdate(
+  info: UpdateInfo,
+  stagingRoot: string,
+  onProgress?: (fraction: number) => void,
+  platform: NodeJS.Platform = process.platform,
+  fetchImpl: FetchLike = fetch,
+): Promise<StagedUpdate> {
+  if (!info.assetUrl) throw new Error(`No download for this platform (${info.assetName}).`)
+  // Fail closed before touching staging: an unverifiable download is not
+  // installed. See the header note on why no legitimate update reaches this.
+  if (!info.checksumUrl || !info.signatureUrl) {
+    throw new ChecksumError(
+      `This release publishes no ${info.checksumUrl ? 'signature' : 'checksum'} for ${info.assetName}, so the download cannot be verified.`,
+    )
+  }
+  const verDir = path.join(stagingRoot, info.latestVersion)
+  // Clear the WHOLE staging root, not just this version's dir: a cancelled or
+  // failed update leaves its staging behind, and nothing else ever deletes it
+  // (a real machine was found still carrying a version dir from months back).
+  // Nothing but our own version dirs lives under stagingRoot.
+  fs.rmSync(stagingRoot, { recursive: true, force: true })
+  fs.mkdirSync(verDir, { recursive: true })
+
+  try {
+    const archive = path.join(verDir, info.assetName)
+    // Verified BEFORE tar sees the bytes: the signed digest is what stands
+    // between a tampered blob and our filesystem.
+    await downloadVerified(info, archive, onProgress, fetchImpl)
+
+    const extractDir = path.join(verDir, 'extracted')
+    await extractArchive(archive, extractDir)
+    // The build script tars the contents of release/ (so entries are at the root
+    // of the archive). If a single wrapping dir slipped in, unwrap it.
+    const root = resolveBuildRoot(extractDir, platform)
+    if (!looksLikeValidBuild(root, platform)) {
+      throw new Error('Downloaded update failed its integrity check.')
+    }
+    // Free the archive once extracted.
+    try { fs.rmSync(archive, { force: true }) } catch { /* best-effort */ }
+    return { dir: root, version: info.latestVersion }
+  } catch (err) {
+    // Whatever failed — download, verification, extraction — nothing staged
+    // may remain: a rejected blob must not be left on disk, and a half-staged
+    // dir would otherwise linger until the next attempt at the SAME version.
+    try { fs.rmSync(verDir, { recursive: true, force: true }) } catch { /* best-effort */ }
+    throw err
+  }
+}
+
+/**
+ * Return the directory that actually contains the build — `extractDir` itself,
+ * or its sole subdirectory if the archive wrapped everything one level deep.
+ */
+function resolveBuildRoot(extractDir: string, platform: NodeJS.Platform): string {
+  if (looksLikeValidBuild(extractDir, platform)) return extractDir
+  try {
+    const entries = fs.readdirSync(extractDir, { withFileTypes: true }).filter((e) => e.isDirectory())
+    if (entries.length === 1) {
+      const nested = path.join(extractDir, entries[0].name)
+      if (looksLikeValidBuild(nested, platform)) return nested
+    }
+  } catch { /* fall through */ }
+  return extractDir
+}
+
+
+// ── Swap script (pure builder, unit-tested) ──────────────────────────────────
+
+export interface SwapScriptInput {
+  installDir: string
+  stagedDir: string
+  /** The per-version staging dir to delete after a successful swap. */
+  stagingVersionDir: string
+  pid: number
+  platform?: NodeJS.Platform
+}
+
+export interface SwapScript {
+  path: string
+  contents: string
+  spawn: { cmd: string; args: string[] }
+}
+
+/**
+ * Build the per-OS script that (1) waits for `pid` to exit so files unlock,
+ * (2) replaces `installDir` with `stagedDir`, (3) relaunches the app, and
+ * (4) cleans up staging + itself. Pure: returns the path/contents/spawn argv;
+ * the caller writes + spawns it.
+ */
+export function buildSwapScript(input: SwapScriptInput): SwapScript {
+  const platform = input.platform ?? process.platform
+  const { installDir, stagedDir, stagingVersionDir, pid } = input
+  const scriptDir = stagingVersionDir
+
+  if (platform === 'win32') {
+    // A PowerShell script, one VISIBLE window. A hidden coordinator waits for
+    // the app to close, decides whether the copy needs administrator rights,
+    // and opens exactly one window for the copy — elevated or not — so a
+    // protected install no longer shows a plain console AND an elevated one.
+    // The window shows an ascii progress bar and closes when done; the
+    // RELAUNCH is windowless and unelevated — wscript.exe runs the no-window
+    // .vbs shim from the coordinator, so the updated app neither sits behind a
+    // console nor runs as administrator.
+    const scriptPath = path.join(scriptDir, 'apply-update.ps1')
+    // A single-quoted PowerShell literal, where '' is the escape for one quote.
+    const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
+    const contents = [
+      // Two roles in one file. Started by the app it is the hidden COORDINATOR;
+      // re-run with -Worker it is the one VISIBLE window. A param block must be
+      // the script's first statement.
+      `param([string]$Worker = '', [switch]$Admin, [string]$GrantSid = '', [switch]$Declined)`,
+      `$ErrorActionPreference = 'SilentlyContinue'`,
+      `$src = ${psLit(stagedDir)}`,
+      `$dst = ${psLit(installDir)}`,
+      `$stage = ${psLit(stagingVersionDir)}`,
+      `$script:failed = @()`,
+      `$script:needAdmin = @()`,
+      // The one copy loop.
+      `function Copy-UpdateFiles([string[]]$rels) {`,
+      `  $total = [Math]::Max($rels.Count, 1)`,
+      `  $i = 0`,
+      `  foreach ($rel in $rels) {`,
+      `    $i++`,
+      `    $from = Join-Path $src $rel`,
+      `    $target = Join-Path $dst $rel`,
+      `    $tdir = Split-Path -Parent $target`,
+      `    if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
+      `    $ok = $false`,
+      `    $denied = -not (Test-Path -LiteralPath $tdir)`,
+      `    for ($t = 0; $t -lt 40 -and -not $denied; $t++) {`,
+      `      try { Copy-Item -LiteralPath $from -Destination $target -Force -ErrorAction Stop; $ok = $true; break }`,
+      `      catch {`,
+      // Access DENIED is not a lock and no amount of waiting fixes it: an
+      // install under Program Files lets the user overwrite the files they
+      // own but not CREATE one in a folder owned by Administrators. The
+      // up-front probe normally catches that; this is the backstop for a
+      // folder that passed the probe and still refused.
+      `        $denied = $_.Exception -is [System.UnauthorizedAccessException]`,
+      // A locked destination can still be RENAMED (Windows keeps the mapping on
+      // the file, not the name) — move it aside and land the copy immediately.
+      // This is what saves node.exe when a scanner or straggler holds it: the
+      // plain retry loop once burned its whole budget on that file and then
+      // skipped it, leaving the old binary under a new app.
+      `        if ($t -eq 0 -and (Test-Path -LiteralPath $target)) {`,
+      `          try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; $denied = $false; continue }`,
+      `          catch { $denied = $denied -and ($_.Exception -is [System.UnauthorizedAccessException]) }`,
+      `        }`,
+      `        if (-not $denied) { Start-Sleep -Milliseconds 500 }`,
+      `      }`,
+      `    }`,
+      `    if ($denied) { $script:needAdmin += $rel } elseif (-not $ok) { $script:failed += $rel }`,
+      `    $fill = [int](40 * $i / $total)`,
+      `    $bar = ('#' * $fill) + ('-' * (40 - $fill))`,
+      `    Write-Host ([char]13 + ('  [' + $bar + '] ' + [int](100 * $i / $total) + '%  ' + $i + '/' + $total + ' files')) -NoNewline`,
+      `  }`,
+      `  Write-Host ''`,
+      `}`,
+      // Can the CURRENT account create files here? A folder that does not exist
+      // yet is judged by its nearest existing ancestor, where it would be made.
+      `function Test-CanWrite([string]$dir) {`,
+      `  while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }`,
+      `  if (-not $dir) { return $false }`,
+      `  $probe = Join-Path $dir ('.rs-write-probe-' + [guid]::NewGuid().ToString('N'))`,
+      `  try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force; return $true } catch { return $false }`,
+      `}`,
+      // Open THE visible window: this script as a worker over the files in
+      // $list, elevated when $admin. Elevation can only ever happen in a new
+      // process — Windows gives an elevated process its own console — which is
+      // why the step before it runs hidden: the person sees one window either
+      // way. The SID is passed because the elevated process may run as a
+      // DIFFERENT (admin) account than the person who owns the install. False
+      // when the elevation prompt was declined.
+      `function Start-Worker([string]$list, [bool]$admin, [bool]$declined) {`,
+      `  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Worker', ('"' + $list + '"'))`,
+      `  if ($admin) {`,
+      `    $argv += @('-Admin', '-GrantSid', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)`,
+      `    try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList $argv; return $true } catch { return $false }`,
+      `  }`,
+      `  if ($declined) { $argv += '-Declined' }`,
+      `  Start-Process -FilePath 'powershell.exe' -Wait -ArgumentList $argv`,
+      `  return $true`,
+      `}`,
+      // Verify by comparison, not by the child's exit code: Copy-Item keeps the
+      // source's timestamp, so length + mtime equal means the copy landed.
+      `function Confirm-Landed([string[]]$rels) {`,
+      `  foreach ($rel in $rels) {`,
+      `    $a = Get-Item -LiteralPath (Join-Path $src $rel)`,
+      `    $b = Get-Item -LiteralPath (Join-Path $dst $rel)`,
+      `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }`,
+      `  }`,
+      `}`,
+      // ── The worker: the one window the person sees — copy, report, close.
+      `if ($Worker) {`,
+      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater' + $(if ($Admin) { ' (administrator)' } else { '' })`,
+      `  Write-Host ''`,
+      `  Write-Host '  Cartavio Resume Studio - installing update'`,
+      `  Write-Host '  ==========================================='`,
+      `  Write-Host ''`,
+      `  if ($Admin) {`,
+      `    Write-Host '  The install folder is protected, so this update runs with administrator rights.'`,
+      `    Write-Host '  Your account is then allowed to update this folder, so later updates will not ask.'`,
+      `    Write-Host ''`,
+      `  }`,
+      `  if ($Declined) { Write-Host '  Administrator rights were not granted; updating what this account can write.'; Write-Host '' }`,
+      `  Write-Host '  Copying files...'`,
+      `  Copy-UpdateFiles @(Get-Content -LiteralPath $Worker -Encoding UTF8 | Where-Object { $_ })`,
+      `  if ($Admin) {`,
+      `    if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
+      `    $script:failed += $script:needAdmin`,
+      `  } elseif ($script:needAdmin.Count -gt 0) {`,
+      // A folder that passed the probe and still refused: the one case that
+      // needs a second, elevated window. Rare, and better than a partial install.
+      `    $need = Join-Path $stage 'needs-admin.txt'`,
+      `    $script:needAdmin | Set-Content -LiteralPath $need -Encoding UTF8`,
+      `    if (-not $Declined -and (Start-Worker $need $true $false)) { Confirm-Landed $script:needAdmin } else { $script:failed += $script:needAdmin }`,
+      `  }`,
+      `  Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
+      // A file that never copied is a PARTIAL install — say so instead of
+      // closing over it. The window stays up long enough to be read.
+      `  if ($script:failed.Count -gt 0) {`,
+      `    Write-Host ''`,
+      `    Write-Host ('  WARNING: ' + $script:failed.Count + ' file(s) could not be updated:')`,
+      `    $script:failed | ForEach-Object { Write-Host ('    ' + $_) }`,
+      `    Start-Sleep -Seconds 8`,
+      `  }`,
+      `  Write-Host ''`,
+      `  Write-Host '  Update installed. Restarting Resume Studio...'`,
+      `  Start-Sleep -Milliseconds 800`,
+      `  exit 0`,
+      `}`,
+      // ── The coordinator: HIDDEN. Waits, decides on elevation before any
+      // window opens, starts the one worker window, then relaunches the app.
+      // Wait on the actual lock, not a bare PID: the launcher's freed PID can be
+      // handed to an unrelated process within the shutdown handoff, and the old
+      // `Wait-Process -Id <pid> -Timeout 60` then sat a full minute on that
+      // stranger. What the copy really needs is that nothing is still executing
+      // the installed node.exe — so watch for exactly that, bounded at 30s.
+      `$nodeDst = Join-Path $dst 'node.exe'`,
+      `for ($w = 0; $w -lt 60; $w++) {`,
+      `  $live = @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $nodeDst })`,
+      `  if ($live.Count -eq 0) { break }`,
+      `  Start-Sleep -Milliseconds 500`,
+      `}`,
+      `Start-Sleep -Milliseconds 400`,
+      // Renamed-aside leftovers from a previous update (see above) die here.
+      `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
+      `$rels = @(Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length).TrimStart([char]92) })`,
+      `$list = Join-Path $stage 'update-files.txt'`,
+      `$rels | Set-Content -LiteralPath $list -Encoding UTF8`,
+      // Probe BEFORE copying, so a protected install opens its one elevated
+      // window at the start instead of failing partway — and an install the
+      // account can already write to (outside Program Files, or after the
+      // first grant) never asks.
+      `$dirs = @($rels | ForEach-Object { Split-Path -Parent (Join-Path $dst $_) } | Sort-Object -Unique)`,
+      `$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })`,
+      `if ($blocked.Count -gt 0) {`,
+      `  if (-not (Start-Worker $list $true $false)) { [void](Start-Worker $list $false $true) }`,
+      `} else {`,
+      `  [void](Start-Worker $list $false $false)`,
+      `}`,
+      // Relaunch from HERE, the unelevated coordinator — never from an
+      // elevated worker, or the app would come back running as administrator.
+      // WINDOWLESS: wscript.exe (invoked by name — never by file association)
+      // runs the no-window .vbs shim, which starts node.exe hidden. The shim
+      // ships in every release (build-desktop.mjs), so it exists right after
+      // the copy. The chain tries the current name, then the legacy one
+      // (builds ≤1.2.1 shipped only that), then the .cmd as belt-and-braces.
+      `$vbs = Join-Path $dst 'ResumeStudio-Windows.vbs'`,
+      `if (-not (Test-Path -LiteralPath $vbs)) { $vbs = Join-Path $dst 'Resume Studio (no window).vbs' }`,
+      `if (Test-Path -LiteralPath $vbs) {`,
+      `  Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') -WorkingDirectory $dst`,
+      `} else {`,
+      `  Start-Process -FilePath $env:ComSpec -ArgumentList '/c', ('"' + (Join-Path $dst 'Resume Studio.cmd') + '"') -WorkingDirectory $dst`,
+      `}`,
+      `Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue`,
+      '',
+    ].join('\r\n')
+    return {
+      path: scriptPath,
+      contents,
+      // The coordinator starts with NO window at all; the worker it starts is
+      // the only window the person sees. powershell.exe is invoked by name, so
+      // there is no file-association detour.
+      spawn: {
+        cmd: 'powershell.exe',
+        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
+      },
+    }
+  }
+
+  // macOS / Linux
+  const scriptPath = path.join(scriptDir, 'apply-update.sh')
+  const launcherName = platform === 'darwin' ? 'Resume Studio.command' : 'resume-studio.sh'
+  const launcher = path.join(installDir, launcherName)
+  const nodeBin = path.join(installDir, nodeBinaryName(platform))
+  const sh = (p: string) => `'${p.replace(/'/g, `'\\''`)}'` // single-quote-safe
+  const contents = [
+    '#!/bin/sh',
+    // Bounded, identity-checked wait. A bare `kill -0` loop had two failure
+    // modes: a freed PID reused by a long-lived process made it wait forever,
+    // and there was no cap at all. Stop when the PID is gone, no longer names a
+    // node process, or 60s pass.
+    'n=0',
+    `while [ "$n" -lt 60 ] && ps -p ${pid} -o comm= 2>/dev/null | grep -q node; do`,
+    '  sleep 1',
+    '  n=$((n+1))',
+    'done',
+    // Overlay the staged build onto the install dir (data lives elsewhere).
+    `cp -R ${sh(stagedDir)}/. ${sh(installDir)}/`,
+    `chmod +x ${sh(nodeBin)} 2>/dev/null || true`,
+    `chmod +x ${sh(launcher)} 2>/dev/null || true`,
+    `nohup ${sh(launcher)} >/dev/null 2>&1 &`,
+    `rm -rf ${sh(stagingVersionDir)}`,
+    '',
+  ].join('\n')
+  return {
+    path: scriptPath,
+    contents,
+    spawn: { cmd: 'sh', args: [scriptPath] },
+  }
+}
+

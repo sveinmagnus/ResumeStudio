@@ -469,7 +469,7 @@ opens a new window. The downloaded asset is a `.tar.gz` (extracted with the syst
 (`scripts/sign-release.mjs`) with an Ed25519 key held only as the
 `RESUME_RELEASE_SIGNING_KEY` Actions secret, and the signature is published as
 `<asset>.sha256.sig`. The public half is built into the app
-(`server/desktop/releaseSignature.ts → RELEASE_PUBLIC_KEYS`), and an update
+(`server/update/releaseSignature.ts → RELEASE_PUBLIC_KEYS`), and an update
 whose signature does not verify is not installed. The signing step fails the
 release job when the secret is missing or does not match a built-in key, so an
 unsigned release is never published. To rotate: add the new public key to

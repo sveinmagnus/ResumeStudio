@@ -594,11 +594,11 @@ prescriptive.
   `isUpdateSupported()`-gated (a source checkout or a container reports
   `supported:false`). No Electron, no code signing of the binaries — but every
   update's checksum must carry an Ed25519 release signature
-  (`server/desktop/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. The open
+  (`server/update/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. The open
   tab **follows the restart** and reloads onto the new build
   (`lib/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
   opens a browser only when no tab checks in within 15 s
-  (`updateRuntime.waitForClient`).
+  (`update/runtime.ts → waitForClient`).
 - **Self-update for the web-host package** (`server/webhostUpdate.ts` +
   `webhostLayout.ts` + `webhostLoader.ts`) — Settings → Version installs a
   release on a hosted server: signed download, unpacked into `versions/<v>/`

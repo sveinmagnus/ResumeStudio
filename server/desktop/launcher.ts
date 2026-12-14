@@ -43,12 +43,13 @@ import {
 } from './integration.js'
 import { startTray, type TrayHandle } from './tray.js'
 import { notify, confirmInstall, START_FAILURE_LABELS, startFailureMessage } from './notify.js'
-import { releasesPageUrl } from './updater.js'
+import { releasesPageUrl } from '../update/releases.js'
 import { APP_VERSION } from '../version.js'
 import {
   initUpdateRuntime, setTrayRefresher, runCheck, trayView,
-  handleCheckClick, handleInstallClick, waitForClient, RELAUNCH_ENV,
-} from './updateRuntime.js'
+  handleCheckClick, handleInstallClick, waitForClient,
+} from '../update/runtime.js'
+import { createDesktopInstaller, RELAUNCH_ENV } from './installer.js'
 
 // Loopback only — a personal CV store must never be reachable from the LAN.
 const HOST = '127.0.0.1'
@@ -337,10 +338,9 @@ async function main(): Promise<void> {
     const installDir = process.env.RESUME_INSTALL_DIR?.trim()
       || path.dirname(path.dirname(process.env.RESUME_CLIENT_DIR as string))
     initUpdateRuntime({
-      installDir,
       appVersion: APP_VERSION,
       log,
-      requestShutdown: () => shutdown('update'),
+      installer: createDesktopInstaller({ installDir, requestShutdown: () => shutdown('update'), log }),
       // Native popup so a manual tray "Check for updates" always gives feedback
       // (the tray has no browser to show an "up to date" message in).
       notify: (title, message) => notify(title, message, log),

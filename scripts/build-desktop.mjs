@@ -55,7 +55,7 @@ log(`version    : ${VERSION}${process.env.RESUME_APP_VERSION ? ' (from RESUME_AP
 // local `build:desktop` produces a near-identical tree, so any sniffing would
 // let a working-tree build claim to be the artifact people downloaded. Default
 // dev, and bake the commit so a `Dev-<commit>` report is actionable.
-// Mirrors updater.ts → releasesPageUrl(): where a copy that cannot start
+// Mirrors server/update/releases.ts → releasesPageUrl(): where a copy that cannot start
 // sends the person, since in-app updating needs the running app.
 const RELEASES_URL = `https://github.com/${process.env.RESUME_UPDATE_REPO?.trim() || 'sveinmagnus/resumestudio'}/releases/latest`
 const CHANNEL = process.env.RESUME_BUILD_CHANNEL?.trim().toLowerCase() === 'release' ? 'release' : 'dev'
@@ -73,7 +73,7 @@ const COMMIT = (() => {
 log(`channel    : ${CHANNEL}${CHANNEL === 'release' ? '' : ` (reports Dev-${COMMIT || 'local'})`}`)
 
 // The release-asset name for THIS platform/arch — must match
-// server/desktop/updater.ts `assetNameFor` (intentionally duplicated: a build
+// server/update/releases.ts `assetNameFor` (intentionally duplicated: a build
 // script can't import the TS module) and what the auto-updater downloads.
 function assetNameFor(platform = process.platform, arch = process.arch) {
   const os = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : 'linux'
@@ -548,11 +548,11 @@ try {
 
 // ── 7c. Emit the checksum sidecar the updater verifies against ───────────────
 // `<archive>.sha256` in sha256sum(1) format ("<hex>  <name>"), so `sha256sum -c`
-// works by hand and server/desktop/updater.ts can parse it after downloading.
+// works by hand and server/update/releases.ts can parse it after downloading.
 // Emitted HERE rather than in CI so a local build:desktop and a release build
 // produce the same asset set, and the digest is computed by whoever made the
 // archive. The updater FAILS CLOSED when this file is absent — if you change the
-// name, change `checksumNameFor` in updater.ts with it.
+// name, change `checksumNameFor` in server/update/releases.ts with it.
 const checksumName = `${archiveName}.sha256`
 const digest = createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex')
 fs.writeFileSync(path.join(distDir, checksumName), `${digest}  ${archiveName}\n`)

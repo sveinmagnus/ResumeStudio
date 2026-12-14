@@ -3,29 +3,14 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import {
-  bootWebhost, compareVersionNames, confirmState, decideBoot, installState, installedVersions,
-  isVersionName, parseState, readState, rollbackState, staleVersions, writeState,
+  bootWebhost, confirmState, decideBoot, installState, installedVersions,
+  parseState, readState, rollbackState, staleVersions, writeState,
   MAX_TRIAL_STARTS, TRIAL_WINDOW_MS, type WebhostState,
 } from '../../server/webhostLayout'
 
 const T0 = Date.parse('2026-12-13T10:00:00.000Z')
 const state = (over: Partial<WebhostState> = {}): WebhostState => ({
   version: '1.3.0', previous: '1.2.15', trial: null, failed: null, ...over,
-})
-
-describe('isVersionName', () => {
-  it.each(['1.2.15', '1.3.0-rc.1', '2.0.0+build7'])('accepts %s', (v) => {
-    expect(isVersionName(v)).toBe(true)
-  })
-  it.each(['', '..', '../x', '1.2/3', '.hidden', '1..2', 'a b', 'x'.repeat(65), 7, null])('refuses %s', (v) => {
-    expect(isVersionName(v)).toBe(false)
-  })
-})
-
-describe('compareVersionNames', () => {
-  it('orders numerically, not lexically', () => {
-    expect(['1.10.0', '1.9.0', '1.2.15'].sort(compareVersionNames)).toEqual(['1.2.15', '1.9.0', '1.10.0'])
-  })
 })
 
 describe('parseState', () => {

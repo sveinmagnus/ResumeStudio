@@ -4,7 +4,7 @@
  * and the app fetches the release's web-host zip, verifies it, unpacks the new
  * version beside the running one, backs up the database, switches, and
  * restarts. The layout and the rollback rule are in `webhostLayout.ts`; the
- * check, status and progress are the desktop's `updateRuntime`, seeded here
+ * check, status and progress are the shared `update/runtime.ts`, seeded here
  * with this package's asset and install step.
  *
  * A server rewriting its own files is the thing this codebase refused for a
@@ -17,7 +17,7 @@
  *   An update that exits a process nothing restarts would take the site down.
  * - Only into a folder the app can write, probed rather than assumed.
  * - Only a release whose checksum is signed by the key built into this app
- *   (`desktop/releaseSignature.ts`), from the GitHub host allowlist.
+ *   (`update/releaseSignature.ts`), from the GitHub host allowlist.
  * - Never the loader itself: `app.js` stays, so a version that will not start
  *   can always be undone by the loader of the one before it.
  *
@@ -32,19 +32,21 @@ import { unzipSync } from 'fflate'
 import { resolvePaths } from './config.js'
 import { closeDefaultDb } from './db.js'
 import { openDatabase } from './sqlite.js'
-import { downloadVerified, UpdateFailure, type UpdateInfo } from './desktop/updater.js'
+import { WEBHOST_ASSET, type UpdateInfo } from './update/releases.js'
+import { downloadVerified, UpdateFailure } from './update/verify.js'
+import { isVersionName } from './update/versionName.js'
+import { msSinceWriteActivity } from './update/activity.js'
 import {
   initUpdateRuntime, setUnavailableReason, reportUpdateError, runCheck, runInstall,
-  isUpdateBusy, msSinceWriteActivity, type UpdateStatusView,
-} from './desktop/updateRuntime.js'
+  isUpdateBusy, type UpdateInstaller, type UpdateStatusView,
+} from './update/runtime.js'
 import { APP_VERSION } from './version.js'
 import {
-  confirmState, installState, installedVersions, isVersionName, readState, rollbackState,
+  confirmState, installState, installedVersions, readState, rollbackState,
   staleVersions, versionDir, writeState, VERSIONS_DIR, SERVER_FILE,
 } from './webhostLayout.js'
 
-/** The release asset this package updates from. KEEP IN SYNC with build-webhost.mjs. */
-export const WEBHOST_ASSET = 'resume-studio-webhost.zip'
+export { WEBHOST_ASSET }
 /** The folder the zip wraps everything in. KEEP IN SYNC with build-webhost.mjs. */
 export const PACKAGE_DIR = 'resume-studio'
 
@@ -394,6 +396,44 @@ function startAutoTimer(dataDir: string, root: string): void {
   setInterval(run, AUTO_TICK_MS).unref()
 }
 
+export interface WebhostInstallerOptions {
+  root: string
+  running: string
+  dataDir: string
+  dbPath: string
+  supervisor: Supervisor | null
+}
+
+/** The web-host package's installer, with the automatic-install choice and going back. */
+export function createWebhostInstaller(o: WebhostInstallerOptions): UpdateInstaller {
+  const { root, running, dataDir, dbPath } = o
+  const restart = () => requestRestart(root, o.supervisor)
+  return {
+    assetName: WEBHOST_ASSET,
+    install: (target, onProgress) => installWebhostUpdate({
+      root, running, dataDir, dbPath, target, onProgress, restart,
+    }),
+    autoInstall: {
+      get: () => readPrefs(dataDir).auto,
+      set: (on) => writePrefs(dataDir, { ...readPrefs(dataDir), auto: on }),
+    },
+    rollback: {
+      version: () => {
+        const state = readState(root)
+        const prev = state?.previous
+        return prev && prev !== running && installedVersions(root).includes(prev) ? prev : null
+      },
+      run: () => {
+        const next = rollbackState(readState(root), running)
+        if (!next) return
+        writeState(root, next)
+        log(`going back to version ${next.version}`)
+        restart()
+      },
+    },
+  }
+}
+
 /**
  * Seed the update runtime for this package, if it may update itself here.
  * Called by the web-host entry once the server is up.
@@ -418,34 +458,10 @@ export function initWebhostUpdates(): void {
   }
 
   const { dataDir, dbPath } = resolvePaths()
-  const restart = () => requestRestart(root, supervisor)
   initUpdateRuntime({
-    installDir: root,
     appVersion: APP_VERSION,
     log,
-    requestShutdown: restart,
-    assetName: WEBHOST_ASSET,
-    install: (target, onProgress) => installWebhostUpdate({
-      root, running, dataDir, dbPath, target, onProgress, restart,
-    }),
-    autoInstall: {
-      get: () => readPrefs(dataDir).auto,
-      set: (on) => writePrefs(dataDir, { ...readPrefs(dataDir), auto: on }),
-    },
-    rollback: {
-      version: () => {
-        const state = readState(root)
-        const prev = state?.previous
-        return prev && prev !== running && installedVersions(root).includes(prev) ? prev : null
-      },
-      run: () => {
-        const next = rollbackState(readState(root), running)
-        if (!next) return
-        writeState(root, next)
-        log(`going back to version ${next.version}`)
-        restart()
-      },
-    },
+    installer: createWebhostInstaller({ root, running, dataDir, dbPath, supervisor }),
   })
 
   const failed = readState(root)?.failed

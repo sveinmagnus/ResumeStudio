@@ -4,7 +4,7 @@
  * instead of a stale page beside a freshly opened one.
  *
  * Pure decisions only: `store/useUpdateReload` owns the timer and the reload.
- * The server half is `updateRuntime.waitForClient` — the relaunched launcher
+ * The server half is `server/update/runtime.ts → waitForClient` — the relaunched launcher
  * opens a browser only when no tab checks in, and a poll here IS the check-in.
  */
 

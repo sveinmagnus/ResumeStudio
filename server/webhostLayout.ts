@@ -22,11 +22,14 @@
  * between the loader shipped in an older package and the installer of a newer
  * one: change the state format only additively.
  *
- * Imports node built-ins only, because it is bundled into the loader too.
+ * Imports node built-ins and the zero-import `update/versionName.ts` only,
+ * because it is bundled into the loader too. `isVersionName` is what keeps a
+ * crafted state file inside `versions/`.
  */
 
 import fs from 'fs'
 import path from 'path'
+import { compareVersions, isVersionName } from './update/versionName.js'
 
 export const STATE_FILE = 'current.json'
 export const VERSIONS_DIR = 'versions'
@@ -59,26 +62,6 @@ export interface WebhostState {
   trial: TrialState | null
   /** The last version that was abandoned because it would not start. */
   failed: FailedState | null
-}
-
-/**
- * The charset a version folder may use. The version becomes a path segment, so
- * this is what keeps a crafted state file (or release tag) inside `versions/`.
- */
-export function isVersionName(v: unknown): v is string {
-  return typeof v === 'string' && v.length <= 64 && /^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(v) && !v.includes('..')
-}
-
-/** Numeric ordering of `x.y.z`, a suffix ignored; mirrors updater.compareVersions. */
-export function compareVersionNames(a: string, b: string): number {
-  const parse = (v: string) => v.split(/[-+]/)[0].split('.').map((p) => parseInt(p, 10) || 0)
-  const pa = parse(a)
-  const pb = parse(b)
-  for (let i = 0; i < 3; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
-    if (d !== 0) return d < 0 ? -1 : 1
-  }
-  return 0
 }
 
 /** Read a state file's text. Anything malformed reads as no state at all. */
@@ -125,7 +108,7 @@ export interface BootDecision {
  */
 export function decideBoot(state: WebhostState | null, installed: string[], now: number): BootDecision {
   if (installed.length === 0) throw new Error('No version of Resume Studio is installed in versions/.')
-  const newest = [...installed].sort(compareVersionNames).at(-1) as string
+  const newest = [...installed].sort(compareVersions).at(-1) as string
 
   if (!state || !installed.includes(state.version)) {
     return {

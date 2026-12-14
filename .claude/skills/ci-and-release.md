@@ -103,7 +103,7 @@ Release. Structure and the races it was built to avoid:
   1. `ResumeStudio-<os>.(zip|tar.gz)` — human download; `docs/download.md`
      links to these, so **filenames must stay stable** or those URLs 404.
   2. `resume-studio-<os>-<arch>.tar.gz` — the **auto-updater** asset; names must
-     match `server/desktop/updater.ts → assetNameFor`, format must stay
+     match `server/update/releases.ts → assetNameFor`, format must stay
      `.tar.gz` (the updater extracts with `tar -xzf`).
   3. `resume-studio-<os>-<arch>.tar.gz.sha256` — checksum sidecar; the updater
      **fails closed without it** (`ChecksumError`). Drop it and every field
@@ -137,7 +137,7 @@ Release. Structure and the races it was built to avoid:
   (someone removed `create-release` or reintroduced auto-create). Restore the
   single pre-create job.
 - **Field builds stopped updating** → the `.sha256` or `.sha256.sig` upload
-  was dropped, or `assetNameFor`/`checksumNameFor` in `updater.ts` drifted
+  was dropped, or `assetNameFor`/`checksumNameFor` in `update/releases.ts` drifted
   from `build-desktop.mjs`. Keep those name-builders in sync (CLAUDE.md §14).
 - **"RESUME_RELEASE_SIGNING_KEY is not set" / "does not match any public key"**
   → the Actions secret is missing or holds the wrong key. Never "fix" it by
@@ -154,7 +154,7 @@ Release. Structure and the races it was built to avoid:
 
 - `.github/workflows/ci.yml`, `.github/workflows/release.yml` — the header
   comments there are load-bearing; update them when you change behaviour.
-- CLAUDE.md §14 — the desktop/updater invariants the release pipeline serves.
+- CLAUDE.md §14 — the update invariants (server/update/ + the two installers) the release pipeline serves.
 - `scripts/build-desktop.mjs` — emits the updater asset + sidecar.
 - For docs-grounded GitHub Actions *syntax* questions (not this repo's
   triage), use the `github-actions-docs` skill.

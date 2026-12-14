@@ -62,8 +62,10 @@ if (!fs.existsSync(path.join(distSrc, 'index.html'))) {
   process.exit(1)
 }
 
-// The version becomes a folder name (server/webhostLayout.ts → isVersionName).
-if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(VERSION) || VERSION.includes('..')) {
+// The version becomes a folder name. A checked COPY of server/update/versionName.ts
+// → isVersionName (a build script cannot import TypeScript);
+// tests/server/versionName.test.ts fails if the two drift.
+if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(VERSION) || VERSION.includes('..') || VERSION.length > 64) {
   console.error(`[build-webhost] ERROR: "${VERSION}" cannot name a version folder.`)
   process.exit(1)
 }

@@ -11,8 +11,9 @@ import {
 } from '../../server/webhostUpdate'
 import { readState, writeState, installedVersions } from '../../server/webhostLayout'
 import { openDatabase } from '../../server/sqlite'
-import { ChecksumError, UpdateFailure, type UpdateInfo } from '../../server/desktop/updater'
-import type { UpdateStatusView } from '../../server/desktop/updateRuntime'
+import { ChecksumError, UpdateFailure } from '../../server/update/verify'
+import type { UpdateInfo } from '../../server/update/releases'
+import type { UpdateStatusView } from '../../server/update/runtime'
 import { trustTestKey, signSidecar, signWithUntrustedKey } from '../helpers/releaseKeys'
 
 const dirs: string[] = []

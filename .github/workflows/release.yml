@@ -19,7 +19,7 @@
 #      `ResumeStudio-macos-x64.zip`.
 #   2. resume-studio-<os>-<arch>.tar.gz      — the AUTO-UPDATER asset, emitted by
 #      `npm run build:desktop` into release-dist/. Names MUST match
-#      server/desktop/updater.ts `assetNameFor`, and the format MUST be .tar.gz
+#      server/update/releases.ts `assetNameFor`, and the format MUST be .tar.gz
 #      (the in-app updater extracts with `tar -xzf`). Do not rename these.
 #   3. resume-studio-<os>-<arch>.tar.gz.sha256 — the checksum sidecar for (2),
 #      emitted by the same build script. The updater FAILS CLOSED without it:

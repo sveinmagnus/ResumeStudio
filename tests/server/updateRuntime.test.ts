@@ -3,11 +3,12 @@ import os from 'os'
 import path from 'path'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
-  buildSwapScript, initUpdateRuntime, runCheck, runInstall, getUpdateStatus, trayView,
+  initUpdateRuntime, runCheck, runInstall, getUpdateStatus, trayView,
   setTrayRefresher, handleCheckClick, handleInstallClick, __resetUpdateRuntimeForTests,
   noteClientSeen, waitForClient,
-} from '../../server/desktop/updateRuntime'
-import { assetNameFor } from '../../server/desktop/updater'
+} from '../../server/update/runtime'
+import { buildSwapScript, createDesktopInstaller } from '../../server/desktop/installer'
+import { assetNameFor } from '../../server/update/releases'
 
 const base = {
   installDir: '/opt/Resume Studio',
@@ -166,8 +167,9 @@ describe('runCheck → manual-check popup (announce)', () => {
 
   function wire(notify: (t: string, m: string) => void) {
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown: () => {}, notify,
+      appVersion: '0.0.1', log: () => {},
+      notify,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     // Same version → up to date.
     vi.stubGlobal('fetch', (async () => new Response(
@@ -192,8 +194,9 @@ describe('runCheck → manual-check popup (announce)', () => {
   it('announces an error result when the check fails', async () => {
     const notify = vi.fn()
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown: () => {}, notify,
+      appVersion: '0.0.1', log: () => {},
+      notify,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     vi.stubGlobal('fetch', (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch)
 
@@ -217,8 +220,9 @@ describe('runCheck → Install/Cancel offer when an update is found', () => {
     withChecksum = true,
   ) {
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown: () => {}, notify, confirmInstall,
+      appVersion: '0.0.1', log: () => {},
+      notify, confirmInstall,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     const asset = assetNameFor()
     const url = `https://github.com/sveinmagnus/resumestudio/releases/download/v9.9.9/${asset}`
@@ -302,8 +306,9 @@ describe('trayView — every state the user can see', () => {
   const wireRelease = (over: { withChecksum?: boolean; tag?: string } = {}) => {
     const decline = () => Promise.resolve(false)
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown: () => {}, confirmInstall: decline,
+      appVersion: '0.0.1', log: () => {},
+      confirmInstall: decline,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     const asset = assetNameFor()
     const tag = over.tag ?? 'v9.9.9'
@@ -319,7 +324,7 @@ describe('trayView — every state the user can see', () => {
   }
 
   it('offers both items at rest: Check enabled, Install disabled', () => {
-    initUpdateRuntime({ installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {}, requestShutdown: () => {} })
+    initUpdateRuntime({ appVersion: '0.0.1', log: () => {}, installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }) })
     expect(trayView()).toMatchObject({
       checkTitle: 'Check for updates', checkEnabled: true,
       installTitle: 'Install update', installEnabled: false,
@@ -345,8 +350,9 @@ describe('trayView — every state the user can see', () => {
 
   it('enables Install for an OLDER release when only that one has a build here', async () => {
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown: () => {}, confirmInstall: () => Promise.resolve(false),
+      appVersion: '0.0.1', log: () => {},
+      confirmInstall: () => Promise.resolve(false),
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     const asset = assetNameFor()
     const withBuild = (tag: string) => ({
@@ -381,7 +387,7 @@ describe('trayView — every state the user can see', () => {
   })
 
   it('pushes the CURRENT view the moment a refresher registers', () => {
-    initUpdateRuntime({ installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {}, requestShutdown: () => {} })
+    initUpdateRuntime({ appVersion: '0.0.1', log: () => {}, installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }) })
     const fn = vi.fn()
     setTrayRefresher(fn)
     expect(fn).toHaveBeenCalledTimes(1)
@@ -404,7 +410,7 @@ describe('the click handlers', () => {
 
   it('Install is a no-op with nothing staged or available', () => {
     const requestShutdown = vi.fn()
-    initUpdateRuntime({ installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {}, requestShutdown })
+    initUpdateRuntime({ appVersion: '0.0.1', log: () => {}, installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: requestShutdown, log: () => {} }) })
     handleInstallClick()
     expect(requestShutdown).not.toHaveBeenCalled()
     expect(getUpdateStatus().state).toBe('idle')
@@ -413,7 +419,8 @@ describe('the click handlers', () => {
   it('Check runs a MANUAL check — the result pops even when up to date', async () => {
     const notify = vi.fn()
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {}, requestShutdown: () => {}, notify,
+      appVersion: '0.0.1', log: () => {}, notify,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
     })
     vi.stubGlobal('fetch', (async () => new Response(
       JSON.stringify({ tag_name: 'v0.0.1', assets: [] }), { status: 200 },
@@ -451,8 +458,9 @@ describe('runInstall — the checksum rejection, end to end', () => {
      */
     const requestShutdown = vi.fn()
     initUpdateRuntime({
-      installDir: '/tmp/rs', appVersion: '0.0.1', log: () => {},
-      requestShutdown, confirmInstall: () => Promise.resolve(false),
+      appVersion: '0.0.1', log: () => {},
+      confirmInstall: () => Promise.resolve(false),
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: requestShutdown, log: () => {} }),
     })
     const asset = assetNameFor()
     const url = `https://github.com/sveinmagnus/resumestudio/releases/download/v9.9.9/${asset}`

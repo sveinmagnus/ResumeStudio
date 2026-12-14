@@ -21,8 +21,8 @@
 import { Router, type Request, type Response } from 'express'
 import {
   getUpdateStatus, isUpdateSupported, noteClientSeen, runCheck, runInstall, runRollback, setAutoInstall,
-} from '../desktop/updateRuntime.js'
-import { checkForUpdate } from '../desktop/updater.js'
+} from '../update/runtime.js'
+import { checkForUpdate } from '../update/releases.js'
 import { APP_VERSION } from '../version.js'
 import { requireOwner } from '../auth.js'
 

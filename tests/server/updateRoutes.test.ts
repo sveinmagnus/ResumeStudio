@@ -3,8 +3,9 @@ import request from 'supertest'
 import type { Express } from 'express'
 import {
   initUpdateRuntime, setUnavailableReason, __resetUpdateRuntimeForTests,
-} from '../../server/desktop/updateRuntime'
-import { assetNameFor } from '../../server/desktop/updater'
+} from '../../server/update/runtime'
+import { createDesktopInstaller } from '../../server/desktop/installer'
+import { assetNameFor } from '../../server/update/releases'
 
 let app: Express
 const asset = assetNameFor()
@@ -80,11 +81,10 @@ describe('/api/update when the updater IS wired (desktop build)', () => {
   beforeAll(() => {
     __resetUpdateRuntimeForTests()
     initUpdateRuntime({
-      installDir: '/tmp/resume-studio',
       appVersion: '0.0.1',
       log: () => {},
-      // Never actually shut down a test
-      requestShutdown: () => {},
+      // Never actually shut down a test,
+      installer: createDesktopInstaller({ installDir: '/tmp/resume-studio', requestShutdown: () => {}, log: () => {} }),
     })
   })
 
@@ -185,11 +185,13 @@ describe('/api/update — the web-host package\'s extras', () => {
     let auto = over.auto ?? false
     const run = vi.fn()
     initUpdateRuntime({
-      installDir: '/srv/rs', appVersion: '1.3.0', log: () => {}, requestShutdown: () => {},
-      assetName: 'resume-studio-webhost.zip',
-      install: () => Promise.resolve(),
-      autoInstall: { get: () => auto, set: (on) => { auto = on } },
-      rollback: { version: () => (over.previous === undefined ? '1.2.15' : over.previous), run },
+      appVersion: '1.3.0', log: () => {},
+      installer: {
+        assetName: 'resume-studio-webhost.zip',
+        install: () => Promise.resolve(),
+        autoInstall: { get: () => auto, set: (on) => { auto = on } },
+        rollback: { version: () => (over.previous === undefined ? '1.2.15' : over.previous), run },
+      },
     })
     return { run, auto: () => auto }
   }
@@ -210,7 +212,7 @@ describe('/api/update — the web-host package\'s extras', () => {
   })
 
   it('has no automatic install where the build offers none (the desktop)', async () => {
-    initUpdateRuntime({ installDir: '/tmp/rs', appVersion: '1.3.0', log: () => {}, requestShutdown: () => {} })
+    initUpdateRuntime({ appVersion: '1.3.0', log: () => {}, installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }) })
     expect((await request(app).get('/api/update/status')).body).toMatchObject({ autoInstall: null, rollbackVersion: null })
     expect((await request(app).put('/api/update/auto').send({ enabled: true })).status).toBe(409)
     expect((await request(app).post('/api/update/rollback')).status).toBe(409)
