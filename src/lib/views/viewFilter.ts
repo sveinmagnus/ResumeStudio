@@ -54,6 +54,7 @@ export {
 } from './viewSectionPlan'
 import { lookup } from '../../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '../core/countries'
+import { withViewProfile } from '../../../shared/viewProfile'
 
 /**
  * Redact a person's name to initials: "Kari Nordmann" → "K. N.". Used for
@@ -101,6 +102,13 @@ function sectionDetail(view: ResumeView, key: string): SectionDetail {
  * SECTION itself is turned off but competencies are still wanted.
  */
 export function selectedViewProfile(store: ResumeStore, view: ResumeView): KeyQualification | undefined {
+  const master = selectedMasterProfile(store, view)
+  // The view's own copy, when it has one for this master (shared/viewProfile).
+  return master ? withViewProfile(master, view.profile) : undefined
+}
+
+/** The MASTER profile a view presents, before any customization for the view. */
+export function selectedMasterProfile(store: ResumeStore, view: ResumeView): KeyQualification | undefined {
   const excluded = new Set(view.excluded_item_ids)
   return store.key_qualifications.find((k) => !k.disabled && !excluded.has(k.id))
 }
@@ -174,6 +182,8 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
   if (filtered.key_qualifications.length > 1) {
     filtered.key_qualifications = filtered.key_qualifications.slice(0, 1)
   }
+  // The view's own copy of that profile, when it was customized for the view.
+  filtered.key_qualifications = filtered.key_qualifications.map((k) => withViewProfile(k, view.profile))
 
   // Key Competencies are scoped to the selected profile's bundle (shape v12):
   // the view shows exactly that profile's `competency_ids`, IN BUNDLE ORDER,

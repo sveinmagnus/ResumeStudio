@@ -22,6 +22,7 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 ├── itemTemplates.ts ← each content section's empty item, type-checked; bulk add and MCP add_item
 ├── cvFields.ts      ← per-section text fields: prose vs identity, rich, list (advisors + MCP)
 ├── agentPatches.ts  ← the CAS patch applier: the server applies, the browser accepts/reverts
+├── viewProfile.ts   ← a view's own profile copy laid over its master (exports + MCP view scope)
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
 └── lookup.ts        ← lookup — the ONLY safe read of a map keyed by DATA; see §2
@@ -115,6 +116,9 @@ src/
 │   │   viewItemSelect (editor type Filter + view item selection), pageFit,
 │   │   duration (the "(3y 2m)" after a date range — inclusive months,
 │   │     Intl year/month units in the export language; view default, section wins),
+│   │   viewProfile (customizing a profile for one view: copy, edit, the master's
+│   │     changes since, promote to a new master, merge back) + viewProfileDraft
+│   │     (the profile generator's draft written into a view's copy),
 │   │   viewOrder ("Custom (this view)": a view section's own item order —
 │   │     ids on the ViewSection, new items placed by master neighbour),
 │   │   pageBreaks (section "start on a new page" + the spill fit: tightens the

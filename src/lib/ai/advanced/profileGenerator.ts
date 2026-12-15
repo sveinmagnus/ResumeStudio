@@ -229,24 +229,16 @@ export function validateProfileDraft(
 }
 
 /**
- * Add ONE drafted profile (and any new competencies it needs) to the store,
- * returning a NEW store for `replaceData` — one undo step.
- *
- * Adds, never replaces: existing profiles are untouched, and the new one lands
- * disabled=false but NOT starred. A view picks the first non-disabled profile
- * (`selectedViewProfile`), so a generated profile inserted at the TOP would
- * silently change what every existing view presents. It goes last instead, and
- * the user promotes it when they mean to.
+ * A draft's competency bundle as ids into the library: an existing competency
+ * by its id, a new one created (in `locale`) and appended. Shared by the two
+ * places a draft lands — a new master profile, or one view's own copy.
  */
-export function applyProfileDraft(
-  data: ResumeStore,
-  draft: DraftProfile,
-  locale: string,
-): ResumeStore {
+export function internBundle(
+  data: ResumeStore, draft: DraftProfile, locale: string,
+): { competencies: KeyCompetency[]; competencyIds: string[] } {
   const competencies = [...data.key_competencies]
   const resumeId = data.resume?.id ?? competencies[0]?.resume_id ?? ''
   const competencyIds: string[] = []
-
   for (const entry of draft.bundle) {
     if (entry.id) { competencyIds.push(entry.id); continue }
     const created: KeyCompetency = {
@@ -261,6 +253,27 @@ export function applyProfileDraft(
     competencies.push(created)
     competencyIds.push(created.id)
   }
+
+  return { competencies, competencyIds }
+}
+
+/**
+ * Add ONE drafted profile (and any new competencies it needs) to the store,
+ * returning a NEW store for `replaceData` — one undo step.
+ *
+ * Adds, never replaces: existing profiles are untouched, and the new one lands
+ * disabled=false but NOT starred. A view picks the first non-disabled profile
+ * (`selectedViewProfile`), so a generated profile inserted at the TOP would
+ * silently change what every existing view presents. It goes last instead, and
+ * the user promotes it when they mean to.
+ */
+export function applyProfileDraft(
+  data: ResumeStore,
+  draft: DraftProfile,
+  locale: string,
+): ResumeStore {
+  const { competencies, competencyIds } = internBundle(data, draft, locale)
+  const resumeId = data.resume?.id ?? competencies[0]?.resume_id ?? ''
 
   const profile: KeyQualification = {
     id: uuidv4(),

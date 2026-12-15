@@ -540,6 +540,14 @@ export interface ResumeView {
   header: ViewHeaderConfig
   /** Footer / closing visual config. Required on new views; consumers tolerate undefined via withFooterDefaults. */
   footer: ViewFooterConfig
+  /**
+   * This view's own copy of its profile, when it has been customized for it
+   * (a bid, a board seat). Exports use it in place of the master profile it
+   * was copied from, as long as that master is the one the view presents.
+   * Absent = the master as written. Untrusted-import surface: read only
+   * through `shared/viewProfile.ts → normalizeViewProfile`.
+   */
+  profile?: ViewProfile
   last_exported_at: string | null
   /**
    * Position in the hand-arranged ("Custom order") Resume Views list. Optional:
@@ -590,4 +598,26 @@ export interface CoverLetter {
   posting?: string
   created_at: string
   updated_at: string
+}
+
+/** The parts of a profile a view can make its own. */
+export interface ProfileFields {
+  tag_line: LocalizedString
+  summary: LocalizedString
+  summary_short: LocalizedString
+  /** The competency bundle, in order (ids into `key_competencies`). */
+  competency_ids: string[]
+}
+
+/**
+ * A view's customized profile: its own text and bundle, plus what the master
+ * said when it was copied (`base`), so a later change to the master can be
+ * shown and taken field by field instead of silently lost or overwritten.
+ */
+export interface ViewProfile extends ProfileFields {
+  /** The master profile (`key_qualifications` id) this was copied from. */
+  source_id: string
+  /** ISO time of the copy. */
+  copied_at: string
+  base: ProfileFields
 }

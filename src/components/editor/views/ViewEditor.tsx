@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
@@ -57,6 +57,9 @@ import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
 import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
 import { unreviewedInView } from '../../../lib/agents/agentInbox'
+
+// Loaded with the first open view rather than with the app shell.
+const ViewProfilePanel = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewProfilePanel })))
 
 // ─── Content sections (excludes non-content + the skill/role registries) ─────
 const CONTENT_SECTIONS = SECTIONS.filter(isExportableSection)
@@ -285,7 +288,9 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
 
   // Radio single-select (Profile): keep exactly `keepId` of this section's ids.
   const selectOnlyItem = (sectionIds: string[], keepId: string) => {
-    onUpdate({ excluded_item_ids: selectOnly(view.excluded_item_ids, sectionIds, keepId) })
+    // Picking another profile strands a copy customized from the old one; drop it.
+    const strand = view.profile && sectionIds.includes(view.profile.source_id) && view.profile.source_id !== keepId
+    onUpdate({ excluded_item_ids: selectOnly(view.excluded_item_ids, sectionIds, keepId), ...(strand ? { profile: undefined } : {}) })
   }
 
   const viewStyle: ViewStyle = view.style ?? DEFAULT_VIEW_STYLE
@@ -571,6 +576,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           profileImageUrl={data.resume?.profile_image_url ?? null}
           onChange={updateHeader}
         />
+        <Suspense fallback={null}><ViewProfilePanel view={view} onUpdate={onUpdate} /></Suspense>
         <div className="rv-hdr-sub">Options</div>
         <div className="rv-options-row">
           <label className="rv-opt-check">

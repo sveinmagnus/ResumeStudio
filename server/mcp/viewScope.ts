@@ -12,6 +12,8 @@
  * each section ends up with.
  */
 
+import { withViewProfile } from '../../shared/viewProfile.js'
+
 type Rec = Record<string, unknown>
 
 /** Sections a view's detail defaults to 'off' for when it does not list them. */
@@ -74,9 +76,12 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   // One profile: the first that survives (the editor's radio), whose bundle
   // decides the competencies, in bundle order.
   const profiles = keep('key_qualifications')
-  out.key_qualifications = profiles.slice(0, 1)
-  const selected = itemsOf(data, 'key_qualifications')
+  // A profile customized for the view reads as the view exports it
+  // (shared/viewProfile — the same applier the browser uses).
+  out.key_qualifications = profiles.slice(0, 1).map((p) => withViewProfile(p, view.profile))
+  const master = itemsOf(data, 'key_qualifications')
     .find((p) => p.disabled !== true && !excluded.has(String(p.id)))
+  const selected = master ? withViewProfile(master, view.profile) : undefined
   if (detailOf(view, 'key_competencies') === 'off' || !selected) {
     out.key_competencies = []
   } else {

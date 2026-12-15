@@ -24,25 +24,36 @@ import {
   DEFAULT_PROFILE_COUNT, type DraftProfile, type ProfileDraftResult,
 } from '../../lib/ai/advanced/profileGenerator'
 
-export function ProfileGeneratorPanel() {
+interface Props {
+  /**
+   * Draft for ONE view instead of the library: the run is scoped to that view,
+   * and a chosen draft goes to `onUse` (the view's own profile copy) rather
+   * than becoming a new master profile.
+   */
+  target?: { scope: string; onUse: (draft: DraftProfile) => void }
+}
+
+export function ProfileGeneratorPanel({ target }: Props = {}) {
   const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const replaceData = useStore((s) => s.replaceData)
 
   const [brief, setBrief] = useState('')
-  const [count, setCount] = useState(DEFAULT_PROFILE_COUNT)
+  const [count, setCount] = useState(target ? 1 : DEFAULT_PROFILE_COUNT)
   const [open, setOpen] = useState<string | null>(null)
 
   // Drafts live in the run store, so going to the Profiles list to look at what
   // you just added doesn't throw away the three alternatives you didn't.
   const { ref, run, result, parseError: error, resolve } = useAdvisorRun<ProfileDraftResult>(
     'profile', jsonReply((json) => validateProfileDraft(json, data, locale)),
+    target?.scope,
   )
   // "Already added" is a resolution, not component state — same reason.
   const isAddedKey = (key: string) => run?.resolved[key] === 'accepted'
 
   const add = (draft: DraftProfile) => {
-    replaceData(applyProfileDraft(data, draft, locale))
+    if (target) target.onUse(draft)
+    else replaceData(applyProfileDraft(data, draft, locale))
     resolve(draft.key, 'accepted')
   }
 
@@ -50,7 +61,9 @@ export function ProfileGeneratorPanel() {
 
   return (
     <AdvancedAssistCard
-      title="Draft a profile for a target role"
+      title={target ? "Draft this view's profile" : 'Draft a profile for a target role'}
+      collapsible={!!target}
+      defaultOpen={!target || !!result}
       icon={<Sparkles size={15} />}
       blurb={
         <>Reads your whole CV and drafts alternative opening profiles — tag line,
@@ -143,7 +156,7 @@ export function ProfileGeneratorPanel() {
                     )}
 
                     <button className="pgp-add" onClick={() => add(p)} disabled={isAdded}>
-                      <Check size={13} /> {isAdded ? 'Added to Profiles' : 'Add this profile'}
+                      <Check size={13} /> {target ? (isAdded ? 'Used for this view' : 'Use for this view') : (isAdded ? 'Added to Profiles' : 'Add this profile')}
                     </button>
                   </div>
                 )}

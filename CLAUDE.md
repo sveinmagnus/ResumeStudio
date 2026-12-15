@@ -339,6 +339,16 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
   Competencies library (which shows each competency's bundle membership). This
   replaced the inert, editor-only `KeyCompetency.profile_id` grouping + "By
   profile" facet that shipped in v11 — see `migrate.ts → migrateBundleMembership`.
+- **A view can customize its profile** (`ResumeView.profile`, a `ViewProfile`): its own
+  tag line, summaries and competency bundle, copied from the master it presents. Every
+  export and the MCP view scope read it through ONE applier, `shared/viewProfile.ts →
+  withViewProfile`, which applies it only while the view presents the master it was
+  copied from (otherwise inert) and narrows it as untrusted import. The copy keeps
+  `base` — what the master said when copied — so a later master change is shown and
+  taken field by field, never silently. Editing lives in `lib/views/viewProfile.ts`:
+  start from another view's copy, promote a copy to a new master (appended LAST and
+  excluded from every view, like any new profile), merge chosen fields back, or let
+  the profile generator draft into it. No shape bump — the field is optional.
 
 ### Resume Views
 `ResumeView` (in `data.views`) is the "targeted resume" config: name, localized intro, enabled sections in display order, excluded-items list, starred-only toggle, optional page limit. `lib/views/viewFilter.ts → applyView()` produces a filtered `ResumeStore`; the exporter and HTML renderer consume it.

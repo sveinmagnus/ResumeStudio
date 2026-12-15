@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useStore, newId } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../../store/useSortedItems'
@@ -14,9 +14,12 @@ import { X, ChevronUp, ChevronDown, Plus, GripVertical } from 'lucide-react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ProfileGeneratorPanel } from '../../ui/ProfileGeneratorPanel'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { CompetencyFields, bundlesContaining } from './sectionFields'
+
+// Both loaded with the Profiles page rather than with the app shell.
+const ProfileGeneratorPanel = lazy(() => import('../../ui/ProfileGeneratorPanel').then((m) => ({ default: m.ProfileGeneratorPanel })))
+const ProfileVariants = lazy(() => import('./ProfileVariants').then((m) => ({ default: m.ProfileVariants })))
 
 /**
  * One draggable competency row inside a profile bundle. Mirrors the EditorCard
@@ -301,7 +304,7 @@ export function ProfileEditor() {
       {/* Above the list: a generated profile is a starting point for the list
           below, and it needs the brief typed before it can do anything. Hidden
           entirely unless the model is declared high-end. */}
-      <ProfileGeneratorPanel />
+      <Suspense fallback={null}><ProfileGeneratorPanel /></Suspense>
       <SortBar section="key_qualifications" />
       <SortableList section="key_qualifications" ids={items.map((x) => x.id)} addLabel="Add profile" onAdd={add}>
       {items.map((kq) => (
@@ -317,6 +320,7 @@ export function ProfileEditor() {
           />
           <RichField label="Short summary (summary mode)" value={kq.summary_short ?? {}} onChange={(v) => updateItem('key_qualifications', kq.id, { summary_short: v })} placeholder="A one- or two-line alternative shown in Summary mode (never alongside the full profile)" />
           <ProfileBundleEditor kq={kq} />
+          <Suspense fallback={null}><ProfileVariants kq={kq} /></Suspense>
         </EditorCard>
       ))}
       </SortableList>
