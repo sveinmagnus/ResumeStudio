@@ -425,7 +425,7 @@ export default tseslint.config(
   /**
    * `shared/` is code the browser AND the server import, so it sits below both:
    * it may import neither, nor React. `tsconfig.shared.json` keeps the DOM and
-   * Node out of it; this keeps the two trees out. `shared/types.ts` is the
+   * Node out of it; this keeps the two trees out. `shared/types/` is the
    * bottom of the stack and imports nothing at runtime.
    */
   {
@@ -444,11 +444,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['shared/types.ts'],
+    files: ['shared/types/**/*.ts'],
     rules: {
       'no-restricted-syntax': ['error', noRawControlChars, {
         selector: 'ImportDeclaration[importKind!="type"]',
-        message: 'shared/types.ts has zero runtime imports — it is the bottom of the stack (CLAUDE.md §3).',
+        message: 'shared/types/ has zero runtime imports — it is the bottom of the stack (CLAUDE.md §3).',
       }],
     },
   },

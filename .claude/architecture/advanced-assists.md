@@ -1,0 +1,190 @@
+<!-- Moved out of CLAUDE.md §15 so it loads only when the work needs it. CLAUDE.md §15 keeps the summary. -->
+
+# The advanced (high-end) assists
+
+A second tier of AI features that only appear when the operator has declared the
+configured model **high-end** (`llm_high_end` / `LLM_HIGH_END`). They differ from
+the ordinary assists in kind, not just degree: every earlier assist looks at ONE
+field or ONE item, because that is all a small model can hold. These read the
+whole CV and make comparative judgements about it.
+
+### The gate
+
+- **Declared, never sniffed.** Nothing in a model name reliably reports
+  capability (`claude-opus-4-5` parses to no parameter count; a `compat`
+  endpoint can front anything), and being wrong doesn't fail loudly — a 3B model
+  answers a whole-CV review fluently and wrongly. The settings checkbox is
+  pre-ticked by `llmAssist.looksHighEnd()` but the user always decides; the
+  suggestion stops re-firing once they express an opinion.
+- **Two enforcement points.** Client: `AdvancedAssistCard` (+ `useAdvancedAssist`)
+  withholds the **Run** button when the flag is off — the ONE place the client
+  checks, so twelve features can't each get it wrong. The card still renders, in
+  "use your own AI" mode (`ExternalAssistContext`): `AssistRun` then offers only
+  copy-prompt / paste-reply, so the prompt can go to a stronger model elsewhere
+  and the reply comes back through the same validator a model reply uses.
+  Server: `POST /api/llm/complete` with
+  `advanced: true` **403s** unless the flag is set, and only then grants the
+  bigger budget (240 k prompt chars / 16 k output tokens / 180 s vs 60 k / 4 k /
+  45 s). The server half is what a stale tab can't bypass.
+- Never a disabled Run button — a disabled control advertises a feature while
+  refusing it, with the fix three screens away. Without a high-end model the
+  Run button is absent and the copy/paste path is the working alternative.
+- **Every `AssistRun` without its own manual steps (`hasManualPath={false}`)
+  gets the built-in copy-prompt / paste-reply path** (`ExternalRun`). The
+  prompt is the one Run would send, built at click time; a pasted reply goes
+  to `onResult` or into the advisor store as a finished run, so every
+  downstream validator and review step is shared. Add an assist through
+  `AssistRun` and it has the external path for free.
+
+### The shared vocabulary (build new advisors on these, don't fork them)
+
+- **`shared/cvFields.ts`** — the key-oriented per-section map of text fields.
+  `prose: false` marks identity fields (customer, employer, school): readable,
+  **never rewritable**. Distinct from `completeness.collectTrackedFields`, which
+  is label-oriented for reporting; a cross-check test pins them together.
+- **`lib/ai/advanced/cvDigest.ts`** — the ONE way a CV is rendered into a prompt, so an item
+  id in one advisor's reply resolves in another's validator. `buildBilingualDigest`
+  reads **raw locale slots, never `resolve()`** — the fallback chain would show
+  the English text in the Norwegian column and report perfect agreement.
+- **`lib/ai/advanced/assistFindings.ts`** — advisory results (A1/A3/D3). Findings carry NO
+  replacement text; `ask` (a question back to the user) is the escape valve.
+  Unknown references are **dropped with a note, not fatal** (viewTailor's rule).
+- **`lib/ai/advanced/assistProposals.ts`** — field rewrites (A2). Carries the original for
+  before/after, refuses non-prose fields, and **re-checks at apply time**: the
+  panel is non-blocking, so a field edited after the run is skipped rather than
+  overwritten. The batch applies through `replaceData` as ONE undo step.
+
+### The twelve
+
+| | What | Where |
+|---|---|---|
+| A1 | Whole-CV review → findings | Overview (`CvAdvisors`) |
+| A2 | Consistency & voice → proposals | Overview |
+| A3 | Cross-language MEANING (drift.ts's missing third signal) | Overview, needs a secondary locale |
+| A4 | Achievement mining → highlights / competencies | Overview |
+| D1 | Profile + competency bundle generator | Profiles editor |
+| D2 | View introduction draft | View editor, under the intro field |
+| D3 | "What's missing" per section | Section bar, next to Bulk summarize |
+| B1 | Job fit report vs a pasted posting | Overview (`JobFitPanel`) |
+| B5 | Letter angles + critique | Cover letter editor, under the body |
+| C1 | Freeform intake from messy prose | Bulk add modal — **upgrade, not a new surface** |
+| B4 | ATS keyword audit of a view's export | View editor, last block. **Pass 1 needs no model** |
+| C4 | Registry merge + category proposals | Skill Registry — **proposals only, never applies** |
+
+**B4** audits the ARTIFACT, not the CV: it reads `buildViewText`'s real output.
+Its free first pass is a string search with no model at all, so it works on an
+install with no AI — only the synonym/cross-language second pass is gated.
+Three-way status, and the middle one is the prize: `elsewhere` (in the master CV
+but excluded by THIS view) is fixed by re-including an item, with no writing.
+It must never become a keyword-stuffer: a `missing` term carries no suggestion,
+and a `covered` verdict with no supporting quote is downgraded, because the
+quote *is* the evidence.
+
+**C4 is proposal-only by construction** — `validateHygiene` has no code path to
+a mutation, nothing is pre-ticked, merges have no "select all", each row states
+what it deletes and how many references it rewrites, and a confirm names the
+totals before `applyHygiene` runs. It also never re-categorises a skill the user
+placed themselves. A registry merge is the most destructive act in the app and
+the least noticeable when wrong.
+
+### Advisor runs outlive the page (`store/useAdvisors.ts`)
+
+An advisor run costs real tokens and can take a minute, and every result invites
+you to navigate away (each finding has an "Open" button). So runs do NOT live in
+component state:
+
+- **A separate store from `useStore`** — advisor state must never be auto-saved,
+  synced, snapshotted or pushed onto the undo stack, and living in the resume
+  store would do all four.
+- **The RAW reply is stored, not the parsed result.** Validators resolve ids
+  against the live CV, so re-parsing on render means a finding about an item you
+  since deleted drops out by itself — no invalidation logic to get wrong.
+- **Resolution is per suggestion** (`resolved: Record<key, 'accepted'|'dismissed'>`).
+  Accepting one of five must leave four; that was the reported bug.
+- Persisted to localStorage (7-day expiry) so a reload doesn't bin paid-for work.
+  A run that was in flight when the tab closed restores as an ERROR, never as a
+  spinner nothing can finish.
+- `AssistRun` takes an optional `advisor={ref}`: with it, the request is fired
+  into the store and the component can unmount mid-flight.
+  `components/ui/AdvisorToast.tsx` is mounted at APP level so the "ready"
+  notice reaches you wherever you went.
+- **Runs can be SCOPED** (`AdvisorRef.scope`): one advisor, several targets — a
+  view id for D2/B4, a section key for D3, `fieldScope(section, itemId)` for the
+  field advisors. Without it, drafting an intro for the second view would
+  silently replace the one you were still reading for the
+  first. `advisorSection(run)` sends a finished scoped run back to where it
+  belongs rather than to a static per-advisor home.
+- **The FIELD advisors are in this store for the same reason, one level down**
+  (`FIELD_ADVISORS` = `write` / `points` / `skills` — the writing assist,
+  suggested points and suggested skills). `EditorCard` renders its body only
+  while the card is expanded, and clicking any other item collapses it, so a
+  panel holding its run in `useState` lost the spinner mid-request — you could
+  not tell whether a reply was still coming — and lost the finished suggestion
+  on the way back. They persist now until the user accepts or discards, which
+  is the only thing that ends a run. Their TICKS ride along too, in `resolved`:
+  coming back to find a carefully-pruned list of eight all re-ticked is the same
+  loss in miniature. `AdvisorToast`'s "Show me" must `openItem` AFTER
+  `setActiveSection` — the latter clears `expandedItemId`, so the other order
+  lands you on the right list with everything shut.
+- **`AdvisorRun.input` keeps the user's own input** (the pasted posting) where
+  the result can only be read beside it — B4 maps the model's answers onto terms
+  extracted from the posting, so a restored report with an empty textarea is a
+  table of verdicts about nothing.
+
+**Every panel reads through `store/useAdvisorRun.ts`** — the one adapter between
+the run store and a result view (parse-on-render, per-suggestion resolution,
+markSeen, collapse). It was extracted from `CvAdvisors` when the remaining five
+panels were wired; use it rather than reading `useAdvisors` directly, and use
+`jsonReply()` for the usual JSON-payload validators. All ten advanced panels
+(A1–A4, B1, D1, D2, D3, B4, C4) go through it, and so do the three field
+assists, so no assist result is lost to navigation any more.
+
+**A4 fills both language columns.** An accepted achievement is translated into
+the secondary locale (`lib/ai/advanced/achievementTranslate.ts`, via the ordinary Draft path
+so it carries the C3 glossary) before the write, because a highlight landing in
+one column silently makes the other version of the CV say less. Best-effort: no
+translator configured means primary-only, which is what happened unconditionally
+before.
+
+### C3 — the invisible glossary (NOT gated; helps the small-model path)
+
+`lib/ai/glossary.ts` harvests term pairs from the data that already holds them —
+the **registries** (`Skill`/`Role`/`Industry`/`SkillCategory` names are curated
+`LocalizedString`s) and short **identity** fields filled in both locales — plus
+a do-not-translate list from names written identically in both columns. Prose is
+deliberately not mined: that needs a model and would put guesses into a
+mechanism whose value is being certain. `scopeGlossary` narrows it to terms
+present in the field being translated, so a 300-entry glossary becomes three
+lines and a 3B model can obey it. Derived per call — no persistence, no shape
+bump. It rides the ordinary Draft button; there is no UI for it.
+
+Provider reach is uneven and `server/ai/glossary.ts` owns that: **llm** gets a
+prompt block; **DeepL** gets a real glossary resource, cached by (pair + content
+hash) and best-effort (a failure translates without it); **Google v2** has no
+glossary API at all, so terminology is pinned structurally with `format=html`
+and `notranslate` spans; **LibreTranslate** has nothing to hook into and is
+unchanged.
+
+**B1** answers a different question from `viewTailor` — tailoring SELECTS items
+once you've decided to apply; this asks whether you can answer the posting at
+all. Its third status, **`adjacent`** (the CV shows Docker and Helm; they asked
+for Kubernetes), is the one worth having — it's the gap the user can close
+honestly by editing their own words. An `evidenced` row whose citation doesn't
+resolve is **downgraded to `adjacent`, not dropped**: unproven isn't proof, but
+losing the row would break the completeness that makes the report useful.
+
+**C1 is a prompt, not a pipeline.** Freeform intake reuses the section's one
+`BulkSectionSpec` for validation/mapping/duplicates/preview — only what the model
+READS changes (`intakeInstructions` wraps `bulkInstructions` with messy-source
+rules + the text inline, and asks for the advanced budget). **The BYO
+copy-prompt/paste-JSON path is untouched and always hands over the plain
+instructions**, so a quality-assured import through a stronger external model
+stays available whatever is configured locally.
+
+Rules they all keep: **drafts never save** (review, tick, apply); **no invented
+facts** — A4 must quote the sentence supporting each proposal or it is dropped,
+and A2 may change how something is said but never what; **D1 requires a written
+brief** (Run stays disabled without one) because the CV cannot say which career
+you want to be read as having next.
+
+---

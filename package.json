@@ -1,5 +1,5 @@
 {
-  "name": "resume-manager",
+  "name": "resume-studio",
   "version": "1.2.15",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "check:text": "node scripts/check-control-chars.mjs",
     "check:arch": "node scripts/check-arch-map.mjs",
     "recover": "tsx scripts/recover.mjs",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "start": "tsx scripts/start.mjs",
     "desktop": "npm run build && tsx server/desktop/launcher.ts",
     "build:desktop": "npm run build && node scripts/build-desktop.mjs",
     "build:webhost": "npm run build && node scripts/build-webhost.mjs",

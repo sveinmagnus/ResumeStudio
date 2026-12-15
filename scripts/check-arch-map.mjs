@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Every module is named in CLAUDE.md's architecture map (§3).
+ * Every module is named in the architecture map (.claude/architecture/architecture-map.md,
+ * summarised in CLAUDE.md §3).
  *
  * The map opens by calling itself a "one-line-per-file navigation aid", and an
  * agent reads it to decide where a thing lives before opening anything. When it
@@ -27,8 +28,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const DOC = 'CLAUDE.md'
-const SECTION = '## 3. Architecture map'
+const DOC = '.claude/architecture/architecture-map.md'
+const SECTION = '# Architecture map'
 
 /**
  * Source directory → the REGION of the map that must name its files.

@@ -1,0 +1,110 @@
+<!-- Moved out of CLAUDE.md §7 so it loads only when the work needs it. -->
+
+# How a Resume View reaches every export
+
+**Every export states the same facts (July 2026).** The catalog used to carry a
+different set of fields per target: the DOCX shape printed a project's team
+size, allocation and highlights, and the HTML preview dropped them — so the
+preview could not show a consultant what their PDF contained — while the ATS
+text export, which asked for the same shape as the preview, shipped less than
+either. Eight more fields (employment headcounts, project case-study URL and
+country, award "awarded for", recommendation link, reference LinkedIn, study
+abroad) were editable but reached no export at all.
+
+The fix is one rule: **content is identical in the preview, the PDF, the Word
+file and the ATS text; anything optional is chosen per view, not per target.**
+`lib/views/sectionExtras.ts` declares the switchable groups per section (`links`,
+`metrics`, `contact`, …); `SectionStyle.extras` stores which are on, normalised
+against the declared keys at the render boundary (untrusted-import surface, as
+in step 8). **Every group defaults OFF**, including the ones that used to ship
+unconditionally in DOCX/PDF — a view that wants them says so. Two suites hold
+the line: `tests/sectionCatalog.test.ts` pins the descriptor data as equal
+across targets, and `tests/exportParity.test.ts` renders one view through all
+five outputs and asserts each fact reaches every one of them. A group that
+changes no output fails the "checkbox that lies" test.
+
+**Every export also LOOKS the way the view asked (August 2026).** The same
+defect, one layer up: seven of the view editor's style controls moved the
+preview and nothing else — Skill tags (chips vs inline), Item dividers (eight
+choices), Summary layout (six slot orders), Full-item layout (four), Summaries
+(free-flowing vs aligned columns), Section icons, and, in Word alone, density's
+line height. Two of the four full-item layouts rendered identically in the PDF
+and the Word file, because both hung the date off the end of the title line
+instead of placing it in the details line the control reorders.
+
+The rule extends: **a style control reaches every target that can express it,
+and the description of the effect lives in ONE module, not in each adapter.**
+`lib/views/itemLayout.ts` owns slot ordering (summary + full item) for all four
+renderers; `viewStyle.dividerSpec` describes the between-items rule in terms
+CSS, pdfmake and Word can each draw; `viewStyle.tagChipHex` is the one chip
+fill; `lib/export/sectionIcon.ts` builds the one heading glyph. Format differences are
+fine and expected — a short rule is a background gradient in CSS, a
+fixed-`widths` table in pdfmake and a one-cell table in Word — but they are
+three renderings of one spec, never three opinions.
+
+**An item is a list of PARTS (December 2026).** The dozen controls that each
+described a slice of an item — slot order, bold slots, optional-field groups,
+hide dates, short-description placement, title/date placement — became one
+list per section and mode (`lib/views/itemParts.ts`): each part ordered, shown or
+hidden, bold or not, and placed above or below a FOLD (full: the heading row
+vs the details line and blocks; summary: line one vs line two). Descriptors
+in `sectionCatalog` now declare part VALUES only; `buildFull`/`buildSummary`
+assemble the views. Two rules hold it together: a section with no stored list
+DERIVES its list from the older settings (`defaultFullParts` /
+`defaultSummaryParts`), which is why every pre-parts view and every older test
+renders unchanged; and a stored list is untrusted (`normalizeParts`), like
+every other style field. Part-specific options (date format, role separator,
+tag style) live on the part's row in the editor but are still stored in their
+old `SectionStyle` fields, so the adapters read them as before. A VIEW-WIDE
+default exists too, by ROLE rather than by part (`PART_ROLES`, `partsFromRoles`)
+because sections share roles — title, organisation, dates, description — not
+parts: precedence is the section's own list, then the view's role list, then
+the derivation from the old settings. The role list may hide a role
+everywhere but never switches on an optional fact a section keeps off.
+A summary's line-one part can also carry a **tab stop** (`tab`, off by
+default): what follows starts in a column that lines up across the section's
+items. Columns come from the LIST, not the item, so an item missing a part
+still lands the next one in the right column. It is visual only — the ATS
+text is unchanged (`tests/summaryTabStops.test.ts` pins that). The preview
+lays the columns out for real (a CSS subgrid); the PDF and Word need a number
+before layout, so `itemLayout.tabStopsEm` estimates each stop from the widest
+entry, erring wide.
+Design and open questions: `plans/item-parts.md`.
+
+`tests/exportVisualParity.test.ts` holds the line: flip each control and assert
+the EXACT set of targets whose output moved, so a purely visual choice leaking
+into the ATS text fails as loudly as a missing one. Known format limits, both
+deliberate: Word draws the section icon from Office 2016 on (its required
+raster fallback is blank, because an older Word cannot draw a vector glyph and
+a missing icon beats a wrong bitmap), and the ATS text has no chips, so it
+keeps the "Skills:" label the chip drops — pick "Inline list" if a Word file
+headed for an ATS needs that label too.
+
+**A view can order a section its own way (December 2026).** Sort mode
+`'view'` ("Custom (this view)", views only — the editor never offers it)
+reads `ViewSection.order`, a list of the section's item ids (`lib/views/viewOrder.ts`).
+The master order (`sort_order`) stays the default every view inherits, and it
+is still needed: Profiles, Key competencies, Languages, References and the
+Showcase have no dates to sort by. The list holds every item, excluded ones
+too, so re-including one restores its place; an item it does not know goes
+right after its nearest master-order neighbour, and a stale id is ignored. It
+is untrusted (`normalizeOrder`), and on a section that cannot be hand-arranged
+(the bundle- or category-ordered ones) `'view'` reads as the master order.
+Arranging a view moves no `sort_order`, so it never renumbers a section the
+way a master drag does. `sectionItems` is the one place it applies, so every
+export follows it.
+
+**Page breaks and the spill fit (December 2026).** A section can start on a new
+page (`SectionStyle.page_break_before`); the text exports have no pages and
+ignore it. With the break on, the SPILL FIT (`lib/views/pageBreaks.ts`, on unless
+`spill_fit: false`) keeps the sections before it from ending on a page of a few
+stray lines: it tightens their spacing a step at a time (`fit_step` on the
+resolved style — line height and gaps, never text or font size, at most
+`MAX_FIT_STEP`) and keeps a step only if it actually saves the page. Measuring
+needs a real layout, and pdfmake's is the only one this app can read back: the
+break runs through `pageBreakBefore`, which reports the page each break lands
+on. So the PDF fit is exact, and the preview, the HTML file and the Word file
+are handed the same steps. Word lays out its own pages and takes only the gaps
+(paragraph line spacing there is document-wide), so it is close, not exact. A
+section's line height reaches the PDF on a wrapping stack, only when it differs
+from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.

@@ -1,0 +1,117 @@
+<!-- Moved out of CLAUDE.md §17 so it loads only when the work needs it. CLAUDE.md §17 keeps the summary. -->
+
+# External agents over MCP
+
+An external AI (Claude Code, Claude Desktop, a hosted connector, an SDK script)
+connects to `/mcp` and reads and writes resumes directly. Read this before
+touching `server/mcp/`, `server/agents/agentTokens.ts`, `server/agents/agentStore.ts`,
+`server/agents/oauthStore.ts`, `routes/agents.ts`, or the inbox
+(`src/lib/agents/agentInbox.ts`, `shared/agentPatches.ts`, `ui/AgentInbox.tsx`).
+
+### The rule everything else serves
+
+**An agent may ADD. Only a person may REPLACE or REMOVE.** `mcp/ops.ts`
+resolves every op against the resume as it stands and classes it:
+
+- **add** — fills an EMPTY prose slot, appends a highlight, creates an item, a
+  link or a view, or edits something the same token added that nobody has
+  reviewed yet;
+- **replace** — overwrites non-empty text, touches an identity field (even an
+  empty one) or a date, stars/unstars, removes, edits an existing view.
+
+The token's tier decides what each class may do (`mcp/submit.ts`): `read`
+nothing; `propose` (the DEFAULT) queues everything in the person's inbox;
+`apply` applies additions at once and still queues every replacement. A
+replacement never lands without a person, whatever tool it came through.
+
+### What is absent is the point
+
+There is **no** tool to delete a resume, delete an item outright, change
+ownership, visibility or the agent opt-out, restore a snapshot, change
+settings, or merge registry entries. `remove_item` exists only as a PROPOSAL op
+that needs a written reason and is drawn in red. A capability that is not
+exposed cannot be reached by a prompt injection. `tests/server/mcp.test.ts`
+pins the exact tool list: adding a tool is a deliberate test change.
+
+### Invariants that break silently
+
+- **No whole-document writes.** Agents send typed ops; there is no
+  `save_resume(data)`. A model that read 12 of 50 projects must not be able to
+  save a CV holding 12.
+- **Every patch is compare-and-swap.** Reads return a `rev` per slot; replacing
+  non-empty text requires the `rev` the agent read. Stored patches carry their
+  before-value, and applying (server, apply tier) or accepting (browser) skips —
+  never forces — a patch whose before-value is gone. Revert works the same way.
+- **Plain text in, never markup.** `digest.storedText` escapes agent text and
+  builds the canonical `<p>`/`<ul>` shape for rich fields; plain fields stay one
+  line. The server never parses agent HTML, so it needs no DOM sanitiser.
+- **Validation is all-or-nothing per call**, classification is per op. One bad
+  op rejects the call with every problem listed; a mixed apply-tier call says
+  which ops applied and which queued.
+- **Agent saves never evict a person's history.** They snapshot as
+  `source = 'agent'` under `MAX_AGENT_SNAPSHOTS`, pruned separately from the 50
+  human ones (`db.saveResume(…, { source })`).
+- **Accepting goes through `replaceData`** in the browser — one undo step, saved
+  by the ordinary path with its 409/three-way merge. The server only RECORDS the
+  person's decision (`/api/agents/changesets/:id/resolve|review|revert`).
+- **Applied-but-unreviewed additions are flagged until a person looks**: the
+  header badge, a marker on the item card, and a warning in the view editor for
+  any view that would export one (`agentInbox.unreviewedInView`). Exporting an
+  invented project without anyone being told is the failure this prevents.
+
+### Authentication: agent tokens and nothing else
+
+`/mcp` authenticates a Bearer **agent token** (`rsa_…`, `agentTokens.ts`) and
+nothing else. A session cookie is ignored — a browser carries it everywhere — and
+`RESUME_API_TOKEN` does not resolve. Tokens are hashed, expire (default 30 days,
+max 365), are revocable, and are revoked with the issuer's password change or
+disable (in `accounts.setPassword` / `setDisabled`, same transaction as
+sessions). A token with no user (minted on the desktop build) works only while
+the instance has no accounts. A browser `Origin` that is not this host is
+refused. The endpoint is **off** unless `mcp_enabled` / `RESUME_MCP_ENABLED` is
+set (owner-editable on a server), and off answers 404.
+
+OAuth 2.1 (`mcp/oauth.ts`) is a way to HAND OVER an agent token, not a second
+credential: discovery, dynamic registration (public clients, PKCE S256 only), a
+consent page the signed-in person fills in (`OAuthConsent`, which never
+pre-selects above `propose`), single-use codes, and a token listed and revocable
+in Settings like a pasted one.
+
+### Authorization: a grant narrows, never widens
+
+`Viewer.grant` (`accounts.ts`) is intersected with the issuer's own rights in
+`access.ts` — still the ONE place the rule lives. `resumeIds: 'own'` is the
+issuer's own resumes (all of them on desktop); an explicit list reaches a
+colleague's CV only if the issuer could open it, and a shared one stays
+read-only. A resume whose owner refused agents (`resumes.agents = 'blocked'`,
+`db.setAgentAccess`, never callable by an agent) answers an agent exactly as a
+missing one. `isUnrestricted` is false for any agent, so every owner-only
+shortcut is closed to one. `readableWhere` binds the allowlist as one
+`json_each` parameter. `tests/server/accessAgents.test.ts` holds the list/open
+agreement for every grant shape.
+
+A **view-scoped** grant (`viewId`) reads THROUGH one view — what it exports,
+anonymized, without notes or references (`mcp/viewScope.ts`) — and can write
+nothing.
+
+### Budgets and audit
+
+A runaway loop SUCCEEDS, so failure-counted limiters never see it: 120 calls per
+token per minute, 50 ops per call, 500 ops per day, and no new proposals while
+50 wait for review. Every call, reads included, goes in `agent_audit` (ids,
+tool names, counts — never CV text), kept 90 days, shown per token in Settings.
+
+### The mirrors
+
+The server does not import `src/lib` (§3). What both sides need lives in
+`shared/` — the field map (`shared/cvFields`), the patch applier
+(`shared/agentPatches`), the item templates (`shared/itemTemplates`). Two narrow
+copies remain because their originals render rich text through the DOM:
+`mcp/viewScope` ↔ `applyView` and `mcp/digest` ↔ the bilingual digest.
+`tests/mcpMirrors.test.ts` cross-checks them, and checks bulk add's typed item
+literals against the shared templates.
+
+The MCP endpoint is hand-rolled (stateless JSON-RPC, no SSE), not the SDK: five
+methods did not justify an HTTP framework, a JWT library and a schema validator
+in the desktop bundle. `scripts/mcp-bridge.mjs` (shipped in the desktop build)
+bridges stdio-only clients; it holds no logic.
