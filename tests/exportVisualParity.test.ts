@@ -175,6 +175,15 @@ describe('export visual parity — every style control reaches every target', ()
     )).toEqual([...ALL])
   })
 
+  it('flows summary items into side-by-side columns in every paged target, not the ATS text', async () => {
+    expect(await moved({}, { summary_columns: 2 })).toEqual([...PAGED])
+    // A section sets its own count (two items: two columns at most), and Full mode ignores it.
+    expect(await movedSection('educations', 'summary', { summary_columns: 1 }, { summary_columns: 2 })).toEqual([...PAGED])
+    expect(await movedSection('educations', 'full', {}, { summary_columns: 3 })).toEqual([])
+    // In Tabulated mode the items are rows of one grid; columns do not apply.
+    expect(await movedSection('educations', 'summary', { tabulate: true }, { tabulate: true, summary_columns: 3 })).toEqual([])
+  })
+
   it('lays summaries out in aligned columns in every paged target', async () => {
     expect(await moved({ tabulate: false }, { tabulate: true })).toEqual([...PAGED])
   })

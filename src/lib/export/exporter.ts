@@ -37,7 +37,7 @@ import {
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
   segmentColumns, tabStopsEm,
   type SummarySegment, type Slot,
 } from '../views/itemLayout'
@@ -815,8 +815,40 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   const divider = ctx.resolved.item_divider
     ? itemDivider(spec, ctx.tokens.itemGapTwips)
     : null
-  return wrap(label, blocks.flatMap((b, i) =>
-    divider && i < blocks.length - 1 ? [...b, divider] : b), ctx)
+  const joined = (bs: Paragraph[][]): DocBlock[] => bs.flatMap((b, i) =>
+    divider && i < bs.length - 1 ? [...b, divider] : b)
+  // Plain summary items can flow into 2–3 side-by-side columns, the same
+  // chunks the preview and the PDF lay out (itemLayout → columnChunks).
+  const sumCols = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary ? ctx.resolved.summary_columns : 1
+  if (sumCols > 1 && blocks.length) {
+    return wrap(label, [summaryColumnsTable(columnChunks(blocks, sumCols).map(joined), ctx.tokens)], ctx)
+  }
+  return wrap(label, joined(blocks), ctx)
+}
+
+/**
+ * Summary items side by side: a borderless one-row table, one cell per column,
+ * equal widths. A table rather than Word's own section columns, which are
+ * page-wide and would carry every following section into columns too.
+ */
+function summaryColumnsTable(columns: DocBlock[][], tokens: StyleTokens): Table {
+  const total = contentTwips(tokens)
+  const gap = Math.round(SUMMARY_COLUMN_GAP_EM * tokens.bodyFontSizePt * 20)
+  const width = Math.floor(total / columns.length)
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE }, borders: TableBorders.NONE,
+    layout: TableLayoutType.FIXED,
+    columnWidths: columns.map(() => width),
+    rows: [new TableRow({
+      children: columns.map((children, i) => new TableCell({
+        width: { size: width, type: WidthType.DXA },
+        borders: TableBorders.NONE,
+        margins: { top: 0, bottom: 0, left: 0, right: i < columns.length - 1 ? gap : 0 },
+        // A cell must end in a paragraph; an empty column still needs one.
+        children: children.length ? children : [new Paragraph({})],
+      })),
+    })],
+  })
 }
 
 /** Lay out one catalog ItemView as DOCX paragraphs. All text rides in TextRun (XML-escaped by docx). */

@@ -110,6 +110,12 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
           ]}
           onChange={(v) => onChange({ tabulate: v === 'on' })}
         />
+        <Select<string>
+          label="Summary columns"
+          value={String(style.summary_columns ?? 1)}
+          options={[['1', 'One column'], ['2', 'Two columns'], ['3', 'Three columns']]}
+          onChange={(v) => onChange({ summary_columns: v === '1' ? undefined : Number(v) })}
+        />
         <Select<SortMode>
           label="Sort items"
           value={style.sort ?? 'custom'}

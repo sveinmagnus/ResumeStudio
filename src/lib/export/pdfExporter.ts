@@ -36,7 +36,7 @@ import {
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
   segmentColumns, tabStopsEm,
   type SummarySegment, type Slot,
 } from '../views/itemLayout'
@@ -512,8 +512,17 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   const divider = ctx.resolved.item_divider
     ? itemDivider(spec, twip(ctx.tokens.itemGapTwips) / 2)
     : null
-  const body: PdfNode[] = blocks.flatMap((b, i) =>
-    divider && i < blocks.length - 1 ? [...b, divider] : b)
+  const joined = (bs: PdfNode[][]): PdfNode[] => bs.flatMap((b, i) =>
+    divider && i < bs.length - 1 ? [...b, divider] : b)
+  // Plain summary items can flow into 2–3 side-by-side columns, the same
+  // chunks the preview and the Word file lay out (itemLayout → columnChunks).
+  const sumCols = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary ? ctx.resolved.summary_columns : 1
+  const body: PdfNode[] = sumCols > 1
+    ? [{
+        columns: columnChunks(blocks, sumCols).map((c) => ({ width: '*', stack: joined(c) })),
+        columnGap: SUMMARY_COLUMN_GAP_EM * ctx.tokens.bodyFontSizePt,
+      }]
+    : joined(blocks)
   if (ctx.resolved.hide_heading) {
     // No heading node to carry the section's top margin — put it on the first
     // node so the section keeps a sensible gap from the previous one (mirrors

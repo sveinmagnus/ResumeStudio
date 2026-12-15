@@ -147,6 +147,8 @@ export interface ViewStyle {
   date_position?: FullLayout
   /** View-wide default: lay summary items out as aligned columns (HTML/PDF). */
   tabulate?: boolean
+  /** View-wide default: how many columns summary items flow into (1–3; default 1). */
+  summary_columns?: number
   /** View-wide default date format (default 'month-year'). */
   date_format?: DateFormat
   /** View-wide default wording of an ongoing end date ('{present}' default,
@@ -271,6 +273,14 @@ export interface SectionStyle {
    * lines. HTML/PDF only. Overrides the view default.
    */
   tabulate?: boolean
+  /**
+   * In plain SUMMARY mode, flow the items into this many side-by-side columns
+   * (1–3), reading down each column then across — compact for a list of
+   * headings. Ignored in Tabulated and Full mode and in the ATS text, which
+   * stays one list. Overrides the view default. Untrusted-import surface:
+   * normalised by `viewStyle.normalizeSummaryColumns`.
+   */
+  summary_columns?: number
   /** Override the date format for this section. Undefined = inherit the view default. */
   date_format?: DateFormat
   /**

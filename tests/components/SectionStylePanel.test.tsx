@@ -55,3 +55,32 @@ describe('<SectionStylePanel> — the view’s own order', () => {
     expect(screen.queryByRole('option', { name: 'Custom (this view)' })).toBeNull()
   })
 })
+
+describe('<SectionStylePanel> — summary columns', () => {
+  function panel(detail: 'summary' | 'full', style: SectionStyle) {
+    const onChange = vi.fn()
+    render(
+      <SectionStylePanel sectionKey="courses" detail={detail} style={style} onChange={onChange}
+        onReset={() => {}} hasStyle sort="custom" onSortChange={() => {}} viewStyle={DEFAULT_VIEW_STYLE} />,
+    )
+    return onChange
+  }
+
+  it('sets and clears the section count in summary mode', async () => {
+    const onChange = panel('summary', {})
+    await userEvent.selectOptions(screen.getByLabelText('Section summary columns'), '3')
+    expect(onChange).toHaveBeenLastCalledWith({ summary_columns: 3 })
+    await userEvent.selectOptions(screen.getByLabelText('Section summary columns'), '')
+    expect(onChange).toHaveBeenLastCalledWith({ summary_columns: undefined })
+  })
+
+  it('is inactive in Tabulated mode', () => {
+    panel('summary', { tabulate: true })
+    expect(screen.getByLabelText('Section summary columns')).toBeDisabled()
+  })
+
+  it('is not offered for full items', () => {
+    panel('full', {})
+    expect(screen.queryByLabelText('Section summary columns')).toBeNull()
+  })
+})

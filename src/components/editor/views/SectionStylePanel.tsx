@@ -245,6 +245,23 @@ export function SectionStylePanel({
               ))}
             </select>
           </div>
+          {mode === 'summary' && (
+            <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
+              title={tabulatedNow ? 'No effect in Tabulated mode — the items are rows of a grid' : 'Flow the items into side-by-side columns, reading down then across'}>
+              <span>Summary columns</span>
+              <select
+                aria-label="Section summary columns"
+                disabled={tabulatedNow}
+                value={s.summary_columns === undefined ? '' : String(s.summary_columns)}
+                onChange={(e) => onChange({ summary_columns: e.target.value === '' ? undefined : Number(e.target.value) })}
+              >
+                <option value="">— view default —</option>
+                <option value="1">One column</option>
+                <option value="2">Two columns</option>
+                <option value="3">Three columns</option>
+              </select>
+            </div>
+          )}
           <div className="rv-sel">
             <span>Section icon</span>
             <select

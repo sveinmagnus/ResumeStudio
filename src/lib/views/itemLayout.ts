@@ -386,3 +386,27 @@ export function tabulatedShares(
   const total = weights.reduce((a, b) => a + b, 0) || 1
   return weights.map((w) => w / total)
 }
+
+/** The gap between summary columns, in ems of body text (each renderer converts). */
+export const SUMMARY_COLUMN_GAP_EM = 1.5
+
+/**
+ * Split a section's items into side-by-side columns for summary mode, reading
+ * DOWN each column then across (newspaper order), so an alphabetical list stays
+ * alphabetical column by column. Earlier columns take the extra item when the
+ * count does not divide evenly; there are never more columns than items. The
+ * HTML, PDF and Word renderers all lay out exactly these chunks.
+ */
+export function columnChunks<T>(items: readonly T[], columns: number): T[][] {
+  const n = Math.max(1, Math.min(Math.floor(columns) || 1, items.length))
+  const base = Math.floor(items.length / n)
+  const extra = items.length % n
+  const out: T[][] = []
+  let at = 0
+  for (let c = 0; c < n; c++) {
+    const size = base + (c < extra ? 1 : 0)
+    out.push(items.slice(at, at + size))
+    at += size
+  }
+  return out
+}

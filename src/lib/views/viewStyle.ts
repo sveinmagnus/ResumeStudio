@@ -297,6 +297,8 @@ export interface ResolvedSectionStyle extends ViewStyle {
   date_position: FullLayout
   /** Lay summary items out in aligned columns (resolved: section → view → false). */
   tabulate: boolean
+  /** Side-by-side columns for plain summary items, 1–3 (resolved: section → view → 1). */
+  summary_columns: number
   /** Date format (resolved: section → view → 'month-year'). */
   date_format: DateFormat
   /** Plain-summary short-description placement (resolved: section → 'below'; 'off' hides it). */
@@ -343,6 +345,11 @@ const SHORT_DESC_LINES = new Set<string>(['inline', 'below', 'off'])
 /** A stored short-description placement, or 'below' for anything unknown. */
 export function normalizeShortDescLine(v: unknown): 'inline' | 'below' | 'off' {
   return typeof v === 'string' && SHORT_DESC_LINES.has(v) ? v as 'inline' | 'below' | 'off' : 'below'
+}
+
+/** A stored summary column count: an integer 1–3, or 1 for anything else. */
+export function normalizeSummaryColumns(v: unknown): number {
+  return v === 2 || v === 3 ? v : 1
 }
 
 const SUMMARY_SLOTS: readonly SummarySlot[] = ['title', 'role', 'org', 'date']
@@ -623,6 +630,7 @@ export function resolveSectionStyle(
     summary_layout: section?.summary_layout ?? view.summary_layout ?? DEFAULT_SUMMARY_LAYOUT,
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),
     tabulate: section?.tabulate ?? view.tabulate ?? false,
+    summary_columns: normalizeSummaryColumns(section?.summary_columns ?? view.summary_columns),
     date_format: section?.date_format ?? view.date_format ?? 'month-year',
     short_desc_line: normalizeShortDescLine(section?.short_desc_line),
     bold_slots: normalizeBoldSlots(section?.bold_slots),

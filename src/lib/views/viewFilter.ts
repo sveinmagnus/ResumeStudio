@@ -8,7 +8,7 @@ import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type S
 import type { SummaryLayout } from '../../../shared/types'
 import {
   headingSep,
-  tabulatedColumns, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
+  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
   segmentColumns, TAB_GAP_EM,
   type Slot, type DrawBlock, type SummarySegment,
 } from './itemLayout'
@@ -624,15 +624,29 @@ export function buildViewHtml(
       // the tabulated grid (the rules target `.ve-item` and `.ve-tab-row`).
       perSectionCss.push(sectionStyleCss(s.key, resolved, tokens))
       const tabCols = tabulated ? 1 : sectionTabCols(renderKey, items, ctx)
-      const lines = tabulated
-        ? renderTabulatedSummary(renderKey, items, ctx)
-        : items.map((item) => renderItem(renderKey, item, ctx)).filter(Boolean).join('\n')
       // A summary line with tab stops is a row of the section's own grid: the
       // columns before the last size to their widest entry, the last takes
       // what is left. `tabCols` is a bounded integer from the code, not data.
-      const itemsHtml = tabCols > 1 && lines
-        ? `<div class="ve-tabstops" style="grid-template-columns:repeat(${tabCols - 1}, max-content) minmax(0, 1fr)">${lines}</div>`
-        : lines
+      const itemList = (list: unknown[]): string => {
+        const lines = list.map((item) => renderItem(renderKey, item, ctx)).filter(Boolean).join('\n')
+        return tabCols > 1 && lines
+          ? `<div class="ve-tabstops" style="grid-template-columns:repeat(${tabCols - 1}, max-content) minmax(0, 1fr)">${lines}</div>`
+          : lines
+      }
+      // Plain summary items can flow into 2–3 side-by-side columns
+      // (lib/views/itemLayout → columnChunks; the count is normalised to 1–3).
+      const sumCols = s.detail === 'summary' && !tabulated && !!desc?.summary && !desc?.alwaysFull
+        ? resolved.summary_columns : 1
+      const itemsHtml = tabulated
+        ? renderTabulatedSummary(renderKey, items, ctx)
+        : sumCols > 1
+          ? (() => {
+              const cols = columnChunks(items, sumCols).map(itemList)
+              return cols.some(Boolean)
+                ? `<div class="ve-sumcols" style="grid-template-columns:repeat(${cols.length}, minmax(0, 1fr))">${cols.map((c) => `<div class="ve-sumcol">${c}</div>`).join('')}</div>`
+                : ''
+            })()
+          : itemList(items)
       if (!itemsHtml) return ''
       // s.label is a hardcoded constant from SECTIONS; the custom heading is
       // untrusted view config. Both go through escapeHtml here.
@@ -860,6 +874,8 @@ export function buildViewHtml(
     /* Tab stops in a summary line: the section's lines share one grid, each a
        subgrid row, so a column starts at the same place in every item. */
     .ve-tabstops { display: grid; column-gap: ${TAB_GAP_EM}em; }
+    .ve-sumcols { display: grid; column-gap: ${SUMMARY_COLUMN_GAP_EM}em; align-items: start; }
+    .ve-sumcol { min-width: 0; }
     .ve-tabstops > .ve-tabbed { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
     .ve-tcol { white-space: nowrap; }
     .ve-tcol:last-of-type { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
