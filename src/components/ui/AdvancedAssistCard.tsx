@@ -14,8 +14,8 @@
  * The server enforces the same flag independently (see routes/llm.ts).
  */
 
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import { Gauge, ClipboardCopy } from 'lucide-react'
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Gauge, ClipboardCopy, ChevronDown } from 'lucide-react'
 import { assistStatusSnapshot, subscribeAssistStatus } from '../../lib/ai/llmClient'
 import { supportsAdvanced } from '../../lib/ai/llmAssist'
 import type { AssistStatus } from '../../lib/sync/api'
@@ -58,28 +58,56 @@ interface Props {
   /** One or two sentences on what this pass does — shown above the Run button. */
   blurb: ReactNode
   children: ReactNode
+  /**
+   * The title becomes a toggle that folds the card to one line. For an assist
+   * that sits under a field the user mostly fills by hand, so it need not
+   * take the room every time the page opens.
+   */
+  collapsible?: boolean
+  /** Starting state when collapsible (default open). */
+  defaultOpen?: boolean
+  /** Hold the card open regardless — e.g. while a result awaits a decision. */
+  forceOpen?: boolean
 }
 
-export function AdvancedAssistCard({ title, icon, blurb, children }: Props) {
+export function AdvancedAssistCard({ title, icon, blurb, children, collapsible = false, defaultOpen = true, forceOpen = false }: Props) {
   const { enabled } = useAdvancedAssist()
+  const [selfOpen, setSelfOpen] = useState(defaultOpen)
+  const open = !collapsible || selfOpen || forceOpen
+  const badge = enabled ? (
+    <span className="aac-badge" title="Available because your model is marked high-end in Settings">
+      <Gauge size={11} /> high-end
+    </span>
+  ) : (
+    <span className="aac-badge" title="No high-end model is configured - copy the prompt into a stronger AI and paste its reply back">
+      <ClipboardCopy size={11} /> use your own AI
+    </span>
+  )
 
   return (
     <ExternalAssistContext.Provider value={!enabled}>
-    <section className="aac">
+    <section className={`aac${open ? '' : ' aac-folded'}`}>
       <h3 className="aac-head">
-        {icon} {title}
-        {enabled ? (
-          <span className="aac-badge" title="Available because your model is marked high-end in Settings">
-            <Gauge size={11} /> high-end
-          </span>
-        ) : (
-          <span className="aac-badge" title="No high-end model is configured - copy the prompt into a stronger AI and paste its reply back">
-            <ClipboardCopy size={11} /> use your own AI
-          </span>
-        )}
+        {collapsible ? (
+          <button
+            type="button"
+            className="aac-toggle"
+            aria-expanded={open}
+            disabled={forceOpen}
+            onClick={() => setSelfOpen(!open)}
+          >
+            <ChevronDown size={14} className={open ? 'aac-chev aac-chev-open' : 'aac-chev'} />
+            {icon} {title}
+          </button>
+        ) : <>{icon} {title}</>}
+        {badge}
       </h3>
-      <p className="aac-blurb">{blurb}</p>
-      {children}
+      {open && (
+        <>
+          <p className="aac-blurb">{blurb}</p>
+          {children}
+        </>
+      )}
 
       <style>{`
         .aac {
@@ -100,6 +128,14 @@ export function AdvancedAssistCard({ title, icon, blurb, children }: Props) {
           border: 1px solid var(--secondary-line);
         }
         .aac-blurb { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
+        .aac.aac-folded { padding: 9px 14px; }
+        .aac-toggle {
+          display: inline-flex; align-items: center; gap: 7px; padding: 0;
+          font: inherit; color: inherit; background: none; cursor: pointer;
+        }
+        .aac-toggle:disabled { cursor: default; }
+        .aac-chev { color: var(--ink-faint); transition: transform .15s; transform: rotate(-90deg); }
+        .aac-chev-open { transform: none; }
       `}</style>
     </section>
     </ExternalAssistContext.Provider>

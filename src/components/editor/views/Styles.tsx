@@ -465,6 +465,16 @@ export function Styles() {
       /* Placement (+ shape) settings stacked to the right of the override upload. */
       .rv-hdr-img-settings { display: flex; flex-direction: column; gap: 14px; max-width: 320px; }
       .rv-hdr-title-override { margin-top: 14px; }
+      /* Photo | logo, each with its upload above its placement; stacked when narrow. */
+      .rv-hdr-images {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px;
+        container-type: inline-size;
+      }
+      .rv-hdr-image { min-width: 0; }
+      .rv-hdr-image .rv-hdr-img-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .rv-hdr-image .rv-hdr-img-settings { max-width: none; flex-direction: row; flex-wrap: wrap; gap: 12px; }
+      .rv-hdr-image .rv-hdr-img-settings > * { flex: 1 1 9rem; }
+      @media (max-width: 760px) { .rv-hdr-images { grid-template-columns: minmax(0, 1fr); } }
       /* Per-view email/phone overrides — beside each other under the title. */
       .rv-hdr-contact-overrides {
         display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px;

@@ -99,8 +99,9 @@ export function ViewHeaderPersonal({
         </label>
       </div>
 
-      {/* Photo — override upload on the left, its placement + shape settings on
-          the right, mirroring the company-logo block below. */}
+      {/* Photo and logo side by side, each its upload above its placement. */}
+      <div className="rv-hdr-images">
+      <div className="rv-hdr-image">
       <div className="rv-hdr-sub">Profile photo</div>
       <div className="rv-hdr-img-grid">
         <div className="rv-hdr-override">
@@ -153,7 +154,8 @@ export function ViewHeaderPersonal({
         </div>
       </div>
 
-      {/* Logo — override upload on the left, placement on the right. */}
+      </div>
+      <div className="rv-hdr-image">
       <div className="rv-hdr-sub">Company logo</div>
       <div className="rv-hdr-img-grid">
         <div className="rv-hdr-override">
@@ -180,6 +182,8 @@ export function ViewHeaderPersonal({
             onChange={(logo_placement) => onChange({ logo_placement })}
           />
         </div>
+      </div>
+      </div>
       </div>
     </div>
   )

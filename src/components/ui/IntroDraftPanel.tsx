@@ -51,11 +51,17 @@ export function IntroDraftPanel({ view, onApply }: Props) {
   }
 
   const current = view.introduction[locale] ?? ''
+  // Folded once the view has an introduction in any language: the field above
+  // is then usually edited by hand, and the assist is an occasional redraft.
+  const hasIntro = Object.values(view.introduction).some((v) => (v ?? '').trim() !== '')
 
   return (
     <AdvancedAssistCard
       title="Draft the introduction"
       icon={<PenLine size={15} />}
+      collapsible
+      defaultOpen={!hasIntro}
+      forceOpen={!!draft}
       blurb={
         <>Writes an opening paragraph against the items THIS view actually
         includes, so it can&rsquo;t promise something the reader then can&rsquo;t
