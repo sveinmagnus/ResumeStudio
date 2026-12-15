@@ -6,10 +6,10 @@ import {
 import { isExportableSection } from '../../../src/lib/views/viewFilter'
 
 describe('sections', () => {
-  it('GROUP_ORDER covers every group exactly once (export first)', () => {
+  it('GROUP_ORDER covers every group exactly once (overview first, then export)', () => {
     const used = [...new Set(SECTIONS.map((s) => s.group))]
     expect([...GROUP_ORDER].sort()).toEqual([...used].sort())
-    expect(GROUP_ORDER[0]).toBe('export')
+    expect(GROUP_ORDER.slice(0, 2)).toEqual(['profile', 'export'])
   })
 
   it('profile + competencies are their own sections; the legacy combined key aliases Profile', () => {

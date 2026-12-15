@@ -479,7 +479,7 @@ every filtered-out item.
 ### Adding a new section
 1. Add the array to `ResumeStore` in `shared/types/store.ts`.
 2. Add the empty array to both `emptyStore()` and `freshStore()` in `lib/core/freshStore.ts`.
-3. Add an entry to `SECTIONS` in `lib/core/sections.ts`. Sidebar *group* order comes from `GROUP_ORDER` (export-first); SECTIONS order drives the view editor's default section sequence. If the section is edited on another section's page, extend `canonicalSectionKey()`.
+3. Add an entry to `SECTIONS` in `lib/core/sections.ts`. Sidebar *group* order comes from `GROUP_ORDER` (overview, then export); SECTIONS order drives the view editor's default section sequence. If the section is edited on another section's page, extend `canonicalSectionKey()`.
 4. Add the icon import to `Sidebar.tsx`'s `ICON_MAP`.
 5. Create the editor component and wire it into `App.tsx`'s `EditorRoute` switch (the key is auto a valid URL segment; EditorRoute validates against SECTIONS). Any new `lib/`, `store/`, `server/` or `scripts/` module also needs its line in the §3 map — `npm run check:arch` will tell you.
 6. If sortable by `sort_order`, wrap `<EditorCard>`s in `<SortableList section="…" ids={…}>`. Else pass `sortable={false}` to each card.

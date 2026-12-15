@@ -71,7 +71,7 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
     (acc[s.group] ||= []).push(s)
     return acc
   }, {})
-  // Render groups in GROUP_ORDER (export-first), not SECTIONS order.
+  // Render groups in GROUP_ORDER (overview, then export), not SECTIONS order.
   const groupedEntries = GROUP_ORDER.flatMap((g) => {
     const items = grouped[g]
     return items && items.length > 0 ? [[g, items] as const] : []

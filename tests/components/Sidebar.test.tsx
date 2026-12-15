@@ -50,14 +50,15 @@ describe('<Sidebar>', () => {
     expect(screen.getByRole('link', { name: /Projects/ })).toBeInTheDocument()
   })
 
-  it('renders the Export group first (Resume Views at the top of the nav)', () => {
+  it('opens with the Overview, then the Export group: profiles, competencies, views, letters', () => {
     seed()
     render(<Sidebar />)
     const labels = Array.from(document.querySelectorAll('.sb-group-label')).map((el) => el.textContent)
-    expect(labels[0]).toBe('Export')
-    // The first nav item inside the first group is Resume Views.
-    const firstGroup = document.querySelector('.sb-group')
-    expect(firstGroup?.textContent).toContain('Resume Views')
+    expect(labels.slice(0, 2)).toEqual(['Profile', 'Export'])
+    const [first, second] = Array.from(document.querySelectorAll('.sb-group'))
+    const names = (g: Element) => Array.from(g.querySelectorAll('.sb-item .sb-item-label')).map((el) => el.textContent)
+    expect(names(first)).toEqual(['Overview', 'Personal Details'])
+    expect(names(second)).toEqual(['Profiles', 'Key competencies', 'Resume Views', 'Cover Letters'])
   })
 
   it('navigates on click', async () => {

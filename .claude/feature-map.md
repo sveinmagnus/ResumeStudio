@@ -909,7 +909,7 @@ modal focus management (`ui/useDialog.ts`), WCAG-AA contrast tokens
 focus-visible/forced-colors/reduced-motion handling, responsive DualField
 stacking, **URL-carried sections** (`/r/:id/:section`), full combobox ARIA,
 **self-hosted fonts**, skip link, and meta polish. The follow-up wave:
-**export-first sidebar** (`GROUP_ORDER`), the **compact language-switcher
+**overview-then-export sidebar** (`GROUP_ORDER`), the **compact language-switcher
 popover**, a **global settings cogwheel** (editor header), and the **Profile &
 Competencies page** replacing the Personal Details sub-tabs
 (`canonicalSectionKey()` keeps old deep links working).

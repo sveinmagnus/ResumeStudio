@@ -28,11 +28,15 @@ export const SECTIONS: SectionDef[] = [
   { key: 'header', label: 'Personal Details', icon: 'User', group: 'profile' },
   // Profile and Key competencies are two separate sidebar sections (each owns
   // its own store array, its own editor page, and its own per-view config).
+  // They sit in the EXPORT group: a view presents exactly one profile and that
+  // profile's competency bundle, so they are written FOR the views, beside them.
+  // Their position in this array is unchanged — it sets the view editor's
+  // default section sequence, where the profile still opens the document.
   // The sidebar label for the profile section is "Profile"; its EXPORT heading
   // stays "Professional summary" (SECTION_HEADINGS) so client-facing documents
   // are unchanged — the two intentionally differ here.
-  { key: 'key_qualifications', label: 'Profiles', storeKey: 'key_qualifications', icon: 'FileText', group: 'profile' },
-  { key: 'key_competencies', label: 'Key competencies', storeKey: 'key_competencies', icon: 'ListChecks', group: 'profile' },
+  { key: 'key_qualifications', label: 'Profiles', storeKey: 'key_qualifications', icon: 'FileText', group: 'export' },
+  { key: 'key_competencies', label: 'Key competencies', storeKey: 'key_competencies', icon: 'ListChecks', group: 'export' },
 
   { key: 'projects', label: 'Projects', storeKey: 'projects', icon: 'Briefcase', group: 'experience' },
   // View-only: renders the starred subset of `projects` as a "Promoted Projects" section.
@@ -75,14 +79,15 @@ export const GROUP_LABELS: Record<string, string> = {
 }
 
 /**
- * Sidebar display order for the groups. Export-first: once a resume exists,
- * extracting a targeted CV (Resume Views) is the most frequent task, so it
- * sits at the top of the nav. Deliberately decoupled from SECTIONS array
+ * Sidebar display order for the groups. The Overview and Personal Details
+ * open the nav; then Export — profiles, competencies, views and letters —
+ * because once a resume exists, extracting a targeted CV is the most frequent
+ * task; then the CV's content. Deliberately decoupled from SECTIONS array
  * order — that order feeds the view editor's default section sequence and
  * must stay content-shaped.
  */
 export const GROUP_ORDER: Array<SectionDef['group']> = [
-  'export', 'profile', 'experience', 'credentials', 'extras', 'registry',
+  'profile', 'export', 'experience', 'credentials', 'extras', 'registry',
 ]
 
 /**
