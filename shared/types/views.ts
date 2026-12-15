@@ -274,9 +274,10 @@ export interface SectionStyle {
   /** Override the date format for this section. Undefined = inherit the view default. */
   date_format?: DateFormat
   /**
-   * In plain (non-tabulated) SUMMARY mode, where an item's `short_description`
-   * sits relative to the core one-line summary: `'below'` on its own line
-   * (default), or `'inline'` appended to the summary line. Undefined → 'below'.
+   * In SUMMARY mode, where an item's `short_description` sits relative to the
+   * core one-line summary: `'below'` on its own line (default), `'inline'`
+   * appended to the summary line, or `'off'`. In the tabulated grid a shown
+   * short description is a column of its own. Undefined → 'below'.
    */
   short_desc_line?: 'inline' | 'below' | 'off'
   /**

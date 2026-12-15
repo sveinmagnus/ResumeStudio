@@ -243,10 +243,19 @@ describe('buildSummary', () => {
     expect(s.below).toBe('')
   })
 
-  it('makes every shown inline part a column in a grid, and drops the short description', () => {
+  it('makes every shown part a column in a grid, the short description included', () => {
     const s = buildSummary('projects', projectValues, layout([['name', { head: true }], ['short'], ['industries']]), true)
-    expect(s.parts.map((p) => p.key)).toEqual(['title', 'industries'])
+    expect(s.parts.map((p) => p.key)).toEqual(['title', 'short', 'industries'])
+    expect(s.parts.find((p) => p.key === 'short')?.value).toBe(projectValues.short)
     expect(s.below).toBe('')
+    expect(s.trail).toBe('')
+  })
+
+  it('puts a line-one short description after line one in the grid, and leaves a hidden one out', () => {
+    const head = buildSummary('projects', projectValues, layout([['name', { head: true }], ['short', { head: true }], ['industries']]), true)
+    expect(head.parts.map((p) => p.key)).toEqual(['title', 'short', 'industries'])
+    const hidden = buildSummary('projects', projectValues, layout([['name', { head: true }], ['short', { show: false }], ['industries']]), true)
+    expect(hidden.parts.map((p) => p.key)).toEqual(['title', 'industries'])
   })
 
   it('gives a promoted stand-in the anchor’s slot', () => {

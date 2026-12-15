@@ -866,12 +866,25 @@ export function buildSummary(
 
   let trail = ''
   let below = ''
-  const lead = (ps: Array<ResolvedPart>) =>
-    ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead').map((p) => textOf(a.values[p.key])).filter(Boolean)
-  if (!tabulated) trail = lead(headParts).join(headSep)
+  const leadParts = (ps: Array<ResolvedPart>) =>
+    ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead')
+  const lead = (ps: Array<ResolvedPart>) => leadParts(ps).map((p) => textOf(a.values[p.key])).filter(Boolean)
+  // In the grid a shown short description is a column of its own, where the
+  // plain line puts it: after line one's parts when it trails them, before
+  // line two's when it heads them. Dropping it, as the grid once did, left
+  // the tabulated view saying less than the plain one.
+  const leadColumns = (ps: Array<ResolvedPart>) => {
+    for (const p of leadParts(ps)) {
+      const value = textOf(a.values[p.key])
+      if (value) parts.push({ key: p.key, value, part: p.key, bold: p.bold })
+    }
+  }
+  if (tabulated) leadColumns(headParts)
+  else trail = lead(headParts).join(headSep)
 
   const belowInline = inlineRun(sp, belowParts, a.values, 'summary')
   if (tabulated) {
+    leadColumns(belowParts)
     for (const x of belowInline) emit(x)
   } else {
     below = [...lead(belowParts), ...belowInline.map((x) => x.text)].filter(Boolean).join(' · ')
