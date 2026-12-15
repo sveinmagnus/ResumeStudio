@@ -28,152 +28,170 @@ function effectiveFont(value: string | undefined, fallback: string): string {
 }
 
 // ─── View styling controls ──────────────────────────────────────────────────
+//
+// Grouped as a section's own settings are — the DOCUMENT as a whole, then
+// what applies to every SECTION, then how ITEMS are set — so a view-wide
+// default and the per-section override that replaces it sit under the same
+// heading in both places.
 
 export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onChange: (patch: Partial<ViewStyle>) => void }) {
   const resetAll = () => onChange({ ...DEFAULT_VIEW_STYLE })
   return (
     <>
-      <div className="rv-vs-grid">
-        <Select<Density>
-          label="Density"
-          value={style.density}
-          options={[
-            ['compact',  'Compact'],
-            ['normal',   'Normal'],
-            ['spacious', 'Spacious'],
-          ]}
-          onChange={(density) => onChange({ density })}
-        />
-        <Select<BodySize>
-          label="Body size"
-          value={style.body_size}
-          options={[
-            ['small',  'Small (9pt)'],
-            ['normal', 'Normal (11pt)'],
-            ['large',  'Large (12pt)'],
-          ]}
-          onChange={(body_size) => onChange({ body_size })}
-        />
-        <Select<string>
-          label="Heading font"
-          value={style.heading_font ?? 'inherit'}
-          options={FONT_SELECT_OPTIONS}
-          onChange={(heading_font) => onChange({ heading_font })}
-        />
-        <Select<string>
-          label="Body font"
-          value={style.body_font ?? 'inherit'}
-          options={FONT_SELECT_OPTIONS}
-          onChange={(body_font) => onChange({ body_font })}
-        />
-        <Select<PageMargin>
-          label="Page margins"
-          value={style.page_margin}
-          options={[
-            ['tight',    'Tight'],
-            ['normal',   'Normal'],
-            ['generous', 'Generous'],
-          ]}
-          onChange={(page_margin) => onChange({ page_margin })}
-        />
-        <Select<string>
-          label="Item dividers"
-          value={style.item_divider === false ? 'off' : (style.divider_style ?? 'line')}
-          options={[
-            ['line',   'Full line'],
-            ['short',  'Short line'],
-            ['thick',  'Thick line'],
-            ['dashed', 'Dashed'],
-            ['dotted', 'Dotted'],
-            ['double', 'Double'],
-            ['space',  'Space only'],
-            ['off',    'None'],
-          ]}
-          onChange={(v) => onChange(v === 'off'
-            ? { item_divider: false }
-            : { item_divider: true, divider_style: v as DividerStyle })}
-        />
-        <Select<string>
-          label="Item bullets"
-          value={style.item_bullets ? (style.bullet_style ?? 'disc') : 'off'}
-          options={[['off', 'None'], ...BULLET_STYLE_OPTIONS]}
-          onChange={(v) => onChange(v === 'off'
-            ? { item_bullets: false }
-            : { item_bullets: true, bullet_style: v as BulletStyle })}
-        />
-        <Select<string>
-          label="Summaries"
-          value={style.tabulate ? 'on' : 'off'}
-          options={[
-            ['off', 'Free-flowing lines'],
-            ['on',  'Aligned columns'],
-          ]}
-          onChange={(v) => onChange({ tabulate: v === 'on' })}
-        />
-        <Select<string>
-          label="Summary columns"
-          value={String(style.summary_columns ?? 1)}
-          options={[['1', 'One column'], ['2', 'Two columns'], ['3', 'Three columns']]}
-          onChange={(v) => onChange({ summary_columns: v === '1' ? undefined : Number(v) })}
-        />
-        <Select<SortMode>
-          label="Sort items"
-          value={style.sort ?? 'custom'}
-          options={VIEW_SORT_OPTIONS}
-          onChange={(sort) => onChange({ sort: sort === 'custom' ? undefined : sort })}
-        />
-        <Select<string>
-          label="Section icons"
-          value={style.section_icons ? 'on' : 'off'}
-          options={[
-            ['off', 'Hidden'],
-            ['on', 'Show before headings'],
-          ]}
-          onChange={(v) => onChange({ section_icons: v === 'on' })}
-        />
-        <div className="rv-vs-field">
-          <span className="rv-vs-label">Heading colour</span>
-          <div className="rv-vs-color-row">
-            <input
-              type="color"
-              className="rv-vs-color"
-              aria-label="Heading colour"
-              value={style.heading_color ?? style.accent_color}
-              onChange={(e) => onChange({ heading_color: e.target.value })}
-            />
-            <input
-              type="text"
-              className="rv-vs-hex"
-              aria-label="Heading colour hex value"
-              value={style.heading_color ?? style.accent_color}
-              onChange={(e) => {
-                const v = e.target.value.trim()
-                if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange({ heading_color: v })
-              }}
-            />
+      <div className="rv-vs-group" role="group" aria-label="Document">
+        <span className="rv-group-head">Document</span>
+        <div className="rv-vs-grid">
+          <Select<BodySize>
+            label="Body size"
+            value={style.body_size}
+            options={[
+              ['small',  'Small (9pt)'],
+              ['normal', 'Normal (11pt)'],
+              ['large',  'Large (12pt)'],
+            ]}
+            onChange={(body_size) => onChange({ body_size })}
+          />
+          <Select<string>
+            label="Heading font"
+            value={style.heading_font ?? 'inherit'}
+            options={FONT_SELECT_OPTIONS}
+            onChange={(heading_font) => onChange({ heading_font })}
+          />
+          <Select<string>
+            label="Body font"
+            value={style.body_font ?? 'inherit'}
+            options={FONT_SELECT_OPTIONS}
+            onChange={(body_font) => onChange({ body_font })}
+          />
+          <Select<PageMargin>
+            label="Page margins"
+            value={style.page_margin}
+            options={[
+              ['tight',    'Tight'],
+              ['normal',   'Normal'],
+              ['generous', 'Generous'],
+            ]}
+            onChange={(page_margin) => onChange({ page_margin })}
+          />
+          <div className="rv-vs-field">
+            <span className="rv-vs-label">Heading colour</span>
+            <div className="rv-vs-color-row">
+              <input
+                type="color"
+                className="rv-vs-color"
+                aria-label="Heading colour"
+                value={style.heading_color ?? style.accent_color}
+                onChange={(e) => onChange({ heading_color: e.target.value })}
+              />
+              <input
+                type="text"
+                className="rv-vs-hex"
+                aria-label="Heading colour hex value"
+                value={style.heading_color ?? style.accent_color}
+                onChange={(e) => {
+                  const v = e.target.value.trim()
+                  if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange({ heading_color: v })
+                }}
+              />
+            </div>
+          </div>
+          <div className="rv-vs-field">
+            <span className="rv-vs-label">Accent colour</span>
+            <div className="rv-vs-color-row">
+              <input
+                type="color"
+                className="rv-vs-color"
+                aria-label="Accent colour"
+                value={style.accent_color}
+                onChange={(e) => onChange({ accent_color: e.target.value })}
+              />
+              <input
+                type="text"
+                className="rv-vs-hex"
+                aria-label="Accent colour hex value"
+                value={style.accent_color}
+                onChange={(e) => {
+                  const v = e.target.value.trim()
+                  if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange({ accent_color: v })
+                }}
+              />
+            </div>
           </div>
         </div>
-        <div className="rv-vs-field">
-          <span className="rv-vs-label">Accent colour</span>
-          <div className="rv-vs-color-row">
-            <input
-              type="color"
-              className="rv-vs-color"
-              aria-label="Accent colour"
-              value={style.accent_color}
-              onChange={(e) => onChange({ accent_color: e.target.value })}
-            />
-            <input
-              type="text"
-              className="rv-vs-hex"
-              aria-label="Accent colour hex value"
-              value={style.accent_color}
-              onChange={(e) => {
-                const v = e.target.value.trim()
-                if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange({ accent_color: v })
-              }}
-            />
-          </div>
+      </div>
+      <div className="rv-vs-group" role="group" aria-label="Sections">
+        <span className="rv-group-head">Sections</span>
+        <div className="rv-vs-grid">
+          <Select<string>
+            label="Section icons"
+            value={style.section_icons ? 'on' : 'off'}
+            options={[
+              ['off', 'Hidden'],
+              ['on', 'Show before headings'],
+            ]}
+            onChange={(v) => onChange({ section_icons: v === 'on' })}
+          />
+          <Select<string>
+            label="Summaries"
+            value={style.tabulate ? 'on' : 'off'}
+            options={[
+              ['off', 'Free-flowing lines'],
+              ['on',  'Aligned columns'],
+            ]}
+            onChange={(v) => onChange({ tabulate: v === 'on' })}
+          />
+          <Select<string>
+            label="Summary columns"
+            value={String(style.summary_columns ?? 1)}
+            options={[['1', 'One column'], ['2', 'Two columns'], ['3', 'Three columns']]}
+            onChange={(v) => onChange({ summary_columns: v === '1' ? undefined : Number(v) })}
+          />
+        </div>
+      </div>
+      <div className="rv-vs-group" role="group" aria-label="Items">
+        <span className="rv-group-head">Items</span>
+        <div className="rv-vs-grid">
+          <Select<SortMode>
+            label="Sort items"
+            value={style.sort ?? 'custom'}
+            options={VIEW_SORT_OPTIONS}
+            onChange={(sort) => onChange({ sort: sort === 'custom' ? undefined : sort })}
+          />
+          <Select<Density>
+            label="Density"
+            value={style.density}
+            options={[
+              ['compact',  'Compact'],
+              ['normal',   'Normal'],
+              ['spacious', 'Spacious'],
+            ]}
+            onChange={(density) => onChange({ density })}
+          />
+          <Select<string>
+            label="Item dividers"
+            value={style.item_divider === false ? 'off' : (style.divider_style ?? 'line')}
+            options={[
+              ['line',   'Full line'],
+              ['short',  'Short line'],
+              ['thick',  'Thick line'],
+              ['dashed', 'Dashed'],
+              ['dotted', 'Dotted'],
+              ['double', 'Double'],
+              ['space',  'Space only'],
+              ['off',    'None'],
+            ]}
+            onChange={(v) => onChange(v === 'off'
+              ? { item_divider: false }
+              : { item_divider: true, divider_style: v as DividerStyle })}
+          />
+          <Select<string>
+            label="Item bullets"
+            value={style.item_bullets ? (style.bullet_style ?? 'disc') : 'off'}
+            options={[['off', 'None'], ...BULLET_STYLE_OPTIONS]}
+            onChange={(v) => onChange(v === 'off'
+              ? { item_bullets: false }
+              : { item_bullets: true, bullet_style: v as BulletStyle })}
+          />
         </div>
       </div>
       {(() => {

@@ -43,12 +43,13 @@ import {
 import { ReadThroughMode } from './ReadThroughMode'
 import { countFlags } from '../../../lib/views/readThrough'
 import {
-  DetailToggle, SectionStylePanel, sectionModes, type SectionMode,
+  DetailToggle, SectionStylePanel, ShowItemsSelect, sectionModes, type SectionMode,
   SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS,
 } from './SectionStylePanel'
 import { Select } from './Select'
 import { ViewStyleControls } from './ViewStyleControls'
-import { ViewHeaderControls } from './ViewHeaderControls'
+import { ViewHeaderPersonal, ViewHeaderLayout } from './ViewHeaderControls'
+import { CollapsibleSection } from '../../ui/CollapsibleSection'
 import { ViewFooterControls } from './ViewFooterControls'
 import { Styles } from './Styles'
 import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
@@ -553,50 +554,124 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         <IntroDraftPanel view={view} onApply={(introduction) => onUpdate({ introduction })} />
       </div>
 
-      {/* ── Header ── */}
+      {/* ── This export — what is adjusted each time the view is sent: who it
+          is addressed as (title, contact, photo, logo), which items it may
+          show, whether it is anonymised, and how long it may run. ── */}
       <div className="rv-section-block">
-        <div className="rv-block-heading">Header</div>
+        <div className="rv-block-heading">This export</div>
         <p className="rv-block-desc">
-          Configure the document header — name &amp; title typography, which
-          personal-detail rows show (with custom descriptors), and the profile
-          photo / company logo placement.
+          What you adjust each time you send this view. <strong>Anonymize clients</strong> renders
+          anonymized customer names on every project and redacts reference names to
+          initials — for agency/broker submissions.
         </p>
-        <ViewHeaderControls
+        <ViewHeaderPersonal
           header={header}
-          primaryLocale={primaryLocale}
           masterPhoto={data.resume?.profile_photo ?? null}
           masterLogo={data.resume?.company_logo ?? null}
           profileImageUrl={data.resume?.profile_image_url ?? null}
           onChange={updateHeader}
         />
+        <div className="rv-hdr-sub">Options</div>
+        <div className="rv-options-row">
+          <label className="rv-opt-check">
+            <input
+              type="checkbox"
+              checked={view.starred_only}
+              onChange={(e) => onUpdate({ starred_only: e.target.checked })}
+            />
+            Starred items only
+          </label>
+          <label className="rv-opt-check" title="Render anonymized customer names on every project and redact reference names to initials — for agency/broker submissions.">
+            <input
+              type="checkbox"
+              checked={view.force_anonymized ?? false}
+              onChange={(e) => onUpdate({ force_anonymized: e.target.checked })}
+            />
+            Anonymize clients
+          </label>
+          <label className="rv-opt-num">
+            <span>Page limit</span>
+            <input
+              type="number"
+              min={1} max={20}
+              value={view.page_limit ?? ''}
+              placeholder="—"
+              onChange={(e) => onUpdate({ page_limit: e.target.value ? parseInt(e.target.value) : null })}
+              className="rv-page-input"
+            />
+          </label>
+        </div>
+
+        {/* Only meaningful once the view claims to be anonymised — and then it
+            matters a lot, because the alias only covers structured fields. */}
+        {view.force_anonymized && <AnonCheckPanel view={view} locale={primaryLocale} />}
+
+        {/* Nothing to fit until the view is genuinely over its limit. `overLimit`
+            is gated on the exact count, so this never asks the model to trim a
+            document that already fits. */}
+        {overLimit && exactPages != null && view.page_limit != null && (
+          <PageFitPanel
+            view={view}
+            locale={primaryLocale}
+            pages={exactPages}
+            limit={view.page_limit}
+            onUpdate={onUpdate}
+          />
+        )}
       </div>
 
-      {/* ── Styling ── */}
+      {/* ── Keyword check ── near the top, because it is run before each export:
+          everything above changes what this view exports, and this reads what
+          it exports. The free text-search pass needs no model. */}
       <div className="rv-section-block">
-        <div className="rv-block-heading">View styling</div>
+        <AtsAuditPanel view={view} />
+      </div>
+
+      {/* ── Document setup — decided once per view and rarely touched again,
+          so folded away; each fold opens on its own. ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Document setup</div>
         <p className="rv-block-desc">
-          Visual personality for the whole exported document. Per-section
-          overrides live on each section below. Picking a template seeds the
-          styling, header, footer and section detail — tweak freely afterwards.
+          How the document looks — set once per view. Picking a template seeds the styling,
+          header, footer and section detail; tweak freely afterwards. Per-section overrides
+          live on each section below, under the same headings.
         </p>
-        <div className="rv-vs-grid">
-          <Select<string>
-            label="Template"
-            value={getTemplate(view.template_id)?.id ?? ''}
-            options={[
-              ['', 'None (custom)'],
-              ...VIEW_TEMPLATES.map((t): [string, string] => [t.id, t.name]),
-            ]}
-            onChange={(id) => {
-              const patch = applyTemplate(view, id)
-              if (patch) onUpdate(patch)
-            }}
-          />
+        <div className="rv-setup">
+          <CollapsibleSection title="Styling" defaultOpen={false}>
+            <div className="rv-vs-grid">
+              <Select<string>
+                label="Template"
+                value={getTemplate(view.template_id)?.id ?? ''}
+                options={[
+                  ['', 'None (custom)'],
+                  ...VIEW_TEMPLATES.map((t): [string, string] => [t.id, t.name]),
+                ]}
+                onChange={(id) => {
+                  const patch = applyTemplate(view, id)
+                  if (patch) onUpdate(patch)
+                }}
+              />
+            </div>
+            {getTemplate(view.template_id) && (
+              <p className="rv-block-desc">{getTemplate(view.template_id)!.description}</p>
+            )}
+            <ViewStyleControls style={viewStyle} onChange={updateViewStyle} />
+          </CollapsibleSection>
+          <CollapsibleSection title="Header layout — typography and detail rows" defaultOpen={false}>
+            <ViewHeaderLayout header={header} primaryLocale={primaryLocale} onChange={updateHeader} />
+          </CollapsibleSection>
+          <CollapsibleSection title="Footer" defaultOpen={false}>
+            <p className="rv-block-desc">
+              A closing visual at the end of the document — an optional separator line and a
+              short copyright statement.
+            </p>
+            <ViewFooterControls
+              footer={footer}
+              hasCompany={!!(data.resume?.company_name ?? '').trim()}
+              onChange={updateFooter}
+            />
+          </CollapsibleSection>
         </div>
-        {getTemplate(view.template_id) && (
-          <p className="rv-block-desc">{getTemplate(view.template_id)!.description}</p>
-        )}
-        <ViewStyleControls style={viewStyle} onChange={updateViewStyle} />
       </div>
 
       {/* ── Sections ── */}
@@ -676,7 +751,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                     // click inside the item list / style-override / KQ-parts panel
                     // must not collapse the section.
                     if (t.closest('.rv-detail-toggle')) return
-                    if (isOpen && t.closest('.rv-secstyle, .rv-item-list, .rv-item-tools, .rv-item-empty')) return
+                    if (isOpen && t.closest('.rv-secstyle, .rv-item-frame')) return
                     toggleSection(vs.key)
                   }}
                 >
@@ -749,17 +824,25 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                         />
                       )}
 
+                      <div className="rv-item-frame" role="group" aria-label={`${def.label} items`}>
                       {storeItems.length > 0 ? (
                         <>
-                        <ItemSelectTools
-                          sectionKey={vs.key}
-                          items={storeItems}
-                          excludedIds={view.excluded_item_ids}
-                          locale={primaryLocale}
-                          roles={data.roles}
-                          sectionLabel={def.label}
-                          onChange={(excluded_item_ids) => onUpdate({ excluded_item_ids })}
-                        />
+                        {/* Which items can show (starred or all), then the
+                            bulk selection — both decide what the list holds. */}
+                        <div className="rv-item-frame-head">
+                          {!off && !isSingleSelectSection(vs.key) && (
+                            <ShowItemsSelect style={vs.style} onChange={(patch) => setSectionStyle(vs.key, patch)} />
+                          )}
+                          <ItemSelectTools
+                            sectionKey={vs.key}
+                            items={storeItems}
+                            excludedIds={view.excluded_item_ids}
+                            locale={primaryLocale}
+                            roles={data.roles}
+                            sectionLabel={def.label}
+                            onChange={(excluded_item_ids) => onUpdate({ excluded_item_ids })}
+                          />
+                        </div>
                         <div className="rv-item-list">
                           {(() => {
                             // Profile is single-select: exactly one block shows,
@@ -822,6 +905,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                       ) : (
                         <div className="rv-item-empty">No items in master CV</div>
                       )}
+                      </div>
                     </>
                   )}
                 </div>
@@ -833,83 +917,6 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           </SortableContext>
           </DndContext>
         </div>
-      </div>
-
-      {/* ── Options ── */}
-      <div className="rv-section-block">
-        <div className="rv-block-heading">Options</div>
-        <p className="rv-block-desc">
-          <strong>Anonymize clients</strong> renders anonymized customer names on
-          every project and redacts reference names to initials — for
-          agency/broker submissions.
-        </p>
-        <div className="rv-options-row">
-          <label className="rv-opt-check">
-            <input
-              type="checkbox"
-              checked={view.starred_only}
-              onChange={(e) => onUpdate({ starred_only: e.target.checked })}
-            />
-            Starred items only
-          </label>
-          <label className="rv-opt-check" title="Render anonymized customer names on every project and redact reference names to initials — for agency/broker submissions.">
-            <input
-              type="checkbox"
-              checked={view.force_anonymized ?? false}
-              onChange={(e) => onUpdate({ force_anonymized: e.target.checked })}
-            />
-            Anonymize clients
-          </label>
-          <label className="rv-opt-num">
-            <span>Page limit</span>
-            <input
-              type="number"
-              min={1} max={20}
-              value={view.page_limit ?? ''}
-              placeholder="—"
-              onChange={(e) => onUpdate({ page_limit: e.target.value ? parseInt(e.target.value) : null })}
-              className="rv-page-input"
-            />
-          </label>
-        </div>
-
-        {/* Only meaningful once the view claims to be anonymised — and then it
-            matters a lot, because the alias only covers structured fields. */}
-        {view.force_anonymized && <AnonCheckPanel view={view} locale={primaryLocale} />}
-
-        {/* Nothing to fit until the view is genuinely over its limit. `overLimit`
-            is gated on the exact count, so this never asks the model to trim a
-            document that already fits. */}
-        {overLimit && exactPages != null && view.page_limit != null && (
-          <PageFitPanel
-            view={view}
-            locale={primaryLocale}
-            pages={exactPages}
-            limit={view.page_limit}
-            onUpdate={onUpdate}
-          />
-        )}
-      </div>
-
-      {/* ── Footer ── */}
-      <div className="rv-section-block">
-        <div className="rv-block-heading">Footer</div>
-        <p className="rv-block-desc">
-          A closing visual at the end of the document — an optional separator
-          line and a short copyright statement.
-        </p>
-        <ViewFooterControls
-          footer={footer}
-          hasCompany={!!(data.resume?.company_name ?? '').trim()}
-          onChange={updateFooter}
-        />
-      </div>
-
-      {/* ── Keyword check ── last, because it audits the finished artifact:
-          everything above changes what this view exports, and this reads what
-          it exports. The free text-search pass needs no model. */}
-      <div className="rv-section-block">
-        <AtsAuditPanel view={view} />
       </div>
 
         </div>

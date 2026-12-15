@@ -321,6 +321,25 @@ export function Styles() {
         border-radius: var(--r-sm); background: var(--paper);
       }
       .rv-secstyle-heading { margin-top: 12px; }
+      /* The whole-section settings: one row on top, set apart from the item settings below. */
+      .rv-secstyle-whole { margin-top: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+      .rv-secstyle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 6px; }
+      .rv-secstyle-row .rv-sel { flex: 0 1 12rem; min-width: 9rem; }
+      .rv-secstyle-checks { display: flex; flex-direction: column; gap: 6px; }
+      .rv-secstyle-whole .rv-toggle-sub { margin-top: 8px; }
+
+      /* The item list and what decides its contents, framed as one unit. */
+      .rv-item-frame {
+        margin-top: 10px; padding: 8px 10px;
+        border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper-raised);
+      }
+      .rv-item-frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+      .rv-item-frame-head .rv-item-tools { margin: 0; flex: 1 1 auto; }
+      .rv-show-items { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+      .rv-show-items select {
+        font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
+        border-radius: var(--r-sm); background: var(--paper);
+      }
 
       /* View-wide default item parts: two lists side by side, stacked when narrow. */
       /* Framed so the fold reads as a block of its own, not as a link beside
@@ -335,6 +354,16 @@ export function Styles() {
       .rv-vs-parts-col { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
       .rv-vs-parts-lede { margin: 0 0 8px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
       .rv-vs-parts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; align-items: start; }
+
+      /* ── Document setup: set-once folds ── */
+      .rv-setup { display: flex; flex-direction: column; gap: 8px; }
+      .rv-setup > .cs {
+        padding: 6px 12px; border: 1px solid var(--line);
+        border-radius: var(--r-md); background: var(--paper-raised);
+      }
+      /* View-wide style groups, headed as the per-section panel's are. */
+      .rv-vs-group { margin-top: 14px; }
+      .rv-vs-group > .rv-group-head { display: block; margin-bottom: 8px; }
 
       /* ── View styling block ── */
       .rv-vs-grid {

@@ -75,10 +75,13 @@ interface SectionStylePanelProps {
 }
 
 /**
- * A section's settings, in two columns: LEFT what an item is made of and how
- * it is laid out (the parts list — order, fold, show/hide, bold, and each
- * part's own option); RIGHT the section as a whole (which items, in what
- * order, and how the section looks). The custom heading runs full width below.
+ * A section's settings, from the outside in. On top, what applies to the
+ * SECTION as a whole — its heading, page break, icon and summary columns —
+ * side by side, with the custom heading under them. Below, in two columns,
+ * how each ITEM is drawn: LEFT what an item is made of (the parts list —
+ * order, fold, show/hide, bold, and each part's own option), RIGHT how the
+ * items are ordered and set (sort, density, divider, bullets). Which items
+ * appear is decided in the item list itself (`ShowItemsSelect`).
  *
  * Everything that describes ONE PART of an item lives on that part's row —
  * the date format on Dates, the separator on Roles, chips or a list on
@@ -93,10 +96,9 @@ export function SectionStylePanel({
   const sortModes = [...availableSortModes(sectionKey), ...(supportsViewOrder(sectionKey) ? [VIEW_ORDER] : [])]
   const hasParts = !!sectionParts(renderKey)
   const mode = detail === 'summary' && !alwaysFull ? 'summary' : 'full'
-  // The grid draws no bullets; Summary and Full lines do.
+  // The grid draws no bullets and has no columns; Summary and Full lines do.
   const tabulatedNow = mode === 'summary' && !!s.tabulate
-  // Rendered inline whenever its section row is expanded — the row is the
-  // collapse unit, so the overrides need no second click.
+  const gridNote = 'No effect in Tabulated mode — the items are rows of a grid'
   return (
     <div className="rv-secstyle">
       <div className="rv-secstyle-header">
@@ -113,20 +115,100 @@ export function SectionStylePanel({
           </button>
         )}
       </div>
+
+      <div className="rv-secstyle-whole" role="group" aria-label="Whole section">
+        <span className="rv-group-head">Section</span>
+        <div className="rv-secstyle-row">
+          <div className="rv-secstyle-checks">
+            <label className="rv-toggle">
+              <input
+                type="checkbox"
+                checked={!!s.hide_heading}
+                onChange={(e) => onChange({ hide_heading: e.target.checked || undefined })}
+              />
+              <span>Hide section heading</span>
+            </label>
+            <label className="rv-toggle">
+              <input
+                type="checkbox"
+                checked={!!s.page_break_before}
+                onChange={(e) => onChange({ page_break_before: e.target.checked || undefined })}
+              />
+              <span>Start on a new page</span>
+            </label>
+          </div>
+          <div className="rv-sel">
+            <span>Section icon</span>
+            <select
+              aria-label="Section icon override"
+              value={s.show_icon === undefined ? '' : (s.show_icon ? 'on' : 'off')}
+              onChange={(e) => {
+                const v = e.target.value
+                onChange({ show_icon: v === '' ? undefined : v === 'on' })
+              }}
+            >
+              <option value="">— view default —</option>
+              <option value="on">Show</option>
+              <option value="off">Hide</option>
+            </select>
+          </div>
+          {mode === 'summary' && (
+            <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
+              title={tabulatedNow ? gridNote : 'Flow the items into side-by-side columns, reading down then across'}>
+              <span>Summary columns</span>
+              <select
+                aria-label="Section summary columns"
+                disabled={tabulatedNow}
+                value={s.summary_columns === undefined ? '' : String(s.summary_columns)}
+                onChange={(e) => onChange({ summary_columns: e.target.value === '' ? undefined : Number(e.target.value) })}
+              >
+                <option value="">— view default —</option>
+                <option value="1">One column</option>
+                <option value="2">Two columns</option>
+                <option value="3">Three columns</option>
+              </select>
+            </div>
+          )}
+        </div>
+        {s.page_break_before && (
+          <label className="rv-toggle rv-toggle-sub">
+            <input
+              type="checkbox"
+              checked={s.spill_fit !== false}
+              onChange={(e) => onChange({ spill_fit: e.target.checked ? undefined : false })}
+            />
+            <span>
+              Avoid a short last page before it — tighten the spacing of the sections
+              above when only a few lines spill over (PDF exact, Word close)
+            </span>
+          </label>
+        )}
+        {!s.hide_heading && (
+          <div className="rv-secstyle-heading">
+            <DualField
+              label="Custom heading (replaces the section title)"
+              value={s.heading_text ?? {}}
+              onChange={(v) => onChange({ heading_text: anyLocale(v) ? v : undefined })}
+              placeholder="Leave blank to keep the default title"
+            />
+          </div>
+        )}
+      </div>
+
       <div className={`rv-secstyle-body${hasParts ? '' : ' rv-secstyle-single'}`}>
         {hasParts && (
           <div className="rv-secstyle-parts">
             <PartsEditor
               renderKey={renderKey}
               mode={mode}
-              tabulated={mode === 'summary' && !!s.tabulate}
+              tabulated={tabulatedNow}
               style={s}
               viewStyle={viewStyle}
               onChange={onChange}
             />
           </div>
         )}
-        <div className="rv-secstyle-selects">
+        <div className="rv-secstyle-selects" role="group" aria-label="Items">
           <span className="rv-group-head">Items</span>
           <div className="rv-sel">
             <span>Sort items</span>
@@ -140,54 +222,6 @@ export function SectionStylePanel({
               ))}
             </select>
           </div>
-          {/* Tri-state: inherit the view-wide starred_only, or override it
-              either way for this section. An explicit "All items" is a real
-              choice inside a starred-only view, so it can't be a checkbox. */}
-          <div className="rv-sel">
-            <span>Show items</span>
-            <select
-              aria-label="Section item selection"
-              value={s.starred_only === undefined ? '' : s.starred_only ? 'starred' : 'all'}
-              onChange={(e) => onChange({
-                starred_only: e.target.value === '' ? undefined : e.target.value === 'starred',
-              })}
-            >
-              <option value="">— view default —</option>
-              <option value="starred">Starred only</option>
-              <option value="all">All items</option>
-            </select>
-          </div>
-
-          <span className="rv-group-head">Appearance</span>
-          <label className="rv-toggle">
-            <input
-              type="checkbox"
-              checked={!!s.hide_heading}
-              onChange={(e) => onChange({ hide_heading: e.target.checked || undefined })}
-            />
-            <span>Hide section heading</span>
-          </label>
-          <label className="rv-toggle">
-            <input
-              type="checkbox"
-              checked={!!s.page_break_before}
-              onChange={(e) => onChange({ page_break_before: e.target.checked || undefined })}
-            />
-            <span>Start on a new page</span>
-          </label>
-          {s.page_break_before && (
-            <label className="rv-toggle rv-toggle-sub">
-              <input
-                type="checkbox"
-                checked={s.spill_fit !== false}
-                onChange={(e) => onChange({ spill_fit: e.target.checked ? undefined : false })}
-              />
-              <span>
-                Avoid a short last page before it — tighten the spacing of the sections
-                above when only a few lines spill over (PDF exact, Word close)
-              </span>
-            </label>
-          )}
           <div className="rv-sel">
             <span>Density</span>
             <select
@@ -224,8 +258,7 @@ export function SectionStylePanel({
               <option value="space">Space only</option>
             </select>
           </div>
-          <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
-            title={tabulatedNow ? 'No effect in Tabulated mode — the items are rows of a grid' : undefined}>
+          <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`} title={tabulatedNow ? gridNote : undefined}>
             <span>Item bullets</span>
             <select
               aria-label="Section item-bullet override"
@@ -245,50 +278,37 @@ export function SectionStylePanel({
               ))}
             </select>
           </div>
-          {mode === 'summary' && (
-            <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
-              title={tabulatedNow ? 'No effect in Tabulated mode — the items are rows of a grid' : 'Flow the items into side-by-side columns, reading down then across'}>
-              <span>Summary columns</span>
-              <select
-                aria-label="Section summary columns"
-                disabled={tabulatedNow}
-                value={s.summary_columns === undefined ? '' : String(s.summary_columns)}
-                onChange={(e) => onChange({ summary_columns: e.target.value === '' ? undefined : Number(e.target.value) })}
-              >
-                <option value="">— view default —</option>
-                <option value="1">One column</option>
-                <option value="2">Two columns</option>
-                <option value="3">Three columns</option>
-              </select>
-            </div>
-          )}
-          <div className="rv-sel">
-            <span>Section icon</span>
-            <select
-              aria-label="Section icon override"
-              value={s.show_icon === undefined ? '' : (s.show_icon ? 'on' : 'off')}
-              onChange={(e) => {
-                const v = e.target.value
-                onChange({ show_icon: v === '' ? undefined : v === 'on' })
-              }}
-            >
-              <option value="">— view default —</option>
-              <option value="on">Show</option>
-              <option value="off">Hide</option>
-            </select>
-          </div>
         </div>
       </div>
-      {!s.hide_heading && (
-        <div className="rv-secstyle-heading">
-          <DualField
-            label="Custom heading (replaces the section title)"
-            value={s.heading_text ?? {}}
-            onChange={(v) => onChange({ heading_text: anyLocale(v) ? v : undefined })}
-            placeholder="Leave blank to keep the default title"
-          />
-        </div>
-      )}
     </div>
+  )
+}
+
+/**
+ * Which of a section's items the view shows: the view-wide "starred only", or
+ * an override either way. It sits with the item list, because it decides what
+ * the list's checkboxes can include. Tri-state, since an explicit "All items"
+ * is a real choice inside a starred-only view.
+ */
+export function ShowItemsSelect({ style, onChange }: {
+  style: SectionStyle | undefined
+  onChange: (patch: SectionStyle) => void
+}) {
+  const v = style?.starred_only
+  return (
+    <label className="rv-show-items">
+      <span>Show</span>
+      <select
+        aria-label="Section item selection"
+        value={v === undefined ? '' : v ? 'starred' : 'all'}
+        onChange={(e) => onChange({
+          starred_only: e.target.value === '' ? undefined : e.target.value === 'starred',
+        })}
+      >
+        <option value="">View default</option>
+        <option value="starred">Starred only</option>
+        <option value="all">All items</option>
+      </select>
+    </label>
   )
 }

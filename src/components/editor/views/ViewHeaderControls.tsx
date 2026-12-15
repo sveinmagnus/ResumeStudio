@@ -27,19 +27,24 @@ const HEADER_FIELD_LABELS: Record<HeaderField['key'], string> = {
 }
 
 // ─── View header controls ────────────────────────────────────────────────────
+//
+// Split by how often they change. What a single export is ADDRESSED with — the
+// title, the contact channel, the photo and logo — is adjusted per submission
+// and sits at the top of the view editor (ViewHeaderPersonal). How the header
+// is SET — typography and which detail rows show — is decided once per view
+// and sits with the rest of the document setup (ViewHeaderLayout).
 
-export function ViewHeaderControls({
-  header, primaryLocale, masterPhoto, masterLogo, profileImageUrl, onChange,
+/** Title, contact, photo and logo for this view: the parts adjusted per export. */
+export function ViewHeaderPersonal({
+  header, masterPhoto, masterLogo, profileImageUrl, onChange,
 }: {
   header: ViewHeaderConfig
-  primaryLocale: string
   masterPhoto: string | null
   masterLogo: string | null
   /** The resume's external profile image URL, importable into this view's photo. */
   profileImageUrl: string | null
   onChange: (patch: Partial<ViewHeaderConfig>) => void
 }) {
-  const fields = [...header.fields].sort((a, b) => a.sort_order - b.sort_order)
 
   // Import the external profile image URL into this view's photo_override as an
   // embedded (data URL) image, so it renders offline everywhere (PDF + DOCX).
@@ -59,40 +64,8 @@ export function ViewHeaderControls({
     }
   }
 
-  const setField = (key: HeaderField['key'], patch: Partial<HeaderField>) => {
-    onChange({ fields: header.fields.map((f) => (f.key === key ? { ...f, ...patch } : f)) })
-  }
-  const setLabel = (key: HeaderField['key'], text: string) => {
-    const f = header.fields.find((x) => x.key === key)
-    if (!f) return
-    const label = { ...f.label }
-    if (text) label[primaryLocale] = text
-    else delete label[primaryLocale]
-    setField(key, { label })
-  }
-  const moveField = (key: HeaderField['key'], dir: 'up' | 'down') => {
-    const sorted = [...header.fields].sort((a, b) => a.sort_order - b.sort_order)
-    const idx = sorted.findIndex((f) => f.key === key)
-    const swap = dir === 'up' ? idx - 1 : idx + 1
-    if (idx === -1 || swap < 0 || swap >= sorted.length) return
-    ;[sorted[idx], sorted[swap]] = [sorted[swap], sorted[idx]]
-    onChange({ fields: sorted.map((f, i) => ({ ...f, sort_order: i })) })
-  }
-
   return (
     <div className="rv-hdr">
-      {/* Typography */}
-      <div className="rv-hdr-sub">Typography</div>
-      <div className="rv-hdr-type-grid">
-        <HeaderTextStyleControl
-          label="Name" value={header.name_style} autoLabel="Auto (large)"
-          onChange={(name_style) => onChange({ name_style })}
-        />
-        <HeaderTextStyleControl
-          label="Title" value={header.title_style} autoLabel="Auto"
-          onChange={(title_style) => onChange({ title_style })}
-        />
-      </div>
       <div className="rv-hdr-title-override">
         <DualField
           label="Title override (this view)"
@@ -124,63 +97,6 @@ export function ViewHeaderControls({
             placeholder="Leave blank to use the Personal Details phone"
           />
         </label>
-      </div>
-
-      {/* Detail rows */}
-      <div className="rv-hdr-sub">
-        Detail rows
-        <label className="rv-hdr-sep">
-          Separator
-          <input
-            className="rv-hdr-sep-input"
-            value={header.separator}
-            onChange={(e) => onChange({ separator: e.target.value })}
-            maxLength={5}
-          />
-        </label>
-      </div>
-      <p className="rv-hdr-note">
-        Toggle which rows show, edit the descriptor text (in your primary
-        language), and choose whether each shares the previous row's line.
-      </p>
-      <div className="rv-hdr-fields">
-        {fields.map((f, idx) => (
-          <div key={f.key} className={`rv-hdr-field ${f.show ? '' : 'is-off'}`}>
-            <div className="rv-hdr-ord">
-              <button className="rv-ord-btn" onClick={() => moveField(f.key, 'up')} disabled={idx === 0} aria-label="Move up">
-                <ChevronUp size={13} />
-              </button>
-              <button className="rv-ord-btn" onClick={() => moveField(f.key, 'down')} disabled={idx === fields.length - 1} aria-label="Move down">
-                <ChevronDown size={13} />
-              </button>
-            </div>
-            <span className="rv-hdr-show">
-              <input
-                type="checkbox"
-                checked={f.show}
-                aria-label={`Show ${HEADER_FIELD_LABELS[f.key]}`}
-                onChange={(e) => setField(f.key, { show: e.target.checked })}
-              />
-            </span>
-            <span className="rv-hdr-fname">{HEADER_FIELD_LABELS[f.key]}</span>
-            <input
-              className="rv-hdr-desc"
-              value={f.label[primaryLocale] ?? ''}
-              placeholder="descriptor…"
-              disabled={!f.show}
-              onChange={(e) => setLabel(f.key, e.target.value)}
-            />
-            <label className="rv-hdr-sameline" title="Render on the same line as the previous row">
-              <input
-                type="checkbox"
-                checked={f.same_line}
-                disabled={!f.show || idx === 0}
-                onChange={(e) => setField(f.key, { same_line: e.target.checked })}
-              />
-              same line
-            </label>
-          </div>
-        ))}
       </div>
 
       {/* Photo — override upload on the left, its placement + shape settings on
@@ -265,6 +181,111 @@ export function ViewHeaderControls({
           />
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Header typography and detail rows: decided once per view. */
+export function ViewHeaderLayout({
+  header, primaryLocale, onChange,
+}: {
+  header: ViewHeaderConfig
+  primaryLocale: string
+  onChange: (patch: Partial<ViewHeaderConfig>) => void
+}) {
+  const fields = [...header.fields].sort((a, b) => a.sort_order - b.sort_order)
+
+  const setField = (key: HeaderField['key'], patch: Partial<HeaderField>) => {
+    onChange({ fields: header.fields.map((f) => (f.key === key ? { ...f, ...patch } : f)) })
+  }
+  const setLabel = (key: HeaderField['key'], text: string) => {
+    const f = header.fields.find((x) => x.key === key)
+    if (!f) return
+    const label = { ...f.label }
+    if (text) label[primaryLocale] = text
+    else delete label[primaryLocale]
+    setField(key, { label })
+  }
+  const moveField = (key: HeaderField['key'], dir: 'up' | 'down') => {
+    const sorted = [...header.fields].sort((a, b) => a.sort_order - b.sort_order)
+    const idx = sorted.findIndex((f) => f.key === key)
+    const swap = dir === 'up' ? idx - 1 : idx + 1
+    if (idx === -1 || swap < 0 || swap >= sorted.length) return
+    ;[sorted[idx], sorted[swap]] = [sorted[swap], sorted[idx]]
+    onChange({ fields: sorted.map((f, i) => ({ ...f, sort_order: i })) })
+  }
+
+  return (
+    <div className="rv-hdr">
+      {/* Typography */}
+      <div className="rv-hdr-sub">Typography</div>
+      <div className="rv-hdr-type-grid">
+        <HeaderTextStyleControl
+          label="Name" value={header.name_style} autoLabel="Auto (large)"
+          onChange={(name_style) => onChange({ name_style })}
+        />
+        <HeaderTextStyleControl
+          label="Title" value={header.title_style} autoLabel="Auto"
+          onChange={(title_style) => onChange({ title_style })}
+        />
+      </div>
+      {/* Detail rows */}
+      <div className="rv-hdr-sub">
+        Detail rows
+        <label className="rv-hdr-sep">
+          Separator
+          <input
+            className="rv-hdr-sep-input"
+            value={header.separator}
+            onChange={(e) => onChange({ separator: e.target.value })}
+            maxLength={5}
+          />
+        </label>
+      </div>
+      <p className="rv-hdr-note">
+        Toggle which rows show, edit the descriptor text (in your primary
+        language), and choose whether each shares the previous row's line.
+      </p>
+      <div className="rv-hdr-fields">
+        {fields.map((f, idx) => (
+          <div key={f.key} className={`rv-hdr-field ${f.show ? '' : 'is-off'}`}>
+            <div className="rv-hdr-ord">
+              <button className="rv-ord-btn" onClick={() => moveField(f.key, 'up')} disabled={idx === 0} aria-label="Move up">
+                <ChevronUp size={13} />
+              </button>
+              <button className="rv-ord-btn" onClick={() => moveField(f.key, 'down')} disabled={idx === fields.length - 1} aria-label="Move down">
+                <ChevronDown size={13} />
+              </button>
+            </div>
+            <span className="rv-hdr-show">
+              <input
+                type="checkbox"
+                checked={f.show}
+                aria-label={`Show ${HEADER_FIELD_LABELS[f.key]}`}
+                onChange={(e) => setField(f.key, { show: e.target.checked })}
+              />
+            </span>
+            <span className="rv-hdr-fname">{HEADER_FIELD_LABELS[f.key]}</span>
+            <input
+              className="rv-hdr-desc"
+              value={f.label[primaryLocale] ?? ''}
+              placeholder="descriptor…"
+              disabled={!f.show}
+              onChange={(e) => setLabel(f.key, e.target.value)}
+            />
+            <label className="rv-hdr-sameline" title="Render on the same line as the previous row">
+              <input
+                type="checkbox"
+                checked={f.same_line}
+                disabled={!f.show || idx === 0}
+                onChange={(e) => setField(f.key, { same_line: e.target.checked })}
+              />
+              same line
+            </label>
+          </div>
+        ))}
+      </div>
+
     </div>
   )
 }

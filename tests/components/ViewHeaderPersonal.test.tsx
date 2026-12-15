@@ -4,18 +4,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ViewHeaderControls } from '../../src/components/editor/views/ViewHeaderControls'
+import { ViewHeaderPersonal } from '../../src/components/editor/views/ViewHeaderControls'
 import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../src/lib/views/viewHeader'
 import * as imageLib from '../../src/lib/core/image'
 
 const header = () => ({ ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() })
 
-function renderControls(over: Partial<Parameters<typeof ViewHeaderControls>[0]> = {}) {
+function renderControls(over: Partial<Parameters<typeof ViewHeaderPersonal>[0]> = {}) {
   const onChange = vi.fn()
   render(
-    <ViewHeaderControls
+    <ViewHeaderPersonal
       header={header()}
-      primaryLocale="en"
       masterPhoto={null}
       masterLogo={null}
       profileImageUrl="https://cdn.example/pic.jpg"
@@ -28,7 +27,7 @@ function renderControls(over: Partial<Parameters<typeof ViewHeaderControls>[0]> 
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('<ViewHeaderControls> — use profile image URL', () => {
+describe('<ViewHeaderPersonal> — use profile image URL', () => {
   it('imports the external URL into this view\'s photo_override on success', async () => {
     vi.spyOn(imageLib, 'imageUrlToResizedDataUrl').mockResolvedValue('data:image/jpeg;base64,ZZZ')
     const { onChange } = renderControls()

@@ -2,9 +2,9 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { SectionStylePanel } from '../../src/components/editor/views/SectionStylePanel'
+import { SectionStylePanel, ShowItemsSelect } from '../../src/components/editor/views/SectionStylePanel'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 import type { SectionStyle } from '../../shared/types'
 
@@ -82,5 +82,41 @@ describe('<SectionStylePanel> — summary columns', () => {
   it('is not offered for full items', () => {
     panel('full', {})
     expect(screen.queryByLabelText('Section summary columns')).toBeNull()
+  })
+})
+
+describe('<SectionStylePanel> — grouping', () => {
+  it('puts the whole-section settings on top and the item settings beside the parts', () => {
+    render(
+      <SectionStylePanel sectionKey="courses" detail="summary" style={{}} onChange={vi.fn()}
+        onReset={() => {}} hasStyle={false} sort="custom" onSortChange={() => {}} viewStyle={DEFAULT_VIEW_STYLE} />,
+    )
+    const whole = screen.getByRole('group', { name: 'Whole section' })
+    for (const label of ['Hide section heading', 'Start on a new page', 'Section icon override', 'Section summary columns']) {
+      expect(within(whole).getByLabelText(label)).toBeInTheDocument()
+    }
+    const items = screen.getByRole('group', { name: 'Items' })
+    for (const label of ['Section item sort', 'Section density override', 'Section item-divider override', 'Section item-bullet override']) {
+      expect(within(items).getByLabelText(label)).toBeInTheDocument()
+    }
+    // Which items show is decided with the item list, not here.
+    expect(screen.queryByLabelText('Section item selection')).toBeNull()
+    // Whole-section settings come first in the panel.
+    expect(whole.compareDocumentPosition(items) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('<ShowItemsSelect>', () => {
+  it('inherits by default and overrides either way', async () => {
+    const onChange = vi.fn()
+    render(<ShowItemsSelect style={undefined} onChange={onChange} />)
+    const select = screen.getByLabelText('Section item selection')
+    expect(select).toHaveValue('')
+    await userEvent.selectOptions(select, 'starred')
+    expect(onChange).toHaveBeenLastCalledWith({ starred_only: true })
+    await userEvent.selectOptions(select, 'all')
+    expect(onChange).toHaveBeenLastCalledWith({ starred_only: false })
+    await userEvent.selectOptions(select, '')
+    expect(onChange).toHaveBeenLastCalledWith({ starred_only: undefined })
   })
 })

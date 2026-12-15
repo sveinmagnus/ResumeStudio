@@ -523,9 +523,10 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
 
-    // Scope to the view-wide styling block — sections also have a density
-    // override control now.
-    const stylingBlock = screen.getByText('View styling').closest('.rv-section-block') as HTMLElement
+    // The styling is folded under Document setup; open it, and scope to it —
+    // sections also have a density override control.
+    await userEvent.click(screen.getByRole('button', { name: /^Styling/ }))
+    const stylingBlock = screen.getByText('Document setup').closest('.rv-section-block') as HTMLElement
     const densitySelect = within(stylingBlock).getByLabelText(/density/i)
     await userEvent.selectOptions(densitySelect, 'compact')
 
@@ -584,6 +585,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
 
+    await userEvent.click(screen.getByRole('button', { name: /^Styling/ }))
     const templateSelect = screen.getByLabelText(/template/i)
     await userEvent.selectOptions(templateSelect, 'minimal-one-pager')
 
@@ -595,7 +597,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     // Section detail got seeded (recommendations off on the one-pager).
     expect(view.sections.find((s) => s.key === 'recommendations')?.detail).toBe('off')
     // Style stays user-tweakable after applying a template.
-    const stylingBlock = screen.getByText('View styling').closest('.rv-section-block') as HTMLElement
+    const stylingBlock = screen.getByText('Document setup').closest('.rv-section-block') as HTMLElement
     await userEvent.selectOptions(within(stylingBlock).getByLabelText(/density/i), 'spacious')
     expect(useStore.getState().data.views[0].style.density).toBe('spacious')
   })
@@ -784,5 +786,26 @@ describe('<ResumeViewsEditor> — list order', () => {
     expect(menuNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
     expect(screen.getByRole('button', { name: 'Move Board CV up' })).toBeDisabled()
     expect(useStore.getState().data.views.map((v) => [v.id, v.sort_order])).toEqual([['v1', 0], ['v3', 1], ['v2', 2]])
+  })
+})
+
+describe('<ResumeViewsEditor> — layout', () => {
+  beforeEach(() => resetStore())
+
+  it('puts what changes per export on top and folds the set-once setup', async () => {
+    seed()
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    const blocks = [...document.querySelectorAll('.rv-section-block .rv-block-heading')].map((h) => h.textContent)
+    expect(blocks.indexOf('This export')).toBeLessThan(blocks.indexOf('Document setup'))
+    expect(blocks.indexOf('Document setup')).toBeLessThan(blocks.indexOf('Sections'))
+    const exportBlock = screen.getByText('This export').closest('.rv-section-block') as HTMLElement
+    expect(within(exportBlock).getByRole('checkbox', { name: 'Anonymize clients' })).toBeInTheDocument()
+    expect(within(exportBlock).getByText('Email override (this view)')).toBeInTheDocument()
+    // Set once, so folded until asked for.
+    for (const name of [/^Styling/, /^Header layout/, /^Footer/]) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')
+    }
+    expect(screen.queryByLabelText('Accent colour')).toBeNull()
   })
 })
