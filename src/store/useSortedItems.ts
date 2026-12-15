@@ -5,6 +5,7 @@ import { itemsMatchingTypeFilter, type SelectableItem } from '../lib/views/viewI
 import type { ResumeStore, SectionKey } from '../../shared/types'
 
 type ArraySection = SectionKey
+const NO_ITEMS: readonly never[] = []
 type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T : never
 
 /**
@@ -19,7 +20,9 @@ type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T 
  * date-sorted section) can't move the card out from under the user.
  */
 export function useSortedItems<K extends ArraySection>(section: K): ItemOf<K>[] {
-  const items = useStore((s) => s.data[section]) as ItemOf<K>[]
+  // An old backup can lack a section array entirely; read it as empty (one
+  // shared constant, so the selector stays referentially stable).
+  const items = (useStore((s) => s.data[section]) ?? NO_ITEMS) as ItemOf<K>[]
   const mode = useStore((s) => s.sectionSort[section] ?? 'custom')
   const locale = useStore((s) => s.primaryLocale)
   // Editor-only type filter (never affects views/exports). Needs the role +

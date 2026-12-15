@@ -339,6 +339,8 @@ export interface SectionStyle {
  */
 export type SortMode =
   | 'custom' | 'alpha'
+  /** Z–A and creation date: offered for the Resume Views list only. */
+  | 'alpha_desc' | 'created' | 'created_asc'
   | 'start' | 'start_asc'
   | 'end' | 'end_asc'
   | 'date' | 'date_asc'
@@ -528,6 +530,11 @@ export interface ResumeView {
   /** Footer / closing visual config. Required on new views; consumers tolerate undefined via withFooterDefaults. */
   footer: ViewFooterConfig
   last_exported_at: string | null
+  /**
+   * Position in the hand-arranged ("Custom order") Resume Views list. Optional:
+   * views made before the list could be arranged keep their stored position.
+   */
+  sort_order?: number
   created_at: string
   updated_at: string
 }

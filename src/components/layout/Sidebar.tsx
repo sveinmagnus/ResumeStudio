@@ -1,5 +1,6 @@
 import { useEffect, type MouseEvent } from 'react'
 import { useStore } from '../../store/useStore'
+import { useSortedItems } from '../../store/useSortedItems'
 import { useShallow } from 'zustand/react/shallow'
 import { Link, isPlainLeftClick } from '../../lib/core/router'
 import { SECTIONS, GROUP_LABELS, GROUP_ORDER, canonicalSectionKey } from '../../lib/core/sections'
@@ -46,6 +47,8 @@ export interface SidebarProps {
 
 export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
   const { data, activeSection, activeViewId, currentResumeId } = useStore(useShallow((s) => ({ data: s.data, activeSection: s.activeSection, activeViewId: s.activeViewId, currentResumeId: s.currentResumeId })))
+  // Same order as the Resume Views page (its sort bar), so the menu and the page agree.
+  const views = useSortedItems('views')
   const linkId = urlId ?? currentResumeId ?? ''
 
   // Close on Esc + lock body scroll while the drawer is open. The CSS media
@@ -160,9 +163,9 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
                         <span className="sb-item-label">{s.label}</span>
                         {count !== null && <span className="sb-count">{count}</span>}
                       </Link>
-                      {(data.views?.length ?? 0) > 0 && (
+                      {views.length > 0 && (
                         <div className="sb-subnav">
-                          {(data.views ?? []).map((v) => {
+                          {views.map((v) => {
                             const vActive = activeSection === 'views' && activeViewId === v.id
                             return (
                               <Link

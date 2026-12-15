@@ -10,7 +10,9 @@ import { Link, isPlainLeftClick } from '../../lib/core/router'
 import type { TailorResult } from '../../lib/ai/viewTailor'
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { GlobalFonts } from '../../lib/views/fonts'
-import { Plus, Pencil, Trash2, LayoutList, Wand2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, LayoutList, Wand2, ChevronUp, ChevronDown } from 'lucide-react'
+import { useSortedItems } from '../../store/useSortedItems'
+import { SortBar } from '../ui/SortBar'
 import { ViewEditor } from './views/ViewEditor'
 import { TailorViewModal } from './views/TailorViewModal'
 import { ExportMenu } from './views/ExportMenu'
@@ -24,6 +26,9 @@ export function ResumeViewsEditor() {
   const { data, addItem, removeItem, updateItem, activeViewId, setActiveView } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, activeViewId: s.activeViewId, setActiveView: s.setActiveView })))
 
   const views = data.views
+  // The list in the order the person chose (sort bar on this page); the sidebar
+  // reads the same hook, so both always agree.
+  const sortedViews = useSortedItems('views')
 
   const createView = () => {
     const now = new Date().toISOString()
@@ -42,6 +47,7 @@ export function ResumeViewsEditor() {
       header: { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() },
       footer: { ...DEFAULT_VIEW_FOOTER, copyright_custom: {}, note: {} },
       last_exported_at: null,
+      sort_order: 0,
       created_at: now,
       updated_at: now,
     }
@@ -77,7 +83,7 @@ export function ResumeViewsEditor() {
   return (
     <>
       <ViewList
-        views={views}
+        views={sortedViews}
         onCreate={createView}
         onTailor={() => setShowTailor(true)}
         onEdit={setActiveView}
@@ -142,6 +148,8 @@ function ViewList({ views, onCreate, onTailor, onEdit, onDelete }: {
   const data = useStore((s) => s.data)
   const currentResumeId = useStore((s) => s.currentResumeId)
   const updateItem = useStore((s) => s.updateItem)
+  const reorderItem = useStore((s) => s.reorderItem)
+  const ids = views.map((v) => v.id)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const secondaryLocale = useStore((s) => s.secondaryLocale)
 
@@ -246,8 +254,9 @@ function ViewList({ views, onCreate, onTailor, onEdit, onDelete }: {
               </div>
             )}
           </div>
+          <SortBar section="views" />
           <div className="rv-cards">
-            {views.map((v) => {
+            {views.map((v, i) => {
               const full = v.sections.filter((s) => s.detail === 'full').length
               const summary = v.sections.filter((s) => s.detail === 'summary').length
               const hidden = v.excluded_item_ids.length
@@ -273,6 +282,16 @@ function ViewList({ views, onCreate, onTailor, onEdit, onDelete }: {
                     </div>
                   </Link>
                   <div className="rv-card-actions">
+                    <div className="rv-card-move">
+                      <button type="button" className="rv-btn-move" disabled={i === 0}
+                        onClick={() => reorderItem('views', v.id, 'up', ids)} aria-label={`Move ${v.name} up`} title="Move up">
+                        <ChevronUp size={14} />
+                      </button>
+                      <button type="button" className="rv-btn-move" disabled={i === views.length - 1}
+                        onClick={() => reorderItem('views', v.id, 'down', ids)} aria-label={`Move ${v.name} down`} title="Move down">
+                        <ChevronDown size={14} />
+                      </button>
+                    </div>
                     <RowExport data={data} view={v} locales={exportLocales} globalFonts={globalFonts} onExported={stampExported} />
                     <button className="rv-btn-edit" onClick={() => onEdit(v.id)}>
                       <Pencil size={13} /> Edit

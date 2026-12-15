@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ResumeViewsEditor } from '../../src/components/editor/ResumeViewsEditor'
+import { Sidebar } from '../../src/components/layout/Sidebar'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
@@ -744,5 +745,44 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(screen.getByRole('menuitem', { name: /export docx/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /text \(ats\)/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /markdown/i })).toBeInTheDocument()
+  })
+})
+
+describe('<ResumeViewsEditor> — list order', () => {
+  beforeEach(() => {
+    resetStore()
+    useStore.setState({
+      data: { ...emptyStore(), views: [
+        makeView({ id: 'v1', name: 'Board CV', created_at: '2026-03-01T00:00:00Z' }),
+        makeView({ id: 'v2', name: 'Acme bid', created_at: '2026-01-01T00:00:00Z' }),
+        makeView({ id: 'v3', name: 'Consulting', created_at: '2026-02-01T00:00:00Z' }),
+      ] },
+      hasData: true, primaryLocale: 'en', secondaryLocale: null, currentResumeId: 'r1',
+      activeSection: 'views', activeViewId: null, mutationCount: 0, sectionSort: {},
+    })
+    localStorage.clear()
+  })
+
+  const cardNames = () => [...document.querySelectorAll('.rv-card-name')].map((n) => n.textContent)
+  const menuNames = () => [...document.querySelectorAll('.sb-subitem .sb-item-label')].map((n) => n.textContent)
+
+  it('applies the chosen order to the overview page and the sidebar menu alike', async () => {
+    render(<><Sidebar /><ResumeViewsEditor /></>)
+    expect(cardNames()).toEqual(['Board CV', 'Acme bid', 'Consulting'])
+    await userEvent.selectOptions(screen.getByLabelText('Sort'), 'alpha')
+    expect(cardNames()).toEqual(['Acme bid', 'Board CV', 'Consulting'])
+    expect(menuNames()).toEqual(['Acme bid', 'Board CV', 'Consulting'])
+    await userEvent.selectOptions(screen.getByLabelText('Sort'), 'created')
+    expect(cardNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
+    expect(menuNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
+  })
+
+  it('moves a view by hand, which switches the list to Custom order and survives as sort_order', async () => {
+    render(<><Sidebar /><ResumeViewsEditor /></>)
+    await userEvent.click(screen.getByRole('button', { name: 'Move Consulting up' }))
+    expect(cardNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
+    expect(menuNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
+    expect(screen.getByRole('button', { name: 'Move Board CV up' })).toBeDisabled()
+    expect(useStore.getState().data.views.map((v) => [v.id, v.sort_order])).toEqual([['v1', 0], ['v3', 1], ['v2', 2]])
   })
 })

@@ -387,3 +387,38 @@ describe('sortItems — undated rows and exact ties', () => {
     expect(ids('end', rows)).toEqual(['ongoing', 'finished'])
   })
 })
+
+describe('the Resume Views list', () => {
+  const views = [
+    { id: 'b', name: 'Board CV', sort_order: undefined as unknown as number, created_at: '2026-03-01T00:00:00Z' },
+    { id: 'a', name: 'apply: Acme', sort_order: undefined as unknown as number, created_at: '2026-01-01T00:00:00Z' },
+    { id: 'c', name: 'Consulting', sort_order: undefined as unknown as number, created_at: '2026-02-01T00:00:00Z' },
+  ]
+  const order = (mode: SortMode) => sortItems('views', views, mode, 'en').map((v) => v.id)
+
+  it('offers creation date both ways, alphabetical both ways, and custom', () => {
+    expect(availableSortModes('views')).toEqual(['custom', 'created', 'created_asc', 'alpha', 'alpha_desc'])
+    for (const m of availableSortModes('views')) expect(SORT_LABELS[m]).toBeTruthy()
+  })
+
+  it('sorts by the view name, case-insensitively, in either direction', () => {
+    expect(order('alpha')).toEqual(['a', 'b', 'c'])
+    expect(order('alpha_desc')).toEqual(['c', 'b', 'a'])
+  })
+
+  it('sorts by creation date, newest or oldest first', () => {
+    expect(order('created')).toEqual(['b', 'c', 'a'])
+    expect(order('created_asc')).toEqual(['a', 'c', 'b'])
+  })
+
+  it('keeps the stored order for views that predate sort_order, and puts a new one (lower order) first', () => {
+    expect(order('custom')).toEqual(['b', 'a', 'c'])
+    const withNew = [...views, { id: 'n', name: 'New', sort_order: -1, created_at: '2026-04-01T00:00:00Z' }]
+    expect(sortItems('views', withNew, 'custom', 'en').map((v) => v.id)[0]).toBe('n')
+  })
+
+  it('does not offer the views-only modes to content sections', () => {
+    expect(availableSortModes('courses')).not.toContain('alpha_desc')
+    expect(availableSortModes('courses')).not.toContain('created')
+  })
+})

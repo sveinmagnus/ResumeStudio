@@ -25,12 +25,18 @@ export type { SortMode }
 function titleOf(section: string, item: unknown, locale: string): string {
   const it = item as AnyItem
   const desc = SECTION_CATALOG[section]
-  return desc ? desc.title(it, locale) : String(it.id ?? 'Item')
+  if (desc) return desc.title(it, locale)
+  // Resume Views have no export descriptor; their title is a plain name.
+  const name = (item as { name?: unknown }).name
+  return typeof name === 'string' ? name : String(it.id ?? 'Item')
 }
 
 export const SORT_LABELS: Record<SortMode, string> = {
   custom:    'Custom order',
   alpha:     'Alphabetical (A–Z)',
+  alpha_desc: 'Alphabetical (Z–A)',
+  created:   'Created (newest)',
+  created_asc: 'Created (oldest)',
   start:     'Start date (newest)',
   start_asc: 'Start date (oldest)',
   end:       'End date (newest)',
@@ -75,6 +81,7 @@ function capsFor(section: string): { start?: boolean; end?: boolean; single?: st
 /** Which sort modes a section offers, in display order. Each date mode is
  *  offered newest-first then oldest-first. */
 export function availableSortModes(section: string): SortMode[] {
+  if (section === 'views') return ['custom', 'created', 'created_asc', 'alpha', 'alpha_desc']
   const modes: SortMode[] = ['custom', 'alpha']
   const cap = capsFor(section)
   if (cap.start)  modes.push('start', 'start_asc')
@@ -135,13 +142,25 @@ export function sortItems<T extends Sortable>(
   locale: string,
 ): T[] {
   const arr = [...items]
+  const alpha = (a: T, b: T) => titleOf(section, a, locale).localeCompare(
+    titleOf(section, b, locale), undefined, { sensitivity: 'base' },
+  )
   switch (mode) {
     case 'alpha':
-      return arr.sort((a, b) =>
-        titleOf(section, a, locale).localeCompare(
-          titleOf(section, b, locale), undefined, { sensitivity: 'base' },
-        ),
-      )
+      return arr.sort(alpha)
+    case 'alpha_desc':
+      return arr.sort((a, b) => alpha(b, a))
+    case 'created':
+    case 'created_asc': {
+      // ISO timestamps compare as strings; a missing one sorts last either way.
+      const at = (x: T) => String(field(x, 'created_at') ?? '')
+      const dir = mode === 'created' ? -1 : 1
+      return arr.sort((a, b) => {
+        const ka = at(a), kb = at(b)
+        if (!ka || !kb) return ka ? -1 : kb ? 1 : 0
+        return ka === kb ? 0 : (ka < kb ? -dir : dir)
+      })
+    }
     case 'start':
     case 'start_asc': {
       const dir = mode === 'start_asc' ? 'asc' : 'desc'
@@ -178,7 +197,11 @@ export function sortItems<T extends Sortable>(
       return arr.sort((a, b) => byDate(ymKey(field(a, dateKey)), ymKey(field(b, dateKey)), dir))
     }
     case 'custom':
-    default:
-      return arr.sort((a, b) => a.sort_order - b.sort_order)
+    default: {
+      // An item without a sort_order (Resume Views created before they had
+      // one) keeps its stored position: its index stands in for the order.
+      const rank = new Map(items.map((it, i) => [it, typeof it.sort_order === 'number' ? it.sort_order : i]))
+      return arr.sort((a, b) => rank.get(a)! - rank.get(b)!)
+    }
   }
 }

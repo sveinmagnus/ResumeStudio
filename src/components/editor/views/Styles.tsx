@@ -70,6 +70,14 @@ export function Styles() {
       }
       .rv-card-meta { font-size: 12px; color: var(--ink-faint); margin-top: 2px; }
       .rv-card-actions { display: flex; align-items: center; gap: 8px; }
+      .rv-card-move { display: flex; flex-direction: column; }
+      .rv-btn-move {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 1px 4px; border-radius: var(--r-sm); color: var(--ink-soft);
+        transition: color .13s, background .13s;
+      }
+      .rv-btn-move:hover:not(:disabled) { background: var(--accent-wash); color: var(--accent); }
+      .rv-btn-move:disabled { color: var(--line-strong); cursor: default; }
 
       /* ── Shared buttons ── */
       .rv-btn-edit {
