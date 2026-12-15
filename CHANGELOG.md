@@ -8,7 +8,23 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.0 — 2026-12-15
+
 ### Added
+
+- **A profile of its own for each Resume View.** In a view, under *This export*,
+  pick the profile it presents — any profile, or start from another view's
+  customized copy — and **Customize for this view** to edit its tag line,
+  summaries and competency list without touching the master. When the master
+  changes later, the view lists what changed and takes the master's text one
+  field at a time. The profile generator can draft straight into the view. On
+  the Profiles page each profile lists the views using it, as written or
+  customized, with **Make a new profile from it** and **Copy into this profile…**.
+- **Sort the Resume Views list** by creation date, alphabetically A–Z or Z–A, or
+  arrange it by hand; the sidebar menu follows the same order.
+- **Summary items in two or three columns**, per section or as a view default —
+  compact for a list of headings. The preview, PDF and Word file all draw them;
+  the ATS text stays one list.
 
 - **A web-hosted server can update itself.** On the web-host package,
   Settings → Version now installs a new release from the app: it downloads and
@@ -40,6 +56,36 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   and email, any number, one marked primary. A view exports them through a new
   *Contact persons* group (off by default), never on an anonymized project, and
   they are left out of what a view-scoped AI agent can read.
+
+### Changed
+
+- **View settings regrouped by how often they change.** The view editor runs:
+  introduction; *This export* (profile, title, email and phone overrides, photo
+  and logo side by side, starred only, anonymize, page limit); the keyword
+  check; then *Document setup* — styling, header layout and footer, each folded
+  away. Each section's settings put what covers the whole section (heading,
+  new page, icon, columns) on top and how its items are drawn below, with
+  **Show** (starred or all) beside the item list it decides.
+- **The sidebar opens with Overview and Personal Details**, then *Export* —
+  now including Profiles and Key competencies — then the CV's content.
+- **The introduction-draft card folds away** once a view has an introduction.
+- **Faster editing in long sections**: a card no longer redraws on every change
+  elsewhere in the resume.
+- **Smaller first load**: the profile generator and the new panels load when
+  needed, taking about 30 kB (gzip) off what the browser fetches at start.
+- `npm start` works from PowerShell and cmd.
+- Under the hood: code the browser and the server both use moved to `shared/`
+  (one copy instead of mirrored ones, and API types that can no longer drift),
+  `src/lib` and `server/` are grouped by area, every environment variable the
+  server reads goes through one typed module, routers take their database
+  instead of a global, and the browser's API client is split by area.
+
+### Fixed
+
+- **Tabulated mode shows the short description.** It was left out of the grid
+  in every section that has one — key competencies, projects, employment and
+  eight more — in the preview, PDF and Word alike. A new test renders every
+  section in every mode through every export and fails on any missing text.
 
 ## 1.2.15 — 2026-12-10
 
