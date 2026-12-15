@@ -2898,6 +2898,21 @@ describe('exportDocx() — the tabulated summary grid', () => {
     // around it read as its metadata. Colouring the title too, or leaving the
     // dates in body ink, flattens the row into one undifferentiated line.
     const rows = await grid({})
+    expect(rows).toHaveLength(4)
+    for (const row of rows) {
+      const title = row.find((c) => c.bold)!
+      expect(title.color, 'title cell').toBe('')
+      for (const c of row.filter((x) => x !== title)) {
+        expect(c.color, `${title.text} / ${c.text}`).not.toBe('')
+      }
+    }
+  })
+
+  it('leaves the title in ink and greys the rest of the row', async () => {
+    // The grid's point is that the title reads as the item and the columns
+    // around it read as its metadata. Colouring the title too, or leaving the
+    // dates in body ink, flattens the row into one undifferentiated line.
+    const rows = await grid({})
     for (const row of rows) {
       const title = row.find((c) => c.bold)!
       expect(title.color, 'title cell').toBe('')
