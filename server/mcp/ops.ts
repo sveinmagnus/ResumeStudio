@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
 import { itemSpecOf } from './itemSpecs.js'
 import { rev, storedText, itemLabel, MAX_LINE } from './digest.js'
-import { sameValue, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
+import { sameValue, textOrEmpty, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
 
@@ -246,6 +246,9 @@ function setText(ctx: OpContext, op: Rec): OpResult {
   } else {
     before = isRec(item[field.key]) ? str((item[field.key] as Rec)[locale]) : ''
   }
+  // A blank slot (whitespace, `<p></p>`) is empty to everyone who looks at it:
+  // filling it is an addition that needs no expect_rev, like a truly empty one.
+  before = textOrEmpty(before)
 
   const stored = storedText(field.list ? { ...field, rich: false } : field, op.text)
   if ('error' in stored) return { ok: false, error: stored.error }

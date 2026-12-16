@@ -173,3 +173,28 @@ describe('parseYearMonth', () => {
     ['2024-13', undefined], ['1850', undefined], ['soon', undefined], [42, undefined],
   ])('%j → %j', (input, out) => { expect(parseYearMonth(input)).toEqual(out) })
 })
+
+describe('a BLANK slot is an empty one', () => {
+  /*
+   * Imports and older editors left "empty" fields holding whitespace or
+   * word-less markup. Read literally, filling one was a replacement (it needed
+   * expect_rev and waited for review), and the editor tidying it to '' on a
+   * click made the suggestion stale. Nobody can see a difference, so there is none.
+   */
+  for (const blank of ['<p></p>', '<p><br></p>', '   ', '<p>&nbsp;</p>']) {
+    it(`fills ${JSON.stringify(blank)} as an addition, with no expect_rev, and a "before" of ''`, () => {
+      const c = ctx()
+      ;((c.data.projects as Rec[])[0].long_description as Rec).no = blank
+      const r = ok(c, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' })
+      expect(r.cls).toBe('add')
+      expect(r.label).toMatch(/^Fill /)
+      expect(r.patches[0]).toMatchObject({ kind: 'set_text', before: '' })
+    })
+  }
+
+  it('still treats a slot with words in it as text to replace', () => {
+    const c = ctx()
+    ;((c.data.projects as Rec[])[0].long_description as Rec).no = '<p>Ord</p>'
+    expect(err(c, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' })).toMatch(/expect_rev/)
+  })
+})

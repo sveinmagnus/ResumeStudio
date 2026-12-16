@@ -21,6 +21,22 @@ describe('<RichField>', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it('does not write when a field stored in an older shape is only clicked into', () => {
+    // An "empty" field holding `<p></p>` (or text in a non-canonical shape)
+    // reads the same on screen. Rewriting it to its canonical form on blur was
+    // a change nobody made: a save, an undo step, and a pending agent
+    // suggestion for that field turned stale.
+    for (const stored of ['<p></p>', '<p><br></p>', '<div>hello</div>']) {
+      const onChange = vi.fn()
+      const { unmount } = render(<RichField label="Description" value={{ en: stored }} onChange={onChange} />)
+      const editor = screen.getByRole('textbox')
+      fireEvent.focus(editor)
+      fireEvent.blur(editor)
+      expect(onChange, stored).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+
   it('sanitises a stored value before writing it into the live DOM (untrusted import)', () => {
     // A backup/snapshot import can carry HTML that never went through this
     // editor's commit path — the DOM write is a render boundary (XSS).

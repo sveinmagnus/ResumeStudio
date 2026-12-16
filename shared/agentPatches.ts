@@ -54,6 +54,19 @@ function arr(data: Rec, section: string): Rec[] | null {
   return Array.isArray(v) ? (v as Rec[]) : null
 }
 
+/**
+ * A slot's text, with a BLANK one read as ''. Whitespace or markup with no
+ * words in it (`<p></p>`, `<p><br></p>`, `&nbsp;`) is what imports and older
+ * editors left in "empty" fields. Read literally, it made an agent's fill of an
+ * empty field a replacement, and the editor tidying it to '' on a click made
+ * that suggestion stale. No person can tell those values from empty, so
+ * neither may the classifier or the compare-and-swap.
+ */
+export function textOrEmpty(s: string): string {
+  const words = s.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').trim()
+  return words ? s : ''
+}
+
 function slot(item: Rec, field: string, locale: string, index?: number): string {
   const holder = index === undefined
     ? item[field]
@@ -94,7 +107,7 @@ function applyOne(data: Rec, p: Patch): boolean {
       const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
       if (!list || idx < 0) return false
       const item = list[idx]
-      if (slot(item, p.field, p.locale, p.index) !== p.before) return false
+      if (textOrEmpty(slot(item, p.field, p.locale, p.index)) !== textOrEmpty(p.before)) return false
       // Writing '' (a revert of a fill) removes the slot rather than leaving an
       // empty key behind, so a revert restores the exact shape it found.
       const put = (ls: Rec | undefined): Rec => {

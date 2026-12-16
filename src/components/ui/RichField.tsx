@@ -64,8 +64,11 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
   const commit = (locale: string, html: string) => {
     // A blur, or the sanitiser re-reading the editor, reports text that has
     // not changed. That is not an edit: it must not write (a spurious undo
-    // step and save) or mark the other column out of date.
-    if (sanitizeRich(html) === (value[locale] ?? '')) return
+    // step and save) or mark the other column out of date. The stored side is
+    // canonicalised too: a value saved in an older shape (`<p></p>` in an
+    // "empty" field) reads the same on screen, and rewriting it on a click
+    // made a pending agent suggestion for that field stale.
+    if (sanitizeRich(html) === sanitizeRich(value[locale] ?? '')) return
     set(locale, html)
     // Editing a column clears its own draft/error annotation.
     clearAnnotations(locale)

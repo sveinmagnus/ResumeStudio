@@ -42,6 +42,14 @@ pins the exact tool list: adding a tool is a deliberate test change.
   non-empty text requires the `rev` the agent read. Stored patches carry their
   before-value, and applying (server, apply tier) or accepting (browser) skips —
   never forces — a patch whose before-value is gone. Revert works the same way.
+- **A blank slot is an empty slot** (`agentPatches.textOrEmpty`). Whitespace or
+  markup with no words (`<p></p>`, `&nbsp;`) is read as `''` by the op
+  resolver (so filling it is an *add*, needing no `rev`) AND by the set_text
+  compare-and-swap (so a suggestion survives the editor tidying that slot).
+  `RichField` also compares canonical against canonical before writing, so a
+  click into such a field changes nothing. Read literally, filling an "empty"
+  field waited for review as a replacement, and a click into it made the
+  suggestion stale.
 - **Plain text in, never markup.** `digest.storedText` escapes agent text and
   builds the canonical `<p>`/`<ul>` shape for rich fields; plain fields stay one
   line. The server never parses agent HTML, so it needs no DOM sanitiser.
