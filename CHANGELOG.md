@@ -8,6 +8,37 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Fixed
+
+- **Installing an update on Windows no longer looks like a crash.** When the
+  app is installed in a protected folder (`C:\Program Files`), the update needs
+  administrator rights. Windows asks for them only after the app has closed,
+  and because the request comes from a background process it often shows only
+  a flashing shield on the taskbar. The app vanished and nothing came back
+  until someone answered a prompt they could not see. The update banner and
+  Settings → Version now say beforehand that the prompt is coming and where to
+  find it. After the first approved update the folder is writable, and later
+  updates do not ask again.
+- **A failed update now leaves a trace.** The script that swaps the files
+  writes each step (start, the administrator decision and its answer, files it
+  could not copy, the relaunch) to `update-apply.log`, and the next start
+  copies it into `resume-studio.log`. An error nothing caught is written to the
+  log before the app exits, and a disk error while downloading an update fails
+  that update instead of ending the app.
+- **Bold now shows on line two of a summary.** A part moved below the fold
+  (for example a key competency's title, moved down beside its description)
+  kept its bold setting, but the preview, PDF, Word and Markdown drew it plain.
+  The same was true of a bold short description trailing line one.
+- **A summary's short description stays on line one when you put it there.**
+  The editor allowed the move, but the saved list was read back with the short
+  description on line two.
+- **Agent suggestions for an "empty" field are treated as additions again.** A
+  field that looked empty but held whitespace or empty formatting (often left
+  by an import) counted as having text. An agent's fill waited for review as a
+  replacement, and just clicking into the field rewrote it, which made the
+  pending suggestion stale when you accepted it. Blank now means empty
+  everywhere, and clicking into a field no longer saves anything.
+
 ## 1.3.0 — 2026-12-15
 
 ### Added
