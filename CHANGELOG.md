@@ -21,15 +21,19 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ### Fixed
 
-- **Installing an update on Windows no longer looks like a crash.** When the
-  app is installed in a protected folder (`C:\Program Files`), the update needs
-  administrator rights. Windows asks for them only after the app has closed,
-  and because the request comes from a background process it often shows only
-  a flashing shield on the taskbar. The app vanished and nothing came back
-  until someone answered a prompt they could not see. The update banner and
-  Settings → Version now say beforehand that the prompt is coming and where to
-  find it. After the first approved update the folder is writable, and later
-  updates do not ask again.
+- **"Install update" on Windows no longer closes the app for nothing.** In
+  1.2.14 to 1.3.0 the app started its updater in a way Windows PowerShell
+  silently refuses: the updater exited before running a single step, the app
+  had already shut down to make way for it, and nothing reopened it. The
+  updater is now started through `wscript.exe`, and the app shuts down only
+  after the updater has proved it is running. If it ever cannot start, the app
+  stays open and says so. Because the fix is in the version doing the
+  updating, an install still on 1.2.14 to 1.3.0 needs this release downloaded
+  from the release page once.
+- **The update tells you an administrator prompt is coming.** On an install in
+  a protected folder (`C:\Program Files`), the banner and Settings → Version
+  say beforehand that Windows will ask. After the first approved update the
+  folder is writable, and later updates do not ask again.
 - **A failed update now leaves a trace.** The script that swaps the files
   writes each step (start, the administrator decision and its answer, files it
   could not copy, the relaunch) to `update-apply.log`, and the next start

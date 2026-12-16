@@ -187,3 +187,38 @@ describe('downloadAsset — a disk error fails the download, never the app', () 
     await expect(downloadAsset(url, dest, undefined, f)).rejects.toThrow(/Could not save the download/)
   })
 })
+
+describe('the app stays up until the updater proves it is running', () => {
+  it('resolves as soon as the started marker appears', async () => {
+    const { waitForMarker } = await import('../../server/desktop/installer')
+    const dir = tmp()
+    const marker = path.join(dir, 'coordinator-started')
+    setTimeout(() => fs.writeFileSync(marker, '1'), 50)
+    await expect(waitForMarker(marker, 2_000, 10)).resolves.toBeUndefined()
+  })
+
+  it('gives up with a readable failure when the updater never starts, so the app does not shut down', async () => {
+    const { waitForMarker } = await import('../../server/desktop/installer')
+    const { UpdateFailure } = await import('../../server/update/verify')
+    const marker = path.join(tmp(), 'coordinator-started')
+    const p = waitForMarker(marker, 60, 10)
+    await expect(p).rejects.toBeInstanceOf(UpdateFailure)
+    await expect(p).rejects.toThrow(/could not start/)
+  })
+
+  it('has the POSIX script write the marker first too', () => {
+    const s = buildSwapScript({ installDir: '/opt/rs', stagedDir: '/d/updates/2/x', stagingVersionDir: '/d/updates/2', pid: 1, platform: 'linux' })
+    expect(s.contents.split('\n')[1]).toBe(": > '/d/updates/2/coordinator-started'")
+  })
+})
+
+describe('the install dir reaches the script without a trailing separator', () => {
+  // icacls received `C:\Program Files\ResumeStudio" /grant …` from a trailing
+  // backslash and failed, so the one-time grant never happened.
+  for (const given of ['C:\\Program Files\\ResumeStudio\\', 'C:\\Program Files\\ResumeStudio\\.', 'C:\\Program Files\\ResumeStudio']) {
+    it(`normalises ${JSON.stringify(given)}`, () => {
+      const s = buildSwapScript({ installDir: given, stagedDir: 'C:\\d\\u\\1\\x', stagingVersionDir: 'C:\\d\\u\\1', pid: 1, platform: 'win32' })
+      expect(s.contents).toContain("$dst = 'C:\\Program Files\\ResumeStudio'\r\n")
+    })
+  }
+})

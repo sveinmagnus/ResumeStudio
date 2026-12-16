@@ -4,13 +4,12 @@ import { api, type UpdateStatus, UnauthorizedError } from '../lib/sync/api'
 
 /**
  * The install folder is protected, so Windows asks for administrator rights
- * after the app has closed. That prompt comes from a background process and
- * Windows may show it only as a flashing taskbar shield, which, with the app
- * gone, looked like a crash.
+ * once the app has closed for the update. Saying so beforehand means the
+ * prompt is expected rather than a surprise from an app that just vanished.
  */
 export const ELEVATION_NOTE =
   'Windows will ask for administrator permission to update the program folder. '
-  + 'If no prompt appears, click the flashing shield on the taskbar. It is asked once; later updates will not ask.'
+  + 'It is asked once; later updates will not ask.'
 
 interface UpdateBannerProps {
   onUnauthorized: () => void

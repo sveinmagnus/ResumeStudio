@@ -20,13 +20,32 @@ const base = {
 describe('buildSwapScript (Windows)', () => {
   const s = buildSwapScript({ ...base, platform: 'win32' })
 
-  it('starts a HIDDEN coordinator, powershell invoked by name (no association)', () => {
+  it('starts a HIDDEN coordinator through wscript, never powershell straight from node', () => {
+    // Spawned detached from node, powershell.exe gets no console and exits at
+    // once without running the script: 1.2.14-1.3.0 shut the app down for an
+    // update that never began. wscript (a GUI program) starts it hidden with a
+    // console of its own. Both by name, never by file association (the
+    // "text editor" bug).
     expect(s.path.endsWith('apply-update.ps1')).toBe(true)
-    // By name, not by file association — that was the "text editor" bug.
-    expect(s.spawn.cmd).toBe('powershell.exe')
-    expect(s.spawn.args).toEqual(expect.arrayContaining(['-WindowStyle', 'Hidden', '-File']))
-    expect(s.spawn.args[s.spawn.args.length - 1]).toBe(s.path)
-    expect(s.spawn.args).not.toContain('start')
+    expect(s.spawn.cmd).toBe('wscript.exe')
+    const vbs = s.extra?.[0]
+    expect(vbs?.path.endsWith('apply-update.vbs')).toBe(true)
+    expect(s.spawn.args).toEqual([vbs!.path])
+    expect(vbs!.contents).toContain(`powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${s.path}""`)
+    // 0 = hidden window, False = do not wait: wscript exits, PowerShell runs on.
+    expect(vbs!.contents).toMatch(/, 0, False\r\n$/)
+  })
+
+  it('writes the started marker before anything else can fail', () => {
+    const marker = s.contents.indexOf("Set-Content -LiteralPath (Join-Path $stage 'coordinator-started') -Value $PID")
+    expect(marker).toBeGreaterThan(-1)
+    expect(marker).toBeLessThan(s.contents.indexOf("Write-Log ('coordinator: started"))
+    expect(marker).toBeLessThan(s.contents.indexOf('Get-Process -Name node'))
+  })
+
+  it('doubles a quote in the script path inside the VBScript string', () => {
+    const q = buildSwapScript({ ...base, stagingVersionDir: 'C:\\a"b', platform: 'win32' })
+    expect(q.extra![0].contents).toContain('C:\\a""b')
   })
 
   it('shows the person ONE window: the coordinator decides, then opens the worker elevated or not', () => {

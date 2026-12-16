@@ -439,14 +439,18 @@ install folder, so later updates never ask again. A folder you can already
 write to never prompts. Decline and the update installs what your own rights
 allow, naming the rest in the warning; installing outside `Program Files`
 (for example under `%LOCALAPPDATA%`) avoids the question entirely.
-**The prompt may not come to the front.** Windows asks after the app has
-closed, and because the request comes from a background process it often
-shows only a flashing shield on the taskbar. Until you answer it, the app is
-gone and nothing seems to happen. The update banner and Settings → Version say
-beforehand when the prompt is coming. If the app does not come back after an
-update, look for that shield. Each update's steps are recorded in
-`update-apply.log` in the data folder, and the next start copies them into
-`resume-studio.log` (lines marked `[updater]`).
+The update banner and Settings → Version say beforehand when that prompt is
+coming. The app shuts down for an update only once the updater has started:
+if it cannot start, the app stays open, says so, and nothing is changed.
+Each update's steps are recorded in `update-apply.log` in the data folder, and
+the next start copies them into `resume-studio.log` (lines marked
+`[updater]`).
+
+**If the app vanished on "Install update" in 1.2.14 to 1.3.0:** those
+versions started their updater in a way Windows PowerShell silently refuses,
+so the app closed and nothing replaced or reopened it. Start the app again and
+it is still on the version you had; download the next version from the release
+page once, after which updating works from the app again.
 On Windows the relaunch uses the **no-window launcher**
 (`ResumeStudio-Windows.vbs`, falling back to its legacy `Resume Studio
 (no window).vbs` name for older trees), so after an update the app runs

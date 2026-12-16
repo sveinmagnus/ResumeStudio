@@ -13,7 +13,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
 import { resolvePaths } from '../platform/config.js'
-import { downloadVerified, ChecksumError } from '../update/verify.js'
+import { downloadVerified, ChecksumError, UpdateFailure } from '../update/verify.js'
 import { assetNameFor, type UpdateInfo } from '../update/releases.js'
 import type { UpdateInstaller } from '../update/runtime.js'
 
@@ -34,9 +34,7 @@ export const SWAP_LOG_NAME = 'update-apply.log'
  * True when this account cannot create files in the install folder, so the
  * Windows swap will ask for administrator rights. Mirrors the script's own
  * probe (`Test-CanWrite`) on the folders every release writes into, so the UI
- * can say so BEFORE the app exits: the prompt comes from a background process,
- * which Windows shows only as a flashing shield on the taskbar — with the app
- * already gone, an update waiting on that prompt looked exactly like a crash.
+ * can say so BEFORE the app exits and the prompt comes as no surprise.
  */
 export function installNeedsElevation(installDir: string, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== 'win32') return false
@@ -70,13 +68,38 @@ export function createDesktopInstaller(o: DesktopInstallerOptions): UpdateInstal
       const stagingRoot = path.join(resolvePaths().dataDir, 'updates')
       const staged = await stageUpdate(target, stagingRoot, onProgress)
       o.log(`  update     : staged v${staged.version} — applying & restarting`)
-      applyStaged(staged, o)
+      await applyStaged(staged, o)
     },
   }
 }
 
-/** Write the swap script, spawn it detached, then ask the launcher to shut down. */
-function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): void {
+/** The file the swap script writes first thing, proving it is running. */
+export const STARTED_MARKER = 'coordinator-started'
+
+/** How long the app waits for that proof before giving up and staying up. */
+const START_TIMEOUT_MS = 15_000
+
+/**
+ * Resolve once `marker` exists, or reject after `timeoutMs`. The app must not
+ * shut down for an update until the swap script is demonstrably running:
+ * shutting down first is what turned a script that never started (1.2.14 to
+ * 1.3.0 on Windows, see buildSwapScript) into an app that vanished for good.
+ */
+export async function waitForMarker(marker: string, timeoutMs = START_TIMEOUT_MS, pollMs = 100): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!fs.existsSync(marker)) {
+    if (Date.now() > deadline) {
+      throw new UpdateFailure('The updater could not start, so Resume Studio kept running.')
+    }
+    await new Promise((r) => setTimeout(r, pollMs))
+  }
+}
+
+/**
+ * Write the swap script (and its launcher), start it detached, wait for it to
+ * prove it is running, then ask the launcher to shut down.
+ */
+async function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): Promise<void> {
   const script = buildSwapScript({
     installDir: o.installDir,
     stagedDir: s.dir,
@@ -85,9 +108,12 @@ function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): void {
     logPath: path.join(resolvePaths().dataDir, SWAP_LOG_NAME),
   })
   fs.writeFileSync(script.path, script.contents)
+  for (const f of script.extra ?? []) fs.writeFileSync(f.path, f.contents)
   if (process.platform !== 'win32') {
     try { fs.chmodSync(script.path, 0o755) } catch { /* best-effort */ }
   }
+  const marker = path.join(path.dirname(s.dir), STARTED_MARKER)
+  try { fs.rmSync(marker, { force: true }) } catch { /* not there */ }
   const child = spawn(script.spawn.cmd, script.spawn.args, {
     detached: true,
     stdio: 'ignore',
@@ -96,9 +122,11 @@ function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): void {
     // launcher knows a browser tab may already be waiting for it.
     env: { ...process.env, [RELAUNCH_ENV]: '1' },
   })
+  child.on('error', () => { /* a launcher that cannot run never writes the marker: reported below */ })
   child.unref()
-  // Give the detached process a beat to start watching our PID, then shut down.
-  setTimeout(() => o.requestShutdown(), 400)
+  await waitForMarker(marker)
+  o.log('  update     : updater is running — shutting down so it can replace the files')
+  o.requestShutdown()
 }
 
 // ── Extract (system tar; .tar.gz works cross-platform with bsdtar/GNU tar) ────
@@ -243,6 +271,8 @@ export interface SwapScriptInput {
 export interface SwapScript {
   path: string
   contents: string
+  /** Files the spawn needs beside the script (the Windows launcher). */
+  extra?: Array<{ path: string; contents: string }>
   spawn: { cmd: string; args: string[] }
 }
 
@@ -254,7 +284,15 @@ export interface SwapScript {
  */
 export function buildSwapScript(input: SwapScriptInput): SwapScript {
   const platform = input.platform ?? process.platform
-  const { installDir, stagedDir, stagingVersionDir, pid, logPath } = input
+  const { stagedDir, stagingVersionDir, pid, logPath } = input
+  // The shims hand over the install dir with a trailing separator (the .vbs's
+  // `root`) or as `<dir>\.` (the .cmd's `%~dp0.`). Passed to a native program,
+  // PowerShell quotes a path holding a space, and a trailing `\"` reads as an
+  // escaped quote: icacls got `…\ResumeStudio" /grant …`, failed, and the grant
+  // that should spare every later update the admin prompt never happened.
+  const installDir = platform === 'win32'
+    ? input.installDir.replace(/(?:[\\/]\.)?[\\/]+$|[\\/]\.$/, '') || input.installDir
+    : input.installDir
   const scriptDir = stagingVersionDir
 
   if (platform === 'win32') {
@@ -379,7 +417,10 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  Write-Host '  Copying files...'`,
       `  Copy-UpdateFiles @(Get-Content -LiteralPath $Worker -Encoding UTF8 | Where-Object { $_ })`,
       `  if ($Admin) {`,
-      `    if ($GrantSid) { & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null }`,
+      `    if ($GrantSid) {`,
+      `      & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null`,
+      `      Write-Log ('worker: folder grant ' + $(if ($LASTEXITCODE -eq 0) { 'applied; later updates will not ask' } else { 'FAILED (icacls exit ' + $LASTEXITCODE + ')' }))`,
+      `    }`,
       `    $script:failed += $script:needAdmin`,
       `  } elseif ($script:needAdmin.Count -gt 0) {`,
       // A folder that passed the probe and still refused: the one case that
@@ -411,6 +452,9 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // `Wait-Process -Id <pid> -Timeout 60` then sat a full minute on that
       // stranger. What the copy really needs is that nothing is still executing
       // the installed node.exe — so watch for exactly that, bounded at 30s.
+      // FIRST, before anything can fail: the app waits for this file before it
+      // shuts down, and stays up when it never appears.
+      `Set-Content -LiteralPath (Join-Path $stage '${STARTED_MARKER}') -Value $PID`,
       `Write-Log ('coordinator: started, installing into ' + $dst)`,
       `$nodeDst = Join-Path $dst 'node.exe'`,
       `for ($w = 0; $w -lt 60; $w++) {`,
@@ -454,16 +498,25 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue`,
       '',
     ].join('\r\n')
+    // The coordinator is started THROUGH wscript.exe, never as powershell.exe
+    // spawned straight from node. The app spawns its updater detached, which on
+    // Windows means a process with no console at all, and Windows PowerShell
+    // started that way exits at once, code 0, without running a line: from
+    // 1.2.14 to 1.3.0 the app shut down for an update that never began, and
+    // nothing relaunched it. wscript is a GUI program, so being detached costs it
+    // nothing, and `Run …, 0` gives PowerShell a console of its own, hidden.
+    // (1.2.13 got its console from `cmd /c start`, with a window.) The app also
+    // waits for the started marker before shutting down — see waitForMarker.
+    const launcherPath = path.join(scriptDir, 'apply-update.vbs')
+    const vbsQuoted = (p: string) => p.replace(/"/g, '""')
+    const launcher = `CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${vbsQuoted(scriptPath)}""", 0, False\r\n`
     return {
       path: scriptPath,
       contents,
-      // The coordinator starts with NO window at all; the worker it starts is
-      // the only window the person sees. powershell.exe is invoked by name, so
-      // there is no file-association detour.
-      spawn: {
-        cmd: 'powershell.exe',
-        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
-      },
+      extra: [{ path: launcherPath, contents: launcher }],
+      // wscript.exe and powershell.exe are invoked by name, so there is no
+      // file-association detour.
+      spawn: { cmd: 'wscript.exe', args: [launcherPath] },
     }
   }
 
@@ -475,6 +528,8 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
   const sh = (p: string) => `'${p.replace(/'/g, `'\\''`)}'` // single-quote-safe
   const contents = [
     '#!/bin/sh',
+    // First: the app waits for this before it shuts down (waitForMarker).
+    `: > ${sh(`${stagingVersionDir}/${STARTED_MARKER}`)}`,
     // Bounded, identity-checked wait. A bare `kill -0` loop had two failure
     // modes: a freed PID reused by a long-lived process made it wait forever,
     // and there was no cap at all. Stop when the PID is gone, no longer names a
