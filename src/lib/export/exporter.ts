@@ -33,7 +33,7 @@ import { resolve, type DateFormat } from '../core/locales'
 import {
   SECTION_CATALOG,
   type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
-  type SummaryView, type ItemLink,
+  type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
@@ -241,7 +241,7 @@ function topSpacer(beforeTwips: number): Paragraph {
 const SUMMARY_BULLET_IND = 220
 
 function summaryLine(
-  segments: SummarySegment[], trail: string, sep: string, ctx: ExportCtx,
+  segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, ctx: ExportCtx,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
   bullet: string | null = null,
 ): Paragraph {
@@ -273,11 +273,15 @@ function summaryLine(
   } else {
     pushSegs(segments)
   }
-  if (trail) {
+  if (trail.length) {
     const lead = children.length > (bullet ? 2 : 0) && !(cols && cols[cols.length - 1].length === 0)
-    children.push(new TextRun({
-      text: `${lead ? sep : ''}${trail}`, color: SUBTLE_HEX, size, font,
-    }))
+    // One run for a plain trail, as it always was; split only to draw a bold part.
+    if (!trail.some((r) => r.bold)) {
+      children.push(new TextRun({ text: `${lead ? sep : ''}${trail.map((r) => r.text).join('')}`, color: SUBTLE_HEX, size, font }))
+    } else {
+      if (lead) children.push(new TextRun({ text: sep, color: SUBTLE_HEX, size, font }))
+      for (const r of trail) children.push(new TextRun({ text: r.text, bold: r.bold || undefined, color: SUBTLE_HEX, size, font }))
+    }
   }
   return new Paragraph({
     spacing: { after: Math.max(30, ctx.tokens.itemGapTwips / 3) },
@@ -796,9 +800,20 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
         const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
-        out.push(summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx, { view: s, stopsEm }, bullet))
-        const below = (s.below ?? '').trim()
-        if (below) out.push(para(below, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
+        out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
+        const below = summaryRuns(s.below, s.belowSegs)
+        if (below.length === 1 && !below[0].bold) {
+          out.push(para(below[0].text, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
+        } else if (below.length) {
+          out.push(new Paragraph({
+            spacing: { after: 60 },
+            ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}),
+            children: below.map((r) => new TextRun({
+              text: r.text, bold: r.bold || undefined, color: SUBTLE_HEX,
+              size: ctx.tokens.bodyFontSizePt * 2, font: ctx.tokens.bodyFontDocx,
+            })),
+          }))
+        }
       }
       if (out.length) blocks.push(out)
       continue

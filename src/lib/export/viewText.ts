@@ -15,7 +15,7 @@ import type { ResumeStore, ResumeView, FullLayout } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewProfileTagLine } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink } from '../views/sectionCatalog'
+import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
 import { fullItemLayout, headingSep, lineSegments, blockOrderOf, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
@@ -240,8 +240,11 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         const sum = desc.summary?.(item, cctx)
         if (sum) {
           const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
-          body.push(summaryLine(segments, (sum.trail ?? '').trim(), headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
-          const below = (sum.below ?? '').trim()
+          const trail = summaryRuns(sum.trail, sum.trailSegs)
+            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
+          body.push(summaryLine(segments, trail, headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
+          const below = summaryRuns(sum.below, sum.belowSegs)
+            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
           if (below) body.push(`  ${below}`)
         }
         continue

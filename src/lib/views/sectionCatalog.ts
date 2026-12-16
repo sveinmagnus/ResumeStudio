@@ -192,12 +192,31 @@ export interface SummaryPart {
  * their parts in final order (the view's part list was applied), with `trail`
  * appended to the line and `below` as line two.
  */
+/** A run of text with its own weight. */
+export interface TextRun { text: string; bold: boolean }
+
+/** A summary's `trail` or `below` as runs: its bold runs, else the one plain run. */
+export function summaryRuns(text: string | undefined, segs: readonly TextRun[] | undefined): TextRun[] {
+  if (segs?.length) return [...segs]
+  const t = (text ?? '').trim()
+  return t ? [{ text: t, bold: false }] : []
+}
+
 export interface SummaryView {
   parts: SummaryPart[]
   sep: '—' | ':'
   ordered?: boolean
   trail?: string
   below?: string
+  /**
+   * `trail` and `below` as runs that each keep their part's bold, joiners
+   * included as plain runs, so their text joins to exactly the string. Present
+   * only when some part in them is bold, like `ItemView.titleSegs`, so a plain
+   * line stays one string for the adapters. A part moved below the fold kept
+   * its bold setting but lost the bold, because line two was only a string.
+   */
+  trailSegs?: TextRun[]
+  belowSegs?: TextRun[]
   /** The joiner after the title, and before `trail`. Absent → ' • '. */
   headSep?: string
   /**

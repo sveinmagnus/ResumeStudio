@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/types'
 import { SECTIONS, localizedSectionHeading } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink } from './sectionCatalog'
+import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
 import type { SummaryLayout } from '../../../shared/types'
 import {
   headingSep,
@@ -332,10 +332,15 @@ function renderSummaryInline(
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
+  const runsHtml = (runs: readonly TextRun[]) => runs
+    .map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)))
+    .join('')
   const trailHtml = (before: string) => (trail
-    ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${escapeHtml(trail)}</span>`
+    ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${runsHtml(summaryRuns(trail, s.trailSegs))}</span>`
     : '')
-  const belowHtml = below ? `<div class="ve-summary-short ve-summary-short-below">${escapeHtml(below)}</div>` : ''
+  const belowHtml = below
+    ? `<div class="ve-summary-short ve-summary-short-below">${runsHtml(summaryRuns(below, s.belowSegs))}</div>`
+    : ''
   const glyph = bullet ? `<span class="ve-bullet ve-bullet-line" aria-hidden="true">${escapeHtml(bullet)}</span>` : ''
   // Tab stops: one cell per column, laid into the section's grid (see
   // `.ve-tabstops`), so every item's columns start at the same place.

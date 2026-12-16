@@ -284,3 +284,79 @@ describe('links are real links in every format that can hold one', () => {
     expect(html).not.toContain('<img src=x')
   })
 })
+
+describe('export parity — bold survives the fold in a summary', () => {
+  /*
+   * A part moved below the fold of a summary line keeps its B setting, and every
+   * adapter has to draw it: line two used to be one joined string, so the
+   * preview, PDF, Word and Markdown all dropped the bold the editor still
+   * showed as on. Same for a short description trailing line one.
+   */
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  function summaryView(parts: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>): ResumeView {
+    return makeView({
+      sections: [{ key: 'projects', detail: 'summary' as const, sort_order: 0, style: { summary_parts: parts } }],
+    }) as ResumeView
+  }
+
+  type PdfRun = { text?: unknown; bold?: boolean }
+  function pdfBoldTexts(node: unknown, out: string[] = []): string[] {
+    if (Array.isArray(node)) { for (const n of node) pdfBoldTexts(n, out); return out }
+    if (node && typeof node === 'object') {
+      const r = node as PdfRun
+      if (r.bold && typeof r.text === 'string') out.push(r.text)
+      for (const v of Object.values(node as Record<string, unknown>)) pdfBoldTexts(v, out)
+    }
+    return out
+  }
+
+  async function docxXml(store: ResumeStore, view: ResumeView): Promise<string> {
+    lastBlob = null
+    await exportDocx(store, view, 'en')
+    return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+  }
+  const docxBold = (xml: string, text: string) =>
+    [...xml.matchAll(/<w:r>(.*?)<\/w:r>/g)].some((m) => m[1].includes('<w:b/>') && m[1].includes(`>${text}</w:t>`))
+
+  it('draws a bold part on line two in bold in every adapter, and a plain one plain', async () => {
+    const store = populatedStore()
+    const view = summaryView([
+      { key: 'name', show: true, head: true, bold: true },
+      { key: 'customer', show: true, bold: true },
+      { key: 'industries', show: false },
+      { key: 'short', show: false },
+    ])
+    expect(buildViewHtml(store, view, 'en')).toMatch(/ve-summary-short-below">[^<]*<strong>Acme<\/strong>/)
+    expect(buildViewMarkdown(store, view, 'en')).toContain('**Acme**')
+    // Plain text has no bold to draw: the words alone, unchanged.
+    expect(buildViewText(store, view, 'en')).toMatch(/^ {2}Acme$/m)
+    const dd = await buildPdfDocDefinition(store, view, 'en')
+    expect(pdfBoldTexts(dd.content)).toContain('Acme')
+    expect(docxBold(await docxXml(store, view), 'Acme')).toBe(true)
+
+    const plain = summaryView([{ key: 'name', show: true, head: true, bold: true }, { key: 'customer', show: true }])
+    expect(buildViewHtml(store, plain, 'en')).not.toContain('<strong>Acme</strong>')
+    expect(buildViewMarkdown(store, plain, 'en')).not.toContain('**Acme**')
+    expect(pdfBoldTexts((await buildPdfDocDefinition(store, plain, 'en')).content)).not.toContain('Acme')
+    expect(docxBold(await docxXml(store, plain), 'Acme')).toBe(false)
+  })
+
+  it('draws a bold short description trailing line one in bold', async () => {
+    const store = populatedStore()
+    store.projects[0].short_description = { en: 'Rebuilt settlement' }
+    const view = summaryView([
+      { key: 'name', show: true, head: true, bold: true },
+      { key: 'short', show: true, head: true, bold: true },
+    ])
+    expect(buildViewHtml(store, view, 'en')).toContain('<span class="ve-summary-short"><strong>Rebuilt settlement</strong></span>')
+    expect(buildViewMarkdown(store, view, 'en')).toContain('**Rebuilt settlement**')
+    expect(pdfBoldTexts((await buildPdfDocDefinition(store, view, 'en')).content)).toContain('Rebuilt settlement')
+    expect(docxBold(await docxXml(store, view), 'Rebuilt settlement')).toBe(true)
+  })
+})

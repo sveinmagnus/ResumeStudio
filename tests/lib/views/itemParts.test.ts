@@ -330,3 +330,52 @@ describe('the view-wide default, by role', () => {
     expect(v.meta).toEqual([])
   })
 })
+
+describe('bold beside and below the fold (summary)', () => {
+  const kc = { title: 'Architecture', short: 'Short one', description: '<p>x</p>' }
+
+  it('keeps a key competency title bold when it moves below the fold with the description', () => {
+    const s = buildSummary('key_competencies', kc, layout([
+      ['title', { bold: true }], ['short'], ['description', { show: false }],
+    ]), false)
+    expect(s.below).toBe('Short one · Architecture')
+    expect(s.belowSegs).toEqual([
+      { text: 'Short one', bold: false }, { text: ' · ', bold: false }, { text: 'Architecture', bold: true },
+    ])
+    // The runs say exactly what the string says.
+    expect(s.belowSegs!.map((r) => r.text).join('')).toBe(s.below)
+  })
+
+  it('leaves line two a plain string when nothing on it is bold', () => {
+    const s = buildSummary('key_competencies', kc, layout([['title', { head: true, bold: true }], ['short']]), false)
+    expect(s.below).toBe('Short one')
+    expect(s.belowSegs).toBeUndefined()
+  })
+
+  it('keeps a bold short description bold where it trails line one', () => {
+    const s = buildSummary('key_competencies', kc, layout([['title', { head: true }], ['short', { head: true, bold: true }]]), false)
+    expect(s.trail).toBe('Short one')
+    expect(s.trailSegs).toEqual([{ text: 'Short one', bold: true }])
+  })
+
+  it('carries the bold of every section, not only key competencies', () => {
+    for (const [key, sp] of Object.entries(SECTION_PARTS)) {
+      const inline = sp.parts.filter((p) => p.kind === 'inline' && p.summary !== false)
+      if (inline.length < 2) continue
+      const values = Object.fromEntries(inline.map((p) => [p.key, `v-${p.key}`]))
+      const [first, second] = inline
+      const s = buildSummary(key, values, layout([[first.key, { head: true }], [second.key, { bold: true }]]), false)
+      const run = s.belowSegs?.find((r) => r.text === `v-${second.key}`)
+      expect(run?.bold, key).toBe(true)
+    }
+  })
+
+  it('keeps a summary short description on line one when the stored list puts it there', () => {
+    const raw = [{ key: 'title', show: true, head: true }, { key: 'short', show: true, head: true }]
+    const summary = normalizeParts(raw, 'key_competencies', 'summary')!
+    expect(summary.find((p) => p.key === 'short')?.head).toBe(true)
+    // A full item's heading still takes no block.
+    const full = normalizeParts([{ key: 'title', show: true, head: true }, { key: 'description', show: true, head: true }], 'key_competencies', 'full')!
+    expect(full.find((p) => p.key === 'description')?.head).toBe(false)
+  })
+})

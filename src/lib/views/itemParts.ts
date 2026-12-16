@@ -27,7 +27,7 @@
  */
 
 import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../../shared/types'
-import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart } from './sectionCatalog'
+import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
 
@@ -330,7 +330,11 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
     if (typeof key !== 'string' || !byKey.has(key) || seen.has(key)) continue
     seen.add(key)
     const o = r as Record<string, unknown>
-    const head = o.head === true && !isBlock(byKey.get(key))
+    // A block never joins line one, except a summary's short description,
+    // which then trails it; the editor offers that move and the role list
+    // below keeps it, so dropping it here put the part back on line two.
+    const d = byKey.get(key)
+    const head = o.head === true && (!isBlock(d) || (mode === 'summary' && d?.kind === 'lead'))
     out.push({
       key,
       show: o.show !== false,
@@ -868,7 +872,6 @@ export function buildSummary(
   let below = ''
   const leadParts = (ps: Array<ResolvedPart>) =>
     ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead')
-  const lead = (ps: Array<ResolvedPart>) => leadParts(ps).map((p) => textOf(a.values[p.key])).filter(Boolean)
   // In the grid a shown short description is a column of its own, where the
   // plain line puts it: after line one's parts when it trails them, before
   // line two's when it heads them. Dropping it, as the grid once did, left
@@ -879,15 +882,33 @@ export function buildSummary(
       if (value) parts.push({ key: p.key, value, part: p.key, bold: p.bold })
     }
   }
+  // Line one's trailing short description and line two are strings for the
+  // adapters, plus runs that keep each part's bold when any part is bold.
+  const leadRuns = (ps: Array<ResolvedPart>): TextRun[] => leadParts(ps)
+    .map((p) => ({ text: textOf(a.values[p.key]), bold: p.bold }))
+    .filter((r) => r.text)
+  const joinRuns = (rs: TextRun[], joiner: string): { text: string; segs?: TextRun[] } => {
+    const text = rs.map((r) => r.text).join(joiner)
+    if (!rs.some((r) => r.bold)) return { text }
+    return { text, segs: rs.flatMap((r, i) => (i ? [{ text: joiner, bold: false }, r] : [r])) }
+  }
+  let trailSegs: TextRun[] | undefined
+  let belowSegs: TextRun[] | undefined
   if (tabulated) leadColumns(headParts)
-  else trail = lead(headParts).join(headSep)
+  else ({ text: trail, segs: trailSegs } = joinRuns(leadRuns(headParts), headSep))
 
   const belowInline = inlineRun(sp, belowParts, a.values, 'summary')
   if (tabulated) {
     leadColumns(belowParts)
     for (const x of belowInline) emit(x)
   } else {
-    below = [...lead(belowParts), ...belowInline.map((x) => x.text)].filter(Boolean).join(' · ')
+    const runs = [...leadRuns(belowParts), ...belowInline.map((x) => ({ text: x.text, bold: x.bold }))].filter((r) => r.text)
+    ;({ text: below, segs: belowSegs } = joinRuns(runs, ' · '))
   }
-  return { parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep, ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}) }
+  return {
+    parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep,
+    ...(trailSegs ? { trailSegs } : {}),
+    ...(belowSegs ? { belowSegs } : {}),
+    ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}),
+  }
 }

@@ -32,7 +32,7 @@ import { xs, fmtYears } from './exportStrings'
 import {
   SECTION_CATALOG,
   type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
-  type SummaryView, type ItemLink,
+  type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
@@ -109,6 +109,16 @@ function para(text: string, tokens: StyleTokens, opts: PStyle = {}): PdfNode {
   }
 }
 
+/** A summary's line two: `para` with each run keeping its own bold. */
+function runsPara(runs: readonly SummaryRun[], tokens: StyleTokens): PdfNode {
+  return {
+    text: runs.map((r) => ({ text: r.text, ...(r.bold ? { bold: true } : {}) })),
+    color: SUBTLE,
+    fontSize: tokens.bodyFontSizePt,
+    margin: [0, 0, 0, 3] as Margin,
+  }
+}
+
 /** Rich-text value → pdfmake paragraphs / bullet lines (mirrors richParagraphs). */
 function richToPdf(html: string, tokens: StyleTokens, opts: PStyle = {}): PdfNode[] {
   const blocks = parseRichBlocks(html)
@@ -180,15 +190,24 @@ function linkNode(l: ItemLink): PdfNode {
 }
 
 function summaryLine(
-  segments: SummarySegment[], trail: string, sep: string, tokens: StyleTokens,
+  segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, tokens: StyleTokens,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
 ): PdfNode {
   const runsOf = (segs: readonly SummarySegment[]): PdfNode[] => segs.flatMap((g): PdfNode[] => [
     ...(g.joiner ? [{ text: g.joiner }] : []),
     { text: g.text, ...(g.bold ? { bold: true } : {}), ...(g.anchor ? {} : { color: SUBTLE }) },
   ])
-  const withTrail = (runs: PdfNode[]): PdfNode[] =>
-    (trail ? [...runs, { text: `${runs.length ? sep : ''}${trail}`, color: SUBTLE }] : runs)
+  // One run for a plain trail, as it always was; split only to draw a bold part.
+  const withTrail = (runs: PdfNode[]): PdfNode[] => {
+    if (!trail.length) return runs
+    const lead = runs.length ? sep : ''
+    if (!trail.some((r) => r.bold)) return [...runs, { text: `${lead}${trail.map((r) => r.text).join('')}`, color: SUBTLE }]
+    return [
+      ...runs,
+      ...(lead ? [{ text: lead, color: SUBTLE }] : []),
+      ...trail.map((r) => ({ text: r.text, color: SUBTLE, ...(r.bold ? { bold: true } : {}) })),
+    ]
+  }
   const fs = tokens.smallFontSizePt
   // Tab stops: each column a fixed width up to the next stop, the last one
   // the rest of the line, so a column starts at the same x in every item.
@@ -491,9 +510,10 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
-        const line: PdfNode[] = [summaryLine(segments, (s.trail ?? '').trim(), headingSep(s), ctx.tokens, { view: s, stopsEm })]
-        const below = (s.below ?? '').trim()
-        if (below) line.push(para(below, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        const line: PdfNode[] = [summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
+        const below = summaryRuns(s.below, s.belowSegs)
+        if (below.some((r) => r.bold)) line.push(runsPara(below, ctx.tokens))
+        else if (below.length) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
         body.push(...bulletLine(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens))
       }
       if (body.length) blocks.push(body)
