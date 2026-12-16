@@ -8,6 +8,13 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.1 — 2026-12-16
+
+**On Windows, if you are on 1.2.14 to 1.3.0, download this version from the
+release page once** and unpack it over the app folder (your data is not
+touched). Those versions cannot install an update from inside the app; from
+1.3.1 on, Install update works again.
+
 ### Added
 
 - **AI agents (MCP) can read and propose every field.** Before, plain fields
