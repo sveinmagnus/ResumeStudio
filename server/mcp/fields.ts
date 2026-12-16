@@ -1,18 +1,36 @@
 /**
  * The server's view of what an agent may read and write, per section.
  *
- * The table itself is `shared/cvFields.ts` — the same one the in-app advisors
+ * The text table is `shared/cvFields.ts` — the same one the in-app advisors
  * use, so an agent and an advisor can never disagree about which fields a
- * section has or which are prose. What lives here is only what the agent
- * surface adds on top: the date fields `set_dates` may touch, and which
- * sections carry a `starred` flag.
+ * section has or which are prose. What lives here is what the agent surface
+ * adds on top: localized fields the advisors have no business rewriting (the
+ * anonymized customer, a link's text, the spoken languages), the date fields
+ * `set_dates` may touch, and which sections carry a `starred` flag. Plain,
+ * non-localized fields are in `scalars.ts`.
  */
 
 import { CV_FIELDS, type CvField } from '../../shared/cvFields.js'
 
 export type AgentField = CvField
 
-export const AGENT_FIELDS: Readonly<Record<string, readonly AgentField[]>> = CV_FIELDS
+/** Localized fields only the agent surface reads and writes. Never prose: always a person's call. */
+const AGENT_ONLY_FIELDS: Readonly<Record<string, readonly AgentField[]>> = {
+  projects: [
+    { key: 'customer_anonymized', label: 'Anonymized customer', prose: false },
+    { key: 'external_url_label', label: 'Link text', prose: false },
+  ],
+  spoken_languages: [
+    { key: 'name', label: 'Language', prose: false },
+    { key: 'level', label: 'Level', prose: false },
+  ],
+}
+
+export const AGENT_FIELDS: Readonly<Record<string, readonly AgentField[]>> = (() => {
+  const out: Record<string, readonly AgentField[]> = { ...CV_FIELDS }
+  for (const [section, extra] of Object.entries(AGENT_ONLY_FIELDS)) out[section] = [...(out[section] ?? []), ...extra]
+  return out
+})()
 
 export const AGENT_SECTIONS: readonly string[] = Object.keys(AGENT_FIELDS)
 
@@ -49,5 +67,5 @@ export function dateFieldsOf(section: string): readonly string[] {
 
 /** Sections whose items carry a `starred` flag. */
 export function hasStarred(section: string): boolean {
-  return isAgentSection(section) && section !== 'honor_awards'
+  return isAgentSection(section) && section !== 'honor_awards' && section !== 'spoken_languages'
 }

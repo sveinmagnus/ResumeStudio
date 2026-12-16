@@ -269,8 +269,10 @@ server/              ← Express API + SQLite persistence
 │                      at /mcp; agent tokens ONLY) · tools (the whole tool surface —
 │                      what is absent is the point) · ops (validate + resolve +
 │                      classify add/replace) · submit (tier table, budgets, apply) ·
-│                      fields (shared/cvFields + the date/starred rules) · itemSpecs
-│                      (shared/itemTemplates + the scalars an agent may set) ·
+│                      fields (shared/cvFields + agent-only localized fields + the
+│                      date/starred rules) · scalars (every plain field per section:
+│                      kinds, vocabularies, validation for set_field and add_item) ·
+│                      itemSpecs (shared/itemTemplates + the dates a new item takes) ·
 │                      viewScope / digest (narrow copies of applyView and the
 │                      bilingual digest — both render rich text through the DOM) · prompts ·
 │                      oauth (discovery, registration, consent, PKCE exchange)

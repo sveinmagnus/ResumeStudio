@@ -90,10 +90,33 @@ function previewOf(p: Patch): EntryPreview {
     case 'add_link': return { before: '', after: text(Object.values((p.link.name ?? {}) as Rec)[0]) }
     case 'set_starred': return { before: p.before ? 'Starred' : 'Not starred', after: p.after ? 'Starred' : 'Not starred' }
     case 'set_dates': return { before: dateLine(p.before), after: dateLine(p.after) }
+    case 'set_value': return { before: valueLine(p.before), after: valueLine(p.after) }
     case 'insert_view': return { before: '', after: String(p.view.name ?? '') }
     case 'update_view': return { before: Object.keys(p.before).join(', '), after: Object.keys(p.after).join(', ') }
     default: return { before: '', after: '' }
   }
+}
+
+/**
+ * A plain field's value as one readable line: a list by its entries' names or
+ * first text (a key point, a contact), an object (CEFR levels) as key: value.
+ */
+function valueLine(v: unknown): string {
+  if (v === null || v === undefined || v === '') return ''
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+  if (typeof v === 'string' || typeof v === 'number') return String(v)
+  if (Array.isArray(v)) {
+    return v
+      .map((e) => {
+        if (!e || typeof e !== 'object') return String(e)
+        const r = e as Rec
+        return typeof r.name === 'string' ? r.name : firstText(r)
+      })
+      .filter(Boolean)
+      .join(', ')
+  }
+  if (typeof v === 'object') return Object.entries(v as Rec).map(([k, x]) => `${k}: ${String(x)}`).join(', ')
+  return ''
 }
 
 function dateLine(d: Rec): string {

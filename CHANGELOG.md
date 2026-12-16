@@ -8,6 +8,17 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Added
+
+- **AI agents (MCP) can read and propose every field.** Before, plain fields
+  such as a publication's link and category could not be read at all, and
+  could be set only when an agent created the item. A new `set_field` change
+  covers all of them: links, types, categories, numbers, country, roles and
+  skills by id, a profile's competency list, co-authors, project contacts and
+  internal notes. Agents can also work with the anonymized customer, a link's
+  text, and the spoken languages (name, level, CEFR). Every change to one of
+  these fields waits in your inbox, even when the field was empty.
+
 ### Fixed
 
 - **Installing an update on Windows no longer looks like a crash.** When the

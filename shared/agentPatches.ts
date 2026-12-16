@@ -25,6 +25,7 @@ export type Patch =
   | { kind: 'remove_link'; section: string; itemId: string; field: string; link: Rec; registry?: { section: string; entry: Rec } }
   | { kind: 'set_starred'; section: string; itemId: string; before: boolean; after: boolean }
   | { kind: 'set_dates'; section: string; itemId: string; before: Rec; after: Rec }
+  | { kind: 'set_value'; section: string; itemId: string; field: string; before: unknown; after: unknown }
   | { kind: 'insert_view'; view: Rec }
   | { kind: 'remove_view'; viewId: string; before: Rec }
   | { kind: 'update_view'; viewId: string; before: Rec; after: Rec }
@@ -65,6 +66,18 @@ function arr(data: Rec, section: string): Rec[] | null {
 export function textOrEmpty(s: string): string {
   const words = s.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').trim()
   return words ? s : ''
+}
+
+/**
+ * A non-localized value as the compare-and-swap reads it: absent, null, '' and
+ * an empty list are all "nothing there". The editor writes '' where a template
+ * holds null (a cleared text box), and neither is a value anyone could see.
+ */
+export function valueOrNull(v: unknown): unknown {
+  if (v === undefined || v === null) return null
+  if (typeof v === 'string') return v.trim() ? v : null
+  if (Array.isArray(v) && v.length === 0) return null
+  return v
 }
 
 function slot(item: Rec, field: string, locale: string, index?: number): string {
@@ -229,6 +242,16 @@ function applyOne(data: Rec, p: Patch): boolean {
       data[p.section] = copy
       return true
     }
+    case 'set_value': {
+      const list = arr(data, p.section)
+      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
+      if (!list || idx < 0) return false
+      if (!sameValue(valueOrNull(list[idx][p.field]), valueOrNull(p.before))) return false
+      const copy = [...list]
+      copy[idx] = { ...list[idx], [p.field]: p.after }
+      data[p.section] = copy
+      return true
+    }
     case 'insert_view': {
       const views = arr(data, 'views') ?? []
       if (views.some((v) => v.id === p.view.id)) return false
@@ -289,6 +312,7 @@ export function invertPatch(p: Patch): Patch {
     case 'remove_link': return { ...p, kind: 'add_link' }
     case 'set_starred': return { ...p, before: p.after, after: p.before }
     case 'set_dates': return { ...p, before: p.after, after: p.before }
+    case 'set_value': return { ...p, before: p.after, after: p.before }
     case 'insert_view': return { kind: 'remove_view', viewId: String(p.view.id), before: p.view }
     case 'remove_view': return { kind: 'insert_view', view: p.before }
     case 'update_view': return { ...p, before: p.after, after: p.before }

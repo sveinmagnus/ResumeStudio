@@ -17,6 +17,14 @@
 import { describe, it, expect } from 'vitest'
 import { AGENT_FIELDS } from '../server/mcp/fields'
 import { ITEM_SPECS } from '../server/mcp/itemSpecs'
+import {
+  ITEM_CATEGORIES, POSITION_TYPES as SCALAR_POSITION_TYPES, EMPLOYMENT_TYPES as SCALAR_EMPLOYMENT_TYPES,
+  PUBLICATION_TYPES as SCALAR_PUBLICATION_TYPES, scalarFieldsOf,
+} from '../server/mcp/scalars'
+import { COURSE_CATEGORIES } from '../src/lib/editor/courseCategories'
+import { POSITION_TYPES } from '../src/lib/editor/positionTypes'
+import { EMPLOYMENT_TYPES } from '../src/lib/editor/employmentTypes'
+import { PUBLICATION_TYPES } from '../src/lib/editor/publicationTypes'
 import { VIEW_SECTION_KEYS } from '../server/mcp/ops'
 import * as serverPatches from '../shared/agentPatches'
 const clientPatches = serverPatches
@@ -32,16 +40,18 @@ import type { ResumeStore, ResumeView } from '../shared/types'
 type Rec = Record<string, unknown>
 
 describe('field map', () => {
-  it('is the shared table the advisors use, not a copy', () => {
-    expect(AGENT_FIELDS).toBe(CV_FIELDS)
+  it('starts from the shared table the advisors use: every advisor field, same flags, same order', () => {
+    for (const [section, fields] of Object.entries(CV_FIELDS)) {
+      expect(AGENT_FIELDS[section].slice(0, fields.length), section).toEqual(fields)
+    }
   })
 
-  it('names the same sections and fields, with the same prose/list flags, as cvFields', () => {
-    expect(Object.keys(AGENT_FIELDS).sort()).toEqual(Object.keys(CV_FIELDS).sort())
-    for (const [section, fields] of Object.entries(CV_FIELDS)) {
-      expect(AGENT_FIELDS[section].map((f) => [f.key, f.prose, !!f.list]), section)
-        .toEqual(fields.map((f) => [f.key, f.prose, !!f.list]))
+  it('adds only identity (never prose) fields on top, so nothing extra lands without a person', () => {
+    for (const [section, fields] of Object.entries(AGENT_FIELDS)) {
+      const extra = fields.slice((CV_FIELDS[section] ?? []).length)
+      for (const f of extra) expect(f.prose, `${section}.${f.key}`).toBe(false)
     }
+    expect(Object.keys(AGENT_FIELDS).filter((s) => !(s in CV_FIELDS))).toEqual(['spoken_languages'])
   })
 
   it('never marks an identity field as rich text', () => {
@@ -55,7 +65,8 @@ describe('item templates', () => {
   const ctx = { resumeId: 'R', defaultLocale: 'en', internSkill: () => 'S', internRole: () => 'RO' }
 
   it('match what bulk add builds, section by section (references deliberately absent)', () => {
-    const bulkKeys = BULK_SPECS.map((s) => s.key).filter((k) => k !== 'references').sort()
+    // Bulk add has no languages (a section of a handful, typed in place); agents may add one.
+    const bulkKeys = [...BULK_SPECS.map((s) => s.key).filter((k) => k !== 'references'), 'spoken_languages'].sort()
     expect(Object.keys(ITEM_SPECS).sort()).toEqual(bulkKeys)
     for (const spec of BULK_SPECS) {
       if (spec.key === 'references') continue
@@ -221,5 +232,40 @@ describe('view-scoped reads match what the view exports', () => {
 
   it('an unknown view grants nothing', () => {
     expect(scopeToView(viewStore() as unknown as Rec, 'nope')).toBeNull()
+  })
+})
+
+describe('plain-field vocabularies (server/mcp/scalars.ts ↔ the editor)', () => {
+  it('offers exactly the editor\'s categories, position types, employment and publication types', () => {
+    expect([...ITEM_CATEGORIES].sort()).toEqual(COURSE_CATEGORIES.map((c) => c.value).sort())
+    expect([...SCALAR_POSITION_TYPES].sort()).toEqual(POSITION_TYPES.map((t) => t.value).sort())
+    expect([...SCALAR_EMPLOYMENT_TYPES].sort()).toEqual(EMPLOYMENT_TYPES.map((t) => t.value).sort())
+    expect([...SCALAR_PUBLICATION_TYPES].sort()).toEqual(PUBLICATION_TYPES.map((t) => t.value).sort())
+  })
+
+  it('offers every field of every template, except the ones listed with their reason', () => {
+    // A field in the data model but in no table is a field an agent cannot see or
+    // write: the gap this table closed. Each leftover is listed with its reason.
+    const NOT_OFFERED: Record<string, string[]> = {
+      '*': ['sort_order', 'starred', 'disabled'],
+      // Links, through the link op and get_items' skills/roles/industries.
+      projects: ['industries', 'roles', 'skills'],
+      // Retired fields nothing reads: a work item's old second description, the
+      // profile label and key points (moved to Key competencies), and the
+      // single presentation date that shape v13 turned into start/end.
+      presentations: ['date'],
+      work_experiences: ['description'],
+      key_qualifications: ['label', 'key_points'],
+    }
+    for (const [section, spec] of Object.entries(ITEM_SPECS)) {
+      const offered = new Set([
+        ...AGENT_FIELDS[section].map((f) => f.key),
+        ...scalarFieldsOf(section).map((f) => f.key),
+        ...spec.dates,
+        ...NOT_OFFERED['*'],
+        ...(NOT_OFFERED[section] ?? []),
+      ])
+      for (const key of Object.keys(spec.template)) expect(offered.has(key), `${section}.${key} is not offered to agents`).toBe(true)
+    }
   })
 })

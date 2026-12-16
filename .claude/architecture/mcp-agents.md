@@ -17,7 +17,22 @@ resolves every op against the resume as it stands and classes it:
   link or a view, or edits something the same token added that nobody has
   reviewed yet;
 - **replace** — overwrites non-empty text, touches an identity field (even an
-  empty one) or a date, stars/unstars, removes, edits an existing view.
+  empty one), a plain field (even an empty one) or a date, stars/unstars,
+  removes, edits an existing view.
+
+**Every field of every section is offered**, through one of four doors:
+localized text through `set_text` (`fields.ts`: the advisors' `cvFields` plus
+identity-only extras such as the anonymized customer and spoken languages),
+dates through `set_dates`, stars through `set_starred`, and every plain field
+(links, types, categories, numbers, country, id lists, co-authors, CEFR,
+project contacts, internal notes) through `set_field` (`scalars.ts`), which
+`get_items` returns under `values` with a rev each. A plain field is a FACT in
+an export, so filling even an empty one waits for a person. The few fields
+left out are retired ones nothing reads; `tests/mcpMirrors.test.ts` fails when
+a template field is offered nowhere, and pins the server's copies of the
+editor's vocabularies. Project contacts are offered (the owner's choice);
+the References section and a view-scoped read still expose no one's contact
+details.
 
 The token's tier decides what each class may do (`mcp/submit.ts`): `read`
 nothing; `propose` (the DEFAULT) queues everything in the person's inbox;

@@ -15,6 +15,7 @@
 
 import { createHash } from 'node:crypto'
 import { agentFieldsOf, dateFieldsOf, type AgentField } from './fields.js'
+import { MAX_LINE, scalarFieldsOf } from './scalars.js'
 
 type Rec = Record<string, unknown>
 
@@ -50,8 +51,7 @@ function escapeHtml(s: string): string {
 
 /** Longest stored value an agent may write into one slot. */
 export const MAX_TEXT = 8000
-/** Longest single-line value (identity fields, short descriptions, highlights). */
-export const MAX_LINE = 600
+export { MAX_LINE }
 
 /** The text an agent supplies: a string, or explicit paragraphs / bullets. */
 export type AgentText = string | { paragraphs: string[] } | { bullets: string[] }
@@ -183,6 +183,18 @@ export function itemView(
     fields[f.key] = fieldView(f, item[f.key], locales)
   }
   out.fields = fields
+  // Plain fields: the stored value as it is, and the rev set_field echoes to
+  // replace one. Every field the section has, unset ones as null, so an agent
+  // can tell "not set" from "not offered".
+  const values: Rec = {}
+  for (const f of scalarFieldsOf(section)) {
+    if (opts.fields && !opts.fields.includes(f.key)) continue
+    // A view-scoped read has the notes removed from the data: absent, not null.
+    if (f.key === 'internal_notes' && !(f.key in item)) continue
+    const v = item[f.key] ?? null
+    values[f.key] = { value: v, rev: rev(v) }
+  }
+  if (Object.keys(values).length) out.values = values
   if (section === 'projects') {
     out.skills = linkNames(item.skills, opts.primary)
     out.roles = linkNames(item.roles, opts.primary)
@@ -201,6 +213,13 @@ export function itemMatches(section: string, item: Rec, query: string): string[]
       ? (Array.isArray(raw) ? raw.flatMap((e) => Object.values(localized(e))) : [])
       : Object.values(localized(raw)).map((s) => slotText(f, s))
     if (values.some((v) => v.toLowerCase().includes(q))) hits.push(f.key)
+  }
+  for (const f of scalarFieldsOf(section)) {
+    const v = item[f.key]
+    const texts = typeof v === 'string'
+      ? [v]
+      : f.kind === 'strings' && Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+    if (texts.some((t) => t.toLowerCase().includes(q))) hits.push(f.key)
   }
   if (section === 'projects') {
     for (const k of ['skills', 'roles', 'industries']) {

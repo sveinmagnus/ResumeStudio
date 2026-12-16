@@ -20,8 +20,9 @@
 import { randomUUID } from 'node:crypto'
 import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
 import { itemSpecOf } from './itemSpecs.js'
-import { rev, storedText, itemLabel, MAX_LINE } from './digest.js'
-import { sameValue, textOrEmpty, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
+import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
+import { rev, storedText, itemLabel } from './digest.js'
+import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
 
@@ -119,16 +120,6 @@ export function parseYearMonth(v: unknown): { year: number; month: number | null
   return { year, month }
 }
 
-function safeUrl(v: unknown): string | null | undefined {
-  if (v === null || v === '') return null
-  if (typeof v !== 'string' || v.length > 2000) return undefined
-  try {
-    const u = new URL(v.trim())
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /** A localized value from `string | {locale: text}`, every slot stored via `storedText`. */
 function localizedInput(
@@ -225,6 +216,9 @@ function setText(ctx: OpContext, op: Rec): OpResult {
   if (!isAgentSection(section)) return { ok: false, error: `unknown section ${JSON.stringify(op.section)}` }
   const field = agentFieldOf(section, op.field)
   if (!field) {
+    if (scalarFieldOf(section, op.field)) {
+      return { ok: false, error: `${String(op.field)} is not a text field: use set_field {section, item_id, field, value}` }
+    }
     return { ok: false, error: `unknown field ${JSON.stringify(op.field)} for ${section}; fields: ${agentFieldsOf(section).map((f) => f.key).join(', ')}` }
   }
   const item = findItem(ctx.data, section, op.item_id)
@@ -314,7 +308,8 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   const item: Rec = { id: randomUUID(), resume_id: resumeId, ...structuredClone(spec.template) }
   const allowed = new Set<string>([
     ...agentFieldsOf(section).map((f) => f.key),
-    ...spec.scalars.map((s) => s.key),
+    ...spec.dates,
+    ...scalarFieldsOf(section).map((s) => s.key),
     ...(section === 'projects' ? ['skills', 'roles', 'industries'] : []),
   ])
   for (const k of Object.keys(fields)) {
@@ -340,30 +335,18 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
     item[f.key] = r.value
   }
 
-  for (const s of spec.scalars) {
-    if (!(s.key in fields)) continue
-    const v = fields[s.key]
-    if (s.kind === 'date') {
-      const d = parseYearMonth(v)
-      if (d === undefined) return { ok: false, error: `${s.key}: use "YYYY-MM", "YYYY" or null` }
-      item[s.key] = d
-    } else if (s.kind === 'url') {
-      const u = safeUrl(v)
-      if (u === undefined) return { ok: false, error: `${s.key}: must be an http(s) URL or null` }
-      item[s.key] = u
-    } else if (s.kind === 'enum') {
-      if (v !== null && !(typeof v === 'string' && s.values?.includes(v))) {
-        return { ok: false, error: `${s.key}: one of ${s.values?.join(', ')} or null` }
-      }
-      item[s.key] = v
-    } else if (s.kind === 'bool') {
-      if (typeof v !== 'boolean') return { ok: false, error: `${s.key}: true or false` }
-      item[s.key] = v
-    } else {
-      if (v !== null && typeof v !== 'string') return { ok: false, error: `${s.key}: text or null` }
-      const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE) : null
-      item[s.key] = t || (s.key === 'recommender_name' ? '' : null)
-    }
+  for (const key of spec.dates) {
+    if (!(key in fields)) continue
+    const d = parseYearMonth(fields[key])
+    if (d === undefined) return { ok: false, error: `${key}: use "YYYY-MM", "YYYY" or null` }
+    item[key] = d
+  }
+  const sctx = scalarCtx(ctx, item)
+  for (const f of scalarFieldsOf(section)) {
+    if (!(f.key in fields)) continue
+    const r = parseScalar(f, fields[f.key], sctx)
+    if ('error' in r) return { ok: false, error: r.error }
+    item[f.key] = r.value
   }
 
   const label = itemLabel(section, item, ctx.primary)
@@ -664,8 +647,65 @@ function updateView(ctx: OpContext, op: Rec): OpResult {
   }
 }
 
+/** What the plain-field parser needs from an op's context. */
+function scalarCtx(ctx: OpContext, current?: unknown): ScalarCtx {
+  return {
+    data: ctx.data,
+    current,
+    localize: (key, input) => localizedInput(ctx, { key, prose: false }, input),
+  }
+}
+
+/**
+ * Set one plain (non-localized) field of an existing item: a URL, a category,
+ * a type, a number, a country, an id list, a project's contacts. ALWAYS a
+ * person's call, filled or not (see scalars.ts) — unless the item is this
+ * token's own unreviewed addition. Replacing a value that is there requires
+ * the field's rev from get_items, as replacing text does.
+ */
+function setField(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  if (!isAgentSection(section)) return { ok: false, error: `unknown section ${JSON.stringify(op.section)}` }
+  const field = scalarFieldOf(section, op.field)
+  if (!field) {
+    const keys = scalarFieldsOf(section).map((f) => f.key)
+    const hint = agentFieldOf(section, op.field)
+      ? 'that is a text field: use set_text'
+      : dateFieldsOf(section).includes(str(op.field)) ? 'that is a date: use set_dates' : `fields: ${keys.join(', ') || '(none)'}`
+    return { ok: false, error: `set_field: ${section} has no plain field ${JSON.stringify(op.field)}; ${hint}` }
+  }
+  if (!('value' in op)) return { ok: false, error: 'set_field needs "value" (null clears the field)' }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+
+  const r = parseScalar(field, op.value, scalarCtx(ctx, item))
+  if ('error' in r) return { ok: false, error: r.error }
+  const current = item[field.key] ?? null
+  if (sameValue(valueOrNull(r.value), valueOrNull(current))) return { ok: false, error: 'the value is unchanged' }
+  if (valueOrNull(current) !== null && op.expect_rev !== rev(current)) {
+    return {
+      ok: false,
+      error: op.expect_rev === undefined
+        ? 'this field already has a value; send expect_rev (from get_items "values") to propose replacing it'
+        : 'stale: the value changed since you read it (expect_rev does not match); read it again',
+    }
+  }
+  const own = ctx.ownUnreviewed.has(String(item.id))
+  return {
+    ok: true,
+    resolved: {
+      op: 'set_field',
+      label: `${valueOrNull(r.value) === null ? 'Clear' : valueOrNull(current) === null ? 'Set' : 'Change'} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls: own ? 'add' : 'replace',
+      patches: [{ kind: 'set_value', section, itemId: String(item.id), field: field.key, before: current, after: r.value }],
+    },
+  }
+}
+
 const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   set_text: setText,
+  set_field: setField,
   add_highlight: addHighlight,
   add_item: addItem,
   link,

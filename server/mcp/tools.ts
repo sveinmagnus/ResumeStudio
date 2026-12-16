@@ -16,6 +16,7 @@ import type { Viewer } from '../auth/accounts.js'
 import type { ResumeDb, ResumeMeta } from '../persistence/db.js'
 import { canWrite } from '../auth/access.js'
 import { AGENT_SECTIONS, agentFieldsOf, isAgentSection } from './fields.js'
+import { scalarFieldsOf, type ScalarField, type ScalarKind } from './scalars.js'
 import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'
 import { submitChanges, localesOf } from './submit.js'
@@ -83,14 +84,40 @@ const always = () => true
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 
+/** How to write each kind of plain field, for the op docs. */
+const KIND_DOC: Record<ScalarKind, (f: ScalarField) => string> = {
+  line: () => 'text',
+  notes: () => 'text, may span lines',
+  url: () => 'http(s) URL',
+  enum: (f) => (f.values ?? []).join('|'),
+  bool: () => 'true|false',
+  int: (f) => `whole number ${f.min ?? 0}-${f.max}`,
+  country: () => 'ISO code "NO", or "MULTI"',
+  ref: (f) => `${f.target} id`,
+  ids: (f) => `[${f.target} ids] (from ${f.target === 'key_competencies' ? 'get_outline' : 'get_registry'})`,
+  strings: () => '[names]',
+  cefr: () => '{listening|reading|spoken_interaction|spoken_production|writing: A1-C2}',
+  contacts: () => '[{name, role?, phone?, email?, primary?}] (the whole list)',
+}
+
+const PLAIN_FIELDS_DOC = AGENT_SECTIONS
+  .filter((s) => scalarFieldsOf(s).length)
+  .map((s) => `      ${s}: ${scalarFieldsOf(s).map((f) => `${f.key} (${KIND_DOC[f.kind](f)})`).join('; ')}`)
+  .join('\n')
+
 const OPS_DOC = `Each op is an object with "op" and its fields. Every op may carry "why": one line a person reads in the inbox.
 
 - set_text {section, item_id, field, locale, text, expect_rev?, index?}
     text: a string (newlines split paragraphs), {"paragraphs": [...]} or {"bullets": [...]} (bullets only for description-type fields). PLAIN TEXT ONLY — never HTML or Markdown.
     Filling an EMPTY slot needs no expect_rev. Replacing existing text REQUIRES expect_rev: the slot's rev from get_items.
     For project highlights pass "index" to change entry #index.
+- set_field {section, item_id, field, value, expect_rev?}
+    Plain (non-text) fields: links, types, categories, numbers, country, id lists, co-authors, CEFR levels, project contacts. value null clears it.
+    ALWAYS reviewed by the user, even when the field is empty. Replacing a value that is set REQUIRES expect_rev: the field's rev under "values" in get_items.
+    Fields per section:
+${PLAIN_FIELDS_DOC}
 - add_highlight {item_id, text}            text: string (primary locale) or {"<locale>": text}. Projects only.
-- add_item {section, fields}               fields: {<field>: text or {"<locale>": text}, dates "YYYY-MM"/"YYYY"/null, ...}. Projects also take skills/roles/industries: [names]. Names reuse existing registry entries.
+- add_item {section, fields}               fields: {<text field>: text or {"<locale>": text}, <date>: "YYYY-MM"/"YYYY"/null, <plain field>: value as for set_field}. Projects also take skills/roles/industries: [names]. Names reuse existing registry entries.
 - link {item_id, kind: skill|role|industry, name}   Adds a skill/role/industry to a project.
 - set_starred {section, item_id, starred}
 - set_dates {section, item_id, dates: {start?, end?, ...}}
@@ -215,14 +242,14 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_items',
     title: 'Read items',
-    description: 'Items of one section with every language slot raw (an empty slot is really empty — no fallback) and a rev per slot. Echo a slot\'s rev as expect_rev to propose replacing its text.',
+    description: 'Items of one section with every language slot raw (an empty slot is really empty — no fallback) and a rev per slot, plus "values": every plain field (links, types, categories, numbers, country, id lists, contacts, notes) with its rev. Echo a slot\'s or value\'s rev as expect_rev to propose replacing it.',
     inputSchema: {
       type: 'object',
       properties: {
         resume_id: RESUME_ID,
         section: { type: 'string', enum: [...AGENT_SECTIONS] },
         ids: { type: 'array', items: { type: 'string' }, description: 'Only these items (default: all, up to 100).' },
-        fields: { type: 'array', items: { type: 'string' }, description: 'Only these text fields.' },
+        fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (text or plain).' },
         locales: { type: 'array', items: { type: 'string' }, description: 'Only these languages.' },
       },
       required: ['resume_id', 'section'],
@@ -384,7 +411,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'apply_changes',
     title: 'Apply changes',
-    description: `Apply ADDITIONS directly (filling empty text slots, new items, highlights, links, new views, edits to your own unreviewed additions) and queue everything else (replacing existing text, identity fields, dates, stars, removals, edits to existing views) for the user's review. The result says which ops were applied and which were queued. The user sees your applied additions flagged as unreviewed until they check them.\n\n${OPS_DOC}`,
+    description: `Apply ADDITIONS directly (filling empty text slots, new items, highlights, links, new views, edits to your own unreviewed additions) and queue everything else (replacing existing text, identity fields, plain fields, dates, stars, removals, edits to existing views) for the user's review. The result says which ops were applied and which were queued. The user sees your applied additions flagged as unreviewed until they check them.\n\n${OPS_DOC}`,
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, summary: { type: 'string' }, ops: OPS_SCHEMA },

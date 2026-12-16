@@ -105,6 +105,17 @@ describe('previews', () => {
     expect(isRemoval(removal)).toBe(true)
     expect(entryPreview(removal)).toEqual({ before: 'A Course', after: '' })
   })
+
+  it('shows a plain field as a readable value: text, yes/no, a list by name, levels by category', () => {
+    const value = (before: unknown, after: unknown) => entryPreview(entry({
+      cls: 'replace', patches: [{ kind: 'set_value', section: 'projects', itemId: 'p1', field: 'x', before, after }],
+    }))
+    expect(value(null, 'https://a.example/')).toEqual({ before: '', after: 'https://a.example/' })
+    expect(value(false, true)).toEqual({ before: 'No', after: 'Yes' })
+    expect(value(3, 5)).toEqual({ before: '3', after: '5' })
+    expect(value([], [{ id: 'c', name: 'Kari', role: {} }, { id: 'd', name: 'Ola' }])).toEqual({ before: '', after: 'Kari, Ola' })
+    expect(value({}, { reading: 'C2' })).toEqual({ before: '', after: 'reading: C2' })
+  })
 })
 
 describe('grouping waiting changes by item', () => {

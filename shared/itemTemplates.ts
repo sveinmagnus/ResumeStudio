@@ -11,7 +11,7 @@
 
 import type {
   Certification, Course, Education, HonorAward, KeyCompetency, KeyQualification,
-  Position, Presentation, Project, Publication, Recommendation, WorkExperience,
+  Position, Presentation, Project, Publication, Recommendation, SpokenLanguage, WorkExperience,
 } from './types'
 
 type Template<T> = Omit<T, 'id' | 'resume_id'>
@@ -70,6 +70,9 @@ const TEMPLATES = {
   key_competencies: {
     title: {}, description: {}, short_description: {}, ...base,
   } satisfies Template<KeyCompetency>,
+  spoken_languages: {
+    name: {}, level: {}, cefr: {}, sort_order: 0, disabled: false,
+  } satisfies Template<SpokenLanguage>,
 }
 
 export type TemplateSection = keyof typeof TEMPLATES
