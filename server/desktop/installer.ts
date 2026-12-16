@@ -22,6 +22,37 @@ type FetchLike = typeof fetch
 /** Set on the swap script's environment; read once by the relaunched launcher. */
 export const RELAUNCH_ENV = 'RESUME_UPDATE_RELAUNCH'
 
+/**
+ * Where the swap script writes what it did. It lives in the data folder, not
+ * in staging (which the script deletes), and the relaunched launcher copies it
+ * into the app log. Without it a failed swap left no trace at all: the app had
+ * already exited, and the script runs hidden with its errors silenced.
+ */
+export const SWAP_LOG_NAME = 'update-apply.log'
+
+/**
+ * True when this account cannot create files in the install folder, so the
+ * Windows swap will ask for administrator rights. Mirrors the script's own
+ * probe (`Test-CanWrite`) on the folders every release writes into, so the UI
+ * can say so BEFORE the app exits: the prompt comes from a background process,
+ * which Windows shows only as a flashing shield on the taskbar — with the app
+ * already gone, an update waiting on that prompt looked exactly like a crash.
+ */
+export function installNeedsElevation(installDir: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'win32') return false
+  for (const dir of [installDir, path.join(installDir, 'app'), path.join(installDir, 'app', 'dist')]) {
+    if (!fs.existsSync(dir)) continue
+    const probe = path.join(dir, `.rs-write-probe-${process.pid}-${Date.now()}`)
+    try {
+      fs.writeFileSync(probe, '')
+      fs.rmSync(probe, { force: true })
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
 export interface DesktopInstallerOptions {
   /** The portable build root (folder holding node[.exe] + app/ + shims). */
   installDir: string
@@ -34,6 +65,7 @@ export interface DesktopInstallerOptions {
 export function createDesktopInstaller(o: DesktopInstallerOptions): UpdateInstaller {
   return {
     assetName: assetNameFor(),
+    needsElevation: () => installNeedsElevation(o.installDir),
     async install(target, onProgress) {
       const stagingRoot = path.join(resolvePaths().dataDir, 'updates')
       const staged = await stageUpdate(target, stagingRoot, onProgress)
@@ -50,6 +82,7 @@ function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): void {
     stagedDir: s.dir,
     stagingVersionDir: path.dirname(s.dir),
     pid: process.pid,
+    logPath: path.join(resolvePaths().dataDir, SWAP_LOG_NAME),
   })
   fs.writeFileSync(script.path, script.contents)
   if (process.platform !== 'win32') {
@@ -202,6 +235,8 @@ export interface SwapScriptInput {
   /** The per-version staging dir to delete after a successful swap. */
   stagingVersionDir: string
   pid: number
+  /** Where the Windows script records each step; the next launch reads it. */
+  logPath?: string
   platform?: NodeJS.Platform
 }
 
@@ -219,7 +254,7 @@ export interface SwapScript {
  */
 export function buildSwapScript(input: SwapScriptInput): SwapScript {
   const platform = input.platform ?? process.platform
-  const { installDir, stagedDir, stagingVersionDir, pid } = input
+  const { installDir, stagedDir, stagingVersionDir, pid, logPath } = input
   const scriptDir = stagingVersionDir
 
   if (platform === 'win32') {
@@ -243,6 +278,13 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `$src = ${psLit(stagedDir)}`,
       `$dst = ${psLit(installDir)}`,
       `$stage = ${psLit(stagingVersionDir)}`,
+      `$logFile = ${psLit(logPath ?? '')}`,
+      // Best-effort: an elevated worker may run as another account that cannot
+      // write the person's data folder, and a log line must never stop an update.
+      `function Write-Log([string]$msg) {`,
+      `  if (-not $logFile) { return }`,
+      `  try { Add-Content -LiteralPath $logFile -Value ((Get-Date).ToUniversalTime().ToString('o') + ' ' + $msg) -Encoding UTF8 -ErrorAction Stop } catch { }`,
+      `}`,
       `$script:failed = @()`,
       `$script:needAdmin = @()`,
       // The one copy loop.
@@ -304,7 +346,9 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Worker', ('"' + $list + '"'))`,
       `  if ($admin) {`,
       `    $argv += @('-Admin', '-GrantSid', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)`,
-      `    try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList $argv; return $true } catch { return $false }`,
+      `    Write-Log 'coordinator: asking Windows for administrator rights'`,
+      `    try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList $argv; Write-Log 'coordinator: administrator window closed'; return $true }`,
+      `    catch { Write-Log ('coordinator: administrator rights not granted - ' + $_.Exception.Message); return $false }`,
       `  }`,
       `  if ($declined) { $argv += '-Declined' }`,
       `  Start-Process -FilePath 'powershell.exe' -Wait -ArgumentList $argv`,
@@ -348,11 +392,13 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // A file that never copied is a PARTIAL install — say so instead of
       // closing over it. The window stays up long enough to be read.
       `  if ($script:failed.Count -gt 0) {`,
+      `    Write-Log ('worker: ' + $script:failed.Count + ' file(s) not updated - ' + ($script:failed -join ', '))`,
       `    Write-Host ''`,
       `    Write-Host ('  WARNING: ' + $script:failed.Count + ' file(s) could not be updated:')`,
       `    $script:failed | ForEach-Object { Write-Host ('    ' + $_) }`,
       `    Start-Sleep -Seconds 8`,
       `  }`,
+      `  Write-Log ('worker: copy finished' + $(if ($Admin) { ' (administrator)' } else { '' }))`,
       `  Write-Host ''`,
       `  Write-Host '  Update installed. Restarting Resume Studio...'`,
       `  Start-Sleep -Milliseconds 800`,
@@ -365,6 +411,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // `Wait-Process -Id <pid> -Timeout 60` then sat a full minute on that
       // stranger. What the copy really needs is that nothing is still executing
       // the installed node.exe — so watch for exactly that, bounded at 30s.
+      `Write-Log ('coordinator: started, installing into ' + $dst)`,
       `$nodeDst = Join-Path $dst 'node.exe'`,
       `for ($w = 0; $w -lt 60; $w++) {`,
       `  $live = @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $nodeDst })`,
@@ -383,6 +430,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // first grant) never asks.
       `$dirs = @($rels | ForEach-Object { Split-Path -Parent (Join-Path $dst $_) } | Sort-Object -Unique)`,
       `$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })`,
+      `Write-Log ('coordinator: ' + $rels.Count + ' file(s) to copy, ' + $blocked.Count + ' folder(s) need administrator rights')`,
       `if ($blocked.Count -gt 0) {`,
       `  if (-not (Start-Worker $list $true $false)) { [void](Start-Worker $list $false $true) }`,
       `} else {`,
@@ -397,6 +445,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // (builds ≤1.2.1 shipped only that), then the .cmd as belt-and-braces.
       `$vbs = Join-Path $dst 'ResumeStudio-Windows.vbs'`,
       `if (-not (Test-Path -LiteralPath $vbs)) { $vbs = Join-Path $dst 'Resume Studio (no window).vbs' }`,
+      `Write-Log ('coordinator: relaunching through ' + $(if (Test-Path -LiteralPath $vbs) { $vbs } else { 'Resume Studio.cmd' }))`,
       `if (Test-Path -LiteralPath $vbs) {`,
       `  Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') -WorkingDirectory $dst`,
       `} else {`,

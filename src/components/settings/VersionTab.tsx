@@ -18,6 +18,7 @@
 import { Loader2, Check, AlertCircle, Download, RefreshCw, Undo2 } from 'lucide-react'
 import { confirmDialog } from '../ui/ConfirmDialog'
 import { useSettingsForm } from './context'
+import { ELEVATION_NOTE } from '../UpdateBanner'
 
 export function VersionTab() {
   const {
@@ -127,6 +128,9 @@ export function VersionTab() {
                 ? `Downloading… ${Math.round(upd.progress * 100)}%`
                 : 'Installing — the app will restart.'}
             </div>
+          )}
+          {upd.needsElevation && upd.downloadable && upd.state !== 'error' && (
+            <p className="sm-help">{ELEVATION_NOTE}</p>
           )}
           {upd.state === 'error' && upd.error && (
             <div className="sm-inline sm-warn"><AlertCircle size={13} /> {upd.error}</div>

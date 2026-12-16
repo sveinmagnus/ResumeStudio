@@ -2,6 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, Loader2, X, Sparkles, AlertCircle } from 'lucide-react'
 import { api, type UpdateStatus, UnauthorizedError } from '../lib/sync/api'
 
+/**
+ * The install folder is protected, so Windows asks for administrator rights
+ * after the app has closed. That prompt comes from a background process and
+ * Windows may show it only as a flashing taskbar shield, which, with the app
+ * gone, looked like a crash.
+ */
+export const ELEVATION_NOTE =
+  'Windows will ask for administrator permission to update the program folder. '
+  + 'If no prompt appears, click the flashing shield on the taskbar. It is asked once; later updates will not ask.'
+
 interface UpdateBannerProps {
   onUnauthorized: () => void
 }
@@ -84,6 +94,7 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
           <>
             <strong>Installing update…</strong> Resume Studio will restart in a moment,
             and this page reloads itself when it is back.
+            {status.needsElevation && <div className="ub-interim">{ELEVATION_NOTE}</div>}
           </>
         ) : (
           <>
@@ -94,6 +105,9 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
                 It has no build for this computer yet — download it from GitHub, or install
                 v{installVersion} now.
               </div>
+            )}
+            {status.downloadable && status.needsElevation && (
+              <div className="ub-interim">{ELEVATION_NOTE}</div>
             )}
           </>
         )}

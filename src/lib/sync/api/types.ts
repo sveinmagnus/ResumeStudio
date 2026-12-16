@@ -325,6 +325,8 @@ export interface UpdateStatus {
   autoInstall?: { enabled: boolean } | null
   /** The version "go back" restores, where offered; null otherwise. */
   rollbackVersion?: string | null
+  /** Installing will ask Windows for administrator rights (a protected install folder). */
+  needsElevation?: boolean
 }
 
 /**

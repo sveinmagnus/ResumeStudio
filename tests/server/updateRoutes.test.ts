@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import request from 'supertest'
 import type { Express } from 'express'
 import {
@@ -9,8 +12,14 @@ import { assetNameFor } from '../../server/update/releases'
 
 let app: Express
 const asset = assetNameFor()
+// Staging resolves from RESUME_DATA_DIR and CLEARS `<data>/updates` before it
+// downloads. Unset, the install test below wiped the developer's real
+// %APPDATA%\ResumeStudio\updates on every run.
+let dataDir: string
 
 beforeAll(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-update-routes-'))
+  process.env.RESUME_DATA_DIR = dataDir
   process.env.RESUME_DB_PATH = ':memory:'
   delete process.env.RESUME_API_TOKEN
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
@@ -19,7 +28,8 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
-  for (const k of ['RESUME_DB_PATH', 'RESUME_RATE_LIMIT_MAX']) delete process.env[k]
+  for (const k of ['RESUME_DB_PATH', 'RESUME_RATE_LIMIT_MAX', 'RESUME_DATA_DIR']) delete process.env[k]
+  fs.rmSync(dataDir, { recursive: true, force: true })
   __resetUpdateRuntimeForTests()
 })
 
@@ -140,8 +150,8 @@ describe('/api/update when the updater IS wired (desktop build)', () => {
   it('POST /install accepts (202) once a downloadable update is available', async () => {
     const url = `https://github.com/sveinmagnus/resumestudio/releases/download/v9.9.9/${asset}`
     // The check succeeds; the fire-and-forget install's own download then fails
-    // fast against the same stub — progress lands in /status, the response is
-    // already out, and nothing touches the filesystem.
+    // fast against the same stub — progress lands in /status and the response
+    // is already out. Staging still clears its folder, the scratch data dir.
     vi.stubGlobal('fetch', (async (input: unknown) => {
       const target = String(input)
       if (target.includes('/releases/latest') || target.includes('api.github.com')) {

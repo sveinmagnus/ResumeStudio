@@ -43,6 +43,12 @@ export interface UpdateInstaller {
    * reported generically (its text may hold a server path).
    */
   install: (target: UpdateInfo, onProgress: (fraction: number) => void) => Promise<void>
+  /**
+   * Whether installing will stop to ask the operating system for administrator
+   * rights, where a build can know. The UI says so up front, because that
+   * prompt can arrive after the app has already exited.
+   */
+  needsElevation?: () => boolean
   /** The owner's "install new versions automatically" choice, where offered. */
   autoInstall?: { get: () => boolean; set: (on: boolean) => void }
   /** Going back to the version that ran before this one, where offered. */
@@ -109,6 +115,8 @@ export interface UpdateStatusView {
   autoInstall: { enabled: boolean } | null
   /** The version "go back" restores, where this build offers that; else null. */
   rollbackVersion: string | null
+  /** True when installing will ask for administrator rights (desktop, protected folder). */
+  needsElevation: boolean
 }
 
 let cfg: UpdateRuntimeConfig | null = null
@@ -259,7 +267,23 @@ export function getUpdateStatus(): UpdateStatusView {
     unavailableReason: cfg ? null : unavailableReason,
     autoInstall: cfg?.installer.autoInstall ? { enabled: cfg.installer.autoInstall.get() } : null,
     rollbackVersion: cfg?.installer.rollback?.version() ?? null,
+    needsElevation: !!info?.updateAvailable && elevationExpected(),
   }
+}
+
+let elevation: { at: number; value: boolean } | null = null
+
+/** The installer's elevation probe, at most once a minute: the status is polled. */
+function elevationExpected(): boolean {
+  const probe = cfg?.installer.needsElevation
+  if (!probe) return false
+  const now = Date.now()
+  if (!elevation || now - elevation.at > 60_000) {
+    let value = false
+    try { value = probe() } catch { /* unknown reads as no prompt */ }
+    elevation = { at: now, value }
+  }
+  return elevation.value
 }
 
 const BUSY: UpdateState[] = ['checking', 'downloading', 'applying']
@@ -393,10 +417,18 @@ export async function runInstall(): Promise<void> {
   }
   progress = 0
   setState('downloading')
+  if (elevationExpected()) cfg.log('  update     : the install folder is protected — Windows will ask for administrator rights')
+  let shownPercent = -1
   try {
     await cfg.installer.install(target, (f) => {
       progress = f
-      // Keeps the download percentage live in the tray title.
+      // Keeps the download percentage live in the tray title — once per whole
+      // percent. Every network chunk is a progress call, and refreshing on each
+      // sent the tray helper three menu updates per chunk, tens of thousands
+      // over one download.
+      const percent = Math.floor(f * 100)
+      if (percent === shownPercent) return
+      shownPercent = percent
       trayRefresher?.(trayView())
     })
     setState('applying')
@@ -436,4 +468,5 @@ export function __resetUpdateRuntimeForTests(): void {
   autoOfferedVersion = null
   clientSeenAt = 0
   unavailableReason = null
+  elevation = null
 }

@@ -198,18 +198,28 @@ export async function downloadAsset(
   const total = Number(res.headers.get('content-length')) || 0
   fs.mkdirSync(path.dirname(destPath), { recursive: true })
   const out = fs.createWriteStream(destPath)
+  // A write stream with no 'error' listener turns a disk error (a full disk, a
+  // scanner holding the file) into an uncaught exception that ends the whole
+  // app mid-download. Held and rethrown, it fails the install instead. The
+  // close promise exists up front because a failed stream closes on its own,
+  // possibly before the loop ends, and a listener added later would wait forever.
+  let writeError: Error | null = null
+  out.on('error', (err) => { writeError = err })
+  const closed = new Promise<void>((resolve) => out.on('close', () => resolve()))
   let written = 0
   try {
     // undici's response body is async-iterable over Uint8Array chunks.
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      if (writeError) break
       out.write(Buffer.from(chunk))
       written += chunk.byteLength
       if (total > 0 && onProgress) onProgress(Math.min(1, written / total))
     }
   } finally {
     out.end()
-    await new Promise<void>((resolve) => out.on('close', () => resolve()))
+    await closed
   }
+  if (writeError) throw new Error(`Could not save the download (${(writeError as Error).message})`)
   if (total > 0 && written !== total) {
     throw new Error(`Incomplete download (${written}/${total} bytes)`)
   }

@@ -49,7 +49,7 @@ import {
   initUpdateRuntime, setTrayRefresher, runCheck, trayView,
   handleCheckClick, handleInstallClick, waitForClient,
 } from '../update/runtime.js'
-import { createDesktopInstaller, RELAUNCH_ENV } from './installer.js'
+import { createDesktopInstaller, RELAUNCH_ENV, SWAP_LOG_NAME } from './installer.js'
 
 // Loopback only — a personal CV store must never be reachable from the LAN.
 const HOST = '127.0.0.1'
@@ -124,6 +124,30 @@ async function main(): Promise<void> {
     console.log(line)
     try { logStream.write(line + '\n') } catch { /* ignore */ }
   }
+
+  // An error nothing caught used to end the app with its message on a console
+  // nobody sees (a GUI launch has none), so it left no trace in the log. Write
+  // it synchronously, since the stream will not get to flush.
+  const logNow = (msg: string): void => {
+    try { fs.appendFileSync(paths.logFile, `${new Date().toISOString()} ${msg}\n`) } catch { /* no log either */ }
+  }
+  process.on('uncaughtException', (err) => {
+    logNow(`FATAL: ${err.stack ?? err.message}`)
+    process.exit(1)
+  })
+  process.on('unhandledRejection', (reason) => {
+    logNow(`unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`)
+  })
+
+  // What the last update's swap script did, recorded while the app was down.
+  try {
+    const swapLog = path.join(paths.dataDir, SWAP_LOG_NAME)
+    if (fs.existsSync(swapLog)) {
+      const lines = fs.readFileSync(swapLog, 'utf8').split(/\r?\n/).filter(Boolean).slice(-50)
+      for (const line of lines) logStream.write(`${(line.charCodeAt(0) === 0xfeff ? line.slice(1) : line)}  [updater]\n`)
+      fs.rmSync(swapLog, { force: true })
+    }
+  } catch { /* non-fatal */ }
 
   // ── Wire the rest of the server at the resolved locations ────────────────
   // RESUME_DESKTOP turns on the in-app settings surface; RESUME_DATA_DIR has to
