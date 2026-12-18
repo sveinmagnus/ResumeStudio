@@ -111,5 +111,35 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   out.references = []
   out.views = [view]
   out.cover_letters = []
+
+  // The registries, narrowed to what the view's items use. A skill or industry
+  // can be named after a client, so a registry entry that only an excluded or
+  // anonymized project links to must not reach an agent bound to this view.
+  // The Skills Showcase and the skill matrix print from the skill registry
+  // itself, so while either is shown, every skill is something the view exports.
+  const used = (key: string, links: Array<[string, string]>, lists: Array<[string, string]>): Set<string> => {
+    const ids = new Set<string>()
+    for (const p of out.projects as Rec[]) {
+      for (const [field, idKey] of links) {
+        if (field !== key) continue
+        const ls = p[field]
+        if (Array.isArray(ls)) for (const l of ls) if (isRec(l) && l[idKey] != null) ids.add(String(l[idKey]))
+      }
+    }
+    for (const [section, field] of lists) {
+      for (const it of itemsOf(out, section)) {
+        const v = it[field]
+        if (Array.isArray(v)) for (const id of v) ids.add(String(id))
+      }
+    }
+    return ids
+  }
+  const narrow = (registry: string, ids: Set<string>) => {
+    out[registry] = itemsOf(data, registry).filter((e) => ids.has(String(e.id)))
+  }
+  const showcase = detailOf(view, 'technology_categories') !== 'off' || detailOf(view, 'skill_matrix') !== 'off'
+  if (!showcase) narrow('skills', used('skills', [['skills', 'skill_id']], [['courses', 'skill_ids'], ['certifications', 'skill_ids']]))
+  narrow('roles', used('roles', [['roles', 'role_id']], [['work_experiences', 'role_ids'], ['positions', 'role_ids']]))
+  narrow('industries', used('industries', [['industries', 'industry_id']], []))
   return out
 }
