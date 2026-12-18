@@ -340,6 +340,11 @@ export function Styles() {
         font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
         border-radius: var(--r-sm); background: var(--paper);
       }
+      .rv-item-search {
+        flex: 1 1 160px; min-width: 120px; font-size: 12px; padding: 4px 8px;
+        border: 1px solid var(--line); border-radius: var(--r-sm);
+        background: var(--paper); color: var(--ink);
+      }
 
       /* View-wide default item parts: two lists side by side, stacked when narrow. */
       /* Framed so the fold reads as a block of its own, not as a link beside

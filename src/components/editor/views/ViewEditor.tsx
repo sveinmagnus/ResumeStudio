@@ -17,6 +17,7 @@ import {
 import { activeVariant, overrideField, rebaseVariant, viewVariant } from '../../../lib/views/viewProfile'
 import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
+  promotedStarredOnly,
 } from '../../../lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE, normalizeFullLayout } from '../../../lib/views/viewStyle'
 import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
@@ -26,7 +27,7 @@ import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewH
 import { ItemSelectTools } from './ItemSelectTools'
 import { AnonCheckPanel } from './AnonCheckPanel'
 import { PageFitPanel } from './PageFitPanel'
-import { selectOnly, isSingleSelectSection } from '../../../lib/views/viewItemSelect'
+import { selectOnly, isSingleSelectSection, matchesItemQuery } from '../../../lib/views/viewItemSelect'
 import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../lib/views/viewTemplates'
 import { useViewPreview } from './useViewPreview'
 import { useViewExport, viewExportLocale } from './useViewExport'
@@ -344,6 +345,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // Which section rows are expanded (item list + style overrides shown). All
   // collapsed by default so the list reads as a sortable overview.
   const [openSections, setOpenSections] = useState<Set<string>>(() => new Set())
+  const [itemQuery, setItemQuery] = useState<Record<string, string>>({})
   const toggleSection = (key: string) => setOpenSections((prev) => {
     const next = new Set(prev)
     if (next.has(key)) next.delete(key)
@@ -771,12 +773,14 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                   primaryLocale,
                 )
                   .filter((it) => !it.disabled)
-                  .filter((it) => vs.key !== 'promoted_projects' || it.starred)
+                  .filter((it) => vs.key !== 'promoted_projects' || !promotedStarredOnly(view) || it.starred)
 
             const off = vs.detail === 'off'
             const hasStyle = !!vs.style && Object.keys(vs.style).length > 0
             const isOpen = openSections.has(vs.key)
             const chips = off ? [] : sectionConfigChips(vs)
+            const searchable = !ordering && !isSingleSelectSection(vs.key) && storeItems.length > 5
+            const query = searchable ? (itemQuery[vs.key] ?? '') : ''
 
             return (
               <SortableSecRow key={vs.key} id={vs.key} off={off}>
@@ -880,7 +884,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             bulk selection — both decide what the list holds. */}
                         <div className="rv-item-frame-head">
                           {!off && !isSingleSelectSection(vs.key) && (
-                            <ShowItemsSelect style={vs.style} onChange={(patch) => setSectionStyle(vs.key, patch)} />
+                            <ShowItemsSelect
+                              style={vs.style}
+                              onChange={(patch) => setSectionStyle(vs.key, patch)}
+                              defaultLabel={vs.key === 'promoted_projects' ? 'Default (starred)' : undefined}
+                            />
                           )}
                           <ItemSelectTools
                             sectionKey={vs.key}
@@ -891,6 +899,18 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             sectionLabel={def.label}
                             onChange={(excluded_item_ids) => onUpdate({ excluded_item_ids })}
                           />
+                          {/* Quick find hides rows only; it is off while dragging
+                              a view order, where every row must stay in place. */}
+                          {searchable && (
+                            <input
+                              type="search"
+                              className="rv-item-search"
+                              placeholder="Find…"
+                              aria-label={`Find ${def.label} items`}
+                              value={query}
+                              onChange={(e) => setItemQuery((q) => ({ ...q, [vs.key]: e.target.value }))}
+                            />
+                          )}
                         </div>
                         <div className="rv-item-list">
                           {(() => {
@@ -902,10 +922,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             const single = isSingleSelectSection(vs.key)
                             const includedIds = storeItems.filter((it) => !view.excluded_item_ids.includes(it.id)).map((it) => it.id)
                             const radioSelected = single ? (includedIds[0] ?? storeItems[0]?.id) : null
-                            const rows = storeItems.map((item) => {
+                            const rows = storeItems.flatMap((item) => {
                             const excluded = view.excluded_item_ids.includes(item.id)
                             const title = getItemTitle(vs.key, item, primaryLocale)
                             const subtitle = getItemSubtitle(vs.key, item, primaryLocale)
+                            if (searchable && !matchesItemQuery(query, [title, subtitle])) return []
                             const checked = single ? item.id === radioSelected : !excluded
                             const row = (
                               <label key={item.id} className={`rv-item-row ${checked ? '' : 'rv-item-hidden'}`}>
@@ -927,7 +948,9 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                               ? <ViewOrderRow key={item.id} id={item.id} label={title}>{row}</ViewOrderRow>
                               : row
                             })
-                            if (!ordering) return rows
+                            if (!ordering) {
+                              return rows.length ? rows : <div className="rv-item-empty">No items match “{query.trim()}”</div>
+                            }
                             const ids = storeItems.map((it) => it.id)
                             return (
                               <>

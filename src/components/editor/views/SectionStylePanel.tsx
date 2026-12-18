@@ -290,9 +290,11 @@ export function SectionStylePanel({
  * the list's checkboxes can include. Tri-state, since an explicit "All items"
  * is a real choice inside a starred-only view.
  */
-export function ShowItemsSelect({ style, onChange }: {
+export function ShowItemsSelect({ style, onChange, defaultLabel = 'View default' }: {
   style: SectionStyle | undefined
   onChange: (patch: SectionStyle) => void
+  /** What "no override" means for this section, when it is not the view's setting. */
+  defaultLabel?: string
 }) {
   const v = style?.starred_only
   return (
@@ -305,7 +307,7 @@ export function ShowItemsSelect({ style, onChange }: {
           starred_only: e.target.value === '' ? undefined : e.target.value === 'starred',
         })}
       >
-        <option value="">View default</option>
+        <option value="">{defaultLabel}</option>
         <option value="starred">Starred only</option>
         <option value="all">All items</option>
       </select>

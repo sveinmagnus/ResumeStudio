@@ -185,6 +185,7 @@ function sectionFacets(sectionKey: string, locale: string): FacetSpec[] {
         roleFacet((it) => (it.role_ids as string[] | undefined) ?? [], locale),
       ]
     case 'projects':
+    case 'promoted_projects':
       return [roleFacet(
         (it) => ((it.roles as Array<{ role_id?: string }> | undefined) ?? [])
           .map((r) => r.role_id).filter((id): id is string => !!id),
@@ -220,6 +221,19 @@ const TYPE_FILTER_SEP = '\u001F'
 /** Build the opaque key the editor type filter stores for a facet+value pair. */
 export function typeFilterKey(facet: string, value: string): string {
   return `${facet}${TYPE_FILTER_SEP}${value}`
+}
+
+/**
+ * The view editor's quick find over a section's item list: every
+ * whitespace-separated term of `query` must appear, case-insensitively, in one
+ * of `texts` (the row's title and subtitle). An empty query matches all. It
+ * hides rows only — never what the view includes.
+ */
+export function matchesItemQuery(query: string, texts: ReadonlyArray<string | null | undefined>): boolean {
+  const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  if (!terms.length) return true
+  const hay = texts.filter(Boolean).join(' ').toLocaleLowerCase()
+  return terms.every((t) => hay.includes(t))
 }
 
 /**

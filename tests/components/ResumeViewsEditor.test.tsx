@@ -10,7 +10,7 @@ import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
-import { emptyStore, makeView, makeCourse } from '../fixtures'
+import { emptyStore, makeView, makeCourse, makeProject } from '../fixtures'
 import { buildViewHtml, buildViewSections } from '../../src/lib/views/viewFilter'
 
 /**
@@ -497,6 +497,31 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
 
     const summaryCount = useStore.getState().data.views[0].sections.filter((s) => s.detail === 'summary').length
     expect(summaryCount).toBe(1)
+  })
+
+  it('lists every project under Promoted Projects once it shows all items, and finds one by text', async () => {
+    seed()
+    useStore.setState({ data: { ...emptyStore(), projects: [
+      makeProject({ id: 'p1', sort_order: 0, customer: { en: 'Acme' }, starred: true }),
+      ...['Borealis', 'Cobalt', 'Delta', 'Eider', 'Fjord'].map((c, i) =>
+        makeProject({ id: `p${i + 2}`, sort_order: i + 1, customer: { en: c } })),
+    ] } })
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    const v = useStore.getState().data.views[0]
+    useStore.getState().updateItem('views', v.id, {
+      sections: v.sections.map((s) => (s.key === 'promoted_projects' ? { ...s, detail: 'full' } : s)),
+    })
+    await userEvent.click(screen.getByRole('button', { name: /^Expand Promoted Projects/ }))
+    const list = screen.getByRole('group', { name: 'Promoted Projects items' })
+    expect(within(list).getAllByRole('checkbox', { name: /Acme|Borealis|Fjord/ })).toHaveLength(1)
+
+    await userEvent.selectOptions(within(list).getByLabelText('Section item selection'), 'all')
+    expect(within(list).getByRole('checkbox', { name: /Fjord/ })).toBeInTheDocument()
+
+    await userEvent.type(within(list).getByRole('searchbox', { name: 'Find Promoted Projects items' }), 'fjo')
+    expect(within(list).getByRole('checkbox', { name: /Fjord/ })).toBeInTheDocument()
+    expect(within(list).queryByRole('checkbox', { name: /Acme/ })).not.toBeInTheDocument()
   })
 
   it('arranges a section in this view only, starting from the order on screen', async () => {

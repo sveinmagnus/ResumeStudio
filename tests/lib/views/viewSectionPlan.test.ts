@@ -170,6 +170,19 @@ describe('promotedProjectItems', () => {
     expect(items.map((p) => p.id)).toEqual(['p1'])
   })
 
+  it('widens to every enabled project when the section shows all items', () => {
+    const promoted = (starred_only?: boolean, viewWide = false) => promotedProjectItems(store(), view({
+      excluded_item_ids: ['p4'],
+      starred_only: viewWide,
+      sections: [{ key: 'promoted_projects', detail: 'full', sort_order: 0, style: { starred_only } }],
+    })) as Array<{ id: string }>
+    expect(promoted(false).map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(promoted(true).map((p) => p.id)).toEqual(['p1'])
+    // Starred is the section's own default — a view that is not starred-only
+    // does not turn it into a second Projects section.
+    expect(promoted(undefined, false).map((p) => p.id)).toEqual(['p1'])
+  })
+
   it('applies the view-wide anonymization it bypasses applyView for', () => {
     // These derive from the RAW store, so nothing else has anonymised them —
     // without this the promoted section prints real client names on a view the

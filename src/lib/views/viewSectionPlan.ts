@@ -116,15 +116,26 @@ export function reorderViewSections(sections: ViewSection[], key: string, dir: '
 // ─── Synthetic section sources ───────────────────────────────────────────────
 
 /**
- * Source items for the synthetic "Promoted Projects" section: the starred,
- * enabled, non-excluded projects. Independent of the regular Projects
- * section's detail, so a view can show Projects='off' + Promoted='full' for a
- * clean promoted-only CV.
+ * Whether Promoted Projects lists only starred projects. Starred is what the
+ * section is FOR, so it is the default — the view-wide `starred_only` does not
+ * apply here — and only the section's own "All items" choice widens it.
+ */
+export function promotedStarredOnly(view: ResumeView): boolean {
+  return view.sections.find((s) => s.key === 'promoted_projects')?.style?.starred_only ?? true
+}
+
+/**
+ * Source items for the synthetic "Promoted Projects" section: the enabled,
+ * non-excluded projects — starred ones only unless the section shows all
+ * (`promotedStarredOnly`). Independent of the regular Projects section's
+ * detail, so a view can show Projects='off' + Promoted='full' for a clean
+ * promoted-only CV.
  */
 export function promotedProjectItems(store: ResumeStore, view: ResumeView): unknown[] {
   const excluded = new Set(view.excluded_item_ids)
+  const starredOnly = promotedStarredOnly(view)
   const items = applyCountryDisplay(
-    store.projects.filter((p) => !p.disabled && !excluded.has(p.id) && p.starred),
+    store.projects.filter((p) => !p.disabled && !excluded.has(p.id) && (!starredOnly || p.starred)),
     homeCountryCode(store.resume?.place_of_residence),
     normalizeCountryDisplay(view.sections.find((s) => s.key === 'promoted_projects')?.style?.country_display),
   )

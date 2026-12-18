@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   groupState, includeIds, excludeIds, toggleIds, selectOnly, isSingleSelectSection,
-  typeGroups, hasTypeFacet, itemsMatchingTypeFilter, typeFilterKey,
+  typeGroups, hasTypeFacet, itemsMatchingTypeFilter, typeFilterKey, matchesItemQuery,
   type SelectableItem, type FacetGroupSet,
 } from '../../../src/lib/views/viewItemSelect'
 import type { Role } from '../../../shared/types'
@@ -203,6 +203,26 @@ describe('typeGroups() — project roles', () => {
     // is a single group and still returned, but a section with zero items yields
     // no facets at all.
     expect(typeGroups('projects', [], 'en', { roles })).toEqual([])
+  })
+
+  it('offers Promoted Projects the same Role facet as Projects', () => {
+    const items = [proj('p1', ['pm']), proj('p2', ['dev'])]
+    expect(typeGroups('promoted_projects', items, 'en', { roles }))
+      .toEqual(typeGroups('projects', items, 'en', { roles }))
+  })
+})
+
+describe('matchesItemQuery()', () => {
+  it('matches every term, case-insensitively, across title and subtitle', () => {
+    expect(matchesItemQuery('acme', ['Acme Corp', 'Platform rebuild'])).toBe(true)
+    expect(matchesItemQuery('ACME rebuild', ['Acme Corp', 'Platform rebuild'])).toBe(true)
+    expect(matchesItemQuery('acme bank', ['Acme Corp', 'Platform rebuild'])).toBe(false)
+  })
+
+  it('matches everything on an empty or blank query, and skips missing texts', () => {
+    expect(matchesItemQuery('', ['x'])).toBe(true)
+    expect(matchesItemQuery('   ', [])).toBe(true)
+    expect(matchesItemQuery('x', [null, undefined, 'X-ray'])).toBe(true)
   })
 })
 
