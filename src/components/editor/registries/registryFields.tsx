@@ -7,7 +7,68 @@ import { TranslationPopover } from '../../ui/TranslationPopover'
 import { resolve } from '../../../lib/core/locales'
 import { fmtYearsMonths, splitMonths, monthsToYears, type ExperienceSummary } from '../../../lib/core/experience'
 import type { Skill, LocalizedString } from '../../../../shared/types'
-import { Plus, Combine, Filter as FilterIcon, Check } from 'lucide-react'
+import { Plus, Combine, Filter as FilterIcon, Check, Search, X } from 'lucide-react'
+
+/**
+ * The free-text filter over a registry's names (every language) — what makes a
+ * 300-skill registry navigable without scrolling. Display-only, like the
+ * chips: it hides cards, never data, and is not remembered across visits.
+ */
+export function RegistrySearch({ query, onChange, noun, matched, total }: {
+  query: string
+  onChange: (q: string) => void
+  /** Plural, lower-case: "skills". */
+  noun: string
+  matched: number
+  total: number
+}) {
+  const id = useId()
+  const active = query.trim() !== ''
+  return (
+    <div className="rs-wrap">
+      <Search size={14} className="rs-icon" aria-hidden="true" />
+      <label htmlFor={id} className="sr-only">Filter {noun} by name</label>
+      <input
+        id={id}
+        type="search"
+        className="rs-input"
+        placeholder={`Filter ${noun} by name, in any language…`}
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && active) { e.stopPropagation(); onChange('') } }}
+        autoComplete="off"
+        spellCheck={false}
+      />
+      {/* A live region must stay mounted to be announced; it is emptied, never removed. */}
+      <span className="rs-count" role="status">{active ? `${matched} of ${total}` : ''}</span>
+      {active && (
+        <button type="button" className="rs-clear" onClick={() => onChange('')} aria-label="Clear the filter">
+          <X size={13} />
+        </button>
+      )}
+      <style>{`
+        .rs-wrap {
+          position: relative; display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+        }
+        .rs-icon { position: absolute; left: 10px; color: var(--ink-faint); pointer-events: none; }
+        .rs-input {
+          flex: 1; min-width: 0; padding: 8px 10px 8px 31px; font: inherit; font-size: 13.5px;
+          color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+          border-radius: var(--r-md);
+        }
+        .rs-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); outline: none; }
+        .rs-input::-webkit-search-cancel-button { display: none; }
+        .rs-count { font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+        .rs-clear {
+          display: inline-flex; align-items: center; justify-content: center;
+          width: 26px; height: 26px; padding: 0; border-radius: var(--r-sm); cursor: pointer;
+          color: var(--ink-soft); background: transparent; border: 1px solid var(--line);
+        }
+        .rs-clear:hover { color: var(--accent); border-color: var(--accent); }
+      `}</style>
+    </div>
+  )
+}
 
 /**
  * One filter chip. Declared at module level, not inside FilterBar: a component

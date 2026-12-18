@@ -34,7 +34,7 @@ units:
     intent: "Where does a module live and what is it for? One line per module across shared/, src/, server/ and scripts/, complete by CI gate (npm run check:arch)."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-15"
+    validated: "2026-12-18"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [architecture, module, where-is, layering]
@@ -102,7 +102,7 @@ units:
     intent: "What may an external agent do over MCP, how is it authenticated and scoped, and which invariants keep it safe?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-16"
+    validated: "2026-12-18"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [mcp, agents, oauth, inbox, patches]

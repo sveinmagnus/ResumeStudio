@@ -638,3 +638,78 @@ describe('<SkillsEditor> — category view', () => {
     expect(cats.find((c) => c.id === 'frontend')?.name.en).toBe('Web Frontend')
   })
 })
+
+describe('registry free-text filter', () => {
+  beforeEach(() => resetStore())
+
+  it('narrows the skills list by any language of the name, accent-folded, every term', async () => {
+    seed({
+      ...emptyStore(),
+      skill_categories: [makeSkillCategory({ id: 'cloud', name: { en: 'Cloud' } })],
+      skills: [
+        makeSkill({ id: 's1', name: { en: 'Solution architecture', no: 'Løsningsarkitektur' } }),
+        makeSkill({ id: 's2', name: { en: 'Kubernetes' }, category_id: 'cloud' }),
+        makeSkill({ id: 's3', name: { en: 'Leadership' } }),
+      ],
+    })
+    render(<SkillsEditor />)
+    const box = screen.getByLabelText('Filter skills by name')
+
+    await userEvent.type(box, 'losnings')
+    expect(screen.getByText('Solution architecture')).toBeInTheDocument()
+    expect(screen.queryByText('Kubernetes')).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 3')).toBeInTheDocument()
+
+    // A category name finds its skills too.
+    await userEvent.clear(box)
+    await userEvent.type(box, 'cloud kube')
+    expect(screen.getByText('Kubernetes')).toBeInTheDocument()
+    expect(screen.queryByText('Leadership')).not.toBeInTheDocument()
+
+    await userEvent.clear(box)
+    await userEvent.type(box, 'nothing like it')
+    expect(screen.getByText(/No skills match “nothing like it”/)).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    expect(box).toHaveValue('')
+    expect(screen.getByText('Leadership')).toBeInTheDocument()
+  })
+
+  it('hides By-category groups with no hit while searching', async () => {
+    seed({
+      ...emptyStore(),
+      skill_categories: [
+        makeSkillCategory({ id: 'frontend', name: { en: 'Frontend' } }),
+        makeSkillCategory({ id: 'data', name: { en: 'Data' } }),
+      ],
+      skills: [
+        makeSkill({ id: 's1', name: { en: 'React' }, category_id: 'frontend' }),
+        makeSkill({ id: 's2', name: { en: 'Postgres' }, category_id: 'data' }),
+      ],
+    })
+    render(<SkillsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /by category/i }))
+    await userEvent.type(screen.getByLabelText('Filter skills by name'), 'react')
+    expect(screen.getByRole('button', { name: 'React' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Postgres' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Data')).not.toBeInTheDocument()
+  })
+
+  it('filters roles and industries the same way', async () => {
+    seed({
+      ...emptyStore(),
+      roles: [makeRole({ id: 'r1', name: { en: 'Architect' } }), makeRole({ id: 'r2', name: { en: 'Developer' } })],
+      industries: [makeIndustry({ id: 'i1', name: { en: 'Finance', no: 'Finans' } }), makeIndustry({ id: 'i2', name: { en: 'Energy' } })],
+    })
+    const { unmount } = render(<RolesEditor />)
+    await userEvent.type(screen.getByLabelText('Filter roles by name'), 'dev')
+    expect(screen.getByText('Developer')).toBeInTheDocument()
+    expect(screen.queryByText('Architect')).not.toBeInTheDocument()
+    unmount()
+
+    render(<IndustriesEditor />)
+    await userEvent.type(screen.getByLabelText('Filter industries by name'), 'finans')
+    expect(screen.getByText('Finance')).toBeInTheDocument()
+    expect(screen.queryByText('Energy')).not.toBeInTheDocument()
+  })
+})

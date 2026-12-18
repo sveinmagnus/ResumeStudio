@@ -12,16 +12,17 @@ import { resolve } from '../../../lib/core/locales'
 import { mergeIndustries, countIndustryReferences } from '../../../lib/core/merge'
 import { usageOfIndustry } from '../../../lib/core/usage'
 import type { Industry } from '../../../../shared/types'
-import { FilterBar, MergeRow, MissingTranslationList, RegistryStyles, confirmMerge } from './registryFields'
+import { FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
 
 export function IndustriesEditor() {
   const { data, primaryLocale, addItem, updateItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
+  const [query, setQuery] = useState('')
 
   const sortedItems = useSortedItems('industries')
 
-  const { counts, displayItems, batchRows } = useRegistryFilter(
-    'industries', sortedItems, countIndustryReferences, filter,
+  const { counts, displayItems, batchRows, matched } = useRegistryFilter(
+    'industries', sortedItems, countIndustryReferences, filter, undefined, { query },
   )
 
   const add = () => {
@@ -43,6 +44,7 @@ export function IndustriesEditor() {
         Reusable industry / sector labels referenced by projects. Define
         "Finance" once here, then merge duplicates ("finance", "Banking") into it.
       </p>
+      <RegistrySearch query={query} onChange={setQuery} noun="industries" matched={matched} total={sortedItems.length} />
       <FilterBar filter={filter} onChange={setFilter} counts={counts} />
       {filter === 'missing-translation' ? (
         <MissingTranslationList label="Industry name" missing={batchRows} all={sortedItems}
@@ -71,7 +73,9 @@ export function IndustriesEditor() {
       <SortableList section="industries" ids={displayItems.map((x) => x.id)} addLabel="Add industry" onAdd={add}>
       {displayItems.length === 0 && (
         <div className="registry-empty">
-          {filter === 'unused'
+          {query.trim()
+            ? `No industries match “${query.trim()}”${filter === 'all' ? '' : ' with the current filter'}.`
+            : filter === 'unused'
             ? 'No unused industries — every industry is referenced by a project.'
             : 'No industries yet — they appear as you set a project industry, or add one above.'}
         </div>

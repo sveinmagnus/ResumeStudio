@@ -15,9 +15,10 @@ import { resolve } from '../../../lib/core/locales'
 import { mergeSkills, countSkillReferences } from '../../../lib/core/merge'
 import { usageOfSkill } from '../../../lib/core/usage'
 import { skillExperience } from '../../../lib/core/experience'
+import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Skill, LocalizedString } from '../../../../shared/types'
 import { X, Plus, Sparkles, List, LayoutGrid, Wand2 } from 'lucide-react'
-import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistryStyles, confirmMerge } from './registryFields'
+import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
 
 /** Filter-dropdown sentinel for "no category" — never collides with a real category uuid. */
 const UNCATEGORIZED_FILTER = '__uncategorized__'
@@ -199,6 +200,7 @@ export function SkillsEditor() {
   const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [query, setQuery] = useState('')
   const [view, setView] = useState<'list' | 'category'>('list')
   const [editingId, setEditingId] = useState<string | null>(null)
 
@@ -236,11 +238,24 @@ export function SkillsEditor() {
 
   // Skills layers its category dropdown on top of the shared all/unused/
   // missing-translation filter; the counts and batch rows stay whole-registry.
-  const { counts, displayItems, batchRows } = useRegistryFilter(
+  const categoryOf = (sk: Skill) => (sk.category_id ? catNamesById.get(sk.category_id) : null)
+  const { counts, displayItems, batchRows, matched } = useRegistryFilter(
     'skills', allItems, countSkillReferences, filter,
     (sk) => categoryFilter === 'all'
       || (categoryFilter === UNCATEGORIZED_FILTER ? !sk.category_id : sk.category_id === categoryFilter),
+    { query, also: (sk) => [categoryOf(sk)] },
   )
+  // The By-category board filters the same way; a category with no hit is
+  // hidden while searching, or the board is a wall of empty headers.
+  const boardItems = useMemo(
+    () => allItems.filter((sk) => registryQueryMatches(sk.name, query, [sk.category_id ? catNamesById.get(sk.category_id) : null])),
+    [allItems, query, catNamesById],
+  )
+  const boardCats = useMemo(() => {
+    if (!query.trim()) return knownCats
+    const hit = new Set(boardItems.map((sk) => sk.category_id))
+    return knownCats.filter((c) => hit.has(c.id))
+  }, [knownCats, boardItems, query])
 
   // A real (non-Uncategorized) category is selected → offer to DELETE it.
   const canDeleteFilteredCat = categoryFilter !== 'all' && categoryFilter !== UNCATEGORIZED_FILTER
@@ -316,6 +331,8 @@ export function SkillsEditor() {
         </button>
       </div>
 
+      <RegistrySearch query={query} onChange={setQuery} noun="skills"
+        matched={view === 'list' ? matched : boardItems.length} total={allItems.length} />
       {view === 'list' ? (
         <>
           <FilterBar filter={filter} onChange={setFilter} counts={counts}
@@ -344,11 +361,13 @@ export function SkillsEditor() {
               }} />
           ) : (
           <>
-          {filter === 'all' && categoryFilter === 'all' && <RelatedSkillsPanel onAdd={addNamed} />}
+          {filter === 'all' && categoryFilter === 'all' && !query.trim() && <RelatedSkillsPanel onAdd={addNamed} />}
           <AddButtons label="Add skill" onClick={add} hasItems={displayItems.length > 0}>
           {displayItems.length === 0 && (
             <div className="registry-empty">
-              {categoryFilter !== 'all'
+              {query.trim()
+                ? `No skills match “${query.trim()}”${filter === 'all' && categoryFilter === 'all' ? '' : ' with the current filters'}.`
+                : categoryFilter !== 'all'
                 ? 'No skills in this category (with the current filter).'
                 : filter === 'unused'
                   ? 'No unused skills — every skill is referenced somewhere.'
@@ -378,13 +397,13 @@ export function SkillsEditor() {
           <p className="registry-note rcv-hint">Drag a skill onto a category — it follows the cursor and a quick-drop panel appears on the right. The trash button in a header deletes that category (its skills become Uncategorized); the × on a chip just removes that one skill's category. Click a skill to edit it. Categories stay until you delete them, even when empty.</p>
           <AutoCategorizePanel />
           <RegistryCategoryView
-            items={allItems.map((s) => ({
+            items={boardItems.map((s) => ({
               id: s.id,
               name: s.name,
               category: s.category_id ?? null,
               removable: !!s.category_id,
             }))}
-            categories={knownCats.map((c) => ({ key: c.id, label: catNamesById.get(c.id) ?? '', name: c.name }))}
+            categories={boardCats.map((c) => ({ key: c.id, label: catNamesById.get(c.id) ?? '', name: c.name }))}
             unnamed="(unnamed skill)"
             onOpen={setEditingId}
             onRecategorize={setSkillCategory}

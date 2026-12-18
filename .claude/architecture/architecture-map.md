@@ -155,7 +155,8 @@ src/
 │   │   build new advisors on these), assistFindings (A1/A3/D3) + assistProposals (A2),
 │   │   cvReview, voicePass, semanticDrift, achievementMining + achievementTranslate,
 │   │   profileGenerator, introDraft, sectionAdvice, jobFit, letterAdvice,
-│   │   atsAudit (pass 1 needs no model), registryHygiene (proposal-only)
+│   │   atsAudit (pass 1 needs no model), registryHygiene (proposal-only) +
+│   │   hygieneLastRun (the ids its last run saw, per resume — folds the Tidy card)
 │   │ — external agents (MCP, §17): agentInbox (pending/unreviewed logic, accept/revert, the view-export
 │   │   warning), agentApi (the person's side: /api/agents + /api/oauth)
 │   └ — importers: importer (CVpartner), importerLinkedIn (CSV/zip), importerEuropass
@@ -268,7 +269,9 @@ server/              ← Express API + SQLite persistence
 ├── mcp/             ← the MCP endpoint (§17): protocol (hand-rolled stateless JSON-RPC
 │                      at /mcp; agent tokens ONLY) · tools (the whole tool surface —
 │                      what is absent is the point) · ops (validate + resolve +
-│                      classify add/replace) · submit (tier table, budgets, apply) ·
+│                      classify add/replace) · registryOps (remove/merge a registry
+│                      entry — proposal-only, every reference rewritten) ·
+│                      submit (tier table, budgets, apply) ·
 │                      fields (shared/cvFields + agent-only localized fields + the
 │                      date/starred rules) · scalars (every plain field per section:
 │                      kinds, vocabularies, validation for set_field and add_item) ·

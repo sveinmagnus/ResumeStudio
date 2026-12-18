@@ -29,11 +29,17 @@ import {
   applyHygiene, buildHygienePrompt, hasRegistryContent, hygieneImpact, validateHygiene,
   type HygieneResult,
 } from '../../lib/ai/advanced/registryHygiene'
+import { newEntriesSinceRun, recordHygieneRun, startFolded } from '../../lib/ai/advanced/hygieneLastRun'
+
+function sinceLabel(n: number): string {
+  return n === 0 ? 'nothing new since the last review' : `${n} new entr${n === 1 ? 'y' : 'ies'} since the last review`
+}
 
 export function RegistryHygienePanel() {
   const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const replaceData = useStore((s) => s.replaceData)
+  const resumeId = useStore((s) => s.currentResumeId)
 
   const [okMerges, setOkMerges] = useState<Set<string>>(new Set())
   const [okCats, setOkCats] = useState<Set<string>>(new Set())
@@ -51,6 +57,15 @@ export function RegistryHygienePanel() {
   useEffect(() => {
     setOkMerges(new Set()); setOkCats(new Set()); setNote(null)
   }, [run?.startedAt])
+
+  // Remember what a finished run saw, so a later visit can tell how much is new
+  // since. The fold is read once per mount: it is a starting state, and the
+  // card must not snap shut under someone adding entries.
+  useEffect(() => {
+    if (result && run) recordHygieneRun(resumeId, run.startedAt, data)
+  }, [result, run, resumeId, data])
+  const [newSince] = useState(() => newEntriesSinceRun(resumeId, data))
+  const pending = !!result && (result.merges.length > 0 || result.categories.length > 0)
 
   const chosenMerges = useMemo(
     () => (result?.merges ?? []).filter((m) => okMerges.has(m.key)),
@@ -113,8 +128,11 @@ export function RegistryHygienePanel() {
 
   return (
     <AdvancedAssistCard
-      title="Tidy the registries"
+      title={newSince === null ? 'Tidy the registries' : `Tidy the registries · ${sinceLabel(newSince)}`}
       icon={<Wand2 size={15} />}
+      collapsible
+      defaultOpen={!startFolded(newSince)}
+      forceOpen={pending}
       blurb={
         <>Looks for entries that are the same thing recorded twice, and for skills
         with no category. <strong>It proposes; it never changes anything on its

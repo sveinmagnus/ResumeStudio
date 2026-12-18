@@ -11,6 +11,7 @@ import { useMemo, useRef } from 'react'
 import { useStore } from '../../store/useStore'
 import { useStableExpanded } from '../../store/useStableExpanded'
 import type { LocalizedString, ResumeStore } from '../../../shared/types'
+import { registryQueryMatches } from '../../lib/editor/registryQuery'
 
 /** The registry sections this hook serves. */
 type RegistrySection = 'skills' | 'roles' | 'industries'
@@ -65,6 +66,15 @@ export interface RegistryFilterResult<T> {
   batchRows: T[]
   /** Reference count per id, for "N projects" style meta lines. */
   usage: Map<string, number>
+  /** How many entries the free-text query matches across the whole registry (all when no query). */
+  matched: number
+}
+
+export interface RegistrySearch<T> {
+  /** Free text typed into the registry's search box. */
+  query: string
+  /** More text an entry is found by besides its names, e.g. its category's name. */
+  also?: (item: T) => ReadonlyArray<string | null | undefined>
 }
 
 /**
@@ -76,6 +86,10 @@ export interface RegistryFilterResult<T> {
  *   BEFORE the stable-expanded wrapper — Skills layers its category dropdown
  *   here. It deliberately does not affect `counts` or `batchRows`, which
  *   describe the whole registry.
+ * @param search      the free-text filter. Unlike `extraFilter` it narrows the
+ *   batch-translation rows too — typing a name is how you find one row in a
+ *   long batch — but never `counts`, so a chip still says what the registry
+ *   holds rather than what this search happens to show.
  */
 export function useRegistryFilter<T extends NamedItem>(
   section: RegistrySection,
@@ -83,6 +97,7 @@ export function useRegistryFilter<T extends NamedItem>(
   countRefs: (data: ResumeStore, id: string) => number,
   filter: RegistryFilter,
   extraFilter?: (item: T) => boolean,
+  search?: RegistrySearch<T>,
 ): RegistryFilterResult<T> {
   const data = useStore((s) => s.data)
   const primaryLocale = useStore((s) => s.primaryLocale)
@@ -106,22 +121,34 @@ export function useRegistryFilter<T extends NamedItem>(
     missing: missingItems.length,
   }), [sortedItems, usage, missingItems])
 
+  const query = search?.query ?? ''
+  const also = search?.also
+  const hit = useMemo(
+    () => (item: T) => registryQueryMatches(item.name, query, also ? also(item) : []),
+    // `also` closes over caller state that changes with `sortedItems` anyway.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+    [query, sortedItems],
+  )
+  const matched = useMemo(() => sortedItems.filter(hit).length, [sortedItems, hit])
+
   const items = useMemo(() => {
     const base = filter === 'unused'
       ? sortedItems.filter((i) => (usage.get(i.id) ?? 0) === 0)
       : filter === 'missing-translation'
         ? missingItems
         : sortedItems
-    return extraFilter ? base.filter(extraFilter) : base
+    const narrowed = extraFilter ? base.filter(extraFilter) : base
+    return query.trim() ? narrowed.filter(hit) : narrowed
     // extraFilter is re-created per render by design (it closes over the
     // caller's own filter state, which is already a dependency below).
      
-  }, [sortedItems, usage, missingItems, filter, extraFilter])
+  }, [sortedItems, usage, missingItems, filter, extraFilter, query, hit])
 
   // The hook is typed per store section; every registry item satisfies
   // NamedItem, and the identity of the returned rows is unchanged.
   const displayItems = useStableExpanded(section, items as never) as unknown as T[]
-  const batchRows = useFrozenMissing(filter === 'missing-translation', missingItems, sortedItems)
+  const frozenRows = useFrozenMissing(filter === 'missing-translation', missingItems, sortedItems)
+  const batchRows = useMemo(() => (query.trim() ? frozenRows.filter(hit) : frozenRows), [frozenRows, query, hit])
 
-  return { counts, items, displayItems, batchRows, usage }
+  return { counts, items, displayItems, batchRows, usage, matched }
 }

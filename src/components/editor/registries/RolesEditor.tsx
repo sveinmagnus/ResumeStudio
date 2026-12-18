@@ -14,9 +14,10 @@ import { resolve } from '../../../lib/core/locales'
 import { mergeRoles, countRoleReferences } from '../../../lib/core/merge'
 import { usageOfRole } from '../../../lib/core/usage'
 import { roleExperience } from '../../../lib/core/experience'
+import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Role } from '../../../../shared/types'
 import { List, LayoutGrid } from 'lucide-react'
-import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistryStyles, confirmMerge } from './registryFields'
+import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
 
 /**
  * The role's edit fields — shared by the list-view card and the category-view
@@ -68,6 +69,7 @@ function RoleEditBody({ role, allRoles, categories, onMerge }: {
 export function RolesEditor() {
   const { data, primaryLocale, addItem, updateItem, removeItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
+  const [query, setQuery] = useState('')
   const [view, setView] = useState<'list' | 'category'>('list')
   // Category view opens the full editor in a lightbox for the clicked role.
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -75,8 +77,12 @@ export function RolesEditor() {
   const sortedItems = useSortedItems('roles')
   const categories = useMemo(() => categoriesOf(sortedItems), [sortedItems])
 
-  const { counts, displayItems, batchRows } = useRegistryFilter(
-    'roles', sortedItems, countRoleReferences, filter,
+  const { counts, displayItems, batchRows, matched } = useRegistryFilter(
+    'roles', sortedItems, countRoleReferences, filter, undefined, { query, also: (r) => [r.category] },
+  )
+  const categoryItems = useMemo(
+    () => sortedItems.filter((r) => registryQueryMatches(r.name, query, [r.category])),
+    [sortedItems, query],
   )
 
   const makeRole = (): Role => ({
@@ -143,6 +149,8 @@ export function RolesEditor() {
 
       {/* The filter bar belongs to the list view in either of its two states,
           so it sits above the branch rather than being repeated inside both. */}
+      <RegistrySearch query={query} onChange={setQuery} noun="roles"
+        matched={view === 'list' ? matched : categoryItems.length} total={sortedItems.length} />
       {view === 'list' && <FilterBar filter={filter} onChange={setFilter} counts={counts} />}
 
       {view === 'list' && filter === 'missing-translation' ? (
@@ -161,7 +169,9 @@ export function RolesEditor() {
           <SortableList section="roles" ids={displayItems.map((x) => x.id)} addLabel="Add role" onAdd={add}>
           {displayItems.length === 0 && (
             <div className="registry-empty">
-              {filter === 'unused'
+              {query.trim()
+                ? `No roles match “${query.trim()}”${filter === 'all' ? '' : ' with the current filter'}.`
+                : filter === 'unused'
                 ? 'No unused roles — every role is referenced somewhere.'
                 : 'No roles yet — add your first above.'}
             </div>
@@ -186,7 +196,7 @@ export function RolesEditor() {
         <>
           <p className="registry-note rcv-hint">Drag a role onto a category — it follows the cursor and a quick-drop panel appears on the right. The trash button in a header deletes that category (its roles become Uncategorized); the × on a chip removes one role's category. Click a role to edit it.</p>
           <RegistryCategoryView
-            items={sortedItems.map((r) => ({ ...r, removable: !!(r.category && r.category.trim()) }))}
+            items={categoryItems.map((r) => ({ ...r, removable: !!(r.category && r.category.trim()) }))}
             unnamed="(unnamed role)"
             onOpen={setEditingId}
             onRecategorize={(id, cat) => updateItem('roles', id, { category: cat })}
