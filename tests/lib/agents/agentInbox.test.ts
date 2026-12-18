@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest'
 import {
   acceptEntries, revertEntries, unreviewedIds, unreviewedInView, attentionCount,
   entryPreview, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder, entryHeading, decideAcross,
+  isPending, entryLocale, refKey,
 } from '../../../src/lib/agents/agentInbox'
 import type { Changeset, ChangesetEntry } from '../../../src/lib/agents/agentApi'
 import { emptyStore, makeProject, makeView, makeCourse } from '../../fixtures'
@@ -184,5 +185,170 @@ describe('deciding across changesets', () => {
       groupPending([cs([rewriteEn])], ['en']).flatMap(groupRefs), [])
     expect(r.decisions[0].stale).toEqual([0])
     expect(r.data.projects[0].long_description).toEqual({ en: '<p>Edited</p>' })
+  })
+})
+
+// ─── The rest of the rules, one by one ───────────────────────────────────────
+
+describe('what needs a person', () => {
+  const applied = entry({ state: 'applied', patches: addCourse.patches })
+
+  it('an applied or partly applied changeset nobody reviewed, with something actually applied', () => {
+    expect(isUnreviewed(cs([applied], { status: 'applied' }))).toBe(true)
+    expect(isUnreviewed(cs([applied], { status: 'partial' }))).toBe(true)
+    expect(isUnreviewed(cs([applied], { status: 'applied', reviewed_at: '2026-01-02T00:00:00Z' }))).toBe(false)
+    expect(isUnreviewed(cs([{ ...applied, state: 'stale' }], { status: 'partial' }))).toBe(false)
+    expect(isUnreviewed(cs([applied], { status: 'pending' }))).toBe(false)
+    expect(isUnreviewed(cs([applied], { status: 'reverted' }))).toBe(false)
+  })
+
+  it('pending is pending and nothing else', () => {
+    expect(isPending(cs([]))).toBe(true)
+    for (const status of ['applied', 'partial', 'rejected', 'reverted', 'withdrawn'] as const) expect(isPending(cs([], { status }))).toBe(false)
+  })
+
+  it('the badge counts each changeset once, and neither a reviewed nor a decided one', () => {
+    expect(attentionCount([
+      cs([]), cs([applied], { id: 'b', status: 'applied' }),
+      cs([applied], { id: 'c', status: 'applied', reviewed_at: 'x' }), cs([], { id: 'd', status: 'rejected' }),
+    ])).toBe(2)
+  })
+
+  it('collects created ids from applied entries only', () => {
+    const notApplied = entry({ state: 'stale', patches: [{ kind: 'insert_item', section: 'courses', item: { id: 'c9' } }] })
+    const view = entry({ state: 'applied', patches: [{ kind: 'insert_view', view: { id: 'v9' } }] })
+    expect(unreviewedIds([cs([applied, notApplied, view], { status: 'partial' })])).toEqual(new Set(['c2', 'v9']))
+  })
+
+  it('a view with nothing unreviewed to export costs no filtering', () => {
+    expect(unreviewedInView(store(), makeView(), new Set())).toBe(0)
+  })
+})
+
+describe('every kind of change previews as words', () => {
+  const preview = (p: Record<string, unknown>) => entryPreview(entry({ patches: [p as never] }))
+
+  it.each([
+    [{ kind: 'add_list_entry', section: 'projects', itemId: 'p1', field: 'highlights', value: { en: '<b>Faster</b>', no: '', se: 'Snabbare' } }, { before: '', after: 'Faster / Snabbare' }],
+    [{ kind: 'insert_item', section: 'courses', item: { id: 'c2', sort_order: 0, name: { en: '', no: '<p>Rust</p>' } } }, { before: '', after: 'Rust' }],
+    [{ kind: 'insert_item', section: 'courses', item: { id: 'c2', tags: ['x'] } }, { before: '', after: '' }],
+    [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l', name: { en: 'Go' } } }, { before: '', after: 'Go' }],
+    [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }, { before: '', after: '' }],
+    [{ kind: 'set_starred', section: 'projects', itemId: 'p1', before: false, after: true }, { before: 'Not starred', after: 'Starred' }],
+    [{ kind: 'set_starred', section: 'projects', itemId: 'p1', before: true, after: false }, { before: 'Starred', after: 'Not starred' }],
+    [{ kind: 'set_dates', section: 'projects', itemId: 'p1', before: { start: { year: 2020, month: 3 }, end: null }, after: { start: { year: 2021, month: null }, end: { year: 2022, month: 11 } } },
+      { before: 'start: 2020-03, end: —', after: 'start: 2021, end: 2022-11' }],
+    [{ kind: 'insert_view', view: { id: 'v', name: 'Bids' } }, { before: '', after: 'Bids' }],
+    [{ kind: 'insert_view', view: { id: 'v' } }, { before: '', after: '' }],
+    [{ kind: 'update_view', viewId: 'v', before: { name: 'A', page_limit: null }, after: { name: 'B', page_limit: 2 } }, { before: 'name, page_limit', after: 'name, page_limit' }],
+    [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }, { before: '', after: '' }],
+  ])('%j', (p, out) => { expect(preview(p)).toEqual(out) })
+
+  it('an entry with no patches previews as nothing', () => {
+    expect(entryPreview(entry({}))).toEqual({ before: '', after: '' })
+  })
+
+  it('a plain value reads as a line, whatever its shape', () => {
+    const value = (before: unknown, after: unknown) => preview({ kind: 'set_value', section: 'projects', itemId: 'p1', field: 'f', before, after })
+    expect(value(null, '')).toEqual({ before: '', after: '' })
+    expect(value(undefined, 0)).toEqual({ before: '', after: '0' })
+    expect(value(false, true)).toEqual({ before: 'No', after: 'Yes' })
+    expect(value(['a', 3, null], [{ name: 'Kari' }, { role: { en: 'CTO' } }, {}])).toEqual({ before: 'a, 3', after: 'Kari, CTO' })
+    expect(value({ listening: 'B2', writing: 'C1' }, [])).toEqual({ before: 'listening: B2, writing: C1', after: '' })
+  })
+
+  it('only a removal of an item is drawn as a removal', () => {
+    expect(isRemoval(entry({ patches: [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }] }))).toBe(false)
+    expect(isRemoval(entry({ patches: [addCourse.patches[0], { kind: 'remove_item', section: 'courses', itemId: 'c1', before: {} }] }))).toBe(true)
+  })
+})
+
+describe('headings and locales', () => {
+  const text = (locale: string, label: string, index?: number) => entry({
+    label, patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'highlights', locale, before: '', after: 'x', ...(index !== undefined ? { index } : {}) }],
+  })
+
+  it('reads the locale off a text entry only', () => {
+    expect(entryLocale(text('no', 'x'))).toBe('no')
+    expect(entryLocale(addCourse)).toBeNull()
+    expect(entryLocale(entry({}))).toBeNull()
+  })
+
+  it('names a non-text change by what comes before its colon', () => {
+    expect(entryHeading({ ...addCourse, label: 'Add courses: Rust' })).toBe('Add courses')
+    expect(entryHeading({ ...addCourse, label: 'Star — Acme' })).toBe('Star')
+  })
+
+  it('leaves a heading alone when the language is not where it is expected', () => {
+    expect(entryHeading(text('no', 'Fill Highlight — Acme'))).toBe('Fill Highlight')
+    expect(entryHeading(text('no', 'Fill Highlight (en) — Acme'))).toBe('Fill Highlight (en)')
+    // " (no, #2" with no closing parenthesis is not a list position.
+    expect(entryHeading(text('no', 'Fill Highlight (no, #2 — Acme'))).toBe('Fill Highlight (no, #2')
+  })
+})
+
+describe('grouping, the remaining shapes', () => {
+  const at = (id: string, created_at: string, entries: ChangesetEntry[]) => cs(entries, { id, created_at })
+  const viewEdit = (viewId: string, label: string) => entry({ label, patches: [{ kind: 'update_view', viewId, before: {}, after: {} }] })
+
+  it('groups a view\'s changes by the view, and keeps each new view on its own', () => {
+    const newView = entry({ label: 'Create view "Bids"', patches: [{ kind: 'insert_view', view: { id: 'v9' } }] })
+    const removeView = entry({ label: 'Remove view', patches: [{ kind: 'remove_view', viewId: 'v1', before: {} }] })
+    const groups = groupPending([at('a', '1', [viewEdit('v1', 'Change view "Base" (name)'), newView, removeView, newView])], ['en'])
+    expect(groups.map((g) => [g.key, g.section, g.changes.length])).toEqual([
+      ['view:v1', null, 2], ['new-view:a:1', null, 1], ['new-view:a:3', null, 1],
+    ])
+    expect(groups[0].title).toBe('Change view "Base" (name)')
+  })
+
+  it('an entry without patches is a group of its own, named by its label', () => {
+    const groups = groupPending([cs([entry({ label: 'Odd' })])], ['en'])
+    expect(groups).toEqual([{ key: 'entry:cs1:0', section: null, title: 'Odd', changes: [expect.objectContaining({ key: 'entry:cs1:0', heading: 'Odd' })] }])
+  })
+
+  it('keeps two entries of one list field apart, and the same entry in two languages together', () => {
+    const t = (locale: string, index: number) => entry({
+      label: `Fill Highlight (${locale}, #${index + 1}) — Acme`,
+      patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'highlights', locale, index, before: '', after: 'x' }],
+    })
+    const g = groupPending([cs([t('en', 0), t('en', 1), t('no', 0)])], ['en', 'no'])[0]
+    expect(g.changes.map((c) => [c.key, c.refs.map((r) => r.index)])).toEqual([['text:highlights:0', [0, 2]], ['text:highlights:1', [1]]])
+  })
+
+  it('takes changesets oldest first, whatever order they come in, and puts an unknown language last', () => {
+    const t = (locale: string) => entry({
+      label: `Fill Description (${locale}) — Acme`,
+      patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'long_description', locale, before: '', after: 'x' }],
+    })
+    const groups = groupPending([at('late', '2026-03', [t('de')]), at('early', '2026-01', [t('en')]), at('mid', '2026-02', [t('no')])], ['no', 'en'])
+    expect(groups[0].changes[0].refs.map((r) => r.cs.id)).toEqual(['mid', 'early', 'late'])
+  })
+
+  it('names one waiting entry by its changeset and position', () => {
+    expect(refKey({ cs: cs([], { id: 'abc' }), index: 3, entry: entry({}) })).toBe('abc#3')
+  })
+})
+
+describe('deciding, the remaining cases', () => {
+  it('a changeset with only rejections changes nothing and says so', () => {
+    const refs = groupPending([cs([rewriteEn, addCourse])], ['en']).flatMap(groupRefs)
+    const r = decideAcross(store(), [], refs)
+    expect(r.data).toEqual(store())
+    expect(r.decisions.map((d) => [d.accepted, d.rejected, d.stale])).toEqual([[[], [0, 1], []]])
+  })
+
+  it('reports indexes in ascending order however they were ticked', () => {
+    const c = cs([fillNo, addCourse])
+    const refs = groupPending([c], ['en', 'no']).flatMap(groupRefs).reverse()
+    const r = decideAcross(store(), refs, [])
+    expect(r.decisions[0].accepted).toEqual([0, 1])
+  })
+
+  it('accepting applies entries in changeset order, not tick order', () => {
+    const second = entry({ patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'long_description', locale: 'en', before: '<p>New</p>', after: '<p>Newer</p>' }] })
+    const c = cs([rewriteEn, second])
+    const r = acceptEntries(store(), c, [1, 0])
+    expect(r.applied).toEqual([0, 1])
+    expect(r.data.projects[0].long_description).toEqual({ en: '<p>Newer</p>' })
   })
 })

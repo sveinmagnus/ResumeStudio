@@ -25,6 +25,8 @@ describe('trustedKeys', () => {
   it('trusts the built-in key(s) when there is no override', () => {
     vi.stubEnv('RESUME_UPDATE_PUBLIC_KEY', '')
     const keys = trustedKeys()
+    // An empty built-in list would verify nothing, so no release could ever install.
+    expect(RELEASE_PUBLIC_KEYS.length).toBeGreaterThan(0)
     expect(keys).toHaveLength(RELEASE_PUBLIC_KEYS.length)
     expect(keys.every((k) => k.asymmetricKeyType === 'ed25519')).toBe(true)
   })

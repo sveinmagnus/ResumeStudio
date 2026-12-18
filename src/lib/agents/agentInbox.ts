@@ -108,7 +108,8 @@ function valueLine(v: unknown): string {
   if (Array.isArray(v)) {
     return v
       .map((e) => {
-        if (!e || typeof e !== 'object') return String(e)
+        if (e === null || e === undefined) return ''
+        if (typeof e !== 'object') return String(e)
         const r = e as Rec
         return typeof r.name === 'string' ? r.name : firstText(r)
       })
