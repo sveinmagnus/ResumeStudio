@@ -47,7 +47,7 @@ src/
 │   │     uuid stays a valid alias forever, ambiguity resolves to nothing, not
 │   │     to a guess), freshStore, migrate
 │   │   (CURRENT_SHAPE_VERSION; single migration choke point), usage, merge (generic
-│   │   mergeRegistry), completeness (+ shared collectTrackedFields), drift
+│   │   mergeRegistry + removeRegistryEntry — a delete takes every reference along), completeness (+ shared collectTrackedFields), drift
 │   │   (cross-language divergence; reuses collectTrackedFields), wipeLocale,
 │   │   contentSearch, careerTimeline, experience (months/years arithmetic),
 │   │   freshness (incl. reference-consent warnings), claimEvidence (claims the

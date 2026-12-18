@@ -11,6 +11,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { confirmDialog } from './ConfirmDialog'
 import { sanitizeRich } from '../../lib/core/richText'
+import { isRegistryKind, registryDeleteNote } from '../../lib/core/merge'
 
 type ArraySection = SectionKey
 
@@ -186,7 +187,11 @@ export function EditorCard({
           <button className="ec-act ec-del" title="Delete this item from the resume" aria-label="Delete this item"
             onClick={() => void confirmDialog({
               title: 'Delete item?',
-              message: 'This removes it from the resume.',
+              // Read at click time: counting references for every card on
+              // every store change would tax a 200-skill registry.
+              message: isRegistryKind(section)
+                ? `This removes it from the resume. ${registryDeleteNote(useStore.getState().data, section, id)}`
+                : 'This removes it from the resume.',
               confirmLabel: 'Delete', danger: true, undoHint: true,
             }).then((ok) => { if (ok) removeItem(section, id) })}>
             <Trash2 size={15} />

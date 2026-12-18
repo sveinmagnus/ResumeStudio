@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SkillsEditor } from '../../src/components/editor/registries/SkillsEditor'
 import { RolesEditor } from '../../src/components/editor/registries/RolesEditor'
@@ -14,7 +14,7 @@ import {
 } from '../../src/lib/skills/skillTaxonomy'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork } from '../fixtures'
+import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork, makeProjectIndustry } from '../fixtures'
 import type { ResumeStore } from '../../shared/types'
 
 function seed(data: ResumeStore = emptyStore()) {
@@ -711,5 +711,23 @@ describe('registry free-text filter', () => {
     await userEvent.type(screen.getByLabelText('Filter industries by name'), 'finans')
     expect(screen.getByText('Finance')).toBeInTheDocument()
     expect(screen.queryByText('Energy')).not.toBeInTheDocument()
+  })
+})
+
+describe('deleting a registry entry from its card', () => {
+  beforeEach(() => resetStore())
+
+  it('says how many links go with it, and removes them', async () => {
+    const store = emptyStore()
+    store.industries = [makeIndustry({ id: 'i1', name: { en: 'Finance' } })]
+    store.projects = [makeProject({ id: 'p1', industries: [makeProjectIndustry({ id: 'l1', industry_id: 'i1', name: { en: 'Finance' } })] })]
+    seed(store)
+    render(<IndustriesEditor />)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this item' }))
+    await waitFor(() => expect(document.querySelector('.confirm-modal')).toHaveTextContent('linked from 1 place in this CV; that link is removed too'))
+    await resolveConfirm('confirm')
+    const data = useStore.getState().data
+    expect(data.industries).toEqual([])
+    expect(data.projects[0].industries).toEqual([])
   })
 })

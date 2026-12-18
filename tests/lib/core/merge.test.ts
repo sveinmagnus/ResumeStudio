@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest'
 import {
   mergeSkills, mergeRoles, mergeIndustries, mergeRegistry,
   countSkillReferences, countRoleReferences, countIndustryReferences,
+  removeRegistryEntry, registryDeleteNote, isRegistryKind,
 } from '../../../src/lib/core/merge'
 import {
-  emptyStore, makeSkill, makeRole, makeIndustry, makeProject, makeWork, makePosition, makeProjectSkill, makeProjectRole, makeProjectIndustry
+  emptyStore, makeSkill, makeRole, makeIndustry, makeProject, makeWork, makePosition, makeProjectSkill, makeProjectRole, makeProjectIndustry,
+  makeCourse, makeCertification,
 } from '../../fixtures'
 import type { ResumeStore } from '../../../shared/types'
 
@@ -418,5 +420,71 @@ describe('mergeRegistry — a merge touches the merged link and nothing beside i
       ],
     })]
     expect(mergeSkills(s, 'src', 'dst').projects[0].skills.map((ps) => ps.skill_id)).toEqual(['dst', 'keep'])
+  })
+})
+
+// ─── removeRegistryEntry ─────────────────────────────────────────────────────
+
+describe('removeRegistryEntry() — an entry goes with every reference to it', () => {
+  function seeded(): ResumeStore {
+    const s = emptyStore()
+    s.skills = [makeSkill({ id: 'go' }), makeSkill({ id: 'rust' })]
+    s.roles = [makeRole({ id: 'dev' }), makeRole({ id: 'arch' })]
+    s.industries = [makeIndustry({ id: 'fin' }), makeIndustry({ id: 'oil' })]
+    s.projects = [
+      makeProject({
+        id: 'p1',
+        skills: [makeProjectSkill({ id: 'l1', skill_id: 'go' }), makeProjectSkill({ id: 'l2', skill_id: 'rust' })],
+        roles: [makeProjectRole({ id: 'l3', role_id: 'dev' })],
+        industries: [makeProjectIndustry({ id: 'l4', industry_id: 'fin' }), makeProjectIndustry({ id: 'l5', industry_id: 'oil' })],
+      }),
+      makeProject({ id: 'p2' }),
+    ]
+    s.courses = [makeCourse({ id: 'c1', skill_ids: ['go', 'rust'] })]
+    s.certifications = [makeCertification({ id: 'z1', skill_ids: ['go'] })]
+    s.work_experiences = [makeWork({ id: 'w1', role_ids: ['dev', 'arch'] })]
+    s.positions = [makePosition({ id: 'pos1', role_ids: ['dev'] })]
+    return s
+  }
+
+  it('a skill: project links and course/certification lists', () => {
+    const out = removeRegistryEntry(seeded(), 'skills', 'go')
+    expect(out.skills.map((x) => x.id)).toEqual(['rust'])
+    expect(out.projects[0].skills.map((l) => l.skill_id)).toEqual(['rust'])
+    expect(out.courses[0].skill_ids).toEqual(['rust'])
+    expect(out.certifications[0].skill_ids).toEqual([])
+    expect(JSON.stringify(out)).not.toContain('"go"')
+  })
+
+  it('a role: project links, employments and other roles', () => {
+    const out = removeRegistryEntry(seeded(), 'roles', 'dev')
+    expect(out.roles.map((x) => x.id)).toEqual(['arch'])
+    expect(out.projects[0].roles).toEqual([])
+    expect(out.work_experiences[0].role_ids).toEqual(['arch'])
+    expect(out.positions[0].role_ids).toEqual([])
+  })
+
+  it('an industry: project links', () => {
+    const out = removeRegistryEntry(seeded(), 'industries', 'fin')
+    expect(out.projects[0].industries.map((l) => l.industry_id)).toEqual(['oil'])
+  })
+
+  it('leaves untouched items as they were, and an unknown id changes nothing', () => {
+    const s = seeded()
+    const out = removeRegistryEntry(s, 'skills', 'go')
+    expect(out.projects[1]).toBe(s.projects[1])
+    expect(out.work_experiences).toBe(s.work_experiences)
+    expect(removeRegistryEntry(s, 'skills', 'nope')).toBe(s)
+  })
+
+  it('counts course and certification links, and says what a delete takes along', () => {
+    const s = seeded()
+    expect(countSkillReferences(s, 'go')).toBe(3)
+    expect(registryDeleteNote(s, 'skills', 'go')).toBe('It is linked from 3 places in this CV; those links are removed too.')
+    expect(registryDeleteNote(s, 'roles', 'arch')).toBe('It is linked from 1 place in this CV; that link is removed too.')
+    expect(registryDeleteNote(removeRegistryEntry(s, 'skills', 'rust'), 'skills', 'go')).toMatch(/3 places/)
+    expect(registryDeleteNote({ ...s, courses: [], certifications: [], projects: [] }, 'skills', 'go')).toBe('Nothing links to it.')
+    expect(isRegistryKind('skills')).toBe(true)
+    expect(isRegistryKind('projects')).toBe(false)
   })
 })

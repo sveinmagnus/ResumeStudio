@@ -271,8 +271,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
   },
   key_qualifications: {
     parts: [
-      { key: 'tagline', label: 'Tag line', kind: 'inline', head: true, fullOff: true },
-      { key: 'text', label: 'Profile text', kind: 'body' },
+      { key: 'tagline', label: 'Title', kind: 'inline', head: true, fullOff: true },
+      { key: 'text', label: 'Profile description', kind: 'body' },
       { key: 'points', label: 'Key points', kind: 'points' },
     ],
   },

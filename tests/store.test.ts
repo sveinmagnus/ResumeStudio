@@ -131,6 +131,16 @@ describe('removeItem()', () => {
     useStore.getState().removeItem('projects', 'nope')
     expect(useStore.getState().data.projects).toHaveLength(1)
   })
+
+  it('a registry entry takes its references with it, as ONE step', () => {
+    useStore.getState().addItem('roles', makeRole({ id: 'dev' }))
+    useStore.getState().addItem('work_experiences', makeWork({ id: 'w1', role_ids: ['dev'] }))
+    const before = useStore.getState().mutationCount
+    useStore.getState().removeItem('roles', 'dev')
+    expect(useStore.getState().data.roles).toEqual([])
+    expect(useStore.getState().data.work_experiences[0].role_ids).toEqual([])
+    expect(useStore.getState().mutationCount).toBe(before + 1)
+  })
 })
 
 describe('reorderItem()', () => {

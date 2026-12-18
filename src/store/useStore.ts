@@ -5,8 +5,9 @@ import { detectLocalesInData, sortLocales } from '../lib/core/locales'
 import { migrateStore, isNewerShape } from '../lib/core/migrate'
 import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/core/freshStore'
 import { sortItems, type SortMode } from '../lib/editor/sectionSort'
-import { loadSortPrefs, saveSortPrefs } from '../lib/editor/sortPrefs'
+import { loadSortPrefs, saveSortPref } from '../lib/editor/sortPrefs'
 import { overlayCanonicalNames } from '../lib/skills/registrySync'
+import { isRegistryKind, removeRegistryEntry } from '../lib/core/merge'
 
 interface AppState {
   data: ResumeStore
@@ -27,7 +28,8 @@ interface AppState {
    */
   dataFromNewerApp: boolean
   /**
-   * Per-section display sort mode (UI-only, NOT persisted). 'custom' (the
+   * Per-section display sort mode (UI-only; persisted per resume in
+   * localStorage by lib/editor/sortPrefs.ts, never in `data`). 'custom' (the
    * default for any unset section) renders by `sort_order`; the other modes
    * are computed views. A manual reorder while a computed mode is active
    * bakes the view into `sort_order` and resets the section to 'custom'.
@@ -128,6 +130,8 @@ interface AppState {
   openItem: (id: string | null) => void
   /** Change a section's display sort mode (UI-only; does not bump mutationCount). */
   setSectionSort: (section: ArraySectionKey, mode: SortMode) => void
+  /** Adopt sort modes another tab saved for this resume (UI-only). */
+  adoptSortPrefs: (prefs: Record<string, SortMode>) => void
   /** Set a section's editor type filter (UI-only; '' clears it). */
   setSectionTypeFilter: (section: ArraySectionKey, key: string) => void
 
@@ -325,11 +329,13 @@ export const useStore = create<AppState>((set, get) => {
     setSectionTypeFilter: (section, key) => set((st) => ({
       sectionTypeFilter: { ...st.sectionTypeFilter, [section]: key },
     })),
-    setSectionSort: (section, mode) => set((st) => {
-      const sectionSort = { ...st.sectionSort, [section]: mode }
-      saveSortPrefs(st.currentResumeId, sectionSort)
-      return { sectionSort }
-    }),
+    // Adopts the merged record saveSortPref returns, not just this section:
+    // see lib/editor/sortPrefs.ts on how writing this tab's whole map erased
+    // the choices made in other tabs.
+    setSectionSort: (section, mode) => set((st) => ({
+      sectionSort: saveSortPref(st.currentResumeId, section, mode),
+    })),
+    adoptSortPrefs: (prefs) => set({ sectionSort: prefs }),
     // Locale changes are persisted server-side per resume (decision 10) — they
     // ride along on the next PUT, so they go through `mutate()` like any other
     // user-visible change. No-op if the value didn't actually change.
@@ -419,6 +425,9 @@ export const useStore = create<AppState>((set, get) => {
     removeItem: (section, id) => mutate((st) => {
       const arr = st.data[section] as Array<{ id: string }>
       if (!arr.some((it) => it.id === id)) return null
+      // A skill, role or industry takes its references with it, in the same
+      // step: links left behind kept printing in exports with nothing to edit.
+      if (isRegistryKind(section)) return { data: removeRegistryEntry(st.data, section, id) }
       return { data: { ...st.data, [section]: arr.filter((it) => it.id !== id) } }
     }),
 
@@ -481,9 +490,7 @@ export const useStore = create<AppState>((set, get) => {
       // would restore the OLD computed mode and re-sort the order the user just
       // baked by hand.
       if (mode !== 'custom') {
-        const sectionSort = { ...st.sectionSort, [section]: 'custom' as SortMode }
-        saveSortPrefs(st.currentResumeId, sectionSort)
-        patch.sectionSort = sectionSort
+        patch.sectionSort = saveSortPref(st.currentResumeId, section, 'custom')
       }
       return patch
     }),

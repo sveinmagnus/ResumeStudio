@@ -313,6 +313,11 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
 - **`Role`** — global registry (`data.roles`), referenced by `ProjectRole` + `WorkExperience.role_id`. `countRoleReferences()`.
 - **`Industry`** — `data.industries`; a project references one or more via `Project.industries[]` (`ProjectIndustry` links; shape v4 — single `industry_id` pre-v4). `countIndustryReferences()`. All three merge through the generic `mergeRegistry` / `countRegistryReferences`.
 - **`SkillCategory`** (shape v6) — `data.skill_categories`; a skill links to at most one via `Skill.category_id`. Lighter than the other three: no `mergeRegistry` yet (delete + reassign covers it), but has `renameSkillCategory` + curated `moveSkillCategory` reorder (drives both the By-category editor header order AND the Skills Showcase group order).
+- **Deleting** a skill, role or industry removes every reference with it, in one
+  undo step: `removeItem` on a registry section routes through
+  `merge.ts → removeRegistryEntry` (project links, employment/position `role_ids`,
+  course/certification `skill_ids`). A link left behind kept printing in exports
+  from its snapshot name with nothing left to edit it from.
 - **Snapshot names**: `ProjectSkill.name`, `ProjectRole.name`, `ProjectIndustry.name` are denormalized copies of the registry name at link time, so a rename doesn't rewrite history. `merge.ts` updates these when it rewrites references. (`SkillCategory` has no per-link snapshot — `category_id` resolves live via `categoryNameIndex()`.)
 - **Role registry categories** are renamable (plain-string rename in
   `RegistryCategoryView`), matching `SkillCategory`.

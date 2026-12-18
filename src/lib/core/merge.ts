@@ -33,7 +33,10 @@ interface RegistryDescriptor {
   rewrite(store: ResumeStore, sourceId: string, target: RegistryEntry): ResumeStore
   /** Count references to `id` (the "this will affect N" number on the merge UI). */
   count(store: ResumeStore, id: string): number
+  /** Remove every reference to `id` (the registry entry itself stays; the envelope deletes it). */
+  drop(store: ResumeStore, id: string): ResumeStore
 }
+
 
 const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
   skills: {
@@ -49,8 +52,17 @@ const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
     count: (store, id) => {
       let n = 0
       for (const p of store.projects) for (const ps of p.skills) if (ps.skill_id === id) n++
+      for (const c of store.courses) if ((c.skill_ids ?? []).includes(id)) n++
+      for (const c of store.certifications) if ((c.skill_ids ?? []).includes(id)) n++
       return n
     },
+    drop: (store, id) => ({
+      ...store,
+      projects: store.projects.map((p) =>
+        p.skills.some((ps) => ps.skill_id === id) ? { ...p, skills: p.skills.filter((ps) => ps.skill_id !== id) } : p),
+      courses: store.courses.map((c) => ((c.skill_ids ?? []).includes(id) ? { ...c, skill_ids: c.skill_ids.filter((x) => x !== id) } : c)),
+      certifications: store.certifications.map((c) => ((c.skill_ids ?? []).includes(id) ? { ...c, skill_ids: c.skill_ids.filter((x) => x !== id) } : c)),
+    }),
   },
   roles: {
     rewrite: (store, sourceId, target) => ({
@@ -82,6 +94,13 @@ const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
       for (const pos of store.positions) if ((pos.role_ids ?? []).includes(id)) n++
       return n
     },
+    drop: (store, id) => ({
+      ...store,
+      projects: store.projects.map((p) =>
+        p.roles.some((pr) => pr.role_id === id) ? { ...p, roles: p.roles.filter((pr) => pr.role_id !== id) } : p),
+      work_experiences: store.work_experiences.map((w) => (w.role_ids.includes(id) ? { ...w, role_ids: w.role_ids.filter((x) => x !== id) } : w)),
+      positions: store.positions.map((pos) => ((pos.role_ids ?? []).includes(id) ? { ...pos, role_ids: (pos.role_ids ?? []).filter((x) => x !== id) } : pos)),
+    }),
   },
   industries: {
     rewrite: (store, sourceId, target) => ({
@@ -102,6 +121,11 @@ const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
       for (const p of store.projects) for (const pi of p.industries) if (pi.industry_id === id) n++
       return n
     },
+    drop: (store, id) => ({
+      ...store,
+      projects: store.projects.map((p) =>
+        p.industries.some((pi) => pi.industry_id === id) ? { ...p, industries: p.industries.filter((pi) => pi.industry_id !== id) } : p),
+    }),
   },
 }
 
@@ -127,6 +151,33 @@ export function mergeRegistry(
     ...rewritten,
     [kind]: (rewritten[kind] as RegistryEntry[]).filter((x) => x.id !== sourceId),
   }
+}
+
+/**
+ * Delete a registry entry AND every reference to it — project links, the
+ * employment/position role lists, the course/certification skill lists. An
+ * entry deleted alone left those links behind: still printed in every export
+ * from their snapshot name, and no longer editable from anywhere. No-op (same
+ * reference) when the id is unknown.
+ */
+export function removeRegistryEntry(store: ResumeStore, kind: RegistryKind, id: string): ResumeStore {
+  const list = store[kind] as RegistryEntry[]
+  if (!list.some((x) => x.id === id)) return store
+  const dropped = REGISTRIES[kind].drop(store, id)
+  return { ...dropped, [kind]: (dropped[kind] as RegistryEntry[]).filter((x) => x.id !== id) }
+}
+
+/** What deleting a registry entry takes with it, in one sentence for the confirm dialog. */
+export function registryDeleteNote(store: ResumeStore, kind: RegistryKind, id: string): string {
+  const n = REGISTRIES[kind].count(store, id)
+  return n === 0
+    ? 'Nothing links to it.'
+    : `It is linked from ${n} place${n === 1 ? '' : 's'} in this CV; ${n === 1 ? 'that link is' : 'those links are'} removed too.`
+}
+
+/** True for the three registries whose entries other items reference by id. */
+export function isRegistryKind(section: string): section is RegistryKind {
+  return section === 'skills' || section === 'roles' || section === 'industries'
 }
 
 /** Count how many entities reference a registry entry of the given kind. */

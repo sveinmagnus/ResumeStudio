@@ -11,7 +11,7 @@ import { RegistryCategoryView, RegistryLightbox, categoriesOf } from '../Registr
 import { useRegistryFilter, type RegistryFilter } from '../useRegistryFilter'
 import { UsagePanel, projectGroup, employmentGroup, positionGroup } from '../UsagePanel'
 import { resolve } from '../../../lib/core/locales'
-import { mergeRoles, countRoleReferences } from '../../../lib/core/merge'
+import { mergeRoles, countRoleReferences, registryDeleteNote } from '../../../lib/core/merge'
 import { usageOfRole } from '../../../lib/core/usage'
 import { roleExperience } from '../../../lib/core/experience'
 import { registryQueryMatches } from '../../../lib/editor/registryQuery'
@@ -128,8 +128,8 @@ export function RolesEditor() {
     if (!editingRole) return
     if (!await confirmDialog({
       title: 'Delete role?',
-      message: `Delete "${resolve(editingRole.name, primaryLocale) || '(unnamed role)'}" from the registry? This removes it everywhere it's referenced.`,
-      confirmLabel: 'Delete', undoHint: true,
+      message: `Delete "${resolve(editingRole.name, primaryLocale) || '(unnamed role)'}" from the registry? ${registryDeleteNote(data, 'roles', editingRole.id)}`,
+      confirmLabel: 'Delete', danger: true, undoHint: true,
     })) return
     removeItem('roles', editingRole.id)
     setEditingId(null)

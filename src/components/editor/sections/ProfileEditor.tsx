@@ -138,7 +138,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
   return (
     <div className="pcb">
       <div className="pcb-head">
-        <span className="pf-label" style={{ margin: 0 }}>Competencies in this profile</span>
+        <span className="pf-label" style={{ margin: 0 }}>Competencies</span>
         <span className="pcb-hint">Shown, in this order, by any view that presents this profile. Drag to reorder.</span>
       </div>
 
@@ -293,13 +293,13 @@ export function ProfileEditor() {
   return (
     <div className="section-pane">
       <SectionIntro>
-        The opening statement of your CV — a tag line plus a short and a long
-        summary, together with the <strong>key competencies</strong> this
-        profile presents. The tag line names the profile and, by default,
-        becomes the resume title in each view. Each Resume View picks one
-        profile and shows exactly its competencies, in the order set here, so a
-        compact view can lead with the short summary and a detailed one with the
-        long. Add several profiles and pick one per view.
+        How your CV opens, as one package of four parts, in the order a view
+        prints them: the <strong>Title</strong> under your name, the{' '}
+        <strong>Introduction</strong> above every section, the{' '}
+        <strong>Profile description</strong>, and the{' '}
+        <strong>Competencies</strong>. Each Resume View presents one profile and
+        can write any of these parts its own way, under the same names. Add
+        several profiles and pick one per view.
       </SectionIntro>
       {/* Above the list: a generated profile is a starting point for the list
           below, and it needs the brief typed before it can do anything. Hidden

@@ -111,7 +111,7 @@ function sectionConfigChips(vs: ViewSection): string[] {
   else if (s.divider_style) chips.push(`${cap(s.divider_style)} rule`)
   if (s.tag_style) chips.push(s.tag_style === 'chips' ? 'Chip tags' : 'Inline tags')
   if (vs.key === 'key_qualifications' && s.kq_show_tagline) {
-    chips.push('Tag line shown')
+    chips.push('Title shown')
   }
   return chips
 }

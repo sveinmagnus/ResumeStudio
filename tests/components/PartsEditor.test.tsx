@@ -114,9 +114,9 @@ describe('<PartsEditor>', () => {
     expect(screen.queryByRole('button', { name: 'Move the fold line' })).toBeNull()
   })
 
-  it('shows the profile tag line hidden unless the view showed it', () => {
+  it('shows the profile title hidden unless the view showed it', () => {
     setup('key_qualifications', 'full')
-    expect(screen.getByRole('button', { name: 'Hide Tag line' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Hide Title' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('renders nothing for a section without parts', () => {

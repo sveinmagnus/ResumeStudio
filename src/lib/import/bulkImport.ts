@@ -614,9 +614,9 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     blurb: 'Top-level positioning paragraphs. Usually one; several only if you pitch distinct profiles.',
     fields: [
       { name: 'label', kind: 'text', doc: 'Heading for this profile, e.g. Senior architect.' },
-      { name: 'tag_line', kind: 'text', doc: 'One-line hook under the heading.' },
-      { name: 'summary', kind: 'rich', doc: 'The summary paragraph itself.' },
-      { name: 'summary_short', kind: 'text', doc: 'One condensed line for summary mode.' },
+      { name: 'tag_line', kind: 'text', doc: 'Title: the one-line professional title printed under the name.' },
+      { name: 'summary', kind: 'rich', doc: 'Profile description: the main profile paragraph(s).' },
+      { name: 'summary_short', kind: 'text', doc: 'Introduction: a short opening paragraph printed at the top of the CV.' },
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const kq: KeyQualification = {

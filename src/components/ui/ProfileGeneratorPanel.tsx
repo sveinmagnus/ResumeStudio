@@ -66,8 +66,9 @@ export function ProfileGeneratorPanel({ target }: Props = {}) {
       defaultOpen={!target || !!result}
       icon={<Sparkles size={15} />}
       blurb={
-        <>Reads your whole CV and drafts alternative opening profiles — tag line,
-        summary, and the ordered competency bundle each one should present.
+        <>Reads your whole CV and drafts alternative opening profiles — title,
+        introduction, profile description and the competencies each one should
+        present, in order.
         Tell it what you&rsquo;re aiming at; it supplies the evidence, not the ambition.</>
       }
     >
@@ -120,24 +121,25 @@ export function ProfileGeneratorPanel({ target }: Props = {}) {
                 <button className="pgp-head" onClick={() => setOpen(isOpen ? null : p.key)}
                   aria-expanded={isOpen}>
                   {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span className="pgp-tag">{p.tagLine || '(no tag line)'}</span>
+                  <span className="pgp-tag">{p.tagLine || '(no title)'}</span>
                   {isAdded && <span className="pgp-added"><Check size={11} /> added</span>}
                 </button>
 
                 {isOpen && (
                   <div className="pgp-body">
                     {p.rationale && <p className="pgp-rationale">{p.rationale}</p>}
-                    <p className="pgp-summary">{p.summary}</p>
                     {p.summaryShort && (
                       <>
-                        <div className="pgp-sub">Short version</div>
+                        <div className="pgp-sub">Introduction</div>
                         <p className="pgp-summary pgp-short">{p.summaryShort}</p>
                       </>
                     )}
+                    <div className="pgp-sub">Profile description</div>
+                    <p className="pgp-summary">{p.summary}</p>
 
                     {p.bundle.length > 0 && (
                       <>
-                        <div className="pgp-sub">Competency bundle ({p.bundle.length})</div>
+                        <div className="pgp-sub">Competencies ({p.bundle.length})</div>
                         <ol className="pgp-bundle">
                           {p.bundle.map((b, i) => (
                             <li key={`${p.key}:${b.id ?? b.title}:${i}`}>
