@@ -119,6 +119,17 @@ describe('<PartsEditor>', () => {
     expect(screen.getByRole('button', { name: 'Hide Title' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it.each([
+    ['full', 'Testimonial'],
+    ['summary', 'Key extract'],
+  ] as const)('a recommendation lists its %s quote above the fold, where it prints', (mode, label) => {
+    setup('recommendations', mode)
+    const rows = names()
+    const fold = rows.findIndex((r) => r.includes('Below the separator'))
+    expect(rows.findIndex((r) => r.includes(label))).toBeLessThan(fold)
+    expect(rows[fold]).toContain('the quote here follows the name')
+  })
+
   it('renders nothing for a section without parts', () => {
     const { container } = render(
       <PartsEditor renderKey="skill_matrix" mode="full" tabulated={false} style={{}}

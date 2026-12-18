@@ -4,6 +4,7 @@ import {
   type CatalogCtx, type ItemView,
 } from '../../../src/lib/views/sectionCatalog'
 import { extrasFor } from '../../../src/lib/views/sectionExtras'
+import { quoteRich } from '../../../src/lib/views/itemParts'
 import {
   makeProject, makeWork, makeEducation, makeKQ, makeReference,
   makeSpokenLanguage, makeKeyCompetency, makeRecommendation,
@@ -428,14 +429,32 @@ describe('layout kinds', () => {
     expect(v.attributionMeta).toContain('(Manager)')
   })
 
+  // Summary detail is a quote too, from the summary part list, reading the
+  // key extract where Full reads the testimonial.
+  const recSummary = (r: Record<string, unknown>) =>
+    SECTION_CATALOG.recommendations.full!(r, { ...html, itemMode: 'summary' })!
+
+  it('recommendation summary is a quote of the key extract, the testimonial left out', () => {
+    const r = makeRecommendation({
+      recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' }, recommender_company: 'BigCo',
+      short_description: { en: 'A rare talent.' }, text: { en: 'The long testimonial.' },
+    }) as unknown as Record<string, unknown>
+    const v = recSummary(r)
+    expect(SECTION_CATALOG.recommendations.summary).toBeUndefined()
+    expect(v.layout).toBe('quote')
+    expect(quoteRich(v)).toBe('<p>A rare talent.</p>')
+    expect(v.quoteFirst).toBe(true)
+    const full = SECTION_CATALOG.recommendations.full!(r, html)!
+    expect(quoteRich(full)).toBe('The long testimonial.')
+    expect(full.quoteFirst).toBe(true)
+  })
+
   it('recommendation summary trails the relationship after the company in parens', () => {
     const r = makeRecommendation({
       recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' },
       recommender_company: 'BigCo', relationship: { en: 'Was my manager' },
     }) as unknown as Record<string, unknown>
-    const s = summaryTitleMeta(SECTION_CATALOG.recommendations.summary!(r, html)!)
-    expect(s.title).toBe('Jane Boss')
-    expect(s.meta[0]).toBe('CTO, BigCo (Was my manager)')
+    expect(recSummary(r).attribution).toBe('Jane Boss, CTO, BigCo (Was my manager)')
   })
 
   it('recommendation summary omits the parens when no relationship is set', () => {
@@ -443,8 +462,23 @@ describe('layout kinds', () => {
       recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' },
       recommender_company: 'BigCo', relationship: {},
     }) as unknown as Record<string, unknown>
-    const s = summaryTitleMeta(SECTION_CATALOG.recommendations.summary!(r, html)!)
-    expect(s.meta[0]).toBe('CTO, BigCo')
+    expect(recSummary(r).attribution).toBe('Jane Boss, CTO, BigCo')
+  })
+
+  it('the quoted text’s side of the fold decides what comes first, in both details', () => {
+    const r = makeRecommendation({
+      recommender_name: 'Jane Boss', short_description: { en: 'Short.' }, text: { en: 'Long.' },
+    }) as unknown as Record<string, unknown>
+    const below = (key: string) => ({
+      parts: [
+        { key: 'recommender', show: true, bold: true, head: true },
+        { key, show: true, bold: false, head: false },
+      ], detailsFirst: false,
+    })
+    expect(SECTION_CATALOG.recommendations.full!(r, { ...html, fullParts: below('description') })!.quoteFirst).toBe(false)
+    const s = SECTION_CATALOG.recommendations.full!(r, { ...html, itemMode: 'summary', summaryParts: below('short') })!
+    expect(s.quoteFirst).toBe(false)
+    expect(quoteRich(s)).toBe('<p>Short.</p>')
   })
 
   it('technology_categories use the colon summary separator', () => {
@@ -1290,7 +1324,6 @@ describe('SECTION_CATALOG — every summary line', () => {
     ['honor_awards', { name: { en: 'Best paper' }, issuer: { en: 'ACM' } }, 'Best paper', 'ACM'],
     ['spoken_languages', { name: { en: 'Norwegian' }, level: { en: 'Native' } }, 'Norwegian', 'Native'],
     ['key_competencies', { title: { en: 'Cloud architecture' } }, 'Cloud architecture', ''],
-    ['recommendations', { recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' } }, 'Jane Boss', 'CTO'],
     ['references', { name: 'Ola Hansen', title: 'CTO', include_in_exports: true }, 'Ola Hansen', 'CTO'],
   ]
 
@@ -1312,7 +1345,6 @@ describe('SECTION_CATALOG — every summary line', () => {
     ['honor_awards', {}, 'Award'],
     ['spoken_languages', {}, 'Language'],
     ['key_competencies', {}, 'Competency'],
-    ['recommendations', {}, 'Recommendation'],
     ['references', { include_in_exports: true }, 'Reference'],
   ]
 
@@ -1602,9 +1634,9 @@ describe('SECTION_CATALOG — the single-date slot', () => {
       item({ name: { en: 'AWS SA' }, issued: { year: 2019, month: 3 } }) as never, html)!
     expect(cert.parts).toContainEqual(expect.objectContaining({ key: 'date', value: expect.stringContaining('2019') }))
 
-    const rec = SECTION_CATALOG.recommendations.summary!(
-      item({ recommender_name: 'Jane Boss', date: { year: 2018, month: 1 } }) as never, html)!
-    expect(rec.parts).toContainEqual(expect.objectContaining({ key: 'date', value: expect.stringContaining('2018') }))
+    const rec = SECTION_CATALOG.recommendations.full!(
+      item({ recommender_name: 'Jane Boss', date: { year: 2018, month: 1 } }) as never, { ...html, itemMode: 'summary' })!
+    expect([rec.attribution, ...rec.attributionMeta].join(' ')).toContain('2018')
   })
 })
 
@@ -1689,13 +1721,14 @@ describe('SECTION_CATALOG — a recommendation’s attribution', () => {
   it('joins title and company without a dangling comma when one is missing', () => {
     // The attribution is what names the person vouching; a trailing "CTO, "
     // reads as a company the reader is expected to supply.
-    const onlyTitle = SECTION_CATALOG.recommendations.summary!(
-      rec({ recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' } }), html)!
-    expect(onlyTitle.parts.find((p) => p.key === 'org')!.value).toBe('CTO')
+    const summary = { ...html, itemMode: 'summary' as const }
+    const onlyTitle = SECTION_CATALOG.recommendations.full!(
+      rec({ recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' } }), summary)!
+    expect(onlyTitle.attribution).toBe('Jane Boss, CTO')
 
-    const onlyCompany = SECTION_CATALOG.recommendations.summary!(
-      rec({ recommender_name: 'Jane Boss', recommender_company: 'BigCo' }), html)!
-    expect(onlyCompany.parts.find((p) => p.key === 'org')!.value).toBe('BigCo')
+    const onlyCompany = SECTION_CATALOG.recommendations.full!(
+      rec({ recommender_name: 'Jane Boss', recommender_company: 'BigCo' }), summary)!
+    expect(onlyCompany.attribution).toBe('Jane Boss, BigCo')
   })
 
   it('builds the quote attribution from the parts that exist, and only those', () => {

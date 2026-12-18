@@ -26,11 +26,12 @@ const MODE_OPTIONS: Array<[SectionMode, string]> = [
 
 /**
  * Which render modes a section offers. The professional summary is a single
- * prose block (Off / Full only); the Skill Matrix is always a table (Off /
- * Tabulated only). Everything else offers all four.
+ * prose block, and a recommendation is a quote in either detail — neither has
+ * a grid to tabulate into; the Skill Matrix is always a table (Off / Tabulated
+ * only). Everything else offers all four.
  */
 export function sectionModes(key: string): SectionMode[] {
-  if (key === 'key_qualifications') return ['off', 'summary', 'full']
+  if (key === 'key_qualifications' || key === 'recommendations') return ['off', 'summary', 'full']
   if (key === 'skill_matrix') return ['off', 'tabulated']
   return ['off', 'tabulated', 'summary', 'full']
 }

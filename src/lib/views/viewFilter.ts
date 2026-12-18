@@ -25,6 +25,7 @@ import {
   planViewSections, sectionItems, renderKeyFor,
   
 } from './viewSectionPlan'
+import { quoteRich } from './itemParts'
 
 /**
  * Build a section's `<h2>` heading, optionally prefixed with the section's
@@ -401,6 +402,7 @@ function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
     target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label, duration: ctx.style.duration,
     ...(detail ? { detail } : {}),
     kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
+    itemMode: detail || ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.style.full_parts ?? undefined,
     summaryParts: ctx.style.summary_parts ?? undefined,
   }
@@ -493,10 +495,14 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   if (v.layout === 'quote') {
     const tail = v.attributionMeta.filter(Boolean).join(' · ')
     const linkTail = v.links.length ? ` <span class="ve-meta-inline">${linksInlineHtml(v.links)}</span>` : ''
-    return `<div class="ve-item ve-rec">
-        <div class="ve-rec-quote">${renderRichHtml(v.body, escapeHtml)}</div>
-        <div class="ve-rec-attrib">— ${escapeHtml(v.attribution)}${tail ? ` <span class="ve-meta-inline">${escapeHtml(tail)}</span>` : ''}${linkTail}</div>
-      </div>`
+    const quoted = quoteRich(v)
+    const quoteHtml = quoted ? `<div class="ve-rec-quote">${renderRichHtml(quoted, escapeHtml)}</div>` : ''
+    // An attribution after the quote is signed with a dash; one that leads
+    // the item stands as its heading line, without one.
+    const attrib = `${escapeHtml(v.attribution)}${tail ? ` <span class="ve-meta-inline">${escapeHtml(tail)}</span>` : ''}${linkTail}`
+    return v.quoteFirst
+      ? `<div class="ve-item ve-rec">${quoteHtml}<div class="ve-rec-attrib">— ${attrib}</div></div>`
+      : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
   }
 
   // Compose the details line from the organisation meta + the (separate) date,
@@ -952,6 +958,7 @@ export function buildViewHtml(
     .ve-rec-quote { font-style: italic; color: #374151; font-size: ${tokens.smallFontSizePt}pt;
                     border-left: 3px solid ${tokens.accentCss}33; padding-left: 12px; }
     .ve-rec-attrib { font-size: ${tokens.metaFontSizePt}pt; color: #6B7280; margin-top: 5px; padding-left: 12px; }
+    .ve-rec-attrib.ve-rec-lead { margin: 0 0 5px; }
     .ve-matrix { width: 100%; border-collapse: collapse; font-size: ${tokens.smallFontSizePt}pt; }
     .ve-matrix th { text-align: left; color: ${tokens.accentCss}; font-weight: 600;
                     border-bottom: 1.5px solid ${tokens.accentCss}55; padding: 3px 10px 3px 0; }

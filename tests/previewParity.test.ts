@@ -212,3 +212,54 @@ describe('preview parity — the preview says exactly what the exports say', () 
     }
   })
 })
+
+describe('a recommendation is a quote in both details, in the order its part list shows', () => {
+  beforeEach(() => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  function recStore(): ResumeStore {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Test Person' })
+    s.recommendations = [makeRecommendation({
+      recommender_name: 'Jane Boss', recommender_company: 'BigCo',
+      short_description: { en: 'Extractword brilliant' }, text: { en: 'Testimonialword thorough' },
+    })]
+    return s
+  }
+
+  function recView(detail: 'summary' | 'full', quoteFirst?: boolean): ResumeView {
+    const textKey = detail === 'full' ? 'description' : 'short'
+    const parts = quoteFirst === undefined ? undefined : [
+      { key: textKey, show: true, head: quoteFirst || undefined },
+      { key: 'recommender', show: true, bold: true, head: true },
+      { key: 'title_company', show: true, head: true },
+    ]
+    return makeView({
+      sections: [{
+        key: 'recommendations', detail, sort_order: 0,
+        ...(parts ? { style: detail === 'full' ? { full_parts: parts } : { summary_parts: parts } } : {}),
+      }],
+    }) as ResumeView
+  }
+
+  it.each([
+    ['summary', undefined, 'extractword', 'testimonialword', true],
+    ['full', undefined, 'testimonialword', 'extractword', true],
+    ['summary', false, 'extractword', 'testimonialword', false],
+    ['full', false, 'testimonialword', 'extractword', false],
+  ] as const)('%s detail (quote first: %s) quotes the right text, in the same place everywhere',
+    async (detail, quoteFirst, quoted, absent, expectQuoteFirst) => {
+      const out = await renderAll(recStore(), recView(detail, quoteFirst))
+      for (const [adapter, text] of Object.entries(out)) {
+        const t = text.toLowerCase()
+        expect(t, `${adapter} quotes the ${detail} text`).toContain(quoted)
+        expect(t, `${adapter} leaves the other text out`).not.toContain(absent)
+        const quoteAt = t.indexOf(quoted)
+        const nameAt = t.indexOf('jane boss')
+        expect(quoteAt < nameAt, `${adapter} puts the ${expectQuoteFirst ? 'quote' : 'name'} first`).toBe(expectQuoteFirst)
+      }
+    })
+})

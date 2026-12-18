@@ -30,6 +30,7 @@ import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
+import { plainParagraphs } from '../core/richText'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
 
@@ -387,8 +388,15 @@ export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): 
     let show = groupOn(d, legacy) && !d.fullOff
     if (d.slot === 'date' && legacy.hideDates) show = false
     if (d.key === 'tagline') show = !!legacy.kqTagline
-    return { key: d.key, show, bold: !!d.head, head: !!d.head }
+    // A quote has always been printed above its attribution: say so in the list.
+    const head = !!d.head || quoteBlock(sp, d)
+    return { key: d.key, show, bold: !!d.head, head }
   })
+  // …and first in the list, where it prints.
+  if (sp.shape === 'quote') {
+    const isQuote = (p: ResolvedPart) => quoteBlock(sp, lookupDef(sp, p.key)!)
+    parts.splice(0, parts.length, ...parts.filter(isQuote), ...parts.filter((p) => !isQuote(p)))
+  }
   if (dateFirst) {
     const i = parts.findIndex((p) => lookupDef(sp, p.key)?.slot === 'date')
     const firstDetail = parts.findIndex((p) => !p.head && !isBlock(lookupDef(sp, p.key)))
@@ -421,6 +429,10 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
   const below: Array<ResolvedPart> = []
   for (const d of defs) {
     if (placed.has(d.key)) continue
+    if (quoteBlock(sp, d)) {
+      head.unshift({ key: d.key, show: true, bold: false, head: true })
+      continue
+    }
     if (d.kind === 'lead') {
       const line = legacy.shortDescLine ?? 'below'
       // Inline = after the core line, on it: a lead above the fold.
@@ -434,6 +446,15 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
     below.push({ key: d.key, show: false, bold: false, head: false })
   }
   return { parts: [...head, ...below], detailsFirst: false }
+}
+
+/**
+ * A quoted text in a quote-shaped section: the one block that may sit on
+ * either side of the fold — above it the quote comes first, below it the
+ * attribution does.
+ */
+export function quoteBlock(sp: SectionParts, d: PartDef): boolean {
+  return sp.shape === 'quote' && (d.kind === 'body' || d.kind === 'lead')
 }
 
 // The short description always showed in summary mode whatever the full-mode
@@ -595,13 +616,18 @@ export function partsFromRoles(
   const sp = sectionParts(renderKey)
   if (!sp) return null
   const baseShow = new Map(base.parts.map((p) => [p.key, p.show]))
+  const baseHead = new Map(base.parts.map((p) => [p.key, p.head]))
   const defs = offered(sp, mode)
   const parts: Array<ResolvedPart> = []
   for (const r of roles) {
     for (const d of defs.filter((x) => roleOf(x) === r.role)) {
       // A short description on line one of a summary trails the line; in a
       // full item it is a block, so it stays below the fold there.
-      const head = r.head && (d.kind === 'inline' || (mode === 'summary' && d.kind === 'lead'))
+      // A quote keeps the section's own side of the fold: the view-wide
+      // "description below the heading" is about headings, not quotes.
+      const head = quoteBlock(sp, d)
+        ? (baseHead.get(d.key) ?? true)
+        : r.head && (d.kind === 'inline' || (mode === 'summary' && d.kind === 'lead'))
       parts.push({ key: d.key, show: r.show && (baseShow.get(d.key) ?? false), bold: r.bold, head })
     }
   }
@@ -688,6 +714,16 @@ function inlineRun(
   return out
 }
 
+/**
+ * A quote item's quoted text as ONE rich value: the key extract (plain, so
+ * escaped into paragraphs) then the testimonial — what every target sets in
+ * its quote style, so a key extract reads exactly like the testimonial does.
+ */
+export function quoteRich(v: Pick<ItemView, 'plainBody' | 'body'>): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return plainParagraphs(v.plainBody).map((p) => `<p>${esc(p)}</p>`).join('') + v.body
+}
+
 /** The layout of a full item, independent of the content descriptor. */
 export interface FullBase {
   titleStyle?: ItemView['titleStyle']
@@ -705,6 +741,8 @@ export interface FullBase {
 export function buildFull(
   renderKey: string, values: PartValues, layout: PartLayout, base: FullBase = {},
   headSep: string = DEFAULT_HEADING_SEPARATOR,
+  /** The detail asking — a summary drawn in the full shape keeps the summary's glue. */
+  mode: 'full' | 'summary' = 'full',
 ): ItemView {
   const sp = sectionParts(renderKey)!
   const shape = sp.shape ?? 'default'
@@ -721,8 +759,8 @@ export function buildFull(
   }
   const headParts = a.order.filter((p) => p.head)
   const belowParts = a.order.filter((p) => !p.head)
-  const head = inlineRun(sp, headParts, a.values, 'full')
-  const below = inlineRun(sp, belowParts, a.values, 'full')
+  const head = inlineRun(sp, headParts, a.values, mode)
+  const below = inlineRun(sp, belowParts, a.values, mode)
   // Where the drawn blocks fall in the list splits the inline facts: the run
   // before the first block is the details line; a run AFTER a block is a line
   // of its own at that point (consecutive facts share it).
@@ -741,6 +779,25 @@ export function buildFull(
     extraLines: [], links: [], tags: [], tagsLabel: base.tagsLabel ?? '', points: [],
     attribution: '', attributionMeta: [], titleStyle: base.titleStyle ?? 'body',
     spacingBefore: base.spacingBefore ?? 0,
+  }
+
+  // A quote: the quoted text (a key extract and/or the testimonial, from
+  // either side of the fold) and one attribution line of the shown facts.
+  if (shape === 'quote') {
+    let quoteFirst = false
+    for (const p of a.order) {
+      const d = lookupDef(sp, p.key)
+      if (!d || !drawn(p)) continue
+      const v = a.values[p.key]
+      if (d.kind === 'lead') view.plainBody = textOf(v)
+      else if (d.kind === 'body') view.body = textOf(v)
+      else if (d.kind === 'links') view.links = [...view.links, ...(v as ItemLink[])]
+      if (p.head && quoteBlock(sp, d)) quoteFirst = true
+    }
+    view.quoteFirst = quoteFirst
+    view.attribution = head.map((h) => h.text).join(', ')
+    view.attributionMeta = below.map((b) => b.text)
+    return view
   }
 
   // Blocks, in list order, with any later run of facts as a line between them.
@@ -769,12 +826,6 @@ export function buildFull(
   }
   view.blockOrder = order
   if (factLines.length) view.factLines = factLines
-
-  if (shape === 'quote') {
-    view.attribution = head.map((h) => h.text).join(', ')
-    view.attributionMeta = below.map((b) => b.text)
-    return view
-  }
 
   // An inline part whose value is a LIST of lines (a language's split
   // Europass passport) drops below the line rather than joining it.

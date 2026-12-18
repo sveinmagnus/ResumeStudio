@@ -4,6 +4,7 @@ import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../../ui/useDialog'
 import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/viewFilter'
+import { quoteRich } from '../../../lib/views/itemParts'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/views/sectionCatalog'
 import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/views/itemLayout'
@@ -125,6 +126,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
                 target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
                 kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+                itemMode: s.detail === 'summary' ? 'summary' : 'full',
                 fullParts: resolved.full_parts ?? undefined,
                 summaryParts: resolved.summary_parts ?? undefined,
               }
@@ -369,12 +371,12 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
   }
   if (v.layout === 'quote') {
     const tail = v.attributionMeta.filter(Boolean).join(' · ')
-    return (
-      <>
-        <div className="rt-quote"><RichBody html={v.body} /></div>
-        <p className="rt-attrib">— {v.attribution}{tail ? ` · ${tail}` : ''}</p>
-      </>
-    )
+    const quoted = quoteRich(v)
+    const quote = quoted && <div className="rt-quote"><RichBody html={quoted} /></div>
+    const who = `${v.attribution}${tail ? ` · ${tail}` : ''}`
+    return v.quoteFirst
+      ? <>{quote}<p className="rt-attrib">— {who}</p></>
+      : <><p className="rt-attrib">{who}</p>{quote}</>
   }
   const { metaSegs, metaFirst } = fullItemLayout(v, datePosition)
   const meta = metaSegs.length > 0 && (

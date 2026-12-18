@@ -61,6 +61,16 @@ because sections share roles — title, organisation, dates, description — not
 parts: precedence is the section's own list, then the view's role list, then
 the derivation from the old settings. The role list may hide a role
 everywhere but never switches on an optional fact a section keeps off.
+**A quote is the one shape whose text crosses the fold.** Recommendations
+render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
+detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`
+tells it which list): Full quotes the testimonial, Summary the key extract —
+the same look, the shorter text. The quoted text is the only block allowed
+above the fold (`quoteBlock`); above it the quote prints first, below it the
+attribution leads (`ItemView.quoteFirst`, honoured by the preview, PDF, Word,
+ATS text and read-through alike, pinned in `previewParity`). The derived
+default puts it above — how a quote always printed — and the view-wide role
+list does not move it, so what the list shows is what every target prints.
 A summary's line-one part can also carry a **tab stop** (`tab`, off by
 default): what follows starts in a column that lines up across the section's
 items. Columns come from the LIST, not the item, so an item missing a part

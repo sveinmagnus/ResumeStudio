@@ -62,6 +62,7 @@ import type { FontContainer, FooterFn, PdfMakeStatic } from 'pdfmake/build/pdfma
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
+import { quoteRich } from '../views/itemParts'
 
 // ─── Colors (match the DOCX exporter's subtle/faint greys) ──────────────────
 const INK = '#222222'
@@ -243,16 +244,24 @@ function renderItemPdf(
   }
 
   if (v.layout === 'quote') {
-    if (v.body) out.push(...richToPdf(v.body, tokens, { italics: true, bottom: 3 }))
+    const quoted = quoteRich(v)
     const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
-    if (tail || v.links.length) {
-      out.push({
-        text: [
-          ...(tail ? [{ text: `— ${tail}` }] : []),
-          ...v.links.flatMap((l, i) => [{ text: tail || i ? ' · ' : '— ' }, linkNode(l)]),
-        ],
-        color: SUBTLE, fontSize: fs, margin: [0, 0, 0, 8] as Margin,
-      })
+    // Signed with a dash after the quote; a leading attribution has none.
+    const dash = v.quoteFirst ? '— ' : ''
+    const hasAttrib = !!tail || v.links.length > 0
+    const attrib = (bottom: number): PdfNode => ({
+      text: [
+        ...(tail ? [{ text: `${dash}${tail}` }] : []),
+        ...v.links.flatMap((l, i) => [{ text: tail || i ? ' · ' : dash }, linkNode(l)]),
+      ],
+      color: SUBTLE, fontSize: fs, margin: [0, 0, 0, bottom] as Margin,
+    })
+    if (v.quoteFirst) {
+      if (quoted) out.push(...richToPdf(quoted, tokens, { italics: true, bottom: hasAttrib ? 3 : 8 }))
+      if (hasAttrib) out.push(attrib(8))
+    } else {
+      if (hasAttrib) out.push(attrib(quoted ? 3 : 8))
+      if (quoted) out.push(...richToPdf(quoted, tokens, { italics: true, bottom: 8 }))
     }
     return out
   }
@@ -479,6 +488,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
     target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
   }

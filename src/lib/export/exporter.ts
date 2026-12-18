@@ -54,6 +54,7 @@ import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrigh
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
 import { downloadBlob } from '../core/download'
+import { quoteRich } from '../views/itemParts'
 
 const SUBTLE_HEX = '666666'
 const FAINT_HEX  = '888888'
@@ -771,6 +772,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
     target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
     kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
   }
@@ -886,19 +888,27 @@ function renderItemDocx(
   }
 
   if (v.layout === 'quote') {
-    if (v.body) out.push(...richParagraphs(v.body, ctx, { italic: true, after: 40 }))
+    const quoted = quoteRich(v)
     const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
-    if (tail || v.links.length) {
-      out.push(new Paragraph({
-        spacing: { after: 120 },
-        children: [
-          ...(tail ? [new TextRun({ text: `— ${tail}`, color: SUBTLE_HEX, font, size: sz })] : []),
-          ...v.links.flatMap((l, i) => [
-            new TextRun({ text: tail || i ? ' · ' : '— ', color: SUBTLE_HEX, font, size: sz }),
-            linkRun(l, ctx, sz),
-          ]),
-        ],
-      }))
+    // Signed with a dash after the quote; a leading attribution has none.
+    const dash = v.quoteFirst ? '— ' : ''
+    const attrib = (after: number) => new Paragraph({
+      spacing: { after },
+      children: [
+        ...(tail ? [new TextRun({ text: `${dash}${tail}`, color: SUBTLE_HEX, font, size: sz })] : []),
+        ...v.links.flatMap((l, i) => [
+          new TextRun({ text: tail || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
+          linkRun(l, ctx, sz),
+        ]),
+      ],
+    })
+    const hasAttrib = !!tail || v.links.length > 0
+    if (v.quoteFirst) {
+      if (quoted) out.push(...richParagraphs(quoted, ctx, { italic: true, after: hasAttrib ? 40 : 120 }))
+      if (hasAttrib) out.push(attrib(120))
+    } else {
+      if (hasAttrib) out.push(attrib(quoted ? 40 : 120))
+      if (quoted) out.push(...richParagraphs(quoted, ctx, { italic: true, after: 120 }))
     }
     return out
   }

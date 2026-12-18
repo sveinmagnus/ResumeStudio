@@ -24,6 +24,7 @@ import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, wit
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
+import { quoteRich } from '../views/itemParts'
 
 type Format = 'text' | 'markdown'
 
@@ -107,10 +108,16 @@ function renderItemLines(
   }
 
   if (v.layout === 'quote') {
-    for (const l of richToLines(v.body, fmt)) lines.push(md ? `> ${l}` : `"${l}"`)
+    const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
     const tail = [v.attribution, ...v.attributionMeta, ...v.links.map((l) => linkText(l, fmt))]
       .filter(Boolean).join(' · ')
-    if (tail) lines.push(`— ${tail}`)
+    if (v.quoteFirst) {
+      lines.push(...quote)
+      if (tail) lines.push(`— ${tail}`)
+    } else {
+      if (tail) lines.push(tail)
+      lines.push(...quote)
+    }
     return lines
   }
 
@@ -230,6 +237,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
       extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
       kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+      itemMode: s.detail === 'summary' ? 'summary' : 'full',
       fullParts: resolved.full_parts ?? undefined,
       summaryParts: resolved.summary_parts ?? undefined,
     }

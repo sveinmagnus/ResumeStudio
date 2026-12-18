@@ -82,6 +82,11 @@ export interface CatalogCtx {
    *  descriptor reads this; absent → its documented defaults. */
   kq?: { tagline: boolean; points: boolean }
   /**
+   * The detail the section is set to. Only an always-full descriptor needs it
+   * (its summary detail still renders through `full()`); absent → 'full'.
+   */
+  itemMode?: 'summary' | 'full'
+  /**
    * The view's part lists for this section (lib/views/itemParts), resolved by the
    * adapter from the section style. Absent → derived from `extras` and the
    * descriptor's defaults, which reproduces the pre-parts rendering.
@@ -132,6 +137,12 @@ export interface ItemView {
   attribution: string
   /** quote layout: plain trailing segments ("(relationship)", date). */
   attributionMeta: string[]
+  /**
+   * quote layout: the quote comes before the attribution. Set where the
+   * quoted text sits above the fold in the view's part list, so the order the
+   * list shows is the order every target prints.
+   */
+  quoteFirst?: boolean
   /** DOCX title sizing: 'large' = h3+1pt (projects/work), 'body' = body-size bold. */
   titleStyle: 'large' | 'body'
   /** DOCX spacing before the title paragraph, in twips. 0 = library default. */
@@ -423,6 +434,11 @@ interface PartsSection {
   /** null = skip the item in this mode (an unexported reference, an empty block). */
   skip?(it: AnyItem, values: PartValues, mode: Mode): boolean
   alwaysFull?: boolean
+  /**
+   * Summary detail renders the full SHAPE (a quote) from the SUMMARY part
+   * list — the same look reading the shorter text. Implies alwaysFull.
+   */
+  summaryAsFull?: boolean
 }
 
 /** A descriptor whose summary and full views come from its part values. */
@@ -430,18 +446,19 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
   return {
     title: s.title,
     subtitle: s.subtitle,
-    alwaysFull: s.alwaysFull,
-    summary: s.alwaysFull ? undefined : (it, ctx) => {
+    alwaysFull: s.alwaysFull || s.summaryAsFull,
+    summary: s.alwaysFull || s.summaryAsFull ? undefined : (it, ctx) => {
       const layout = layoutFor(key, 'summary', ctx)
       const values = s.values(it, ctx, 'summary', layout)
       if (s.skip?.(it, values, 'summary')) return null
       return buildSummary(key, values, layout, ctx.detail === 'tabulated', ctx.headSep)
     },
     full(it, ctx) {
-      const layout = layoutFor(key, 'full', ctx)
-      const values = s.values(it, ctx, 'full', layout)
-      if (s.skip?.(it, values, 'full')) return null
-      return buildFull(key, values, layout, s.base?.(ctx), ctx.headSep)
+      const mode: Mode = s.summaryAsFull && ctx.itemMode === 'summary' ? 'summary' : 'full'
+      const layout = layoutFor(key, mode, ctx)
+      const values = s.values(it, ctx, mode, layout)
+      if (s.skip?.(it, values, mode)) return null
+      return buildFull(key, values, layout, s.base?.(ctx), ctx.headSep, mode)
     },
   }
 }
@@ -539,7 +556,11 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     base: () => ({ spacingBefore: 60 }),
   }),
 
+  // A quote in both details: Full quotes the testimonial, Summary the key
+  // extract, each from its own part list — so the two read alike and the
+  // testimonial's side of the fold decides whether the quote comes first.
   recommendations: partsDescriptor('recommendations', {
+    summaryAsFull: true,
     title: (it) => (it.recommender_name as string) || 'Recommendation',
     subtitle: (it, locale) =>
       [ls(it, 'recommender_title', locale), it.recommender_company].filter(Boolean).join(', '),

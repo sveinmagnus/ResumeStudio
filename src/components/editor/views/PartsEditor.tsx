@@ -6,7 +6,7 @@ import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
 import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../shared/types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
-  type PartDef, type PartLayout, type PartRole,
+  type PartDef, type PartLayout, type PartRole, quoteBlock,
 } from '../../../lib/views/itemParts'
 import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
@@ -39,7 +39,7 @@ interface OptionValues {
  * (the heading in a full item, line one of a summary), the eye to show or hide,
  * B for bold, and the row's own option.
  */
-function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, tabStops = false }: {
+function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, tabStops = false, quote = false }: {
   title: string
   items: ListItem[]
   settings: ListSetting[]
@@ -55,6 +55,8 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   headSep?: { value: string | undefined; onChange: (v: string | undefined) => void }
   /** Offer a tab stop after each line-one part (a section's summary list). */
   tabStops?: boolean
+  /** A quote-shaped section: the quoted text leads when it sits above the fold. */
+  quote?: boolean
 }) {
   const headId = useId()
   const sensors = useSensors(
@@ -93,9 +95,11 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   const update = (key: string, patch: Partial<ListSetting>) =>
     onWrite(rows.map((p) => (p.key === key ? { ...p, ...patch } : p)))
 
-  const foldLabels = mode === 'full'
-    ? { above: 'Heading', below: 'Below the heading' }
-    : { above: 'Line 1 — the summary line', below: 'Line 2 — below it' }
+  const foldLabels = quote
+    ? { above: 'Above the separator — the quote here comes before the name', below: 'Below the separator — the quote here follows the name' }
+    : mode === 'full'
+      ? { above: 'Heading', below: 'Below the heading' }
+      : { above: 'Line 1 — the summary line', below: 'Line 2 — below it' }
 
   return (
     <div className="rv-parts">
@@ -224,8 +228,10 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   // The switch only means something where there is a details line to move.
   const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
 
+  // A quote's text is the one block free to cross the fold: which side it is
+  // on decides whether the quote or the name comes first.
   const items: ListItem[] = offered(sp, mode).map((d) => ({
-    key: d.key, label: d.label, block: d.kind !== 'inline', lead: d.kind === 'lead',
+    key: d.key, label: d.label, block: d.kind !== 'inline' && !quoteBlock(sp, d), lead: d.kind === 'lead',
     boldable: canBold(d), option: d.option,
   }))
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
@@ -252,7 +258,8 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         defaultLabel="View default"
         onWrite={write}
         onOption={onChange}
-        tabStops={mode === 'summary'}
+        tabStops={mode === 'summary' && shape !== 'quote'}
+        quote={shape === 'quote' && !tabulated}
         headSep={shape !== 'quote' && sp.sep !== ':'
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
           : undefined}
