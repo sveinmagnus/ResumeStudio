@@ -481,6 +481,14 @@ dropped the user back to Custom. It is stored per resume in localStorage
 `setSectionSort` and the flip-to-Custom that `moveItem` performs — persisting
 one without the other resurrects a stale mode over a hand-baked order.
 
+**A save writes ONE section into the stored record, never the tab's whole map**
+(`saveSortPref`), and other tabs adopt the change through the `storage` event
+(`watchSortPrefs`, wired in `useResumePersistence`). Sections are routinely open
+side by side in several tabs, and a tab that wrote its in-memory map erased
+every sort chosen elsewhere since it opened: those sections reopened in Custom
+order with nobody having reordered anything. Every hand reorder control goes
+through `useReorderGuard`, which asks before a computed order is replaced.
+
 The type filter is deliberately NOT persisted; it hides rows, and silently
 restoring a filtered view is worse than re-picking it.
 

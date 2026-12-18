@@ -33,6 +33,7 @@ import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } fro
 import { decideBoot, selectDrainTargets, type BootAction } from '../lib/sync/syncEngine'
 import { mergeStores, type MergeConflict } from '../lib/sync/threeWayMerge'
 import { navigate } from '../lib/core/router'
+import { watchSortPrefs } from '../lib/editor/sortPrefs'
 
 export type AppLoad = 'loading' | 'auth' | 'ready' | 'not-found'
 
@@ -416,6 +417,14 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- boot runs once per resumeId, by design
   }, [resumeId])
+
+  // A sort picked in another tab reaches this one now, not at its next reload:
+  // a tab still showing the old order invites "fixing" it by hand, which bakes
+  // that order and switches the section to Custom.
+  useEffect(
+    () => watchSortPrefs(resumeId, (prefs) => useStore.getState().adoptSortPrefs(prefs)),
+    [resumeId],
+  )
 
   // ── Queue write: short debounce so we don't stringify per keystroke. Marks
   //    the record dirty (unsynced) with the base version it was derived from,

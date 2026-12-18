@@ -12,6 +12,7 @@ import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { GlobalFonts } from '../../lib/views/fonts'
 import { Plus, Pencil, Trash2, LayoutList, Wand2, ChevronUp, ChevronDown } from 'lucide-react'
 import { useSortedItems } from '../../store/useSortedItems'
+import { useReorderGuard } from '../../store/useReorderGuard'
 import { SortBar } from '../ui/SortBar'
 import { ViewEditor } from './views/ViewEditor'
 import { TailorViewModal } from './views/TailorViewModal'
@@ -148,6 +149,7 @@ function ViewList({ views, onCreate, onTailor, onEdit, onDelete }: {
   const currentResumeId = useStore((s) => s.currentResumeId)
   const updateItem = useStore((s) => s.updateItem)
   const reorderItem = useStore((s) => s.reorderItem)
+  const guard = useReorderGuard('views')
   const ids = views.map((v) => v.id)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const secondaryLocale = useStore((s) => s.secondaryLocale)
@@ -283,11 +285,11 @@ function ViewList({ views, onCreate, onTailor, onEdit, onDelete }: {
                   <div className="rv-card-actions">
                     <div className="rv-card-move">
                       <button type="button" className="rv-btn-move" disabled={i === 0}
-                        onClick={() => reorderItem('views', v.id, 'up', ids)} aria-label={`Move ${v.name} up`} title="Move up">
+                        onClick={() => guard(() => reorderItem('views', v.id, 'up', ids))} aria-label={`Move ${v.name} up`} title="Move up">
                         <ChevronUp size={14} />
                       </button>
                       <button type="button" className="rv-btn-move" disabled={i === views.length - 1}
-                        onClick={() => reorderItem('views', v.id, 'down', ids)} aria-label={`Move ${v.name} down`} title="Move down">
+                        onClick={() => guard(() => reorderItem('views', v.id, 'down', ids))} aria-label={`Move ${v.name} down`} title="Move down">
                         <ChevronDown size={14} />
                       </button>
                     </div>

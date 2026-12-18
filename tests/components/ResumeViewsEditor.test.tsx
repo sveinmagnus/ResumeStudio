@@ -8,6 +8,7 @@ import { ResumeViewsEditor } from '../../src/components/editor/ResumeViewsEditor
 import { Sidebar } from '../../src/components/layout/Sidebar'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
+import { resolveConfirm } from '../helpers/confirm'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
 import { emptyStore, makeView, makeCourse } from '../fixtures'
 import { buildViewHtml, buildViewSections } from '../../src/lib/views/viewFilter'
@@ -784,6 +785,27 @@ describe('<ResumeViewsEditor> — list order', () => {
     expect(menuNames()).toEqual(['Board CV', 'Consulting', 'Acme bid'])
     expect(screen.getByRole('button', { name: 'Move Board CV up' })).toBeDisabled()
     expect(useStore.getState().data.views.map((v) => [v.id, v.sort_order])).toEqual([['v1', 0], ['v3', 1], ['v2', 2]])
+  })
+
+  it('asks before a hand move replaces an alphabetical order, and keeps it on cancel', async () => {
+    // The view arrows called reorderItem straight, so an alphabetical list
+    // silently became Custom: the one reorder control that skipped the guard.
+    render(<><Sidebar /><ResumeViewsEditor /></>)
+    await userEvent.selectOptions(screen.getByLabelText('Sort'), 'alpha')
+    await userEvent.click(screen.getByRole('button', { name: 'Move Consulting up' }))
+    await resolveConfirm('cancel')
+    expect(useStore.getState().sectionSort.views).toBe('alpha')
+    expect(cardNames()).toEqual(['Acme bid', 'Board CV', 'Consulting'])
+    expect(useStore.getState().mutationCount).toBe(0)
+  })
+
+  it('switches to Custom only once the move is confirmed', async () => {
+    render(<><Sidebar /><ResumeViewsEditor /></>)
+    await userEvent.selectOptions(screen.getByLabelText('Sort'), 'alpha')
+    await userEvent.click(screen.getByRole('button', { name: 'Move Consulting up' }))
+    await resolveConfirm('confirm')
+    expect(useStore.getState().sectionSort.views).toBe('custom')
+    expect(cardNames()).toEqual(['Acme bid', 'Consulting', 'Board CV'])
   })
 })
 

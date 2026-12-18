@@ -60,18 +60,49 @@ export function loadSortPrefs(resumeId: string | null | undefined): Record<strin
   }
 }
 
-/** Persist a resume's sort modes. Best-effort — storage may be unavailable. */
-export function saveSortPrefs(
-  resumeId: string | null | undefined, prefs: Record<string, SortMode>,
-): void {
-  if (!resumeId) return
+/**
+ * Persist ONE section's mode for a resume, and return the resulting record.
+ *
+ * A read-modify-write of the STORED record, never a dump of the caller's map.
+ * The caller's map is whatever this tab loaded when it opened the resume, and
+ * sections are routinely open side by side in several tabs: writing the whole
+ * map let any tab that predated a choice made elsewhere erase it the next time
+ * it saved a sort of its own. Every section except the one just changed then
+ * "went back to Custom" on its next open, with nobody having reordered a thing.
+ *
+ * The returned record is what the caller should adopt, so this tab also picks
+ * up whatever other tabs chose in the meantime.
+ */
+export function saveSortPref(
+  resumeId: string | null | undefined, section: string, mode: SortMode,
+): Record<string, SortMode> {
+  const next = { ...loadSortPrefs(resumeId) }
+  if (mode === 'custom') delete next[section]
+  else next[section] = mode
+  if (!resumeId) return next
   try {
     // 'custom' is the default, so storing it only grows the record.
-    const keep = Object.fromEntries(
-      Object.entries(prefs).filter(([, mode]) => mode !== 'custom'),
-    )
     const key = KEY_PREFIX + resumeId
-    if (Object.keys(keep).length === 0) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify(keep))
+    if (Object.keys(next).length === 0) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(next))
   } catch { /* storage disabled or full */ }
+  return next
+}
+
+/**
+ * Call `onChange` with the resume's fresh modes whenever ANOTHER tab changes
+ * them (the `storage` event never fires in the tab that wrote). Returns the
+ * unsubscribe. Without it a second tab keeps showing the order it opened with.
+ */
+export function watchSortPrefs(
+  resumeId: string | null | undefined, onChange: (prefs: Record<string, SortMode>) => void,
+): () => void {
+  if (!resumeId || typeof window === 'undefined') return () => {}
+  const key = KEY_PREFIX + resumeId
+  const handler = (e: StorageEvent) => {
+    // key === null is localStorage.clear() in another tab.
+    if (e.key === key || e.key === null) onChange(loadSortPrefs(resumeId))
+  }
+  window.addEventListener('storage', handler)
+  return () => window.removeEventListener('storage', handler)
 }
