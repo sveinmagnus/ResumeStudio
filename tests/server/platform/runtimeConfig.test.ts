@@ -156,6 +156,15 @@ describe('every getter reads the variable it is named for', () => {
     expect(runtimeConfig.rateLimit('recovery')).toEqual({ max: 31, windowMs: 32 })
   })
 
+  it('client registration has its own pair, 20 an hour by default', () => {
+    vi.stubEnv('RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX', '')
+    vi.stubEnv('RESUME_OAUTH_REGISTER_RATE_LIMIT_WINDOW_MS', '')
+    expect(runtimeConfig.rateLimit('oauthRegister')).toEqual({ max: 20, windowMs: 60 * 60 * 1000 })
+    vi.stubEnv('RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX', '3')
+    vi.stubEnv('RESUME_OAUTH_REGISTER_RATE_LIMIT_WINDOW_MS', '1000')
+    expect(runtimeConfig.rateLimit('oauthRegister')).toEqual({ max: 3, windowMs: 1000 })
+  })
+
   it('the translate limit defaults to 60 a minute', () => {
     vi.stubEnv('RESUME_TRANSLATE_RATE_LIMIT_MAX', '')
     vi.stubEnv('RESUME_TRANSLATE_RATE_LIMIT_WINDOW_MS', '')

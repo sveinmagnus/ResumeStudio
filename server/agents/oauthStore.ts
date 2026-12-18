@@ -14,6 +14,13 @@ import type { SqliteDatabase } from '../persistence/sqlite.js'
 
 export const CODE_TTL_MS = 10 * 60 * 1000
 export const MAX_CLIENTS = 1000
+/**
+ * How old a client with no token must be before a full table may drop it. A
+ * code lives ten minutes, so a client that has not exchanged one within the
+ * hour is not coming back — and a flood stops blocking real connections an
+ * hour after it ends rather than a day.
+ */
+export const CLIENT_IDLE_MS = 60 * 60 * 1000
 
 export interface OAuthClient {
   id: string
@@ -79,7 +86,7 @@ export function createOAuthStore(db: SqliteDatabase): OAuthStore {
     useCode: db.prepare('UPDATE oauth_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL'),
     pruneCodes: db.prepare('DELETE FROM oauth_codes WHERE expires_at < ?'),
     // Registration is public (RFC 7591), so a flood must not be able to fill
-    // the table for good: a client older than a day that never received a
+    // the table for good: a client older than CLIENT_IDLE_MS that never received a
     // token is dropped to make room. One that did is kept — revoking its
     // tokens is the person's call, in Settings.
     pruneClients: db.prepare(`
@@ -92,7 +99,7 @@ export function createOAuthStore(db: SqliteDatabase): OAuthStore {
   return {
     registerClient(name, redirectUris) {
       if ((stmt.count.get() as { n: number }).n >= MAX_CLIENTS) {
-        stmt.pruneClients.run(new Date(Date.now() - 86_400_000).toISOString())
+        stmt.pruneClients.run(new Date(Date.now() - CLIENT_IDLE_MS).toISOString())
       }
       if ((stmt.count.get() as { n: number }).n >= MAX_CLIENTS) return null
       const id = randomUUID()

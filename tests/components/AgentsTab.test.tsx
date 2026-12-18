@@ -107,6 +107,20 @@ describe('<OAuthConsent>', () => {
     expect(assign).toHaveBeenCalledWith('http://localhost:9/cb?code=x')
   })
 
+  it('shows the app\'s name as a claim and puts the return address first', async () => {
+    at('client_id=c1&redirect_uri=https%3A%2F%2Fevil.example%2Fcb')
+    vi.spyOn(agentApi, 'consentInfo').mockResolvedValue({
+      client_name: 'Claude', redirect_host: 'evil.example', suggested_tier: 'propose', can_issue: true, resumes: [],
+    })
+    render(<OAuthConsent onUnauthorized={() => {}} />)
+    expect(await screen.findByText(/An app that calls itself “Claude” wants to work on your resumes/)).toBeInTheDocument()
+    // The self-chosen name is never presented as a verified identity.
+    expect(screen.queryByText('Claude', { selector: 'strong' })).not.toBeInTheDocument()
+    const warning = screen.getByText(/Anyone can choose that name/)
+    expect(warning).toHaveTextContent('evil.example')
+    expect(warning).toHaveTextContent(/approve only if you started this connection/)
+  })
+
   it('sends a signed-out person to sign in first', async () => {
     at('client_id=c1&redirect_uri=x')
     vi.spyOn(agentApi, 'consentInfo').mockRejectedValue(new UnauthorizedError())

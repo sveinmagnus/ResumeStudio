@@ -75,10 +75,19 @@ export function OAuthConsent({ onUnauthorized }: { onUnauthorized: () => void })
         )}
         {info?.can_issue && (
           <>
+            {/* The name is whatever the app registered itself as — anyone can
+                claim "Claude". The return address is the part that cannot be
+                faked, so it leads, and the name is shown as a claim. */}
             <p className="oc-p">
-              <strong>{info.client_name}</strong> wants to work on your resumes. It will be sent back
-              to <code>{info.redirect_host}</code>. An agent may only add on its own; anything that
-              rewrites or removes your text waits in the Agent inbox for you.
+              An app that calls itself &ldquo;{info.client_name}&rdquo; wants to work on your resumes.
+            </p>
+            <p className="oc-warn">
+              Anyone can choose that name. Access will be sent to <code>{info.redirect_host}</code> —
+              approve only if you started this connection from your AI tool just now.
+            </p>
+            <p className="oc-p">
+              An agent may only add on its own; anything that rewrites or removes your text waits
+              in the Agent inbox for you.
             </p>
 
             <fieldset className="oc-fs">
@@ -130,6 +139,8 @@ export function OAuthConsent({ onUnauthorized }: { onUnauthorized: () => void })
         .oc-title { display: flex; align-items: center; gap: 8px; font-size: 24px; }
         .oc-p { font-size: 14px; line-height: 1.55; color: var(--ink); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
         .oc-small { font-size: 12.5px; color: var(--ink-soft); }
+        .oc-warn { font-size: 14px; line-height: 1.55; color: var(--warn-ink); background: var(--warn-wash); padding: 8px 10px; border-radius: var(--r-sm); }
+        .oc-warn code { font-weight: 700; }
         .oc-err { font-size: 14px; color: var(--err-ink); background: var(--err-wash); padding: 8px 10px; border-radius: var(--r-sm); display: flex; gap: 6px; align-items: center; }
         .oc-fs { border: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
         .oc-legend { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }

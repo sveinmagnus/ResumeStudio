@@ -120,6 +120,9 @@ beforeAll(async () => {
   process.env.RESUME_DB_PATH = ':memory:'
   process.env.RESUME_RATE_LIMIT_MAX = '1000000'
   process.env.RESUME_MCP_ENABLED = '1'
+  // This suite registers a client per case; the per-address registration
+  // ceiling has its own suite (oauthRegisterLimit.test.ts).
+  process.env.RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX = '1000000'
   delete process.env.RESUME_API_TOKEN
   const { createApp } = await import('../../../server/app')
   const { getDefaultDb } = await import('../../../server/persistence/db')
@@ -136,7 +139,7 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
-  for (const k of ['RESUME_DB_PATH', 'RESUME_RATE_LIMIT_MAX', 'RESUME_MCP_ENABLED']) delete process.env[k]
+  for (const k of ['RESUME_DB_PATH', 'RESUME_RATE_LIMIT_MAX', 'RESUME_MCP_ENABLED', 'RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX']) delete process.env[k]
 })
 
 beforeEach(() => { process.env.RESUME_MCP_ENABLED = '1' })

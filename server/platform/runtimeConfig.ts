@@ -45,7 +45,7 @@ export const runtimeConfig = {
   /** The built client to serve; '' = the default beside the server (production) or none (dev). */
   clientDir: (): string => text('RESUME_CLIENT_DIR'),
 
-  rateLimit: (kind: 'api' | 'translate' | 'recovery'): RateLimit => {
+  rateLimit: (kind: 'api' | 'translate' | 'recovery' | 'oauthRegister'): RateLimit => {
     switch (kind) {
       case 'api':
         return { max: count('RESUME_RATE_LIMIT_MAX', 50), windowMs: count('RESUME_RATE_LIMIT_WINDOW_MS', 15 * MINUTE) }
@@ -53,6 +53,8 @@ export const runtimeConfig = {
         return { max: count('RESUME_TRANSLATE_RATE_LIMIT_MAX', 60), windowMs: count('RESUME_TRANSLATE_RATE_LIMIT_WINDOW_MS', MINUTE) }
       case 'recovery':
         return { max: count('RESUME_RECOVERY_RATE_LIMIT_MAX', 5), windowMs: count('RESUME_RECOVERY_RATE_LIMIT_WINDOW_MS', 15 * MINUTE) }
+      case 'oauthRegister':
+        return { max: count('RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX', 20), windowMs: count('RESUME_OAUTH_REGISTER_RATE_LIMIT_WINDOW_MS', 60 * MINUTE) }
     }
   },
 

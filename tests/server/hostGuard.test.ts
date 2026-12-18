@@ -74,6 +74,35 @@ describe('desktop DNS-rebinding guard', () => {
     const res = await request(app).get('/api/health').set('Host', 'resumestudio.localhost:1923')
     expect(res.status).toBe(200)
   })
+
+  // A page on ANOTHER localhost port is 'same-site' to the browser (a site
+  // ignores the port), so the Sec-Fetch-Site brake lets its writes through and
+  // the desktop API has no credential to stop them. Its Origin gives it away.
+  describe('writes from another origin', () => {
+    const write = (origin?: string) => {
+      const r = request(app).post('/api/resumes').set('Host', '127.0.0.1:3001').set('Sec-Fetch-Site', 'same-site')
+      if (origin !== undefined) r.set('Origin', origin)
+      return r.send({ name: 'x', data: {} })
+    }
+
+    it('are refused: another port, another loopback name, an opaque or malformed origin', async () => {
+      for (const origin of ['http://127.0.0.1:5173', 'http://localhost:3001', 'null', 'not a url']) {
+        const res = await write(origin)
+        expect(res.status, origin).toBe(403)
+        expect(res.body, origin).toEqual({ error: 'Cross-origin request blocked' })
+      }
+    })
+
+    it('pass from the app\'s own origin, and from a client that sends no Origin', async () => {
+      expect((await write('http://127.0.0.1:3001')).status).not.toBe(403)
+      expect((await write()).status).not.toBe(403)
+    })
+
+    it('leave reads alone — the Host guard covers those', async () => {
+      const res = await request(app).get('/api/health').set('Host', '127.0.0.1:3001').set('Origin', 'http://127.0.0.1:5173')
+      expect(res.status).toBe(200)
+    })
+  })
 })
 
 describe('the configured local hostname', () => {
@@ -132,5 +161,11 @@ describe('host guard is disarmed off the desktop build', () => {
   it('does not reject an arbitrary Host when RESUME_DESKTOP is unset', async () => {
     const res = await request(app).get('/api/health').set('Host', 'resume.cartavio.no')
     expect(res.status).toBe(200)
+  })
+
+  it('does not apply the desktop Origin rule behind a server (a proxy may rewrite Host)', async () => {
+    const res = await request(app).post('/oauth/register').set('Host', 'internal:3001').set('Origin', 'https://resume.cartavio.no')
+      .send({ redirect_uris: ['https://ok.example/cb'] })
+    expect(res.status).not.toBe(403)
   })
 })

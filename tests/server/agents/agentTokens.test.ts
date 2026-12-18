@@ -231,6 +231,16 @@ describe('OAuth client registration', () => {
     expect(store.getClient(c.id)!.redirect_uris).toEqual([])
   })
 
+  it('a full table frees idle clients an hour after a flood, not a day', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    for (let i = 0; i < MAX_CLIENTS; i++) db.oauth.registerClient(`spam${i}`, ['https://spam.example/cb'])
+    vi.setSystemTime(new Date('2026-01-01T00:59:59Z'))
+    expect(db.oauth.registerClient('real', ['https://ok.example/cb'])).toBeNull()
+    vi.setSystemTime(new Date('2026-01-01T01:00:01Z'))
+    expect(db.oauth.registerClient('real', ['https://ok.example/cb'])).not.toBeNull()
+  })
+
   it('below the cap, registering never prunes an idle older client', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))

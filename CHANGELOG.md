@@ -21,6 +21,15 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   hidden projects used, and those can be a client's.
 - Updated three server dependencies with published denial-of-service fixes
   (body-parser, qs, ip-address).
+- **The AI-agent connection page no longer presents an app's name as fact.**
+  Any app can call itself "Claude"; the page now says the name is the app's own
+  claim and leads with the address access will be sent to.
+- **Registering AI apps is rate-limited**, so a flood of fake registrations can
+  no longer block real connections for a day (now at most an hour, and only past
+  20 registrations an hour from one address).
+- **On the desktop, another page on your own computer can no longer make
+  changes through the app.** A page served from a different local port was
+  treated as the same site; a change now has to come from the app's own page.
 
 ## 1.3.1 — 2026-12-16
 

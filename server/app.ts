@@ -206,6 +206,29 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
     }
     next()
   })
+  // ── Same-origin writes (desktop loopback build only) ──────────────────────
+  // `Sec-Fetch-Site` calls a page on ANOTHER localhost port 'same-site' (a site
+  // ignores the port), so the brake above lets it through — and the desktop
+  // API has no credential to stop it. What saves it today is that a JSON body
+  // needs a CORS preflight the server never grants; this makes that a rule
+  // rather than a side effect: a state-changing request that carries a browser
+  // Origin must come from this app's own origin. Our pages always do, and
+  // non-browser clients (MCP tools, curl) send no Origin at all. Desktop only,
+  // beside the Host guard: behind a server's proxy the Host the app sees need
+  // not be the one the browser used.
+  if (isDesktop()) {
+    app.use((req, res, next) => {
+      const origin = req.headers.origin
+      if (SAFE_METHODS.has(req.method) || origin === undefined) { next(); return }
+      let host = ''
+      try { host = new URL(origin).host } catch { /* 'null' or malformed: refused below */ }
+      if (!host || host !== req.headers.host) {
+        res.status(403).json({ error: 'Cross-origin request blocked' })
+        return
+      }
+      next()
+    })
+  }
 
   // 2 MB is plenty for realistic resumes (typical payload is well under 200 KB).
   // The previous 50 MB ceiling made unauthenticated body parsing a DoS amplifier.
@@ -379,6 +402,19 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // apiLimiter still brakes a flood of bad tokens (it counts failures).
   app.use('/mcp', apiLimiter, createMcpRouter(db))
   // OAuth 2.1 for MCP clients that connect by URL (hosted connectors).
+  //
+  // Registration is public and SUCCEEDS, so apiLimiter (failures only) never
+  // brakes it, and a flood could fill the client table and refuse every real
+  // connection until the idle ones age out. A client registers once per
+  // connection, so a success-counting ceiling per address costs nobody.
+  const { max: registerMax, windowMs: registerWindowMs } = runtimeConfig.rateLimit('oauthRegister')
+  app.post('/oauth/register', rateLimit({
+    windowMs: registerWindowMs,
+    limit: registerMax,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => { res.status(429).json({ error: 'temporarily_unavailable', error_description: 'too many registrations; try again later' }) },
+  }))
   app.use(createOAuthRouter(db, apiLimiter))
 
   // ── JSON error handler for the API ─────────────────────────────────────────
