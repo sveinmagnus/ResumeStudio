@@ -703,7 +703,7 @@ npm run lint             # eslint (CI gate)   npm run lint:fix     # eslint --fi
 npm run check:bundle     # initial-payload budget (needs a build first)
 npm run check:text       # raw control characters anywhere git tracks (CI gate)
 npm run check:arch       # every module is named in the §3 architecture map (CI gate)
-npm run test:mutation    # Stryker over src/lib + server/ + shared/ — slow, pre-release audit
+npm run test:mutation    # Stryker over src/lib + server/ + shared/ — slow, pre-release audit (full re-measure: npm run test:mutation -- --force; flags go after --)
 npm start                # production server (NODE_ENV=production)
 npm run desktop          # build client + run the desktop launcher from source (tsx)
 npm run build:desktop    # assemble the portable release/ folder (per target OS)

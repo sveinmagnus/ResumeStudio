@@ -98,7 +98,20 @@ const argv = process.argv.slice(2)
 const timeoutIdx = argv.indexOf('--timeout')
 const PER_FILE_TIMEOUT_MS = (timeoutIdx >= 0 && Number(argv[timeoutIdx + 1]) > 0 ? Number(argv[timeoutIdx + 1]) : 60) * 60 * 1000
 
-const force = argv.includes('--force')
+/**
+ * `npm run test:mutation --force` never passes --force to this script: npm takes
+ * a flag before `--` as its OWN option and hands the script no arguments, only
+ * `npm_config_force=true` in the environment. The 2026-12 "full run" was typed
+ * exactly that way and quietly ran as a resume, measuring only modules with no
+ * result — so everything that kept its path through the regroup (every route,
+ * version, tray, notify) still showed August numbers. The intent is not in
+ * doubt, so it is honoured, and said out loud.
+ */
+const npmForce = process.env.npm_config_force === 'true' && !argv.includes('--force')
+if (npmForce) {
+  console.log('npm swallowed --force (it must come after `--`: npm run test:mutation -- --force); running as --force.\n')
+}
+const force = argv.includes('--force') || npmForce
 const reportOnly = argv.includes('--report')
 const survivorsOnly = argv.includes('--survivors')
 const limitIdx = argv.indexOf('--limit')
