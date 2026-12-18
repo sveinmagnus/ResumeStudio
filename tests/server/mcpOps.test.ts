@@ -199,3 +199,238 @@ describe('a BLANK slot is an empty one', () => {
     expect(err(c, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' })).toMatch(/expect_rev/)
   })
 })
+
+// ─── The refusals and rules the mutation run found unasserted ────────────────
+
+describe('create_view takes everything but its content from the base view', () => {
+  it('inherits anonymization, template, locale, photo and the letterhead — as copies', () => {
+    const c = ctx()
+    const base = (c.data.views as Rec[])[0]
+    Object.assign(base, {
+      force_anonymized: true, template_id: 'tmpl', export_locale: 'no', include_photo: true,
+      style: { accent: '#002E6E' }, header: { show_email: false }, footer: { text: 'x' },
+      sections: [{ key: 'projects', detail: 'summary', sort_order: 0 }],
+    })
+    const view = (ok(c, { op: 'create_view', name: 'Bids' }).patches[0] as { view: Rec }).view
+    // An agent's view of an anonymized CV must not export the real names.
+    expect(view).toMatchObject({
+      force_anonymized: true, template_id: 'tmpl', export_locale: 'no', include_photo: true,
+      style: { accent: '#002E6E' }, header: { show_email: false }, footer: { text: 'x' },
+      sections: [{ key: 'projects', detail: 'summary', sort_order: 0 }],
+      starred_only: false, page_limit: null, excluded_item_ids: [], last_exported_at: null, name: 'Bids',
+    })
+    expect(view.style).not.toBe(base.style)
+    expect(view.header).not.toBe(base.header)
+    expect(view.footer).not.toBe(base.footer)
+  })
+
+  it('takes a named base view, and refuses an unknown one', () => {
+    const c = ctx()
+    ;(c.data.views as Rec[]).push(makeView({ id: 'v2', force_anonymized: true }) as unknown as Rec)
+    expect((ok(c, { op: 'create_view', name: 'X', base_view_id: 'v2' }).patches[0] as { view: Rec }).view.force_anonymized).toBe(true)
+    expect(err(c, { op: 'create_view', name: 'X', base_view_id: 'nope' })).toMatch(/no view with id "nope"/)
+  })
+
+  it('without any view to start from, gets the default sections and plain settings', () => {
+    const c = ctx()
+    c.data.views = []
+    const view = (ok(c, { op: 'create_view', name: 'First' }).patches[0] as { view: Rec }).view
+    const sections = view.sections as Array<{ key: string; detail: string }>
+    expect(sections.find((s) => s.key === 'projects')?.detail).toBe('full')
+    expect(sections.find((s) => s.key === 'promoted_projects')?.detail).toBe('off')
+    expect(sections.find((s) => s.key === 'skill_matrix')?.detail).toBe('off')
+    expect(view).toMatchObject({ force_anonymized: false, include_photo: false, template_id: null, export_locale: null })
+    expect('style' in view).toBe(false)
+  })
+
+  it('refuses a blank name, and a resume already at 100 views', () => {
+    const c = ctx()
+    expect(err(c, { op: 'create_view', name: '   ' })).toMatch(/needs a name/)
+    c.data.views = Array.from({ length: 100 }, (_, i) => makeView({ id: `v${i}` }))
+    expect(err(c, { op: 'create_view', name: 'X' })).toMatch(/already has 100 views/)
+  })
+})
+
+describe('the editable view fields', () => {
+  const c = ctx()
+  const view = (op: Rec) => (ok(c, { op: 'create_view', name: 'T', ...op }).patches[0] as { view: Rec }).view
+
+  it('normalizes the name and purpose', () => {
+    expect(view({ name: '  Bids \n  2026 ' }).name).toBe('Bids 2026')
+    expect(err(c, { op: 'create_view', name: 'x'.repeat(121) })).toMatch(/name must be 1-120/)
+    expect(view({ purpose: `  ${'p'.repeat(1200)}` }).purpose).toBe('p'.repeat(1000))
+  })
+
+  it('takes a page limit of 1-20 or null, and a real boolean for starred_only', () => {
+    expect(view({ page_limit: 1 }).page_limit).toBe(1)
+    expect(view({ page_limit: 20 }).page_limit).toBe(20)
+    expect(view({ page_limit: null }).page_limit).toBeNull()
+    for (const bad of [0, 21, 2.5, '3']) expect(err(c, { op: 'create_view', name: 'T', page_limit: bad })).toMatch(/page_limit must be 1-20/)
+    expect(view({ starred_only: true }).starred_only).toBe(true)
+    expect(err(c, { op: 'create_view', name: 'T', starred_only: 'yes' })).toMatch(/starred_only must be true or false/)
+  })
+
+  it('sections: plain keys or {key, detail}, each once, the rest explicitly off', () => {
+    const sections = view({ sections: ['courses', { key: 'projects', detail: 'summary' }, 'courses'] }).sections as Array<Rec>
+    expect(sections.slice(0, 2)).toEqual([
+      { key: 'courses', detail: 'full', sort_order: 0 }, { key: 'projects', detail: 'summary', sort_order: 1 },
+    ])
+    expect(sections.filter((s) => s.detail !== 'off')).toHaveLength(2)
+    expect(sections.map((s) => s.sort_order)).toEqual(sections.map((_, i) => i))
+    expect(err(c, { op: 'create_view', name: 'T', sections: [] })).toMatch(/non-empty list/)
+    expect(err(c, { op: 'create_view', name: 'T', sections: 'projects' })).toMatch(/non-empty list/)
+    expect(err(c, { op: 'create_view', name: 'T', sections: [{ key: 'projects', detail: 'tiny' }] })).toMatch(/detail must be off, summary or full/)
+  })
+
+  it('include_item_ids keeps exactly the named items of the shown sections, profiles aside', () => {
+    const v = view({ sections: ['projects', 'courses'], include_item_ids: ['p2', 'k1'] })
+    expect(new Set(v.excluded_item_ids as string[])).toEqual(new Set(['p1', 'c1']))
+    expect(err(c, { op: 'create_view', name: 'T', include_item_ids: 'p1' })).toMatch(/must be a list of item ids/)
+    expect(err(c, { op: 'create_view', name: 'T', include_item_ids: ['p1', 3] })).toMatch(/must be a list of item ids/)
+  })
+
+  it('a promoted-projects section includes from the projects', () => {
+    const v = view({ sections: ['promoted_projects'], include_item_ids: ['p1'] })
+    expect(v.excluded_item_ids).toEqual(['p2'])
+  })
+
+  it('choosing a profile excludes the others, and leaves item exclusions alone', () => {
+    expect(view({ profile_id: 'k1' }).excluded_item_ids).toEqual(['k2'])
+    const both = view({ sections: ['projects'], include_item_ids: ['p1'], profile_id: 'k2' })
+    expect(new Set(both.excluded_item_ids as string[])).toEqual(new Set(['p2', 'k1']))
+  })
+
+  it('merges a new introduction into the languages a view already has', () => {
+    const c2 = ctx()
+    const v = (c2.data.views as Rec[])[0]
+    v.introduction = { en: 'Hello', no: 'Hei' }
+    const r = ok(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), introduction: { no: 'Hallo' } })
+    expect((r.patches[0] as { after: Rec }).after.introduction).toEqual({ en: 'Hello', no: 'Hallo' })
+  })
+})
+
+describe('update_view', () => {
+  it('proposes only what actually changes, named in the label', () => {
+    const c = ctx()
+    const v = (c.data.views as Rec[])[0]
+    const r = ok(c, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), name: v.name, page_limit: 2 })
+    expect(r.patches[0]).toEqual({ kind: 'update_view', viewId: 'v1', before: { page_limit: v.page_limit ?? null }, after: { page_limit: 2 } })
+    expect(r.label).toBe('Change view "Base" (page_limit)')
+  })
+
+  it('refuses a change that changes nothing, an unknown view, and a stale rev', () => {
+    const c = ctx()
+    const v = (c.data.views as Rec[])[0]
+    expect(err(c, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), name: v.name })).toMatch(/no view changes/)
+    expect(err(c, { op: 'update_view', view_id: 'nope', expect_rev: rev(v), name: 'X' })).toMatch(/no view with id "nope"/)
+    expect(err(c, { op: 'update_view', view_id: 'v1', expect_rev: 'old', name: 'X' })).toMatch(/^stale: the view changed/)
+  })
+})
+
+describe('set_starred, set_dates, remove_item and link refusals', () => {
+  const c = ctx()
+
+  it('set_starred', () => {
+    expect(err(c, { op: 'set_starred', section: 'projects', item_id: 'ghost', starred: true })).toMatch(/no projects item/)
+    expect(err(c, { op: 'set_starred', section: 'projects', item_id: 'p1', starred: 'yes' })).toMatch(/starred must be true or false/)
+    expect(err(c, { op: 'set_starred', section: 'projects', item_id: 'p1', starred: false })).toMatch(/already not starred/)
+    const starred = ctx()
+    ;(starred.data.projects as Rec[])[0].starred = true
+    expect(err(starred, { op: 'set_starred', section: 'projects', item_id: 'p1', starred: true })).toMatch(/already starred/)
+    const r = ok(starred, { op: 'set_starred', section: 'projects', item_id: 'p1', starred: false })
+    expect(r.patches[0]).toMatchObject({ before: true, after: false })
+    expect(r.label).toMatch(/^Unstar — /)
+  })
+
+  it('set_dates', () => {
+    expect(err(c, { op: 'set_dates', section: 'key_qualifications', item_id: 'k1', dates: {} })).toMatch(/has no dates/)
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'ghost', dates: {} })).toMatch(/no projects item/)
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: '2024' })).toMatch(/dates must be an object with any of: start, end/)
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { issued: '2024' } })).toMatch(/projects dates are: start, end/)
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { start: 'soon' } })).toMatch(/start: use "YYYY-MM"/)
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: {} })).toMatch(/no date changes/)
+    const p1 = (c.data.projects as Rec[])[0]
+    expect(err(c, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { start: p1.start ?? null } })).toMatch(/no date changes/)
+  })
+
+  it('remove_item', () => {
+    expect(err(c, { op: 'remove_item', section: 'nowhere', item_id: 'p1', why: 'A good reason here' })).toMatch(/unknown section/)
+    expect(err(c, { op: 'remove_item', section: 'projects', item_id: 'ghost', why: 'A good reason here' })).toMatch(/no projects item/)
+    // Ten characters after collapsing whitespace, no fewer.
+    expect(ok(c, { op: 'remove_item', section: 'projects', item_id: 'p1', why: 'Duplicated' }).why).toBe('Duplicated')
+    expect(err(c, { op: 'remove_item', section: 'projects', item_id: 'p1', why: '  Duplicat  ' })).toMatch(/needs a "why"/)
+  })
+
+  it('link and add_highlight', () => {
+    expect(err(c, { op: 'link', item_id: 'ghost', kind: 'skill', name: 'Go' })).toMatch(/no project with id/)
+    expect(err(c, { op: 'link', item_id: 'p1', kind: 'skill', name: '   ' })).toMatch(/1-120/)
+    const linked = ctx()
+    ;(linked.data.projects as Rec[])[0].skills = [{ id: 'l1', skill_id: 's1' }]
+    expect(err(linked, { op: 'link', item_id: 'p1', kind: 'skill', name: 'KUBERNETES' })).toMatch(/already has that skill/)
+    expect(err(c, { op: 'add_highlight', item_id: 'ghost', text: 'x' })).toMatch(/no project with id/)
+    const full = ctx()
+    ;(full.data.projects as Rec[])[0].highlights = Array.from({ length: 30 }, (_, i) => ({ en: `h${i}` }))
+    expect(err(full, { op: 'add_highlight', item_id: 'p1', text: 'one more' })).toMatch(/already has 30 highlights/)
+  })
+
+  it('a non-object op and a prototype op name are refused', () => {
+    expect(err(c, null as unknown as Rec)).toMatch(/each op must be an object/)
+    expect(err(c, { op: 'toString' })).toMatch(/unknown op/)
+  })
+
+  it('why is one line, capped at 400 characters', () => {
+    const r = ok(c, { op: 'add_highlight', item_id: 'p1', text: 'Fresh', why: `  a\n\n b ${'x'.repeat(500)}` })
+    expect(r.why.startsWith('a b x')).toBe(true)
+    expect(r.why).toHaveLength(400)
+  })
+})
+
+describe('add_item, the remaining rules', () => {
+  it('a new registry entry for a role or industry joins the end of its custom order', () => {
+    const c = ctx()
+    c.data.roles = [{ id: 'r1', name: { en: 'Dev' }, sort_order: 0 }]
+    const r = ok(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', roles: ['Lead', 'Architect'], industries: ['Energy'] } })
+    const regs = r.patches.flatMap((p) => (p.kind === 'add_link' && p.registry ? [p.registry] : []))
+    expect(regs.map((g) => [g.section, g.entry.sort_order])).toEqual([['roles', 1], ['roles', 2], ['industries', 0]])
+    expect(regs[0].entry).toMatchObject({ name: { en: 'Lead' }, starred: false, disabled: false, years_of_experience: 0 })
+    const skill = ok(c, { op: 'add_item', section: 'projects', fields: { customer: 'Y', skills: ['Zig'] } })
+    const sreg = skill.patches.flatMap((p) => (p.kind === 'add_link' && p.registry ? [p.registry] : []))[0]
+    expect(sreg.entry).toMatchObject({ name: { en: 'Zig' }, category_id: null, proficiency: 0, is_highlighted: false })
+    expect('sort_order' in sreg.entry).toBe(false)
+  })
+
+  it('a list field takes text or {locale: text} entries, at most 30', () => {
+    const c = ctx()
+    const item = (ok(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', highlights: ['One', { no: 'To' }] } }).patches[0] as { item: Rec }).item
+    expect(item.highlights).toEqual([{ en: 'One' }, { no: 'To' }])
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', highlights: 'One' } })).toMatch(/must be a list \(max 30\)/)
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', highlights: Array.from({ length: 31 }, () => 'h') } })).toMatch(/max 30/)
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', highlights: [{ de: 'x' }] } })).toMatch(/not writable/)
+  })
+
+  it('refuses a full section, a missing fields object, and a link list that is not one', () => {
+    const c = ctx()
+    expect(err(c, { op: 'add_item', section: 'courses' })).toMatch(/needs "fields"/)
+    expect(err(c, { op: 'add_item', section: 'courses', fields: ['name'] })).toMatch(/needs "fields"/)
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', skills: 'Go' } })).toMatch(/skills must be a list of names \(max 40\)/)
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: 'X', skills: Array.from({ length: 41 }, (_, i) => `s${i}`) } })).toMatch(/max 40/)
+    c.data.courses = Array.from({ length: 500 }, (_, i) => makeCourse({ id: `c${i}` }))
+    expect(err(c, { op: 'add_item', section: 'courses', fields: { name: 'X' } })).toMatch(/courses is full/)
+  })
+
+  it('a duplicate needs the same name AND the same start', () => {
+    const c = ctx()
+    expect(ok(c, { op: 'add_item', section: 'projects', fields: { customer: 'Initech', start: '2022-03' } }).cls).toBe('add')
+    expect(ok(c, { op: 'add_item', section: 'projects', fields: { customer: 'Initrode', start: '2021-03' } }).cls).toBe('add')
+    expect(err(c, { op: 'add_item', section: 'projects', fields: { customer: { no: ' initech ' }, start: { year: 2021, month: 3 } } })).toMatch(/duplicate of existing item p2/)
+  })
+})
+
+describe('parseYearMonth, the edges', () => {
+  it.each([
+    [' 2024-3 ', { year: 2024, month: 3 }], ['1900', { year: 1900, month: null }], ['2100-12', { year: 2100, month: 12 }],
+    [{ year: 2020, month: '3' }, { year: 2020, month: null }],
+    ['2101', undefined], ['1899', undefined], ['2024-0', undefined], ['x2024', undefined], ['2024-03x', undefined],
+    [{ year: 2020.5 }, undefined], [{ year: 2020, month: 1.5 }, undefined], [{ month: 3 }, undefined],
+  ])('%j → %j', (input, out) => { expect(parseYearMonth(input)).toEqual(out) })
+})

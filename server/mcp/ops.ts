@@ -190,7 +190,9 @@ function linkPatch(
   let entry = findRegistry(ctx, kind, name) ?? created.get(ck) ?? null
   let registry: { section: string; entry: Rec } | undefined
   if (!entry) {
-    entry = registryEntry(ctx, kind, name, created.size)
+    // Only this registry's own new entries come before it in its order.
+    const pendingHere = [...created.keys()].filter((k) => k.startsWith(`${kind}:`)).length
+    entry = registryEntry(ctx, kind, name, pendingHere)
     created.set(ck, entry)
     registry = { section: spec.registry, entry }
   }
