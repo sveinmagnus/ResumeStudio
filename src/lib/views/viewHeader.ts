@@ -274,7 +274,6 @@ export function withHeaderDefaults(header: Partial<ViewHeaderConfig> | undefined
     separator: typeof header.separator === 'string' ? header.separator : DEFAULT_VIEW_HEADER.separator,
     name_style: safeTextStyle(header.name_style, DEFAULT_VIEW_HEADER.name_style),
     title_style: safeTextStyle(header.title_style, DEFAULT_VIEW_HEADER.title_style),
-    title_override: header.title_override,
     // Untrusted-import surface: anything but a string reads as "no override"
     // (the values themselves are escaped at render like every header value).
     email_override: typeof header.email_override === 'string' ? header.email_override : null,

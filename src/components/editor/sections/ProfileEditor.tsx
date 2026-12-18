@@ -312,13 +312,16 @@ export function ProfileEditor() {
           title={resolve(kq.tag_line, primaryLocale) || 'Profile'}
           preview={resolve(kq.summary, primaryLocale)}
           starred={kq.starred} disabled={kq.disabled}>
-          <DualField label="Tag line" value={kq.tag_line} onChange={(v) => updateItem('key_qualifications', kq.id, { tag_line: v })} placeholder="e.g. Senior Cloud Architect" />
-          <RichField label="Full profile (full mode)" value={kq.summary} onChange={(v) => updateItem('key_qualifications', kq.id, { summary: v })} />
+          {/* In the order a view prints them: the title under the name, the
+              introduction that opens the document, then the description. A
+              view presenting this profile can make any of them its own. */}
+          <DualField label="Title" value={kq.tag_line} onChange={(v) => updateItem('key_qualifications', kq.id, { tag_line: v })} placeholder="e.g. Senior Cloud Architect — printed under your name" />
+          <RichField label="Introduction" value={kq.summary_short ?? {}} onChange={(v) => updateItem('key_qualifications', kq.id, { summary_short: v })} placeholder="A short opening paragraph — printed at the top of the document, above the sections" />
+          <RichField label="Profile description" value={kq.summary} onChange={(v) => updateItem('key_qualifications', kq.id, { summary: v })} />
           <WritingAssist
             section="key_qualifications" item={kq} source={kq.summary ?? {}} locale={primaryLocale} noun="profile"
             onApply={(html) => updateItem('key_qualifications', kq.id, { summary: { ...kq.summary, [primaryLocale]: html } })}
           />
-          <RichField label="Short summary (summary mode)" value={kq.summary_short ?? {}} onChange={(v) => updateItem('key_qualifications', kq.id, { summary_short: v })} placeholder="A one- or two-line alternative shown in Summary mode (never alongside the full profile)" />
           <ProfileBundleEditor kq={kq} />
           <Suspense fallback={null}><ProfileVariants kq={kq} /></Suspense>
         </EditorCard>

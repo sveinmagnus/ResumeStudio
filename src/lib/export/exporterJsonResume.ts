@@ -22,7 +22,7 @@ import type {
 } from '../../../shared/types'
 import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
-import { applyView, viewProfileTagLine, defaultViewDetail } from '../views/viewFilter'
+import { applyView, viewTitle, defaultViewDetail } from '../views/viewFilter'
 import { sortItems } from '../editor/sectionSort'
 import { showcaseGroups } from '../views/showcase'
 import { skillMatrixRows } from '../views/skillMatrix'
@@ -91,11 +91,8 @@ export function buildJsonResume(
 
   // ── Basics ─────────────────────────────────────────────────────────────────
   if (r) {
-    // Title resolution matches every header render path: the view's explicit
-    // override, else the selected profile's tag line, else the master title.
-    const label = resolve(view.header?.title_override, locale)
-      || viewProfileTagLine(store, view, locale)
-      || resolve(r.title, locale)
+    // Title resolution matches every header render path (viewTitle).
+    const label = viewTitle(store, view, locale)
     // The summary follows the FILTERED profile, so a view that switches the
     // profile section off (or excludes the profile) exports no summary — the
     // tag-line label above deliberately still resolves, like the PDF header.

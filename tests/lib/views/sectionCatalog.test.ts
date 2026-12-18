@@ -270,7 +270,7 @@ describe('key_qualifications — disabled points filtered (both paths)', () => {
     expect(SECTION_CATALOG.key_qualifications.full!(k, docx)!.title).toBe('')
     // Opt in via ctx.kq.tagline. It is the heading on BOTH targets now: the
     // paged path used to demote it to a meta line, which read as a different CV.
-    const shown = { tagline: true, short: false, long: true }
+    const shown = { tagline: true, points: true }
     for (const target of [html, docx]) {
       expect(SECTION_CATALOG.key_qualifications.full!(k, { ...target, kq: shown })!.title).toBe('Tagline')
     }
@@ -283,17 +283,19 @@ describe('key_qualifications — Summary vs Full mode', () => {
     summary: { en: 'The long profile.' }, summary_short: { en: 'The short summary.' },
     key_points: [{ id: 'p', name: { en: 'A point' }, long_description: { en: 'detail' }, sort_order: 0, disabled: false }],
   }) as unknown as Record<string, unknown>
-  const summaryMode: CatalogCtx = { ...html, kq: { tagline: true, short: true, long: false } }
-  const fullMode: CatalogCtx = { ...html, kq: { tagline: true, short: false, long: true } }
+  const summaryMode: CatalogCtx = { ...html, kq: { tagline: true, points: false } }
+  const fullMode: CatalogCtx = { ...html, kq: { tagline: true, points: true } }
 
   it('is alwaysFull so Summary mode still routes through full()', () => {
     expect(SECTION_CATALOG.key_qualifications.alwaysFull).toBe(true)
   })
 
-  it('Summary mode shows the short summary and no key points', () => {
+  // The short summary is the view's introduction (above the sections), so
+  // neither mode prints it here.
+  it('Summary mode shows the description and no key points', () => {
     const v = SECTION_CATALOG.key_qualifications.full!(kq, summaryMode)!
-    expect(v.body).toContain('The short summary.')
-    expect(v.body).not.toContain('The long profile.')
+    expect(v.body).toContain('The long profile.')
+    expect(v.body).not.toContain('The short summary.')
     expect(v.points).toEqual([])
   })
 
@@ -456,7 +458,7 @@ describe('layout kinds', () => {
     expect(SECTION_CATALOG.technology_categories.full!(item({ name: {}, skills: [] }), html)).toBeNull()
   })
 
-  it('professional summary renders the enabled parts (tag line + short/long)', () => {
+  it('professional summary renders the enabled parts (tag line + description)', () => {
     const kq = {
       label: { en: 'Leadership' }, tag_line: { en: 'Builds teams' },
       summary: { en: 'The long version.' }, summary_short: { en: 'The short version.' },
@@ -471,17 +473,17 @@ describe('layout kinds', () => {
 
     // Tag line opted in + Full → it shows as the heading.
     const withTag = SECTION_CATALOG.key_qualifications.full!(kq, {
-      ...html, kq: { tagline: true, short: false, long: true },
+      ...html, kq: { tagline: true, points: true },
     })!
     expect(withTag.title).toBe('Builds teams')
 
-    // Short only (Summary mode): the short body, still no tag line.
-    const shortOnly = SECTION_CATALOG.key_qualifications.full!(kq, {
-      ...html, kq: { tagline: false, short: true, long: false },
+    // Summary mode: the description, still no tag line, never the short one.
+    const summary = SECTION_CATALOG.key_qualifications.full!(kq, {
+      ...html, kq: { tagline: false, points: false },
     })!
-    expect(shortOnly.title).toBe('')
-    expect(shortOnly.body).toContain('The short version.')
-    expect(shortOnly.body).not.toContain('The long version.')
+    expect(summary.title).toBe('')
+    expect(summary.body).toContain('The long version.')
+    expect(summary.body).not.toContain('The short version.')
   })
 })
 
@@ -1013,7 +1015,7 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
 
   const ctxFor = (target: 'html' | 'docx', key: string): CatalogCtx => ({
     locale: 'en', hideDates: false, dateFormat: 'month-year', target,
-    extras: allExtras(key), kq: { tagline: true, short: false, long: true },
+    extras: allExtras(key), kq: { tagline: true, points: true },
   })
 
   /** The item view minus the two properties that are legitimately per-target. */
@@ -1067,12 +1069,12 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
     for (const [key, item] of POPULATED) {
       const off = SECTION_CATALOG[key].full!(item as never, {
         locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
-        kq: { tagline: true, short: false, long: true },
+        kq: { tagline: true, points: true },
       })!
       for (const g of extrasFor(key)) {
         const on = SECTION_CATALOG[key].full!(item as never, {
           locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
-          extras: new Set([g.key]), kq: { tagline: true, short: false, long: true },
+          extras: new Set([g.key]), kq: { tagline: true, points: true },
         })!
         expect(on, `${key}/${g.key}`).not.toEqual(off)
       }
@@ -1502,7 +1504,7 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
 })
 
 describe('SECTION_CATALOG — a profile’s key points', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html', kq: { tagline: false, short: false, long: true } }
+  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html', kq: { tagline: false, points: true } }
   const full = (it: Record<string, unknown>) => SECTION_CATALOG.key_qualifications.full!(it as never, ctx)!
 
   it('keeps a point with only a label or only a body, and drops an empty one', () => {
@@ -1644,7 +1646,7 @@ describe('SECTION_CATALOG — a project’s joined name lists', () => {
 })
 
 describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
-  const kq = { tagline: true, short: false, long: true }
+  const kq = { tagline: true, points: true }
 
   it('adds no meta segment for a profile that has no tag line', () => {
     // DOCX renders the tag line as a meta line; an empty one shows as a bare
@@ -1675,7 +1677,7 @@ describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
 
     const hidden = SECTION_CATALOG.key_qualifications.full!(
       item({ tag_line: { en: 'Cloud architect' }, summary: { en: 'Builds things.' } }) as never,
-      { ...html, kq: { tagline: false, short: false, long: true } })!
+      { ...html, kq: { tagline: false, points: true } })!
     expect(hidden.title).toBe('')
     expect(hidden.meta).toEqual([])
   })

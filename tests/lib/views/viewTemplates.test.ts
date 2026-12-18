@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../src/lib/views/viewTemplates'
 import { withHeaderDefaults } from '../../../src/lib/views/viewHeader'
-import { makeView } from '../../fixtures'
+import { viewPackage, makeView } from '../../fixtures'
 
 describe('VIEW_TEMPLATES', () => {
   it('declares three templates with unique ids', () => {
@@ -109,12 +109,12 @@ describe('applyTemplate', () => {
 
   it('does not touch content choices (intro, exclusions, starred_only)', () => {
     const view = makeView({
-      introduction: { en: 'Keep me' },
+      profile: viewPackage({ summary_short: { en: 'Keep me' } }),
       excluded_item_ids: ['x1'],
       starred_only: true,
     })
     const patch = applyTemplate(view, 'compact-technical')!
-    expect(patch.introduction).toBeUndefined()
+    expect(patch.profile).toBeUndefined()
     expect(patch.excluded_item_ids).toBeUndefined()
     expect(patch.starred_only).toBeUndefined()
   })

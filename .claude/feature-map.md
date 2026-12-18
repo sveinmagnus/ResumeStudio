@@ -348,6 +348,17 @@ prescriptive.
   profile) with a lightbox to edit — like the registries' "By category". This
   replaced the inert `KeyCompetency.profile_id` grouping + "By profile" facet
   that shipped in v11 (`migrateBundleMembership`).
+- **The profile package in a view** (shape v15) — a profile is the package a
+  document opens with: **Title** (tag line, under the name), **Introduction**
+  (`summary_short`, opens the document above every section), **Profile
+  description** (`summary`) and its **Competencies**. A view overrides any part
+  on its own (`ResumeView.profile`, per part; the rest follows the profile),
+  with "Use the profile’s" to go back and a notice when the profile changed a
+  part since. The view's old title override and introduction were folded into
+  it by the v15 migration; a CV with no profile gets a view-only title and
+  introduction. The view editor lists everything in document order: heading,
+  purpose and photo/logo → title, email, phone → introduction (with the intro
+  drafter) → description (with the profile generator) → competencies.
 - **Courses, Certifications, Presentations & Publications** share ONE
   **editor-only Category** vocabulary (`lib/editor/courseCategories.ts`, English-only,
   never exported) that drives the per-section type Filter **and** the view

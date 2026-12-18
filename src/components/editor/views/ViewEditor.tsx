@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { DualField } from '../../ui/DualField'
 import { SECTIONS } from '../../../lib/core/sections'
 import { sortItems } from '../../../lib/editor/sectionSort'
 import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
@@ -13,8 +12,9 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { CSS } from '@dnd-kit/utilities'
 import { LOCALE_LABELS } from '../../../lib/core/locales'
 import {
-  getItemTitle, getItemSubtitle, selectedViewProfile,
+  getItemTitle, getItemSubtitle, selectedViewProfile, selectedMasterProfile, viewIntroduction,
 } from '../../../lib/views/viewFilter'
+import { activeVariant, overrideField, rebaseVariant, viewVariant } from '../../../lib/views/viewProfile'
 import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
 } from '../../../lib/views/viewSectionPlan'
@@ -59,7 +59,9 @@ import { useAgentInbox } from '../../../store/useAgentInbox'
 import { unreviewedInView } from '../../../lib/agents/agentInbox'
 
 // Loaded with the first open view rather than with the app shell.
-const ViewProfilePanel = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewProfilePanel })))
+const ViewProfilePicker = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewProfilePicker })))
+const ViewPackageField = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageField })))
+const ViewPackageDraft = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageDraft })))
 
 // ─── Content sections (excludes non-content + the skill/role registries) ─────
 const CONTENT_SECTIONS = SECTIONS.filter(isExportableSection)
@@ -288,9 +290,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
 
   // Radio single-select (Profile): keep exactly `keepId` of this section's ids.
   const selectOnlyItem = (sectionIds: string[], keepId: string) => {
-    // Picking another profile strands a copy customized from the old one; drop it.
-    const strand = view.profile && sectionIds.includes(view.profile.source_id) && view.profile.source_id !== keepId
-    onUpdate({ excluded_item_ids: selectOnly(view.excluded_item_ids, sectionIds, keepId), ...(strand ? { profile: undefined } : {}) })
+    // Picking another profile carries what this view wrote for itself along.
+    const next = data.key_qualifications.find((k) => k.id === keepId)
+    const variant = viewVariant(view)
+    const carry = next && variant && variant.source_id !== null && sectionIds.includes(variant.source_id)
+    onUpdate({ excluded_item_ids: selectOnly(view.excluded_item_ids, sectionIds, keepId), ...(carry ? { profile: rebaseVariant(variant, next) } : {}) })
   }
 
   const viewStyle: ViewStyle = view.style ?? DEFAULT_VIEW_STYLE
@@ -466,9 +470,14 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
       <div className={`rv-editor-grid${showPreview ? '' : ' rv-grid-solo'}`}>
         <div className="rv-editor-controls">
 
+      {/* The blocks below follow the document from the top: the heading (name,
+          purpose and the images it prints), the title and contact under the
+          name, the introduction, the profile description and the competencies.
+          The last four are the view's profile PACKAGE — each part follows the
+          profile the view presents, or is the view's own (ViewProfilePanel). */}
+
       {/* ── Name + purpose — both "note to self" identity, display-only until
-          opened with a pencil. Grouped in ONE block (no divider between them)
-          so they read as related, and set apart from the editable config below. */}
+          opened with a pencil — with the photo and logo the heading prints. */}
       <div className="rv-section-block">
         {editingName ? (
           <>
@@ -544,39 +553,73 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             </>
           )}
         </div>
-      </div>
-
-      {/* ── Introduction text ── */}
-      <div className="rv-section-block">
-        <DualField
-          label="Introduction text"
-          value={view.introduction}
-          onChange={(v) => onUpdate({ introduction: v })}
-          multiline
-          rows={4}
-          placeholder="Write an introduction for this view…"
-        />
-        <IntroDraftPanel view={view} onApply={(introduction) => onUpdate({ introduction })} />
-      </div>
-
-      {/* ── This export — what is adjusted each time the view is sent: who it
-          is addressed as (title, contact, photo, logo), which items it may
-          show, whether it is anonymised, and how long it may run. ── */}
-      <div className="rv-section-block">
-        <div className="rv-block-heading">This export</div>
-        <p className="rv-block-desc">
-          What you adjust each time you send this view. <strong>Anonymize clients</strong> renders
-          anonymized customer names on every project and redacts reference names to
-          initials — for agency/broker submissions.
-        </p>
         <ViewHeaderPersonal
+          part="images"
           header={header}
           masterPhoto={data.resume?.profile_photo ?? null}
           masterLogo={data.resume?.company_logo ?? null}
           profileImageUrl={data.resume?.profile_image_url ?? null}
           onChange={updateHeader}
         />
-        <Suspense fallback={null}><ViewProfilePanel view={view} onUpdate={onUpdate} /></Suspense>
+      </div>
+
+      {/* ── Title and contact — what sits under the name. ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Title and contact</div>
+        <Suspense fallback={null}>
+          <ViewProfilePicker view={view} onUpdate={onUpdate} />
+          <ViewPackageField view={view} part="tag_line" onUpdate={onUpdate} />
+        </Suspense>
+        <ViewHeaderPersonal
+          part="contact"
+          header={header}
+          masterPhoto={data.resume?.profile_photo ?? null}
+          masterLogo={data.resume?.company_logo ?? null}
+          profileImageUrl={data.resume?.profile_image_url ?? null}
+          onChange={updateHeader}
+        />
+      </div>
+
+      {/* ── Introduction — opens the document, above the sections. ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Introduction</div>
+        <Suspense fallback={null}>
+          <ViewPackageField view={view} part="summary_short" onUpdate={onUpdate}>
+            <IntroDraftPanel
+              view={view}
+              intro={viewIntroduction(data, view)}
+              onApply={(intro) => onUpdate({ profile: overrideField(activeVariant(view, selectedMasterProfile(data, view)), selectedMasterProfile(data, view), 'summary_short', intro) })}
+            />
+          </ViewPackageField>
+        </Suspense>
+      </div>
+
+      {/* ── Profile description ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Profile description</div>
+        <Suspense fallback={null}>
+          <ViewPackageField view={view} part="summary" onUpdate={onUpdate} />
+          <ViewPackageDraft view={view} />
+        </Suspense>
+      </div>
+
+      {/* ── Competencies ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Competencies</div>
+        <Suspense fallback={null}>
+          <ViewPackageField view={view} part="competency_ids" onUpdate={onUpdate} />
+        </Suspense>
+      </div>
+
+      {/* ── This export — what else is adjusted each time the view is sent:
+          which items it may show, whether it is anonymised, and how long it
+          may run. ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">This export</div>
+        <p className="rv-block-desc">
+          <strong>Anonymize clients</strong> renders anonymized customer names on every project
+          and redacts reference names to initials — for agency/broker submissions.
+        </p>
         <div className="rv-hdr-sub">Options</div>
         <div className="rv-options-row">
           <label className="rv-opt-check">

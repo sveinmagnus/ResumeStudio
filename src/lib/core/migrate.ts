@@ -14,9 +14,10 @@
 
 import type {
   ResumeStore, LocalizedString, ProjectRole, ProjectIndustry, KeyCompetency, KeyPoint,
-  WorkExperience, Industry, Project, Skill, SkillCategory, ViewStyle, Course, Presentation, YearMonth,
+  WorkExperience, Industry, Project, Skill, SkillCategory, ViewStyle, Course, Presentation, YearMonth, ResumeView,
 } from '../../../shared/types'
 import { uuidv4 } from './uuid'
+import { liftLegacyViewFields } from '../../../shared/viewProfile'
 
 // ─── Shape versioning ─────────────────────────────────────────────────────────
 
@@ -82,6 +83,12 @@ import { uuidv4 } from './uuid'
  *  - 14         — `skill_tags` removed from every entity: declared by the
  *                 original scaffold, editable on one section, read by nothing.
  *                 Stripped on load so it doesn't linger in stored resumes.
+ *  - 15         — A view's title and introduction join its profile package
+ *                 (`liftViewPackages`): `header.title_override` becomes the
+ *                 package title and `introduction` its introduction (the
+ *                 profile's short summary), overrides held PER PART. See
+ *                 `shared/viewProfile.ts → liftLegacyViewFields` for how each
+ *                 view keeps exporting what it did.
  *
  * Bump this ONLY for structural changes that need a migration (moving or
  * reshaping data). Additive optional fields are handled by render-boundary
@@ -90,7 +97,7 @@ import { uuidv4 } from './uuid'
  * (like `industries`) is NOT a tolerable "optional field" — it must be
  * guaranteed present, hence the bump + migration.
  */
-export const CURRENT_SHAPE_VERSION = 14
+export const CURRENT_SHAPE_VERSION = 15
 
 /**
  * True when `store` was written by a build with a NEWER shape than this one
@@ -146,6 +153,7 @@ const MIGRATIONS: ReadonlyArray<(store: ResumeStore) => ResumeStore> = [
   migrateBundleMembership,
   migratePresentationDates,
   stripSkillTags,
+  liftViewPackages,
 ]
 
 /**
@@ -805,4 +813,21 @@ function stripSkillTags(store: ResumeStore): ResumeStore {
   }
 
   return touched ? { ...store, ...patch } as ResumeStore : store
+}
+
+/**
+ * Shape v15: every view's old title override and introduction move into its
+ * profile package (`shared/viewProfile.ts`, where the server's view-scoped
+ * reads use the same lift). Idempotent: a store whose views hold neither field
+ * is returned by reference.
+ */
+function liftViewPackages(store: ResumeStore): ResumeStore {
+  const views = store.views ?? []
+  let touched = false
+  const next = views.map((v) => {
+    const lifted = liftLegacyViewFields(v as unknown as Record<string, unknown>, store)
+    if (lifted !== (v as unknown)) touched = true
+    return lifted as unknown as ResumeView
+  })
+  return touched ? { ...store, views: next } : store
 }

@@ -300,12 +300,31 @@ describe('the editable view fields', () => {
     expect(new Set(both.excluded_item_ids as string[])).toEqual(new Set(['p2', 'k1']))
   })
 
-  it('merges a new introduction into the languages a view already has', () => {
+  it('merges a new introduction into the languages the view prints now, as the view’s own', () => {
     const c2 = ctx()
     const v = (c2.data.views as Rec[])[0]
-    v.introduction = { en: 'Hello', no: 'Hei' }
+    v.profile = { source_id: 'k1', copied_at: '', base: {}, summary_short: { en: '<p>Hello</p>', no: '<p>Hei</p>' } }
     const r = ok(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), introduction: { no: 'Hallo' } })
-    expect((r.patches[0] as { after: Rec }).after.introduction).toEqual({ en: 'Hello', no: 'Hallo' })
+    const after = (r.patches[0] as { after: Rec }).after.profile as Rec
+    expect(after.summary_short).toEqual({ en: '<p>Hello</p>', no: '<p>Hallo</p>' })
+    expect(after.source_id).toBe('k1')
+  })
+
+  it('sets the view’s own title against the profile it presents', () => {
+    const c2 = ctx()
+    const v = (c2.data.views as Rec[])[0]
+    const r = ok(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), title: 'Board member' })
+    const after = (r.patches[0] as { after: Rec }).after.profile as Rec
+    expect(after.tag_line).toEqual({ en: 'Board member' })
+    expect(after.summary_short).toBeUndefined()
+    expect(r.cls).toBe('replace')
+  })
+
+  it('refuses to change a view saved before shape v15 until the app has moved its fields', () => {
+    const c2 = ctx()
+    const v = (c2.data.views as Rec[])[0]
+    v.introduction = { en: 'Old' }
+    expect(err(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), name: 'X' })).toMatch(/older version of the app/)
   })
 })
 

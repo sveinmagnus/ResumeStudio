@@ -14,6 +14,7 @@ function renderControls(over: Partial<Parameters<typeof ViewHeaderPersonal>[0]> 
   const onChange = vi.fn()
   render(
     <ViewHeaderPersonal
+      part="images"
       header={header()}
       masterPhoto={null}
       masterLogo={null}

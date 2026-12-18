@@ -435,12 +435,6 @@ export interface ViewHeaderConfig {
   name_style: HeaderTextStyle
   title_style: HeaderTextStyle
   /**
-   * Override the professional title/headline shown under the name for this view
-   * (localized). Empty/absent → the resume's Personal Details title. Lets a
-   * Board CV read "Board Member" while a Consultant CV keeps the master title.
-   */
-  title_override?: LocalizedString
-  /**
    * Override the contact email for this view — a role that wants its own
    * communication channel (a board seat, an agency submission) shows this
    * address instead of the master one. Empty/absent → the resume's email.
@@ -511,7 +505,6 @@ export interface ResumeView {
    * simply lack it; no shape bump (CLAUDE.md §8).
    */
   purpose?: string
-  introduction: LocalizedString
   sections: ViewSection[]
   excluded_item_ids: string[]
   include_photo: boolean
@@ -541,11 +534,13 @@ export interface ResumeView {
   /** Footer / closing visual config. Required on new views; consumers tolerate undefined via withFooterDefaults. */
   footer: ViewFooterConfig
   /**
-   * This view's own copy of its profile, when it has been customized for it
-   * (a bid, a board seat). Exports use it in place of the master profile it
-   * was copied from, as long as that master is the one the view presents.
-   * Absent = the master as written. Untrusted-import surface: read only
-   * through `shared/viewProfile.ts → normalizeViewProfile`.
+   * The view's own versions of its profile's parts — title, introduction,
+   * description, competencies — each overridden on its own (a bid, a board
+   * seat); a part not overridden follows the profile the view presents. The
+   * title and introduction used to be separate view fields (`header.title_override`,
+   * `introduction`); shape v15 moved them here. Absent = the profile as
+   * written. Untrusted-import surface: read only through
+   * `shared/viewProfile.ts → normalizeViewProfile`.
    */
   profile?: ViewProfile
   last_exported_at: string | null
@@ -600,24 +595,38 @@ export interface CoverLetter {
   updated_at: string
 }
 
-/** The parts of a profile a view can make its own. */
+/**
+ * The parts of a profile a view can make its own — one package, because they
+ * are read together: the title under the name, the introduction that opens
+ * the document, the profile description, and the competencies.
+ */
 export interface ProfileFields {
+  /** The title under the name (a profile's "tag line"). */
   tag_line: LocalizedString
+  /** The profile description (rich text). */
   summary: LocalizedString
+  /** The introduction that opens the document (rich text). */
   summary_short: LocalizedString
   /** The competency bundle, in order (ids into `key_competencies`). */
   competency_ids: string[]
 }
 
 /**
- * A view's customized profile: its own text and bundle, plus what the master
- * said when it was copied (`base`), so a later change to the master can be
- * shown and taken field by field instead of silently lost or overwritten.
+ * A view's overrides of its profile, PER PART: a part present here is the
+ * view's own (an empty value included — "no introduction in this view"), a part
+ * absent follows the profile. `base` holds what the profile said for each
+ * overridden part when it was overridden, so a later change to the profile is
+ * shown and taken part by part instead of silently lost or overwritten.
  */
-export interface ViewProfile extends ProfileFields {
-  /** The master profile (`key_qualifications` id) this was copied from. */
-  source_id: string
-  /** ISO time of the copy. */
+export interface ViewProfile extends Partial<ProfileFields> {
+  /**
+   * The master profile (`key_qualifications` id) the overrides were written
+   * against; they apply only while the view presents it. null = a view-only
+   * package, for a CV with no profile at all: it applies while the view
+   * presents none.
+   */
+  source_id: string | null
+  /** ISO time the package was started. */
   copied_at: string
-  base: ProfileFields
+  base: Partial<ProfileFields>
 }

@@ -1,19 +1,32 @@
 /**
- * A Resume View's own copy of its profile (`ResumeView.profile`), read the same
- * way by every renderer in the browser and by the server's view-scoped agent
- * reads: one definition, so what a view exports and what an agent bound to it
- * sees cannot drift apart.
+ * The profile a Resume View presents — title, introduction, description and
+ * competencies, as ONE package — read the same way by every renderer in the
+ * browser and by the server's view-scoped agent reads: one definition, so what
+ * a view exports and what an agent bound to it sees cannot drift apart.
  *
- * A variant applies only to the master it was copied from. If the view now
- * presents a different master, the variant is inert rather than pasted over
- * an unrelated profile.
+ * A view overrides the package PART BY PART (`ResumeView.profile`): a part it
+ * holds is its own, a part it does not hold follows the master profile it
+ * presents. Overrides apply only to the master they were written against; if
+ * the view now presents a different master they are inert rather than pasted
+ * over an unrelated profile. A package with no master (`source_id: null`) is a
+ * CV with no profile at all, and applies while the view presents none.
  */
 
 import type { LocalizedString, ProfileFields, ViewProfile } from './types'
 
-const FIELDS = ['tag_line', 'summary', 'summary_short'] as const
+export const PROFILE_FIELD_KEYS = ['tag_line', 'summary', 'summary_short', 'competency_ids'] as const
+export type ProfileFieldKey = (typeof PROFILE_FIELD_KEYS)[number]
 
-function isRec(v: unknown): v is Record<string, unknown> {
+const TEXT_KEYS = ['tag_line', 'summary', 'summary_short'] as const
+
+type Rec = Record<string, unknown>
+
+/** An OWN property (ES2020 has no Object.hasOwn; the browser build targets it). */
+export function hasPart(o: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(o, key)
+}
+
+function isRec(v: unknown): v is Rec {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
@@ -29,42 +42,240 @@ function ids(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 }
 
-function fields(v: Record<string, unknown>): ProfileFields {
-  return {
-    tag_line: localized(v.tag_line),
-    summary: localized(v.summary),
-    summary_short: localized(v.summary_short),
-    competency_ids: ids(v.competency_ids),
-  }
+/** Only the parts `v` actually holds — absence is meaningful (follow the master). */
+function presentFields(v: Rec): Partial<ProfileFields> {
+  const out: Partial<ProfileFields> = {}
+  for (const k of TEXT_KEYS) if (hasPart(v, k) && isRec(v[k])) out[k] = localized(v[k])
+  if (hasPart(v, 'competency_ids') && Array.isArray(v.competency_ids)) out.competency_ids = ids(v.competency_ids)
+  return out
 }
 
-/** A stored view profile, narrowed; null when there is none or it is unusable. */
-export function normalizeViewProfile(raw: unknown): ViewProfile | null {
-  if (!isRec(raw) || typeof raw.source_id !== 'string' || !raw.source_id) return null
-  return {
-    ...fields(raw),
-    source_id: raw.source_id,
-    copied_at: typeof raw.copied_at === 'string' ? raw.copied_at : '',
-    base: fields(isRec(raw.base) ? raw.base : {}),
-  }
-}
-
-/** The profile fields of a master profile, copied (never shared by reference). */
+/** Every part of a profile, copied (never shared by reference); a missing part reads empty. */
 export function profileFieldsOf(master: { tag_line?: unknown; summary?: unknown; summary_short?: unknown; competency_ids?: unknown }): ProfileFields {
-  return fields(master as Record<string, unknown>)
+  const m = master as Rec
+  return {
+    tag_line: localized(m.tag_line),
+    summary: localized(m.summary),
+    summary_short: localized(m.summary_short),
+    competency_ids: ids(m.competency_ids),
+  }
+}
+
+/** A stored view profile, narrowed; null when there is none or it holds nothing. */
+export function normalizeViewProfile(raw: unknown): ViewProfile | null {
+  if (!isRec(raw)) return null
+  const source = typeof raw.source_id === 'string' && raw.source_id ? raw.source_id : null
+  const fields = presentFields(raw)
+  if (!Object.keys(fields).length) return null
+  return {
+    ...fields,
+    source_id: source,
+    copied_at: typeof raw.copied_at === 'string' ? raw.copied_at : '',
+    base: isRec(raw.base) ? presentFields(raw.base) : {},
+  }
+}
+
+/** The parts a package overrides, in package order. */
+export function overriddenKeys(p: ViewProfile): ProfileFieldKey[] {
+  return PROFILE_FIELD_KEYS.filter((k) => hasPart(p, k))
 }
 
 /**
- * The profile a view presents: `master`, with the view's own copy laid over it
- * when that copy was made from this master. Everything else on the master —
- * its id, label, flags — is kept, so exclusions and the single-select rule
- * still recognise it.
+ * The profile a view presents: `master`, with the view's overrides laid over
+ * it when they were written against this master. Everything else on the
+ * master — its id, label, flags — is kept, so exclusions and the single-select
+ * rule still recognise it.
  */
 export function withViewProfile<T extends { id?: unknown }>(master: T, rawProfile: unknown): T {
   const variant = normalizeViewProfile(rawProfile)
   if (!variant || variant.source_id !== master.id) return master
-  const out: Record<string, unknown> = { ...master }
-  for (const f of FIELDS) out[f] = { ...variant[f] }
-  out.competency_ids = [...variant.competency_ids]
+  const out: Rec = { ...master }
+  for (const k of TEXT_KEYS) if (variant[k]) out[k] = { ...variant[k] }
+  if (variant.competency_ids) out.competency_ids = [...variant.competency_ids]
   return out as T
+}
+
+/**
+ * The MASTER profile a view presents: the first that is neither disabled nor
+ * excluded from it. Typed loosely, because the server reads raw stored data.
+ */
+export function selectedMasterOf<T extends { id?: unknown; disabled?: unknown }>(
+  profiles: readonly T[] | undefined, excludedIds: readonly unknown[] | undefined,
+): T | undefined {
+  const excluded = new Set((excludedIds ?? []).map(String))
+  return (profiles ?? []).find((k) => k.disabled !== true && !excluded.has(String(k.id)))
+}
+
+/**
+ * The package a view presents, every part resolved: the master's parts with
+ * the view's overrides on top, or — when the view presents no master — the
+ * view-only package. Empty parts when there is neither.
+ */
+export function resolveViewPackage(
+  data: { key_qualifications?: unknown },
+  view: { excluded_item_ids?: unknown; profile?: unknown },
+): ProfileFields & { hasMaster: boolean } {
+  const profiles = Array.isArray(data.key_qualifications) ? (data.key_qualifications as Rec[]).filter(isRec) : []
+  const excluded = Array.isArray(view.excluded_item_ids) ? (view.excluded_item_ids as unknown[]) : []
+  const master = selectedMasterOf(profiles, excluded)
+  if (master) return { ...profileFieldsOf(withViewProfile(master, view.profile)), hasMaster: true }
+  const variant = normalizeViewProfile(view.profile)
+  const own = variant && variant.source_id === null ? variant : null
+  return {
+    tag_line: { ...(own?.tag_line ?? {}) },
+    summary: { ...(own?.summary ?? {}) },
+    summary_short: { ...(own?.summary_short ?? {}) },
+    competency_ids: [...(own?.competency_ids ?? [])],
+    hasMaster: false,
+  }
+}
+
+/**
+ * Override one part of a view's package, against the master the view presents
+ * (or as a view-only package when it presents none). The master's text for
+ * that part becomes its `base` when the part was not overridden yet. For
+ * callers that read raw data (the MCP ops); the editor has its own typed twin
+ * in `lib/views/viewProfile.ts`.
+ */
+export function overridePart<K extends ProfileFieldKey>(
+  data: { key_qualifications?: unknown },
+  view: { excluded_item_ids?: unknown; profile?: unknown },
+  key: K, value: ProfileFields[K], now: string,
+): ViewProfile {
+  const profiles = Array.isArray(data.key_qualifications) ? (data.key_qualifications as Rec[]).filter(isRec) : []
+  const master = selectedMasterOf(profiles, Array.isArray(view.excluded_item_ids) ? view.excluded_item_ids as unknown[] : [])
+  const source = master ? String(master.id) : null
+  const existing = normalizeViewProfile(view.profile)
+  const start: ViewProfile = existing && existing.source_id === source ? existing : { source_id: source, copied_at: now, base: {} }
+  const base: Rec = { ...start.base }
+  if (!hasPart(start, key) && master) base[key] = profileFieldsOf(master)[key]
+  return { ...start, [key]: value, base: base as Partial<ProfileFields> }
+}
+
+// ─── Shape v15: the old per-view title and introduction join the package ─────
+
+function escapeText(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Plain text (every newline a paragraph) in the canonical rich shape — how a drafted introduction is stored. */
+export function plainToRich(text: string): string {
+  return text.replace(/\r\n?/g, '\n').split('\n').map((p) => p.trim()).filter(Boolean)
+    .map((p) => `<p>${escapeText(p)}</p>`).join('')
+}
+
+function hasWords(s: string | undefined): boolean {
+  return !!s && s.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').trim() !== ''
+}
+
+function anyWords(ls: LocalizedString): boolean {
+  return Object.values(ls).some(hasWords)
+}
+
+function sameParts(a: LocalizedString | string[], b: LocalizedString | string[]): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
+  }
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  for (const k of keys) if ((a[k] ?? '').trim() !== (b[k] ?? '').trim()) return false
+  return true
+}
+
+/**
+ * Lift one view's pre-v15 fields into its package, exporting what it did
+ * before as nearly as the new model can say it:
+ *
+ *  - `header.title_override` becomes the package title, and wins over a title
+ *    the package already had (the override was what the header printed).
+ *  - The old introduction opened the document; the profile's short summary
+ *    showed only when the profile section was in Summary mode. Both now ARE
+ *    the package introduction. A view that showed both gets them joined, in
+ *    reading order; a view that showed the short summary nowhere gets an
+ *    explicit empty introduction, so a short summary it never printed does
+ *    not start appearing.
+ *  - Summary mode now prints the description (without key points). A view
+ *    that printed only the short summary there has it as its introduction, so
+ *    the section is switched off rather than printing a description it never
+ *    showed — unless the section showed its tag line too.
+ *  - An override that still says exactly what the master says, and what it
+ *    said when copied, is dropped: the part follows the master again, which is
+ *    what a copy that was never edited meant.
+ *
+ * Returns the same reference when there is nothing to lift.
+ */
+export function liftLegacyViewFields<V extends Rec>(view: V, data: { key_qualifications?: unknown }): V {
+  const header = isRec(view.header) ? view.header : null
+  const hasTitle = !!header && hasPart(header, 'title_override')
+  const hasIntro = hasPart(view, 'introduction')
+  const variantNow = normalizeViewProfile(view.profile)
+  if (!hasTitle && !hasIntro) return view
+
+  const profiles = Array.isArray(data.key_qualifications) ? (data.key_qualifications as Rec[]).filter(isRec) : []
+  const master = selectedMasterOf(profiles, Array.isArray(view.excluded_item_ids) ? view.excluded_item_ids as unknown[] : [])
+  const masterFields = master ? profileFieldsOf(master) : null
+  const matches = !!variantNow && !!master && variantNow.source_id === master.id
+
+  // Start from the overrides that still apply; an inert copy (another
+  // master's) is left exactly as it was.
+  const pkg: ViewProfile = matches
+    ? { ...variantNow!, base: { ...variantNow!.base } }
+    : { source_id: master ? String(master.id) : null, copied_at: new Date().toISOString(), base: {} }
+  if (matches && masterFields) {
+    for (const k of overriddenKeys(pkg)) {
+      const mine = pkg[k]!
+      const base = pkg.base[k]
+      if (sameParts(mine, masterFields[k]) && (base === undefined || sameParts(base, masterFields[k]))) {
+        delete pkg[k]
+        delete pkg.base[k]
+      }
+    }
+  }
+  const override = (k: ProfileFieldKey, value: LocalizedString) => {
+    ;(pkg as unknown as Rec)[k] = value
+    if (masterFields) (pkg.base as Rec)[k] = masterFields[k]
+  }
+
+  const title = header ? localized(header.title_override) : {}
+  if (anyWords(title)) override('tag_line', title)
+
+  const sections = Array.isArray(view.sections) ? (view.sections as Rec[]).filter(isRec) : []
+  let nextSections: Rec[] | null = null
+  const kqSection = sections.find((s) => s.key === 'key_qualifications')
+  const shortShown = kqSection?.detail === 'summary'
+  const oldIntro = localized(view.introduction)
+  const introRich: LocalizedString = {}
+  for (const [l, v] of Object.entries(oldIntro)) if (hasWords(v)) introRich[l] = plainToRich(v)
+  const shortNow = pkg.summary_short ?? masterFields?.summary_short ?? {}
+
+  if (shortShown) {
+    if (Object.keys(introRich).length) {
+      const joined: LocalizedString = {}
+      for (const l of new Set([...Object.keys(introRich), ...Object.keys(shortNow)])) {
+        const parts = [introRich[l], hasWords(shortNow[l]) ? shortNow[l] : ''].filter(Boolean)
+        if (parts.length) joined[l] = parts.join('')
+      }
+      override('summary_short', joined)
+    }
+    const styled = isRec(kqSection!.style) ? kqSection!.style : {}
+    if (styled.kq_show_tagline !== true) {
+      nextSections = sections.map((s) => (s === kqSection ? { ...s, detail: 'off' } : s))
+    }
+  } else if (Object.keys(introRich).length) {
+    override('summary_short', introRich)
+  } else if (anyWords(shortNow)) {
+    override('summary_short', {})
+  }
+
+  const out: Rec = { ...view }
+  delete out.introduction
+  if (nextSections) out.sections = nextSections
+  if (header) {
+    const h = { ...header }
+    delete h.title_override
+    out.header = h
+  }
+  // An inert copy (another master's) stays unless the lift has something to say.
+  if (overriddenKeys(pkg).length) out.profile = pkg
+  else if (matches) delete out.profile
+  return out as V
 }

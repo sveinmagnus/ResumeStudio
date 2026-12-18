@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildJsonResume, JSON_RESUME_SCHEMA } from '../../../src/lib/export/exporterJsonResume'
 import { importFromJsonResume, isJsonResumeFormat } from '../../../src/lib/import/importerJsonResume'
-import {
+import { viewPackage,
   emptyStore, makeResume, makeView, makeKQ, makeWork, makeProject,
   makeProjectSkill, makeProjectRole, makeEducation, makeSkill,
   makeSpokenLanguage, makePosition, makeRecommendation, makeAward,
@@ -83,7 +83,7 @@ describe('buildJsonResume — envelope and basics', () => {
     expect(basicsOf(buildJsonResume(store, makeView(), 'en')).label).toBe('Cloud Architect')
     // An explicit override wins.
     const overridden = makeView()
-    overridden.header.title_override = { en: 'Board Member' }
+    overridden.profile = viewPackage({ tag_line: { en: 'Board Member' } }, store.key_qualifications[0].id)
     expect(basicsOf(buildJsonResume(store, overridden, 'en')).label).toBe('Board Member')
     // No profile, no override → the resume's master title.
     expect(basicsOf(buildJsonResume(seeded(), makeView(), 'en')).label).toBe('Consultant')

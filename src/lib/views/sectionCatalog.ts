@@ -80,7 +80,7 @@ export interface CatalogCtx {
   duration?: DurationStyle
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
-  kq?: { tagline: boolean; short: boolean; long: boolean }
+  kq?: { tagline: boolean; points: boolean }
   /**
    * The view's part lists for this section (lib/views/itemParts), resolved by the
    * adapter from the section style. Absent → derived from `extras` and the
@@ -501,9 +501,9 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
 
   key_qualifications: partsDescriptor('key_qualifications', {
     // Profile blocks are prose, not a one-line summary, so BOTH modes render
-    // through `full()` (alwaysFull). The Summary/Full mode selects which prose
-    // field: Summary → the short summary, Full → the long "Full profile". The
-    // mode reaches here as kq.short/kq.long (see kqVisibility).
+    // through `full()` (alwaysFull). Both print the description; Full adds the
+    // key points (kq.points, see kqVisibility). The short summary is not part
+    // of the block: it is the view's introduction, printed above the sections.
     //
     // The tag line is the profile's identity. In an export it is HIDDEN by
     // default (it doubles as the resume title, set from the header); a view
@@ -512,10 +512,9 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     title: (it, locale) => ls(it, 'tag_line', locale) || 'Untitled profile',
     values(it, ctx) {
       const { locale } = ctx
-      const kq = ctx.kq ?? { tagline: false, short: false, long: true }
-      // Key points are the profile's detail bullets — they belong to the Full
-      // profile (long), not the compact Summary.
-      const points = kq.long
+      const kq = ctx.kq ?? { tagline: false, points: true }
+      // Key points are the profile's detail bullets — Full only.
+      const points = kq.points
         ? ((it.key_points as Array<AnyItem & { disabled?: boolean }> | undefined) ?? [])
             .filter((kp) => !kp.disabled)
             .map((kp) => ({ label: ls(kp, 'name', locale), body: ls(kp, 'long_description', locale) }))
@@ -523,8 +522,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         : []
       return {
         tagline: ls(it, 'tag_line', locale),
-        text: [kq.short ? ls(it, 'summary_short', locale) : '', kq.long ? ls(it, 'summary', locale) : '']
-          .filter(Boolean).join(''),
+        text: ls(it, 'summary', locale),
         points,
       }
     },

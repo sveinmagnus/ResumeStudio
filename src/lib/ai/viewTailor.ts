@@ -26,7 +26,9 @@ import type {
   ResumeStore, ResumeView, SectionDetail, ViewSection,
 } from '../../../shared/types'
 import { SECTIONS } from '../core/sections'
-import { buildViewSections, isExportableSection, getItemTitle } from '../views/viewFilter'
+import { buildViewSections, isExportableSection, getItemTitle, selectedMasterProfile } from '../views/viewFilter'
+import { overrideField } from '../views/viewProfile'
+import { plainToRich } from '../../../shared/viewProfile'
 import { DEFAULT_VIEW_STYLE } from '../views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../views/viewHeader'
 import { resolve } from '../core/locales'
@@ -314,7 +316,6 @@ export function applyTailorResponse(
     // A tailored view is the one case where the app knows why it exists — fill
     // the note in rather than making the user retype the posting's title.
     purpose: tailorPurpose(posting),
-    introduction: introText ? { [locale]: introText } : {},
     sections,
     excluded_item_ids: excluded,
     include_photo: false,
@@ -328,6 +329,12 @@ export function applyTailorResponse(
     last_exported_at: null,
     created_at: now,
     updated_at: now,
+  }
+  // The drafted introduction is this view's own: it opens the document in
+  // place of the profile's, which stays as written for every other view.
+  if (introText) {
+    const master = selectedMasterProfile(store, view)
+    view.profile = overrideField(null, master, 'summary_short', { [locale]: plainToRich(introText) }, now)
   }
   return {
     view,

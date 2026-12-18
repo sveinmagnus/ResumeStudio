@@ -4,14 +4,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ViewProfilePanel } from '../../src/components/editor/views/ViewProfilePanel'
+import { ViewPackageField, ViewProfilePicker } from '../../src/components/editor/views/ViewProfilePanel'
 import { ProfileVariants } from '../../src/components/editor/sections/ProfileVariants'
 import { useStore } from '../../src/store/useStore'
 import { useAdvisors } from '../../src/store/useAdvisors'
 import { resetStore } from '../helpers/store-reset'
 import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { api } from '../../src/lib/sync/api'
-import { customizeFrom, setVariantField } from '../../src/lib/views/viewProfile'
+import { overrideField } from '../../src/lib/views/viewProfile'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeKQ, makeKeyCompetency, makeView } from '../fixtures'
 import type { ResumeView } from '../../shared/types'
@@ -40,56 +40,79 @@ beforeEach(() => {
   vi.spyOn(api, 'llmStatus').mockResolvedValue({ configured: false, provider: '', model: '', local: false, highEnd: false })
 })
 
-describe('<ViewProfilePanel>', () => {
-  it('customizes the selected profile for the view without touching the master', async () => {
+describe('<ViewProfilePicker> and <ViewPackageField>', () => {
+  it('shows a part that follows the profile, and makes it the view’s own on request', async () => {
     const onUpdate = vi.fn()
     seed([view()])
-    render(<ViewProfilePanel view={view()} onUpdate={onUpdate} />)
-    expect(screen.getByLabelText('Profile for this view')).toHaveValue('m:kq1')
-    await userEvent.click(screen.getByRole('button', { name: 'Customize for this view' }))
+    render(<ViewPackageField view={view()} part="tag_line" onUpdate={onUpdate} />)
+    expect(screen.getByText('From “Architect”')).toBeInTheDocument()
+    expect(screen.getByText('Cloud architect')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Write this view’s own/ }))
     const patch = onUpdate.mock.calls[0][0]
     expect(patch.profile.source_id).toBe('kq1')
     expect(patch.profile.tag_line).toEqual({ en: 'Cloud architect' })
+    expect(patch.profile.summary).toBeUndefined()
   })
 
-  it('edits the copy’s bundle and switches profile, dropping a copy of the old one', async () => {
+  it('edits an overridden part, and goes back to the profile’s', async () => {
     const onUpdate = vi.fn()
-    const v = view({ profile: customizeFrom(kq1) })
+    const v = view({ profile: overrideField(null, kq1, 'competency_ids', ['c1']) })
     seed([v])
-    render(<ViewProfilePanel view={v} onUpdate={onUpdate} />)
-    expect(screen.getByText('Customized for this view')).toBeInTheDocument()
+    render(<ViewPackageField view={v} part="competency_ids" onUpdate={onUpdate} />)
+    expect(screen.getByText('This view’s own')).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByLabelText('Add a competency to this view'), 'c2')
     expect(onUpdate.mock.calls.at(-1)![0].profile.competency_ids).toEqual(['c1', 'c2'])
-    await userEvent.selectOptions(screen.getByLabelText('Profile for this view'), 'm:kq2')
-    const last = onUpdate.mock.calls.at(-1)![0]
-    expect(last.excluded_item_ids).toContain('kq1')
-    expect('profile' in last && last.profile === undefined).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: /Use the profile’s/ }))
+    expect(onUpdate.mock.calls.at(-1)![0].profile).toBeUndefined()
   })
 
-  it('starts from another view’s customized copy', async () => {
+  it('switching profile carries the view’s own parts along', async () => {
     const onUpdate = vi.fn()
-    const other = view({ id: 'v2', name: 'Equinor', profile: setVariantField(customizeFrom(kq1), 'tag_line', { en: 'Energy architect' }) })
+    const v = view({ profile: overrideField(null, kq1, 'tag_line', { en: 'Energy architect' }) })
+    seed([v])
+    render(<ViewProfilePicker view={v} onUpdate={onUpdate} />)
+    expect(screen.getByLabelText('Profile this view presents')).toHaveValue('m:kq1')
+    await userEvent.selectOptions(screen.getByLabelText('Profile this view presents'), 'm:kq2')
+    const last = onUpdate.mock.calls.at(-1)![0]
+    expect(last.excluded_item_ids).toContain('kq1')
+    expect(last.profile.source_id).toBe('kq2')
+    expect(last.profile.tag_line).toEqual({ en: 'Energy architect' })
+  })
+
+  it('starts from another view’s version', async () => {
+    const onUpdate = vi.fn()
+    const other = view({ id: 'v2', name: 'Equinor', profile: overrideField(null, kq1, 'tag_line', { en: 'Energy architect' }) })
     seed([view(), other])
-    render(<ViewProfilePanel view={view()} onUpdate={onUpdate} />)
-    await userEvent.selectOptions(screen.getByLabelText('Profile for this view'), 'v:v2')
+    render(<ViewProfilePicker view={view()} onUpdate={onUpdate} />)
+    await userEvent.selectOptions(screen.getByLabelText('Profile this view presents'), 'v:v2')
     expect(onUpdate.mock.calls[0][0].profile.tag_line).toEqual({ en: 'Energy architect' })
   })
 
-  it('shows what the master changed since, and takes the master’s text on request', async () => {
+  it('says when the profile changed a part since the view wrote its own, and takes the profile’s on request', async () => {
     const onUpdate = vi.fn()
-    const stale = customizeFrom({ ...kq1, tag_line: { en: 'Old tag line' } })
+    const stale = overrideField(null, { ...kq1, tag_line: { en: 'Old title' } }, 'tag_line', { en: 'Mine' })
     const v = view({ profile: stale })
     seed([v])
-    render(<ViewProfilePanel view={v} onUpdate={onUpdate} />)
+    render(<ViewPackageField view={v} part="tag_line" onUpdate={onUpdate} />)
     const notice = screen.getByRole('status')
-    await userEvent.click(within(notice).getByRole('button', { name: /master’s tag line/i }))
-    expect(onUpdate.mock.calls[0][0].profile.tag_line).toEqual({ en: 'Cloud architect' })
+    expect(notice).toHaveTextContent('has changed its title')
+    await userEvent.click(within(notice).getByRole('button', { name: 'Use the profile’s' }))
+    expect(onUpdate.mock.calls[0][0].profile).toBeUndefined()
+  })
+
+  it('with no profile, title is the view’s own and description points to the Profiles page', () => {
+    useStore.setState({ currentResumeId: 'r1', hasData: true, primaryLocale: 'en', secondaryLocale: null, data: { ...emptyStore(), views: [view()] } })
+    const { unmount } = render(<ViewPackageField view={view()} part="tag_line" onUpdate={vi.fn()} />)
+    expect(screen.getByLabelText(/^Title \(this view\)/)).toBeInTheDocument()
+    unmount()
+    render(<ViewPackageField view={view()} part="summary" onUpdate={vi.fn()} />)
+    expect(screen.getByText(/Comes from a profile/)).toBeInTheDocument()
   })
 })
 
 describe('<ProfileVariants>', () => {
   it('lists the views using a profile and promotes a customized copy', async () => {
-    const custom = view({ profile: setVariantField(customizeFrom(kq1), 'tag_line', { en: 'Energy architect' }) })
+    const custom = view({ profile: overrideField(null, kq1, 'tag_line', { en: 'Energy architect' }) })
     seed([custom, view({ id: 'v3', name: 'Plain' })])
     render(<ProfileVariants kq={kq1} />)
     expect(screen.getByText('customized')).toBeInTheDocument()
@@ -102,11 +125,11 @@ describe('<ProfileVariants>', () => {
   })
 
   it('copies chosen fields back into the profile', async () => {
-    const custom = view({ profile: setVariantField(customizeFrom(kq1), 'tag_line', { en: 'Energy architect' }) })
+    const custom = view({ profile: overrideField(null, kq1, 'tag_line', { en: 'Energy architect' }) })
     seed([custom])
     render(<ProfileVariants kq={kq1} />)
     await userEvent.click(screen.getByRole('button', { name: 'Copy into this profile…' }))
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Tag line' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Title' }))
     await userEvent.click(screen.getByRole('button', { name: 'Copy selected' }))
     await resolveConfirm('confirm')
     expect(useStore.getState().data.key_qualifications[0].tag_line).toEqual({ en: 'Energy architect' })

@@ -18,7 +18,7 @@ import { parseRichBlocks, sanitizeRich, PARA_GAP_LINES } from '../src/lib/core/r
 import { buildViewHtml } from '../src/lib/views/viewFilter'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { deriveTokens, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
-import { emptyStore, makeResume, makeWork, makeView } from './fixtures'
+import { emptyStore, makeResume, makeWork, makeView, viewPackage } from './fixtures'
 
 /** The same two-paragraph description, in each of the encodings we've shipped. */
 const ENCODINGS: Record<string, string> = {
@@ -99,7 +99,7 @@ describe('a plain-text intro is paragraphs too', () => {
     const store = storeWith('<p>body</p>')
     const v = makeView({
       sections: [{ key: 'work_experiences', detail: 'full', sort_order: 0 }],
-      introduction: { en: 'Intro one.\nIntro two.' },
+      profile: viewPackage({ summary_short: { en: 'Intro one.\nIntro two.' } }),
     })
     expect(buildViewHtml(store, v, 'en'))
       .toContain('<div class="ve-intro"><p>Intro one.</p><p>Intro two.</p></div>')

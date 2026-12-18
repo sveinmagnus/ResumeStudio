@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync } from 'fflate'
 import { exportDocx, exportCoverLetterDocx } from '../../../src/lib/export/exporter'
 import { buildViewSections } from '../../../src/lib/views/viewFilter'
-import {
+import { viewPackage,
   emptyStore, makeProject, makeWork, makeEducation, makeView,
   makeKQ, makeReference, makeResume, makeSpokenLanguage,
   makeKeyCompetency, makeRecommendation, makeSkill, makeSkillCategory, makeCoverLetter,
@@ -311,11 +311,11 @@ describe('exportDocx()', () => {
     const store = emptyStore()
     const withIntro = makeView({
       sections: buildViewSections(),
-      introduction: { en: 'My custom intro paragraph' },
+      profile: viewPackage({ summary_short: { en: 'My custom intro paragraph' } }),
     })
     const withoutIntro = makeView({
       sections: buildViewSections(),
-      introduction: {},
+      profile: viewPackage({ summary_short: {} }),
     })
     await exportDocx(store, withoutIntro, 'en')
     const baseline = lastBlob!.size
@@ -434,10 +434,10 @@ describe('exportDocx()', () => {
       // Three sources, checked in order; the override is what a view uses to
       // present the same person differently, so it must win.
       const store = identityStore()
-      store.key_qualifications.push(makeKQ({ tag_line: { en: 'Tag line profile' } }))
+      store.key_qualifications.push(makeKQ({ id: 'kq-title', tag_line: { en: 'Tag line profile' } }))
       await exportDocx(store, makeView({
         sections: buildViewSections(),
-        header: withHeaderDefaults({ title_override: { en: 'Board Candidate' } }),
+        profile: viewPackage({ tag_line: { en: 'Board Candidate' } }, 'kq-title'),
       }), 'en')
       expect((await runs())[1]).toBe('Board Candidate')
     })
@@ -2216,7 +2216,7 @@ describe('exportDocx — the view introduction', () => {
   const introXml = async (text: string) => {
     const s = emptyStore()
     s.resume = null
-    await exportDocx(s, makeView({ sections: buildViewSections(), introduction: { en: text } }), 'en')
+    await exportDocx(s, makeView({ sections: buildViewSections(), profile: viewPackage({ summary_short: { en: text } }) }), 'en')
     return documentXml(lastBlob!)
   }
 

@@ -22,7 +22,9 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 ├── itemTemplates.ts ← each content section's empty item, type-checked; bulk add and MCP add_item
 ├── cvFields.ts      ← per-section text fields: prose vs identity, rich, list (advisors + MCP)
 ├── agentPatches.ts  ← the CAS patch applier: the server applies, the browser accepts/reverts
-├── viewProfile.ts   ← a view's own profile copy laid over its master (exports + MCP view scope)
+├── viewProfile.ts   ← a view's profile PACKAGE (title, introduction, description, competencies),
+│                      overrides per part laid over its master; the v15 lift of the old
+│                      title/introduction fields (exports, migrate, MCP view scope + ops)
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
 └── lookup.ts        ← lookup — the ONLY safe read of a map keyed by DATA; see §2
@@ -116,8 +118,8 @@ src/
 │   │   viewItemSelect (editor type Filter + view item selection), pageFit,
 │   │   duration (the "(3y 2m)" after a date range — inclusive months,
 │   │     Intl year/month units in the export language; view default, section wins),
-│   │   viewProfile (customizing a profile for one view: copy, edit, the master's
-│   │     changes since, promote to a new master, merge back) + viewProfileDraft
+│   │   viewProfile (a view's profile package, part by part: override, reset, the
+│   │     profile's changes since, carry along on a switch, promote, merge back) + viewProfileDraft
 │   │     (the profile generator's draft written into a view's copy),
 │   │   viewOrder ("Custom (this view)": a view section's own item order —
 │   │     ids on the ViewSection, new items placed by master neighbour),
@@ -126,6 +128,8 @@ src/
 │   │     measured on the real PDF layout, the same steps handed to HTML + Word),
 │   sortPrefs (the section sort mode, persisted per resume in localStorage —
 │     a DISPLAY preference, so never in `data`; see §7),
+│   registryQuery (the registry editors' free-text filter: every language of a
+│     name, accent-folded, every term must match),
 │   │   exportFilename, fonts (catalog + pdfFont mapping) + fontDetect (is a font
 │   │     installed HERE — measured in a blank iframe; hides an install link only
 │   │     when sure) + appPrefs (app-wide

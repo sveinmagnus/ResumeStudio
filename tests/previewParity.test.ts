@@ -200,11 +200,11 @@ describe('preview parity — the preview says exactly what the exports say', () 
   })
 
   it('drops a section from the preview when the exports drop it', async () => {
-    // A profile with no short summary renders nothing in Summary mode. The
-    // preview used to keep the heading with a blank under it, advertising a
-    // section the PDF did not have.
+    // A profile with no description renders nothing in Summary mode (which
+    // leaves the key points out). The preview used to keep the heading with a
+    // blank under it, advertising a section the PDF did not have.
     const store = bigStore()
-    store.key_qualifications[0].summary_short = {}
+    store.key_qualifications[0].summary = {}
     const out = await renderAll(store, bigView('summary'))
     for (const [adapter, text] of Object.entries(out)) {
       expect(text.toLowerCase(), `${adapter} kept an empty profile section`)

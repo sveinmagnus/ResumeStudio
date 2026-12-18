@@ -2,7 +2,8 @@
  * D2 — draft a Resume View's INTRODUCTION for a stated audience.
  *
  * The scope here is narrower than "section intros" sounds, and deliberately so:
- * the data model has exactly one user-authored intro, `ResumeView.introduction`.
+ * the data model has exactly one user-authored intro: the introduction part of a
+ * view's profile package (the profile's `summary_short`, or the view's own).
  * The `SectionIntro` component is app chrome (static English copy explaining an
  * editor screen), and `ViewSection` carries styling and sort, not prose. Adding
  * a per-section intro field would be a shape change and a new thing to render

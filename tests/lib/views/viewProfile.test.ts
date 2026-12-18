@@ -1,25 +1,27 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import {
-  customizeFrom, copyVariant, masterChanges, customizedFields, takeFromMaster, keepMine,
-  setVariantField, variantsIn, promoteVariant, mergeIntoMaster, viewVariant,
+  activeVariant, copyVariant, customizedFields, effectiveField, keepMine, masterChanges, mergeIntoMaster,
+  overrideField, promoteVariant, rebaseVariant, resetField, variantsIn, viewVariant,
 } from '../../../src/lib/views/viewProfile'
 import { applyDraftToVariant } from '../../../src/lib/views/viewProfileDraft'
-import { normalizeViewProfile, withViewProfile } from '../../../shared/viewProfile'
-import { applyView, buildViewHtml, selectedViewProfile, viewProfileTagLine } from '../../../src/lib/views/viewFilter'
+import { normalizeViewProfile, resolveViewPackage, withViewProfile } from '../../../shared/viewProfile'
+import {
+  applyView, buildViewHtml, selectedViewProfile, viewIntroParagraphs, viewTitle,
+} from '../../../src/lib/views/viewFilter'
 import { buildViewText } from '../../../src/lib/export/viewText'
 import { scopeToView } from '../../../server/mcp/viewScope'
-import { emptyStore, makeKQ, makeKeyCompetency, makeResume, makeView } from '../../fixtures'
-import type { ResumeStore, ResumeView } from '../../../shared/types'
+import { emptyStore, makeKQ, makeKeyCompetency, makeResume, makeView, viewPackage } from '../../fixtures'
+import type { ResumeStore, ResumeView, ViewProfile } from '../../../shared/types'
 
 const master = () => makeKQ({
   id: 'kq1', label: { en: 'Architect' }, tag_line: { en: 'Cloud architect' },
-  summary: { en: '<p>Master summary.</p>' }, summary_short: { en: 'Master short.' }, competency_ids: ['c1', 'c2'],
+  summary: { en: '<p>Master summary.</p>' }, summary_short: { en: '<p>Master intro.</p>' }, competency_ids: ['c1', 'c2'],
 })
 
 function store(view?: Partial<ResumeView>): ResumeStore {
   const s = emptyStore()
-  s.resume = makeResume({ full_name: 'Test Person' })
+  s.resume = makeResume({ full_name: 'Test Person', title: { en: 'Personal title' } })
   s.key_qualifications = [master(), makeKQ({ id: 'kq2', tag_line: { en: 'Board member' }, competency_ids: [] })]
   s.key_competencies = [
     makeKeyCompetency({ id: 'c1', title: { en: 'Comp one' } }),
@@ -37,52 +39,74 @@ function store(view?: Partial<ResumeView>): ResumeStore {
   return s
 }
 
-const variant = () => setVariantField(
-  setVariantField(customizeFrom(master(), '2026-12-01T00:00:00Z'), 'tag_line', { en: 'Energy cloud architect' }),
-  'competency_ids', ['c3', 'c1'],
+/** A title and a bundle of this view's own; introduction and description follow the profile. */
+const variant = (): ViewProfile => overrideField(
+  overrideField(null, master(), 'tag_line', { en: 'Energy cloud architect' }, 'T'),
+  master(), 'competency_ids', ['c3', 'c1'],
 )
 
-describe('a view’s own profile copy', () => {
-  it('starts as an exact copy that records what the master said', () => {
-    const v = customizeFrom(master(), 'T')
+describe('a view’s profile package, part by part', () => {
+  it('overrides one part at a time and records what the profile said for it', () => {
+    const v = variant()
     expect(v.source_id).toBe('kq1')
-    expect(v.tag_line).toEqual({ en: 'Cloud architect' })
-    expect(v.base).toEqual({ tag_line: v.tag_line, summary: v.summary, summary_short: v.summary_short, competency_ids: ['c1', 'c2'] })
-    expect(customizedFields(master(), v)).toEqual([])
-    expect(masterChanges(master(), v)).toEqual([])
-  })
-
-  it('knows which fields differ from the master, and which the master changed since', () => {
-    const v = variant()
+    expect(Object.keys(v).filter((k) => !['source_id', 'copied_at', 'base'].includes(k))).toEqual(['tag_line', 'competency_ids'])
+    expect(v.base).toEqual({ tag_line: { en: 'Cloud architect' }, competency_ids: ['c1', 'c2'] })
+    expect(effectiveField(v, master(), 'summary')).toEqual({ en: '<p>Master summary.</p>' })
     expect(customizedFields(master(), v)).toEqual(['tag_line', 'competency_ids'])
-    const moved = { ...master(), summary: { en: '<p>Rewritten.</p>' } }
-    expect(masterChanges(moved, v)).toEqual(['summary'])
-    // Taking the master's text clears that field's flag; keeping mine clears them all.
-    expect(masterChanges(moved, takeFromMaster(v, moved, 'summary'))).toEqual([])
-    expect(takeFromMaster(v, moved, 'summary').summary).toEqual({ en: '<p>Rewritten.</p>' })
-    expect(masterChanges(moved, keepMine(v, moved))).toEqual([])
-    expect(keepMine(v, moved).summary).toEqual(v.summary)
   })
 
-  it('copies another view’s variant with its base, so the master’s later changes still show', () => {
+  it('a part that follows the profile follows its later edits; an overridden one flags them', () => {
     const v = variant()
-    const copy = copyVariant(v, 'later')
-    expect(copy.tag_line).toEqual(v.tag_line)
-    expect(copy.base).toEqual(v.base)
-    expect(copy.copied_at).toBe('later')
+    const moved = { ...master(), summary: { en: '<p>Rewritten.</p>' }, tag_line: { en: 'Platform architect' } }
+    expect(effectiveField(v, moved, 'summary')).toEqual({ en: '<p>Rewritten.</p>' })
+    expect(masterChanges(moved, v)).toEqual(['tag_line'])
+    expect(masterChanges(moved, keepMine(v, moved, ['tag_line']))).toEqual([])
+    expect(keepMine(v, moved).tag_line).toEqual({ en: 'Energy cloud architect' })
   })
 
-  it('is what every export prints, and the master is untouched', () => {
+  it('resets a part to follow the profile again, and drops an empty package', () => {
+    const v = variant()
+    const back = resetField(v, 'tag_line')!
+    expect(back.tag_line).toBeUndefined()
+    expect(back.base.tag_line).toBeUndefined()
+    expect(resetField(back, 'competency_ids')).toBeUndefined()
+  })
+
+  it('an empty override is still an override: "no introduction in this view"', () => {
+    const s = store({ profile: overrideField(null, master(), 'summary_short', {}) })
+    expect(viewIntroParagraphs(s, s.views[0], 'en')).toEqual([])
+    expect(viewIntroParagraphs(store(), store().views[0], 'en')).toEqual(['Master intro.'])
+  })
+
+  it('copies another view’s package with its base, so the profile’s later changes still show', () => {
+    const copy = copyVariant(variant(), 'later')
+    expect(copy.tag_line).toEqual({ en: 'Energy cloud architect' })
+    expect(copy.base).toEqual(variant().base)
+    expect(copy.copied_at).toBe('later')
+    expect(copy.summary).toBeUndefined()
+  })
+
+  it('comes along when the view switches profile, written against the new one', () => {
+    const board = store().key_qualifications[1]
+    const moved = rebaseVariant(variant(), board)!
+    expect(moved.source_id).toBe('kq2')
+    expect(moved.tag_line).toEqual({ en: 'Energy cloud architect' })
+    expect(moved.base.tag_line).toEqual({ en: 'Board member' })
+    expect(rebaseVariant(null, board)).toBeUndefined()
+  })
+
+  it('is what every export prints, and the profile is untouched', () => {
     const s = store({ profile: variant() })
     const view = s.views[0]
-    expect(viewProfileTagLine(s, view, 'en')).toBe('Energy cloud architect')
+    expect(viewTitle(s, view, 'en')).toBe('Energy cloud architect')
     expect(selectedViewProfile(s, view)?.competency_ids).toEqual(['c3', 'c1'])
     const filtered = applyView(s, view)
-    expect(filtered.key_qualifications[0].tag_line).toEqual({ en: 'Energy cloud architect' })
+    expect(filtered.key_qualifications[0].summary).toEqual({ en: '<p>Master summary.</p>' })
     expect(filtered.key_competencies.map((c) => c.id)).toEqual(['c3', 'c1'])
     expect(s.key_qualifications[0].tag_line).toEqual({ en: 'Cloud architect' })
     for (const out of [buildViewHtml(s, view, 'en'), buildViewText(s, view, 'en')]) {
       expect(out).toContain('Energy cloud architect')
+      expect(out).toContain('Master intro.')
       expect(out).toContain('Comp three')
       expect(out).not.toContain('Comp two')
     }
@@ -96,43 +120,62 @@ describe('a view’s own profile copy', () => {
     expect((scoped.key_competencies as Array<{ id: string }>).map((c) => c.id)).toEqual(['c3', 'c1'])
   })
 
-  it('is inert when the view presents a different master, and ignores junk', () => {
+  it('is inert when the view presents a different profile, and ignores junk', () => {
     const s = store({ profile: variant(), excluded_item_ids: ['kq1'] })
-    expect(viewProfileTagLine(s, s.views[0], 'en')).toBe('Board member')
+    expect(viewTitle(s, s.views[0], 'en')).toBe('Board member')
+    expect(activeVariant(s.views[0], s.key_qualifications[1])).toBeNull()
     expect(normalizeViewProfile(null)).toBeNull()
-    expect(normalizeViewProfile({ source_id: 7 })).toBeNull()
+    expect(normalizeViewProfile({ source_id: 'kq1' })).toBeNull()
     const odd = normalizeViewProfile({ source_id: 'kq1', tag_line: { en: 5, no: 'Arkitekt' }, competency_ids: ['a', 3] })!
     expect(odd.tag_line).toEqual({ no: 'Arkitekt' })
     expect(odd.competency_ids).toEqual(['a'])
+    expect(odd.summary).toBeUndefined()
     expect(withViewProfile(master(), 'nonsense')).toEqual(master())
   })
 })
 
-describe('carrying a variant back', () => {
+describe('a CV with no profile', () => {
+  it('keeps the view’s own title and introduction', () => {
+    const s = emptyStore()
+    s.resume = makeResume({ title: { en: 'Personal title' } })
+    s.views = [makeView({ id: 'v1', profile: viewPackage({ tag_line: { en: 'Interim CTO' }, summary_short: { en: 'Here to help.' } }) })]
+    expect(viewTitle(s, s.views[0], 'en')).toBe('Interim CTO')
+    expect(viewIntroParagraphs(s, s.views[0], 'en')).toEqual(['Here to help.'])
+    expect(resolveViewPackage(s, s.views[0]).hasMaster).toBe(false)
+    expect(viewTitle(s, makeView(), 'en')).toBe('Personal title')
+  })
+
+  it('a view-only package goes quiet once the view presents a profile', () => {
+    const s = store({ excluded_item_ids: ['kq2'], profile: viewPackage({ tag_line: { en: 'Orphan' } }) })
+    expect(viewTitle(s, s.views[0], 'en')).toBe('Cloud architect')
+  })
+})
+
+describe('carrying a package back', () => {
   it('promotes it to a new profile, last and excluded from every view', () => {
     const s = store({ profile: variant() })
     const { store: next, profile } = promoteVariant(s, master(), viewVariant(s.views[0])!, 'Equinor bid', 'en')
     expect(next.key_qualifications.at(-1)).toBe(profile)
     expect(profile.tag_line).toEqual({ en: 'Energy cloud architect' })
+    expect(profile.summary).toEqual({ en: '<p>Master summary.</p>' })
     expect(profile.label).toEqual({ en: 'Architect — Equinor bid' })
     expect(profile.competency_ids).toEqual(['c3', 'c1'])
     expect(next.views.every((v) => v.excluded_item_ids.includes(profile.id))).toBe(true)
-    // The view keeps presenting what it presented.
-    expect(viewProfileTagLine(next, next.views[0], 'en')).toBe('Energy cloud architect')
+    expect(viewTitle(next, next.views[0], 'en')).toBe('Energy cloud architect')
   })
 
-  it('merges chosen fields into the master and stops reporting them as differences', () => {
+  it('merges chosen parts into the profile; those parts then follow it', () => {
     const s = store({ profile: variant() })
     const next = mergeIntoMaster(s, 'v1', ['tag_line'])
     expect(next.key_qualifications[0].tag_line).toEqual({ en: 'Energy cloud architect' })
     expect(next.key_qualifications[0].competency_ids).toEqual(['c1', 'c2'])
     const v = viewVariant(next.views[0])!
+    expect(v.tag_line).toBeUndefined()
     expect(customizedFields(next.key_qualifications[0], v)).toEqual(['competency_ids'])
-    expect(masterChanges(next.key_qualifications[0], v)).toEqual([])
     expect(mergeIntoMaster(s, 'v1', [])).toBe(s)
   })
 
-  it('lists the views that customized a master', () => {
+  it('lists the views with a package written against a profile', () => {
     const s = store({ profile: variant() })
     expect(variantsIn(s, 'kq1').map((r) => r.view.id)).toEqual(['v1'])
     expect(variantsIn(s, 'kq2')).toEqual([])
@@ -140,7 +183,7 @@ describe('carrying a variant back', () => {
 })
 
 describe('an AI draft into a view', () => {
-  it('fills the copy in the draft’s language, creating new competencies in the library', () => {
+  it('makes the drafted parts the view’s own, creating new competencies in the library', () => {
     const s = store()
     const next = applyDraftToVariant(s, 'v1', {
       key: 'd1', tagLine: 'Grid architect', summary: 'Drafted.', summaryShort: '', rationale: '', evidence: [],
@@ -148,20 +191,21 @@ describe('an AI draft into a view', () => {
     } as never, 'en', master())
     const v = viewVariant(next.views[0])!
     expect(v.tag_line).toEqual({ en: 'Grid architect' })
-    expect(v.summary_short).toEqual({ en: 'Master short.' })
-    expect(v.competency_ids[0]).toBe('c2')
+    expect(v.summary_short).toBeUndefined()
+    expect(v.competency_ids![0]).toBe('c2')
     expect(next.key_competencies).toHaveLength(4)
     expect(next.key_qualifications[0].tag_line).toEqual({ en: 'Cloud architect' })
   })
 })
 
 describe('the paged exports', () => {
-  it('print the view’s copy in the PDF too', async () => {
+  it('print the view’s own parts in the PDF too', async () => {
     const { buildPdfDocDefinition } = await import('../../../src/lib/export/pdfExporter')
-    const s = store({ profile: setVariantField(variant(), 'summary', { en: '<p>Bid summary.</p>' }) })
+    const s = store({ profile: overrideField(variant(), master(), 'summary', { en: '<p>Bid summary.</p>' }) })
     const text = JSON.stringify((await buildPdfDocDefinition(s, s.views[0], 'en')).content)
     expect(text).toContain('Energy cloud architect')
     expect(text).toContain('Bid summary.')
+    expect(text).toContain('Master intro.')
     expect(text).not.toContain('Master summary.')
   })
 })

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { wipeLocale } from '../../../src/lib/core/wipeLocale'
-import {
+import { viewPackage,
   emptyStore, makeProject, makeWork, makeEducation, makeKQ, makeRole,
   makeIndustry, makeSkill, makeSkillCategory, makePosition, makePresentation,
   makePublication, makeAward, makeReference, makeSpokenLanguage, makeView,
@@ -78,7 +78,7 @@ describe('wipeLocale', () => {
       honor_awards: [makeAward({ description: { en: 'A', no: 'A' } })],
       references: [makeReference({ relationship: { en: 'm', no: 'M' } })],
       spoken_languages: [makeSpokenLanguage({ name: { en: 'En', no: 'No' }, level: { en: 'L', no: 'L' } })],
-      views: [makeView({ introduction: { en: 'I', no: 'I' } })],
+      views: [makeView({ profile: viewPackage({ summary_short: { en: 'I', no: 'I' }, tag_line: { en: 'T', no: 'T' } }) })],
     }
     const out = wipeLocale(store, 'no')
     expect(out.key_qualifications[0].summary).toEqual({ en: 's' })
@@ -92,7 +92,9 @@ describe('wipeLocale', () => {
     expect(out.honor_awards[0].description).toEqual({ en: 'A' })
     expect(out.references[0].relationship).toEqual({ en: 'm' })
     expect(out.spoken_languages[0].name).toEqual({ en: 'En' })
-    expect(out.views[0].introduction).toEqual({ en: 'I' })
+    expect(out.views[0].profile?.summary_short).toEqual({ en: 'I' })
+    expect(out.views[0].profile?.tag_line).toEqual({ en: 'T' })
+    expect(out.views[0].profile?.summary).toBeUndefined()
   })
 
   it('walks the registries too, including industries', () => {
@@ -195,7 +197,7 @@ describe('wipeLocale — leaves nothing behind', () => {
       honor_awards: [makeAward({ id: 'a1', name: L, issuer: L, description: L })],
       references: [makeReference({ id: 'ref1', relationship: L })],
       spoken_languages: [makeSpokenLanguage({ id: 'l1', name: L, level: L })],
-      views: [makeView({ id: 'v1', introduction: L })],
+      views: [makeView({ id: 'v1', profile: viewPackage({ summary_short: L }) })],
     } as ResumeStore
   }
 
@@ -297,7 +299,7 @@ describe('wipeLocale — removes the language and keeps the rest', () => {
           duration_in_years: 2, offset_in_years: 0, total_duration_in_years: 2, sort_order: 0,
         }],
       })],
-      views: [makeView({ id: 'v1', introduction: L })],
+      views: [makeView({ id: 'v1', profile: viewPackage({ summary_short: L }) })],
     } as ResumeStore
     base.cover_letters = [{
       id: 'cl1', resume_id: base.resume!.id, name: 'Application', view_id: 'v1',

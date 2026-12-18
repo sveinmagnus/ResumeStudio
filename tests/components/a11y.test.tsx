@@ -27,7 +27,7 @@ import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { api, ASSIST_OFF } from '../../src/lib/sync/api'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
-import {
+import { viewPackage,
   emptyStore, makeResume, makeProject, makeSkill, makeRole, makeIndustry, makeReference,
   makeCertification, makeWork, makePublication, makeSkillCategory, makeView,
 } from '../fixtures'
@@ -168,7 +168,7 @@ describe('accessibility (axe) — editor surfaces', () => {
   })
 
   it('ReadThroughMode (document + a flagged item in the rail) has no violations', async () => {
-    const view = makeView({ id: 'v1', introduction: { en: 'Intro.' } })
+    const view = makeView({ id: 'v1', profile: viewPackage({ summary_short: { en: 'Intro.' } }) })
     seed({
       projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, long_description: { en: '<p>Built it.</p>' } })],
       views: [view],

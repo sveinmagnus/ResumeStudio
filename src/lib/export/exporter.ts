@@ -43,10 +43,10 @@ import {
 } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
-import { applyView, viewProfileTagLine } from '../views/viewFilter'
+import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { parseRichBlocks, plainParagraphs, type RichRun } from '../core/richText'
+import { parseRichBlocks, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
 import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
@@ -339,7 +339,7 @@ function buildIdentityParagraphs(
       color: baseTokens.headingHex,
     })],
   }))
-  const titleText = L(header.title_override, locale) || viewProfileTagLine(store, view, locale) || L(r.title, locale)
+  const titleText = viewTitle(store, view, locale)
   if (titleText) {
     out.push(new Paragraph({
       spacing: { after: 120 },
@@ -468,7 +468,7 @@ export async function exportDocx(
   }
 
   // ── Introduction (view-specific) ────────────────────────────────────────
-  const introParas = plainParagraphs(L(view.introduction, locale))
+  const introParas = viewIntroParagraphs(store, view, locale)
   introParas.forEach((text, i) => {
     children.push(new Paragraph({
       spacing: {

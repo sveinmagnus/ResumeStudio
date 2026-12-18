@@ -318,15 +318,19 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
   `RegistryCategoryView`), matching `SkillCategory`.
 
 ### Profiles & competencies — the bundle model
-- **`KeyQualification`** (a "Profile", `data.key_qualifications`) is the opening
-  statement: `tag_line` (the profile's identity, and the **default resume title**
-  in each view), plus a long `summary` and a short `summary_short`. Multiple
-  profiles are allowed, but **a view presents exactly ONE** — the first
-  non-disabled, non-excluded one (`viewFilter.ts → selectedViewProfile`, enforced
-  in `applyView`). Its tag line flows through every header/export path + Overview,
-  falling back to the legacy master title. A per-view "Hide tag line" toggle
-  (default on, since it doubles as the title) controls whether it also shows in
-  the profile body.
+- **`KeyQualification`** (a "Profile", `data.key_qualifications`) is ONE package of
+  the parts a document opens with: `tag_line` = the **Title** under the name,
+  `summary_short` = the **Introduction** that opens the document (above every
+  section), `summary` = the **Profile description** (the profile section), and its
+  competency bundle. Multiple profiles are allowed, but **a view presents exactly
+  ONE** — the first non-disabled, non-excluded one (`viewFilter.ts →
+  selectedViewProfile`, enforced in `applyView`). Title and introduction reach
+  every export through `viewFilter.viewTitle` / `viewIntroParagraphs` (title falls
+  back to the legacy master title). The profile SECTION never prints the
+  introduction — that would print it twice; Summary detail prints the
+  description without key points, Full adds them. A per-view "Hide tag line"
+  toggle (default on, since it doubles as the title) controls whether it also
+  shows in the profile body.
 - **`KeyCompetency`** (`data.key_competencies`) is a **shared library** of
   headline strengths (title + description + optional `short_description`).
 - **A profile OWNS an ordered bundle** of competencies:
@@ -339,19 +343,25 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
   Competencies library (which shows each competency's bundle membership). This
   replaced the inert, editor-only `KeyCompetency.profile_id` grouping + "By
   profile" facet that shipped in v11 — see `migrate.ts → migrateBundleMembership`.
-- **A view can customize its profile** (`ResumeView.profile`, a `ViewProfile`): its own
-  tag line, summaries and competency bundle, copied from the master it presents. Every
-  export and the MCP view scope read it through ONE applier, `shared/viewProfile.ts →
-  withViewProfile`, which applies it only while the view presents the master it was
-  copied from (otherwise inert) and narrows it as untrusted import. The copy keeps
-  `base` — what the master said when copied — so a later master change is shown and
-  taken field by field, never silently. Editing lives in `lib/views/viewProfile.ts`:
-  start from another view's copy, promote a copy to a new master (appended LAST and
-  excluded from every view, like any new profile), merge chosen fields back, or let
-  the profile generator draft into it. No shape bump — the field is optional.
+- **A view overrides its profile PART BY PART** (`ResumeView.profile`, a `ViewProfile`):
+  a part present there is the view's own (an empty value included — "no
+  introduction here"), a part absent follows the profile. There is NO other
+  per-view title or introduction: `header.title_override` and `introduction` were
+  folded in by shape v15 (`shared/viewProfile.ts → liftLegacyViewFields`, which the
+  server's view scope also applies to resumes not yet opened). Every export and the
+  MCP view scope read the package through `shared/viewProfile.ts`
+  (`withViewProfile` / `resolveViewPackage`): overrides apply only while the view
+  presents the master they were written against (otherwise inert); `source_id: null`
+  is a **view-only package** for a CV with no profile — title and introduction
+  only. Each overridden part keeps its `base` — what the profile said when it was
+  overridden — so a later profile change is shown and taken part by part, never
+  silently. Switching the presented profile carries the view's own parts along
+  (`rebaseVariant`). Editing lives in `lib/views/viewProfile.ts`; the view editor
+  shows the parts in document order (heading + images → title + contact →
+  introduction → description → competencies).
 
 ### Resume Views
-`ResumeView` (in `data.views`) is the "targeted resume" config: name, localized intro, enabled sections in display order, excluded-items list, starred-only toggle, optional page limit. `lib/views/viewFilter.ts → applyView()` produces a filtered `ResumeStore`; the exporter and HTML renderer consume it.
+`ResumeView` (in `data.views`) is the "targeted resume" config: name, its profile package overrides (§4), enabled sections in display order, excluded-items list, starred-only toggle, optional page limit. `lib/views/viewFilter.ts → applyView()` produces a filtered `ResumeStore`; the exporter and HTML renderer consume it.
 
 ### What's an entity vs. an embedded array
 - Tables (`projects`, `educations`, `courses`, …) live as top-level arrays in `ResumeStore`.
@@ -559,18 +569,21 @@ the guarding suites (`exportParity`, `exportVisualParity`, `sectionCatalog`):
   `stripSnapshotImages`; restore re-attaches current images). The History modal
   restores via **`replaceData`** so a restore is undoable + re-saved.
 - **Data-shape versioning** (`lib/core/migrate.ts`): `shape_version` (absent = 1;
-  `CURRENT_SHAPE_VERSION` = 14). `migrateStore()` is the single choke point for
+  `CURRENT_SHAPE_VERSION` = 15). `migrateStore()` is the single choke point for
   data entering from outside (`loadStore` + snapshot restore; `replaceData`
   never migrates). Migrations are **idempotent shape-sniffers**. Newer-build
   data loads best-effort (stamp never downgraded; `NewerDataNotice`). **Bump
   only for structural migrations** — additive optional fields stay covered by
-  `with*Defaults` render tolerance. The three most recent bumps: **v12**
-  (`migrateBundleMembership` — competency `profile_id` → the owning profile's
-  ordered `competency_ids` bundle; see §4), **v13** (`migratePresentationDates`
-  — Presentation `date` → `start`/`end` range, mirroring Courses' v11), and
+  `with*Defaults` render tolerance. The three most recent bumps: **v13** (`migratePresentationDates`
+  — Presentation `date` → `start`/`end` range, mirroring Courses' v11),
   **v14** (`stripSkillTags` — the scaffold-era `skill_tags` array, declared on
   ten entities and read by none, is dropped on load rather than left to linger
-  in stored resumes). The full version history lives in the header comment of
+  in stored resumes), and **v15** (`liftViewPackages` — a view's
+  `header.title_override` and `introduction` become parts of its profile
+  package; a view that showed the short summary nowhere gets an explicit empty
+  introduction, and one that printed it in a Summary-mode profile section gets it
+  as its introduction with that section switched off, so exports keep saying
+  what they said). The full version history lives in the header comment of
   `lib/core/migrate.ts`.
 - **Translation assist**: the client never calls a translation backend directly
   — `POST /api/translate` proxies to the configured provider

@@ -1,16 +1,13 @@
 import { useState } from 'react'
 import { ImageField } from '../../ui/ImageField'
-import { DualField } from '../../ui/DualField'
 import type {
-  ViewHeaderConfig, HeaderField, HeaderTextStyle, LocalizedString,
+  ViewHeaderConfig, HeaderField, HeaderTextStyle,
   PhotoPlacement, ProfileImageShape, LogoPlacement,
 } from '../../../../shared/types'
 import { ChevronUp, ChevronDown, Loader2, Link2 } from 'lucide-react'
 import { Select } from './Select'
 import { fontOptions } from '../../../lib/views/fonts'
 import { imageUrlToResizedDataUrl } from '../../../lib/core/image'
-
-const anyLocale = (v: LocalizedString): boolean => Object.values(v).some((x) => (x ?? '').trim() !== '')
 
 // ─── Header field display labels ──────────────────────────────────────────────
 const HEADER_FIELD_LABELS: Record<HeaderField['key'], string> = {
@@ -29,15 +26,18 @@ const HEADER_FIELD_LABELS: Record<HeaderField['key'], string> = {
 // ─── View header controls ────────────────────────────────────────────────────
 //
 // Split by how often they change. What a single export is ADDRESSED with — the
-// title, the contact channel, the photo and logo — is adjusted per submission
-// and sits at the top of the view editor (ViewHeaderPersonal). How the header
-// is SET — typography and which detail rows show — is decided once per view
-// and sits with the rest of the document setup (ViewHeaderLayout).
+// contact channel, the photo and logo — is adjusted per submission and sits at
+// the top of the view editor, in the order the document reads: the images with
+// the view's name, the contact beside the title (ViewHeaderPersonal, one part
+// at a time). How the header is SET — typography and which detail rows show —
+// is decided once per view and sits with the document setup (ViewHeaderLayout).
 
-/** Title, contact, photo and logo for this view: the parts adjusted per export. */
+/** Contact or photo-and-logo overrides for this view: the parts adjusted per export. */
 export function ViewHeaderPersonal({
-  header, masterPhoto, masterLogo, profileImageUrl, onChange,
+  part, header, masterPhoto, masterLogo, profileImageUrl, onChange,
 }: {
+  /** `contact`: email and phone. `images`: photo and logo. */
+  part: 'contact' | 'images'
   header: ViewHeaderConfig
   masterPhoto: string | null
   masterLogo: string | null
@@ -64,16 +64,9 @@ export function ViewHeaderPersonal({
     }
   }
 
-  return (
-    <div className="rv-hdr">
-      <div className="rv-hdr-title-override">
-        <DualField
-          label="Title override (this view)"
-          value={header.title_override ?? {}}
-          onChange={(v) => onChange({ title_override: anyLocale(v) ? v : undefined })}
-          placeholder="Leave blank to use the Personal Details title"
-        />
-      </div>
+  if (part === 'contact') {
+    return (
+      <div className="rv-hdr">
       {/* Per-view communication channel: a role that wants its own address or
           number (a board seat, an agency submission) overrides the master
           contact here. Blank = the Personal Details value. */}
@@ -98,6 +91,12 @@ export function ViewHeaderPersonal({
           />
         </label>
       </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rv-hdr">
 
       {/* Photo and logo side by side, each its upload above its placement. */}
       <div className="rv-hdr-images">

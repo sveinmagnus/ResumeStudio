@@ -24,6 +24,7 @@ import { itemSpecOf } from './itemSpecs.js'
 import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
 import { rev, storedText, itemLabel } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry } from './registryOps.js'
+import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
@@ -62,8 +63,12 @@ export const VIEW_SECTION_KEYS: readonly string[] = [
 
 const DETAILS = ['off', 'summary', 'full'] as const
 
-/** Fields of a view an agent may change, and nothing else (no style, header, images). */
-export const VIEW_EDITABLE = ['name', 'purpose', 'introduction', 'sections', 'excluded_item_ids', 'starred_only', 'page_limit'] as const
+/**
+ * Fields of a view an agent may change, and nothing else (no style, header,
+ * images). `profile` is reached only through the op's `title` and
+ * `introduction`: the view's own versions of those two parts of its profile.
+ */
+export const VIEW_EDITABLE = ['name', 'purpose', 'profile', 'sections', 'excluded_item_ids', 'starred_only', 'page_limit'] as const
 
 const MAX_ITEMS_IN_SECTION = 500
 
@@ -528,11 +533,6 @@ function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec 
     out.name = name
   }
   if ('purpose' in op) out.purpose = str(op.purpose).trim().slice(0, 1000)
-  if ('introduction' in op) {
-    const r = localizedInput(ctx, { key: 'introduction', prose: true, rich: false }, op.introduction)
-    if ('error' in r) return { error: r.error }
-    out.introduction = { ...(isRec(current?.introduction) ? current.introduction : {}), ...r.value }
-  }
   if ('sections' in op) {
     const r = viewSections(op.sections)
     if ('error' in r) return { error: r.error }
@@ -581,6 +581,21 @@ function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec 
     }
     out.excluded_item_ids = [...excluded]
   }
+  // Title and introduction are parts of the view's profile package: written
+  // as this view's own, against whichever profile the view presents once the
+  // op's own profile_id has been applied.
+  const parts: Array<['tag_line' | 'summary_short', string, boolean]> = [['tag_line', 'title', false], ['summary_short', 'introduction', true]]
+  for (const [part, name, rich] of parts) {
+    if (!(name in op)) continue
+    const r = localizedInput(ctx, { key: name, prose: rich, rich }, op[name])
+    if ('error' in r) return { error: r.error }
+    const scope = {
+      excluded_item_ids: out.excluded_item_ids ?? current?.excluded_item_ids ?? [],
+      profile: out.profile ?? current?.profile,
+    }
+    const now = resolveViewPackage(ctx.data, scope)[part]
+    out.profile = overridePart(ctx.data, scope, part, { ...now, ...r.value }, new Date().toISOString())
+  }
   return { value: out }
 }
 
@@ -598,7 +613,6 @@ function createView(ctx: OpContext, op: Rec): OpResult {
     id: randomUUID(),
     name: '',
     purpose: '',
-    introduction: {},
     sections: base?.sections ?? ('value' in defaults ? defaults.value : []),
     excluded_item_ids: [],
     include_photo: base?.include_photo ?? false,
@@ -626,6 +640,12 @@ function createView(ctx: OpContext, op: Rec): OpResult {
 function updateView(ctx: OpContext, op: Rec): OpResult {
   const view = items(ctx.data, 'views').find((v) => v.id === op.view_id)
   if (!view) return { ok: false, error: `no view with id ${JSON.stringify(op.view_id)}` }
+  // Saved by a build before shape v15: its title and introduction still sit in
+  // the old fields, which the app moves on next open. A change written now
+  // would be overwritten by that move.
+  if ('introduction' in view || (isRec(view.header) && 'title_override' in view.header)) {
+    return { ok: false, error: 'this view was saved by an older version of the app; ask the user to open the resume once, then try again' }
+  }
   if (op.expect_rev !== rev(view)) {
     return { ok: false, error: op.expect_rev === undefined ? 'update_view needs expect_rev (the view rev from get_view)' : 'stale: the view changed since you read it' }
   }

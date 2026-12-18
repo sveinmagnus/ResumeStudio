@@ -1,5 +1,5 @@
 import type {
-  ResumeStore, ResumeView, Project, WorkExperience, Education,
+  ResumeStore, ResumeView, ProfileFields, ViewProfile, Project, WorkExperience, Education,
   Course, Certification, Skill, Role, Industry, KeyQualification, SpokenLanguage,
   SkillCategory, Position, Presentation, Publication, HonorAward,
   Reference, Resume, KeyCompetency, Recommendation, CoverLetter,
@@ -399,11 +399,19 @@ export function makeCoverLetter(over: Partial<CoverLetter> = {}): CoverLetter {
   }
 }
 
+/**
+ * A view's own profile parts (`ResumeView.profile`), e.g. its title or
+ * introduction. `source_id` null = a view-only package, which applies while
+ * the view presents no profile; pass the presented profile's id otherwise.
+ */
+export function viewPackage(parts: Partial<ProfileFields>, source_id: string | null = null): ViewProfile {
+  return { ...parts, source_id, copied_at: '2026-01-01T00:00:00.000Z', base: {} }
+}
+
 export function makeView(over: Partial<ResumeView> = {}): ResumeView {
   return {
     id: id(),
     name: 'Default View',
-    introduction: {},
     sections: [],
     excluded_item_ids: [],
     include_photo: false,

@@ -35,7 +35,6 @@ export function ResumeViewsEditor() {
     const view: ResumeView = {
       id: newId(),
       name: 'New View',
-      introduction: {},
       sections: buildViewSections(),
       excluded_item_ids: [],
       include_photo: false,

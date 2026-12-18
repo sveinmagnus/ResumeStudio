@@ -21,7 +21,7 @@ import type {
   Education, Course, Certification, SpokenLanguage,
   Position, Presentation, HonorAward, Publication, Reference, Skill, Role,
   Industry, SkillCategory, KeyPoint, ProjectRole, ProjectIndustry, ProjectSkill, ResumeView,
-  CoverLetter,
+  CoverLetter, ViewProfile,
 } from '../../../shared/types'
 
 export function wipeLocale(store: ResumeStore, locale: string): ResumeStore {
@@ -143,10 +143,7 @@ export function wipeLocale(store: ResumeStore, locale: string): ResumeStore {
       ...r,
       relationship: ls(r.relationship),
     })),
-    views: store.views.map((v): ResumeView => ({
-      ...v,
-      introduction: ls(v.introduction),
-    })),
+    views: store.views.map((v): ResumeView => (v.profile ? { ...v, profile: wipePackage(v.profile, ls) } : v)),
     cover_letters: (store.cover_letters ?? []).map((c): CoverLetter => ({
       ...c,
       company: ls(c.company),
@@ -177,4 +174,14 @@ function wipeResume(
     supported_locales: filtered.length ? filtered : ['en'],
     updated_at: new Date().toISOString(),
   }
+}
+
+/** A view's profile package: its own title, introduction and description, and what each was written against. */
+function wipePackage(p: ViewProfile, ls: (v: LocalizedString | undefined) => LocalizedString): ViewProfile {
+  const text = (o: Partial<Pick<ViewProfile, 'tag_line' | 'summary' | 'summary_short'>>) => {
+    const out: Partial<Record<'tag_line' | 'summary' | 'summary_short', LocalizedString>> = {}
+    for (const k of ['tag_line', 'summary', 'summary_short'] as const) if (o[k]) out[k] = ls(o[k])
+    return out
+  }
+  return { ...p, ...text(p), base: { ...p.base, ...text(p.base) } }
 }

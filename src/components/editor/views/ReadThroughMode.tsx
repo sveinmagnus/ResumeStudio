@@ -3,19 +3,18 @@ import { X, Flag, ArrowRight, Trash2, BookOpen } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../../ui/useDialog'
-import { applyView, viewProfileTagLine } from '../../../lib/views/viewFilter'
+import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/views/sectionCatalog'
 import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/views/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/core/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/views/viewStyle'
-import { parseRichBlocks, plainParagraphs, type RichBlock, type RichRun } from '../../../lib/core/richText'
-import { resolve } from '../../../lib/core/locales'
+import { parseRichBlocks, type RichBlock, type RichRun } from '../../../lib/core/richText'
 import {
   loadFlags, saveFlags, addFlag, removeFlag, updateFlagNote, findFlag, type ReadFlag,
 } from '../../../lib/views/readThrough'
-import type { LocalizedString, ResumeView } from '../../../../shared/types'
+import type { ResumeView } from '../../../../shared/types'
 
 /**
  * Read-through mode: the view's content as ONE flowing document — what the PDF
@@ -60,10 +59,8 @@ export function ReadThroughMode({ view, locale, onClose }: {
   const viewStyle = withDefaults(view.style)
   const plan = planViewSections(view)
 
-  const titleLine = resolve(view.header?.title_override as LocalizedString | undefined, locale)
-    || viewProfileTagLine(data, view, locale)
-    || resolve(data.resume?.title, locale)
-  const introParas = plainParagraphs(resolve(view.introduction, locale))
+  const titleLine = viewTitle(data, view, locale)
+  const introParas = viewIntroParagraphs(data, view, locale)
 
   return (
     <div className="rt-backdrop" role="presentation">

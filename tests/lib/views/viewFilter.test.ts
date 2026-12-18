@@ -3,12 +3,12 @@ import {
   applyView, buildViewSections, reorderViewSections,
   getItemTitle, getItemSubtitle, buildViewHtml, isDataImage, escapeHtml,
   normalizeViewSections, defaultViewDetail, promotedProjectItems, sectionStarredOnly,
-  viewProfileTagLine,
+  viewTitle,
 } from '../../../src/lib/views/viewFilter'
 import { SECTIONS } from '../../../src/lib/core/sections'
 import { DEFAULT_VIEW_STYLE, deriveTokens, withDefaults } from '../../../src/lib/views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults } from '../../../src/lib/views/viewHeader'
-import {
+import { viewPackage,
   emptyStore, makeProject, makeWork, makeEducation, makeKQ,
   makeView, makeReference, makeSpokenLanguage, makeResume,
   makeKeyCompetency, makeRecommendation, makeSkill, makeSkillCategory,
@@ -391,7 +391,7 @@ describe('buildViewHtml()', () => {
     const store = emptyStore()
     const view = makeView({
       sections: buildViewSections(),
-      introduction: { en: 'My custom intro' },
+      profile: viewPackage({ summary_short: { en: 'My custom intro' } }),
     })
     const html = buildViewHtml(store, view, 'en')
     expect(html).toContain('My custom intro')
@@ -825,7 +825,7 @@ describe('buildViewHtml()', () => {
       const store = emptyStore()
       const view = makeView({
         sections: buildViewSections(),
-        introduction: { en: PAYLOAD },
+        profile: viewPackage({ summary_short: { en: PAYLOAD } }),
       })
       const html = buildViewHtml(store, view, 'en')
       assertSafe(html)
@@ -1300,7 +1300,7 @@ describe('buildViewHtml()', () => {
         .toContain('Senior Consultant')
       const view = makeView({
         sections: buildViewSections(),
-        header: withHeaderDefaults({ title_override: { en: 'Board Member' } }),
+        profile: viewPackage({ tag_line: { en: 'Board Member' } }),
       })
       const html = buildViewHtml(store, view, 'en')
       expect(html).toContain('Board Member')
@@ -1812,13 +1812,13 @@ describe('single profile per view + tag-line title', () => {
     expect(applyView(store, view).key_qualifications.map((k) => k.id)).toEqual(['k2'])
   })
 
-  it('viewProfileTagLine returns the shown profile’s tag line', () => {
+  it('viewTitle returns the shown profile’s tag line', () => {
     const store = storeWith([
       { id: 'k1', tag_line: { en: 'Architect' } },
       { id: 'k2', tag_line: { en: 'Leader' } },
     ])
-    expect(viewProfileTagLine(store, makeView({}), 'en')).toBe('Architect')
-    expect(viewProfileTagLine(store, makeView({ excluded_item_ids: ['k1'] }), 'en')).toBe('Leader')
+    expect(viewTitle(store, makeView({}), 'en')).toBe('Architect')
+    expect(viewTitle(store, makeView({ excluded_item_ids: ['k1'] }), 'en')).toBe('Leader')
   })
 
   it('the view header title defaults to the selected profile’s tag line, not the master title', () => {
@@ -2762,11 +2762,10 @@ describe('buildViewHtml — skill tags', () => {
   })
 })
 
-describe('buildViewHtml — a profile in summary detail shows the SHORT prose', () => {
-  it('renders summary_short in summary detail and the long summary in full', () => {
-    // Profiles always render as prose (alwaysFull), so the detail level chooses
-    // WHICH prose. Losing that distinction puts the whole long profile into a
-    // view the user set to summary.
+describe('buildViewHtml — the profile’s short and long prose', () => {
+  it('opens with the short text as the introduction and prints the description in the section', () => {
+    // The short text is the view's introduction (above every section), never
+    // printed inside the profile section — so it cannot appear twice.
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'X' })
     s.key_qualifications = [{
@@ -2779,9 +2778,11 @@ describe('buildViewHtml — a profile in summary detail shows the SHORT prose', 
       sections: [{ key: 'key_qualifications', detail, sort_order: 0 } as never],
     }), 'en').replace(/<style[\s\S]*?<\/style>/g, '')
 
-    expect(render('summary')).toContain('The short line.')
-    expect(render('summary')).not.toContain('The long profile.')
-    expect(render('full')).toContain('The long profile.')
+    for (const detail of ['summary', 'full']) {
+      const html = render(detail)
+      expect(html.split('The short line.')).toHaveLength(2)
+      expect(html.indexOf('The short line.')).toBeLessThan(html.indexOf('The long profile.'))
+    }
   })
 })
 

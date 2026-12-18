@@ -15,7 +15,7 @@ import { buildViewSections } from '../../../src/lib/views/viewFilter'
 import { withHeaderDefaults } from '../../../src/lib/views/viewHeader'
 import { DEFAULT_VIEW_STYLE, deriveTokens } from '../../../src/lib/views/viewStyle'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
-import {
+import { viewPackage,
   emptyStore, makeResume, makeProject, makeView, makeCoverLetter,
   makeSkill, makeSkillCategory, makeKQ, makeWork, makeSpokenLanguage, makeRecommendation,
   makeCertification, makePosition, makeReference,
@@ -153,7 +153,7 @@ describe('buildPdfDocDefinition', () => {
   it('includes the introduction and a footer copyright line', async () => {
     const store = { ...emptyStore(), resume: makeResume({ full_name: 'Jane Doe' }) }
     const view = makeView({
-      introduction: { en: 'Tailored for boards.' },
+      profile: viewPackage({ summary_short: { en: 'Tailored for boards.' } }),
       footer: { separator: 'line', copyright: 'person', copyright_custom: {}, note: {} },
     })
 
@@ -466,10 +466,10 @@ describe('buildIdentity (PDF)', () => {
 
   it('still prefers an explicit header override', async () => {
     const store = identityStore()
-    store.key_qualifications.push(makeKQ({ tag_line: { en: 'Board Adviser' } }))
+    store.key_qualifications.push(makeKQ({ id: 'kq-title', tag_line: { en: 'Board Adviser' } }))
     const dd = await buildPdfDocDefinition(store, makeView({
       sections: buildViewSections(),
-      header: withHeaderDefaults({ title_override: { en: 'Interim CTO' } }),
+      profile: viewPackage({ tag_line: { en: 'Interim CTO' } }, 'kq-title'),
     }), 'en')
     expect(collectText(dd.content)[1]).toBe('Interim CTO')
   })
@@ -1258,8 +1258,9 @@ describe('buildPdfDocDefinition — the summary line', () => {
   })
 
   it('renders a PROFILE as prose even at summary detail', async () => {
-    // key_qualifications is alwaysFull: the detail level picks WHICH prose, not
-    // whether to collapse it to a line.
+    // key_qualifications is alwaysFull: summary detail still prints the
+    // description as prose (without key points) rather than collapsing it to a
+    // line. The short text opens the document as the introduction.
     const s = {
       ...emptyStore(),
       resume: makeResume({ full_name: 'Jane Doe' }),
@@ -1271,8 +1272,8 @@ describe('buildPdfDocDefinition — the summary line', () => {
     const dd = await buildPdfDocDefinition(
       s, makeView({ sections: [{ key: 'key_qualifications', detail: 'summary', sort_order: 0 }] }), 'en')
     const text = collectText(dd.content).join(' | ')
-    expect(text).toContain('The short line.')
-    expect(text).not.toContain('The long profile.')
+    expect(text).toContain('The long profile.')
+    expect(text.indexOf('The short line.')).toBeLessThan(text.indexOf('The long profile.'))
   })
 })
 
@@ -2021,7 +2022,7 @@ describe('pdfExporter - the introduction paragraphs', () => {
   const introDoc = (text: string) => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Jane Doe' })
-    return buildPdfDocDefinition(s, makeView({ sections: [], introduction: { en: text } }), 'en')
+    return buildPdfDocDefinition(s, makeView({ sections: [], profile: viewPackage({ summary_short: { en: text } }) }), 'en')
   }
 
   it('opens the intro with a gap, spaces its paragraphs and closes with a bigger one', async () => {

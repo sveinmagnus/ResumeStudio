@@ -574,7 +574,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(views).toHaveLength(1)
     expect(views[0].name).toBe('Platform CV')
     expect(views[0].excluded_item_ids).toEqual(['p-drop'])
-    expect(views[0].introduction.en).toBe('A strong fit.')
+    expect(views[0].profile?.summary_short?.en).toBe('<p>A strong fit.</p>')
     expect(views[0].sections.find((s) => s.key === 'educations')?.detail).toBe('off')
     // Applying opened the new view in the editor.
     expect(screen.getByRole('button', { name: /all views/i })).toBeInTheDocument()
@@ -652,16 +652,14 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(useStore.getState().data.views[0].excluded_item_ids).toContain('cat1')
   })
 
-  it('edits the introduction text', async () => {
+  it('a CV with no profile writes the view’s own title directly', async () => {
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
-
-    await userEvent.type(
-      screen.getByPlaceholderText('Write an introduction for this view…'),
-      'Targeted for boards',
-    )
-    expect(useStore.getState().data.views[0].introduction.en).toBe('Targeted for boards')
+    await userEvent.type(await screen.findByLabelText(/^Title \(this view\)/), 'Board member')
+    const v = useStore.getState().data.views[0]
+    expect(v.profile?.source_id).toBeNull()
+    expect(v.profile?.tag_line?.en).toBe('Board member')
   })
 
   describe('preview pop-out / pop-in', () => {
@@ -792,16 +790,21 @@ describe('<ResumeViewsEditor> — list order', () => {
 describe('<ResumeViewsEditor> — layout', () => {
   beforeEach(() => resetStore())
 
-  it('puts what changes per export on top and folds the set-once setup', async () => {
+  it('follows the document from the top, then folds the set-once setup', async () => {
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
     const blocks = [...document.querySelectorAll('.rv-section-block .rv-block-heading')].map((h) => h.textContent)
+    expect(blocks.slice(0, 5)).toEqual(['Title and contact', 'Introduction', 'Profile description', 'Competencies', 'This export'])
     expect(blocks.indexOf('This export')).toBeLessThan(blocks.indexOf('Document setup'))
     expect(blocks.indexOf('Document setup')).toBeLessThan(blocks.indexOf('Sections'))
+    // The heading block carries the images it prints; contact sits with the title.
+    const first = document.querySelector('.rv-section-block') as HTMLElement
+    expect(within(first).getByText('Photo override (this view)')).toBeInTheDocument()
+    const titleBlock = screen.getByText('Title and contact').closest('.rv-section-block') as HTMLElement
+    expect(within(titleBlock).getByText('Email override (this view)')).toBeInTheDocument()
     const exportBlock = screen.getByText('This export').closest('.rv-section-block') as HTMLElement
     expect(within(exportBlock).getByRole('checkbox', { name: 'Anonymize clients' })).toBeInTheDocument()
-    expect(within(exportBlock).getByText('Email override (this view)')).toBeInTheDocument()
     // Set once, so folded until asked for.
     for (const name of [/^Styling/, /^Header layout/, /^Footer/]) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')

@@ -10,6 +10,7 @@ import { useDialog } from '../../ui/useDialog'
 import { AssistRun } from '../../ui/AssistRun'
 import { extractJson } from '../../../lib/ai/llmAssist'
 import { downloadText } from '../../../lib/core/download'
+import { richToPlain } from '../../../lib/core/richText'
 
 interface TailorViewModalProps {
   /** Add the tailored view to the store and open it. */
@@ -93,10 +94,10 @@ export function TailorViewModal({ onApply, onClose }: TailorViewModalProps) {
                 Sections: {sectionCounts.full} full · {sectionCounts.summary} summary · {sectionCounts.off} off
               </div>
             )}
-            {Object.keys(result.view.introduction).length > 0 && (
+            {result.view.profile?.summary_short?.[primaryLocale] && (
               <div className="tv-block">
                 <div className="tv-block-label">Drafted introduction (review required)</div>
-                <div className="tv-intro">{result.view.introduction[primaryLocale]}</div>
+                <div className="tv-intro">{richToPlain(result.view.profile.summary_short[primaryLocale])}</div>
               </div>
             )}
             {result.excludedTitles.length > 0 && (

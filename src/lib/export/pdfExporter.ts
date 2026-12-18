@@ -41,13 +41,13 @@ import {
   type SummarySegment, type Slot,
 } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from '../views/skillMatrix'
-import { applyView, viewProfileTagLine } from '../views/viewFilter'
+import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import {
   withFitStep, breakKeys, spillBlocks, blockSpans, fitSpills, breakRecorder, BREAK_ID_PREFIX,
   NO_FIT, sameFit, type SpillFit, type BreakRecord,
 } from '../views/pageBreaks'
-import { parseRichBlocks, plainParagraphs } from '../core/richText'
+import { parseRichBlocks } from '../core/richText'
 import {
   deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
@@ -618,7 +618,7 @@ function buildIdentity(
     text: r.full_name, bold: true, color: accent, font: resolveFontPdf(header.name_style.font, tokens.bodyFontId),
     fontSize: header.name_style.size_pt ?? tokens.h1Pt, margin: [0, 0, 0, 3] as Margin,
   }]
-  const titleText = L(header.title_override, locale) || viewProfileTagLine(store, view, locale) || L(r.title, locale)
+  const titleText = viewTitle(store, view, locale)
   if (titleText) {
     out.push({
       text: titleText, color: TITLE_INK, font: resolveFontPdf(header.title_style.font, tokens.bodyFontId),
@@ -715,7 +715,7 @@ async function buildPdfDoc(
   }
 
   // ── Introduction ────────────────────────────────────────────────────────
-  const introParas = plainParagraphs(L(view.introduction, locale))
+  const introParas = viewIntroParagraphs(store, view, locale)
   introParas.forEach((text, i) => {
     const last = i === introParas.length - 1
     content.push({

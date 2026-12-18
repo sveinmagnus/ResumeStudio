@@ -15,7 +15,7 @@ import {
 
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
 import { xs, fmtYears } from '../export/exportStrings'
-import { renderRichHtml, renderRichInlineHtml, plainParagraphs } from '../core/richText'
+import { renderRichHtml, renderRichInlineHtml, parseRichBlocks } from '../core/richText'
 import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
 import { deriveTokens, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
 import type { GlobalFonts } from './fonts'
@@ -54,7 +54,7 @@ export {
 } from './viewSectionPlan'
 import { lookup } from '../../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '../core/countries'
-import { withViewProfile } from '../../../shared/viewProfile'
+import { resolveViewPackage, selectedMasterOf, withViewProfile } from '../../../shared/viewProfile'
 
 /**
  * Redact a person's name to initials: "Kari Nordmann" → "K. N.". Used for
@@ -109,19 +109,38 @@ export function selectedViewProfile(store: ResumeStore, view: ResumeView): KeyQu
 
 /** The MASTER profile a view presents, before any customization for the view. */
 export function selectedMasterProfile(store: ResumeStore, view: ResumeView): KeyQualification | undefined {
-  const excluded = new Set(view.excluded_item_ids)
-  return store.key_qualifications.find((k) => !k.disabled && !excluded.has(k.id))
+  return selectedMasterOf(store.key_qualifications, view.excluded_item_ids)
 }
 
 /**
- * The tag line of the profile a view shows. This is the default resume
- * title/headline for the view: with many profiles there is no single master
- * title, so each view's title follows the profile it presents. Empty when the
- * view shows no profile. Used by every header render path + the editor Overview.
+ * The title under the name: the view's profile package title (its own, else
+ * the profile's tag line), else the resume's legacy master title — kept only
+ * as a last fallback for imported data. Every header render path reads this.
  */
-export function viewProfileTagLine(store: ResumeStore, view: ResumeView, locale: string): string {
-  const kq = selectedViewProfile(store, view)
-  return kq ? resolve(kq.tag_line, locale) : ''
+export function viewTitle(store: ResumeStore, view: ResumeView, locale: string): string {
+  return resolve(resolveViewPackage(store, view).tag_line, locale) || resolve(store.resume?.title, locale)
+}
+
+/** The introduction that opens a view's document (rich text), in every language. */
+export function viewIntroduction(store: ResumeStore, view: ResumeView): LocalizedString {
+  return resolveViewPackage(store, view).summary_short
+}
+
+/**
+ * The introduction as the paragraphs a renderer prints, in `locale`. It is
+ * rich text (it is the profile's introduction), set in the document's
+ * introduction style, so it is read as paragraphs: a list item keeps its
+ * bullet, inline formatting gives way to that style.
+ */
+export function viewIntroParagraphs(store: ResumeStore, view: ResumeView, locale: string): string[] {
+  const html = resolve(viewIntroduction(store, view), locale)
+  return parseRichBlocks(html)
+    .map((b) => {
+      const text = b.runs.map((r) => r.text).join('').trim()
+      if (!text || b.kind === 'paragraph') return text
+      return `${'  '.repeat(b.level)}${b.ordered ? `${b.index}.` : '•'} ${text}`
+    })
+    .filter(Boolean)
 }
 
 /**
@@ -681,7 +700,7 @@ export function buildViewHtml(
 
   // The intro is a plain-text field, but its newlines have to mean the same
   // thing as a description's — paragraphs, one-and-a-half lines apart.
-  const intro = plainParagraphs(lc(view.introduction))
+  const intro = viewIntroParagraphs(store, view, locale)
     .map((p) => `<p>${escapeHtml(p)}</p>`).join('')
 
   // ── Header (configurable identity block) ──────────────────────────────────
@@ -712,7 +731,7 @@ export function buildViewHtml(
   // Title/headline resolution: the view's explicit override wins, else the
   // selected profile's tag line (the per-view default), else the resume's
   // legacy master title (kept only as a final fallback for imported data).
-  const titleText = escapeHtml(lc(header.title_override) || viewProfileTagLine(store, view, locale) || lc(r.title))
+  const titleText = escapeHtml(viewTitle(store, view, locale))
   // photo_shape is sanitised by withHeaderDefaults — only ever 'square' /
   // 'rounded' / 'circle' here, so it's safe to interpolate as a class name.
   const photoImg = showPhoto

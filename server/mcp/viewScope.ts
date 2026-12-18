@@ -12,7 +12,7 @@
  * each section ends up with.
  */
 
-import { withViewProfile } from '../../shared/viewProfile.js'
+import { liftLegacyViewFields, withViewProfile } from '../../shared/viewProfile.js'
 
 type Rec = Record<string, unknown>
 
@@ -53,8 +53,11 @@ function stripNotes(item: Rec): Rec {
 
 /** The store as the view exports it, or null when the view does not exist. */
 export function scopeToView(data: Rec, viewId: string): Rec | null {
-  const view = itemsOf(data, 'views').find((v) => v.id === viewId)
-  if (!view) return null
+  const stored = itemsOf(data, 'views').find((v) => v.id === viewId)
+  if (!stored) return null
+  // A resume no browser has opened since shape v15 still holds the old title
+  // and introduction fields: read it as the editor will migrate it.
+  const view = liftLegacyViewFields(stored, data)
   const excluded = new Set(Array.isArray(view.excluded_item_ids) ? (view.excluded_item_ids as unknown[]).map(String) : [])
   const out: Rec = { ...data }
 

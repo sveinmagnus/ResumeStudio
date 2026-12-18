@@ -48,20 +48,18 @@ describe('item bullets', () => {
 describe('kqVisibility()', () => {
   const style = resolveSectionStyle(DEFAULT_VIEW_STYLE, undefined)
 
-  it('Summary mode shows the short summary, not the long one', () => {
-    const v = kqVisibility(style, 'summary')
-    expect(v.short).toBe(true)
-    expect(v.long).toBe(false)
+  // The short summary is the view's introduction now, printed above the
+  // sections; the block itself always prints the description.
+  it('Summary mode leaves the key points out', () => {
+    expect(kqVisibility(style, 'summary').points).toBe(false)
   })
 
-  it('Full mode shows the long "Full profile", not the short one', () => {
-    const v = kqVisibility(style, 'full')
-    expect(v.short).toBe(false)
-    expect(v.long).toBe(true)
+  it('Full mode prints the key points', () => {
+    expect(kqVisibility(style, 'full').points).toBe(true)
   })
 
   it('defaults to Full when no mode is passed (legacy behaviour)', () => {
-    expect(kqVisibility(style)).toMatchObject({ short: false, long: true })
+    expect(kqVisibility(style)).toMatchObject({ points: true })
   })
 
   it('hides the tag line by default (it doubles as the resume title)', () => {
@@ -78,8 +76,8 @@ describe('kqVisibility()', () => {
   it('ignores the deprecated kq_show_short/kq_show_long fields (mode owns it)', () => {
     const s = resolveSectionStyle(DEFAULT_VIEW_STYLE, { kq_show_short: true, kq_show_long: true })
     // Even with both legacy flags set, the mode alone decides.
-    expect(kqVisibility(s, 'summary')).toMatchObject({ short: true, long: false })
-    expect(kqVisibility(s, 'full')).toMatchObject({ short: false, long: true })
+    expect(kqVisibility(s, 'summary')).toMatchObject({ points: false })
+    expect(kqVisibility(s, 'full')).toMatchObject({ points: true })
   })
 })
 

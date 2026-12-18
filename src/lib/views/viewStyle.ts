@@ -451,9 +451,10 @@ export function normalizeFullLayout(v: string | null | undefined): FullLayout {
 }
 
 /**
- * Which parts of a profile block render. `short`/`long` are driven by the
- * section MODE (Summary → short summary, Full → the long "Full profile"), not
- * by style toggles.
+ * Which parts of a profile block render. The section MODE decides the key
+ * points: Summary → the description alone, Full → the description and its key
+ * points. The short summary is never printed here: it is the view's
+ * introduction, which opens the document (`viewIntroParagraphs`).
  *
  * The tag line is the profile's identity and doubles as the resume title, so it
  * is HIDDEN in the profile body by default (`kq_show_tagline` absent/false); a
@@ -467,11 +468,10 @@ export function normalizeFullLayout(v: string | null | undefined): FullLayout {
 export function kqVisibility(
   r: ResolvedSectionStyle,
   mode: 'summary' | 'full' = 'full',
-): { tagline: boolean; short: boolean; long: boolean } {
+): { tagline: boolean; points: boolean } {
   return {
     tagline: r.kq_show_tagline ?? false,
-    short: mode === 'summary',
-    long: mode === 'full',
+    points: mode === 'full',
   }
 }
 

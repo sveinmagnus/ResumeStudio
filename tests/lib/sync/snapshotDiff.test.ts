@@ -569,7 +569,7 @@ describe('describeSnapshotChanges — the labels it prints', () => {
   const FIELD_LABELS: Array<[string, string]> = [
     ['long_description', 'Description'], ['description', 'Description'],
     ['summary', 'Summary'], ['abstract', 'Abstract'], ['text', 'Testimonial'],
-    ['tag_line', 'Tag line'], ['customer', 'Customer'],
+    ['tag_line', 'Title'], ['summary_short', 'Introduction'], ['customer', 'Customer'],
     ['customer_anonymized', 'Anonymized customer'], ['employer', 'Employer'],
     ['role_title', 'Role / title'], ['title', 'Title'], ['name', 'Name'],
     ['degree', 'Degree'], ['school', 'School'], ['grade', 'Grade'],

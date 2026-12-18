@@ -21,6 +21,7 @@ import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'
 import { submitChanges, localesOf } from './submit.js'
 import { OP_NAMES, VIEW_SECTION_KEYS } from './ops.js'
+import { liftLegacyViewFields, resolveViewPackage } from '../../shared/viewProfile.js'
 
 type Rec = Record<string, unknown>
 
@@ -126,7 +127,8 @@ ${PLAIN_FIELDS_DOC}
     Removes a registry entry AND every reference to it (project links, role/skill id lists). Always a proposal; "why" is required. To fold a duplicate into the right entry, use merge_registry_entries instead.
 - merge_registry_entries {kind: skill|role|industry, from_id, into_id, why}
     Points every reference to from_id at into_id, then removes from_id. Always a proposal; "why" is required. Ids from get_registry.
-- create_view {name, purpose?, introduction?, sections?: [{key, detail: off|summary|full}], include_item_ids?, profile_id?, base_view_id?, starred_only?, page_limit?}
+- create_view {name, purpose?, title?, introduction?, sections?: [{key, detail: off|summary|full}], include_item_ids?, profile_id?, base_view_id?, starred_only?, page_limit?}
+    title (under the name) and introduction (opens the document) are this view's own versions of its profile's title and introduction; left out, the view uses the profile's.
     Look and letterhead are copied from base_view_id (or the first view). Sections not listed are off. include_item_ids lists the items to show in the listed sections; everything else there is excluded.
 - update_view {view_id, expect_rev, ...same fields as create_view}
 
@@ -341,7 +343,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_view',
     title: 'Read a view',
-    description: 'One Resume View (a targeted CV the user exports): its sections and detail, introduction, which items it shows, and its rev for update_view.',
+    description: 'One Resume View (a targeted CV the user exports): its title and introduction (as the view prints them — its own, or its profile\'s), its sections and detail, which items it shows, and its rev for update_view.',
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, view_id: { type: 'string' } },
@@ -365,7 +367,10 @@ export const TOOLS: readonly ToolDef[] = [
         id: view.id,
         name: view.name,
         purpose: view.purpose ?? '',
-        introduction: view.introduction ?? {},
+        ...(() => {
+          const pkg = resolveViewPackage(r.data, liftLegacyViewFields(view, r.data))
+          return { title: pkg.tag_line, introduction: pkg.summary_short }
+        })(),
         sections: Array.isArray(view.sections) ? (view.sections as Rec[]).map((s) => ({ key: s.key, detail: s.detail })) : [],
         starred_only: view.starred_only === true,
         page_limit: view.page_limit ?? null,

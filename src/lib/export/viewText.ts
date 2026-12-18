@@ -13,7 +13,7 @@
 
 import type { ResumeStore, ResumeView, FullLayout } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
-import { applyView, viewProfileTagLine } from '../views/viewFilter'
+import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
@@ -22,7 +22,7 @@ import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatr
 import { xs, fmtYears } from './exportStrings'
 import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
-import { parseRichBlocks, plainParagraphs, type RichRun } from '../core/richText'
+import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
 
 type Format = 'text' | 'markdown'
@@ -168,7 +168,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
 
   // ── Identity + contact ────────────────────────────────────────────────────
   out.push(md ? `# ${r.full_name}` : r.full_name.toUpperCase())
-  const title = resolve(header.title_override, locale) || viewProfileTagLine(store, view, locale) || resolve(r.title, locale)
+  const title = viewTitle(store, view, locale)
   if (title) out.push(md ? `*${title}*` : title)
   for (const line of buildHeaderLines(header, r, store, locale)) {
     out.push(line.map((s) => `${s.label ?? ''}${s.value}`).join(header.separator))
@@ -176,7 +176,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
   out.push('')
 
   // ── Introduction ──────────────────────────────────────────────────────────
-  const introParas = plainParagraphs(resolve(view.introduction, locale))
+  const introParas = viewIntroParagraphs(store, view, locale)
   if (introParas.length) {
     introParas.forEach((p, i) => { if (i) out.push(''); out.push(p) })
     out.push('')

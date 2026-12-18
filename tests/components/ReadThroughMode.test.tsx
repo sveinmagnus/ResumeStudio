@@ -11,10 +11,10 @@ import { ReadThroughMode } from '../../src/components/editor/views/ReadThroughMo
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { loadFlags } from '../../src/lib/views/readThrough'
-import { emptyStore, makeResume, makeProject, makeView } from '../fixtures'
+import { viewPackage, emptyStore, makeResume, makeProject, makeView } from '../fixtures'
 
 function seed() {
-  const view = makeView({ id: 'v1', name: 'Consultant CV', introduction: { en: 'A seasoned engineer.' } })
+  const view = makeView({ id: 'v1', name: 'Consultant CV', profile: viewPackage({ summary_short: { en: 'A seasoned engineer.' } }) })
   useStore.setState({
     data: {
       ...emptyStore(),

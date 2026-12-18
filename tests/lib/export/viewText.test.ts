@@ -7,7 +7,7 @@ import { buildViewText, buildViewMarkdown } from '../../../src/lib/export/viewTe
 import { buildViewSections } from '../../../src/lib/views/viewFilter'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 import { withFooterDefaults } from '../../../src/lib/views/viewHeader'
-import {
+import { viewPackage,
   emptyStore, makeProject, makeWork, makeReference, makeRecommendation,
   makeSpokenLanguage, makeView, makeKQ, makeSkill, makeSkillCategory, makeResume,
   makeCertification, makeProjectSkill,
@@ -117,7 +117,7 @@ describe('buildViewText', () => {
     store.projects[0].customer_anonymized = { en: 'BigBankAlias' }
     const view = makeView({
       sections: buildViewSections(),
-      introduction: { en: 'Tailored pitch' },
+      profile: viewPackage({ summary_short: { en: 'Tailored pitch' } }),
       force_anonymized: true,
     })
     const txt = buildViewText(store, view, 'en')
@@ -587,7 +587,7 @@ describe('viewText — richToLines and the item layout', () => {
     const s = store()
     const out = buildViewText(s, makeView({
       sections: [{ key: 'projects', detail: 'full', sort_order: 0 } as never],
-      introduction: { en: 'First.\n\nSecond.' },
+      profile: viewPackage({ summary_short: { en: 'First.\n\nSecond.' } }),
     }), 'en').split('\n')
     const i = out.indexOf('First.')
     expect(out[i + 1]).toBe('')
@@ -652,8 +652,8 @@ describe('viewText — nothing is emitted for an empty field', () => {
   })
 
   it('emits no introduction block for an empty introduction', () => {
-    const withIntro = linesOf('text', {}, { introduction: { en: 'Hello.' } })
-    const without = linesOf('text', {}, { introduction: {} })
+    const withIntro = linesOf('text', {}, { profile: viewPackage({ summary_short: { en: 'Hello.' } }) })
+    const without = linesOf('text', {}, { profile: viewPackage({ summary_short: {} }) })
     expect(withIntro).toContain('Hello.')
     // No extra blank line where the intro would have been.
     expect(without.filter((l) => l === '').length).toBeLessThan(withIntro.filter((l) => l === '').length)
@@ -779,7 +779,7 @@ describe('viewText — no dangling separators or prefixes', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'X' })
     const lines = buildViewText(s, makeView({
-      sections: [], introduction: { en: 'First.\n\nSecond.' },
+      sections: [], profile: viewPackage({ summary_short: { en: 'First.\n\nSecond.' } }),
     }), 'en').split('\n')
     // Exactly ONE blank line between the two paragraphs, and no doubled blank
     // before the first — forcing the separator open adds one at index 0 too.
@@ -1145,18 +1145,20 @@ describe('buildViewText — the section loop', () => {
     expect(out).not.toContain('Jane')
   })
 
-  it('shows the SHORT profile text in summary detail and the long one in full', () => {
-    // Profiles always render through full() (alwaysFull), so the detail level is
-    // what picks which prose — that choice is made when the catalog context is built.
+  it('opens with the profile’s introduction and prints its description in either detail', () => {
+    // The short text is the view's introduction (above every section); the
+    // profile section prints the description, Full adding the key points.
     const fill = (s: ResumeStore) => {
       s.key_qualifications = [makeKQ({
         id: 'kq1', tag_line: { en: 'Architect' },
         summary: { en: 'The long profile.' }, summary_short: { en: 'The short line.' },
       } as never)]
     }
-    expect(build(fill, 'key_qualifications', 'summary')).toContain('The short line.')
-    expect(build(fill, 'key_qualifications', 'summary')).not.toContain('The long profile.')
-    expect(build(fill, 'key_qualifications', 'full')).toContain('The long profile.')
+    for (const detail of ['summary', 'full'] as const) {
+      const out = build(fill, 'key_qualifications', detail)
+      expect(out.indexOf('The short line.')).toBeGreaterThan(-1)
+      expect(out.indexOf('The short line.')).toBeLessThan(out.indexOf('The long profile.'))
+    }
   })
 
   it('underlines a heading to its own width', () => {

@@ -19,15 +19,19 @@ import { AssistRun } from './AssistRun'
 import { useAdvisorRun } from '../../store/useAdvisorRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
 import { buildIntroPrompt, tidyIntro, type IntroFocus } from '../../lib/ai/advanced/introDraft'
+import { richToPlain } from '../../lib/core/richText'
+import { plainToRich } from '../../../shared/viewProfile'
 import type { LocalizedString, ResumeView } from '../../../shared/types'
 
 interface Props {
   view: ResumeView
-  /** Merge the accepted draft into the introduction's primary-locale slot. */
+  /** The introduction as this view prints it now (its own, or its profile's). */
+  intro: LocalizedString
+  /** Make the accepted draft this view's introduction, in the primary-locale slot. */
   onApply: (next: LocalizedString) => void
 }
 
-export function IntroDraftPanel({ view, onApply }: Props) {
+export function IntroDraftPanel({ view, intro, onApply }: Props) {
   const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const [focus, setFocus] = useState<IntroFocus>({ audience: '', length: 'paragraph' })
@@ -46,14 +50,14 @@ export function IntroDraftPanel({ view, onApply }: Props) {
 
   const apply = () => {
     if (!draft) return
-    onApply({ ...view.introduction, [locale]: draft })
+    onApply({ ...intro, [locale]: plainToRich(draft) })
     clear()
   }
 
-  const current = view.introduction[locale] ?? ''
+  const current = richToPlain(intro[locale] ?? '').trim()
   // Folded once the view has an introduction in any language: the field above
   // is then usually edited by hand, and the assist is an occasional redraft.
-  const hasIntro = Object.values(view.introduction).some((v) => (v ?? '').trim() !== '')
+  const hasIntro = Object.values(intro).some((v) => richToPlain(v ?? '').trim() !== '')
 
   return (
     <AdvancedAssistCard

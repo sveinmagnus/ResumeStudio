@@ -65,7 +65,7 @@ const TITLE_FIELDS = [
 /** Field key → readable label for the per-field deltas. */
 const FIELD_LABELS: Record<string, string> = {
   long_description: 'Description', description: 'Description', summary: 'Summary',
-  abstract: 'Abstract', text: 'Testimonial', tag_line: 'Tag line',
+  abstract: 'Abstract', text: 'Testimonial', tag_line: 'Title', summary_short: 'Introduction',
   customer: 'Customer', customer_anonymized: 'Anonymized customer',
   employer: 'Employer', role_title: 'Role / title', title: 'Title', name: 'Name',
   degree: 'Degree', school: 'School', grade: 'Grade', organiser: 'Organiser',
@@ -80,7 +80,7 @@ const FIELD_LABELS: Record<string, string> = {
   phone: 'Phone', nationality: 'Nationality',
   place_of_residence: 'Place of residence', linkedin_url: 'LinkedIn',
   website_url: 'Website', full_name: 'Full name', company_name: 'Company',
-  introduction: 'Introduction', sections: 'Sections', style: 'Styling',
+  introduction: 'Introduction', profile: 'Profile', sections: 'Sections', style: 'Styling',
   header: 'Header', footer: 'Footer',
 }
 

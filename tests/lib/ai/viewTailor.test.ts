@@ -170,7 +170,7 @@ describe('applyTailorResponse', () => {
   it('builds a complete view with seeded details and exclusions', () => {
     const res = applyTailorResponse(storeWithContent(), base, 'en')
     expect(res.view.name).toBe('Tailored TS CV')
-    expect(res.view.introduction).toEqual({ en: 'Pitch text' })
+    expect(res.view.profile?.summary_short).toEqual({ en: '<p>Pitch text</p>' })
     expect(res.view.sections.find((s) => s.key === 'projects')?.detail).toBe('full')
     expect(res.view.sections.find((s) => s.key === 'educations')?.detail).toBe('off')
     expect(res.view.excluded_item_ids).toEqual(['p2'])
@@ -202,13 +202,13 @@ describe('applyTailorResponse', () => {
 
   it('wraps the introduction in the requested locale', () => {
     const res = applyTailorResponse(storeWithContent(), { ...base, introduction: 'Norsk tekst' }, 'no')
-    expect(res.view.introduction).toEqual({ no: 'Norsk tekst' })
+    expect(res.view.profile?.summary_short).toEqual({ no: '<p>Norsk tekst</p>' })
   })
 
   it('falls back to a default view name and empty intro', () => {
     const res = applyTailorResponse(storeWithContent(), { $schema: TAILOR_SCHEMA }, 'en')
     expect(res.view.name).toBe('Tailored view')
-    expect(res.view.introduction).toEqual({})
+    expect(res.view.profile).toBeUndefined()
     expect(res.view.excluded_item_ids).toEqual([])
   })
 
@@ -402,7 +402,7 @@ describe('the view a tailor response produces is a complete, plain view', () => 
   it('trims the name and the introduction the model sent', () => {
     const res = applyTailorResponse(storeWithContent(), base, 'en')
     expect(res.view.name).toBe('Tailored TS CV')
-    expect(res.view.introduction).toEqual({ en: 'Pitch text' })
+    expect(res.view.profile?.summary_short).toEqual({ en: '<p>Pitch text</p>' })
   })
 
   it('names the view "Tailored view" when the model gave nothing usable', () => {
@@ -414,7 +414,7 @@ describe('the view a tailor response produces is a complete, plain view', () => 
 
   it('leaves the introduction EMPTY rather than storing a blank locale slot', () => {
     const res = applyTailorResponse(storeWithContent(), { ...base, introduction: '   ' }, 'en')
-    expect(res.view.introduction).toEqual({})
+    expect(res.view.profile).toBeUndefined()
   })
 
   it('starts the view unstarred, photoless and unlimited — the model decides content, not chrome', () => {

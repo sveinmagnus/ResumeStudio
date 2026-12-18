@@ -122,6 +122,12 @@ shortcut is closed to one. `readableWhere` binds the allowlist as one
 `json_each` parameter. `tests/server/accessAgents.test.ts` holds the list/open
 agreement for every grant shape.
 
+`create_view` / `update_view` take `title` and `introduction`: they become the view's
+own parts of its profile package (`shared/viewProfile.ts → overridePart`), never a
+separate view field. A view saved before shape v15 still holds the old fields until
+the app opens it; `update_view` refuses such a view rather than write a change the
+migration would then overwrite, and `get_view` / the view scope read it lifted.
+
 A **view-scoped** grant (`viewId`) reads THROUGH one view — what it exports,
 anonymized, without notes or references (`mcp/viewScope.ts`) — and can write
 nothing.

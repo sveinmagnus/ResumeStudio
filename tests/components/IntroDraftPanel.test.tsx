@@ -33,7 +33,7 @@ const audience = () => screen.queryByLabelText('Who is reading this version?')
 
 describe('<IntroDraftPanel>', () => {
   it('is open when the view has no introduction yet, and folds on request', async () => {
-    render(<IntroDraftPanel view={makeView({ introduction: {} }) as ResumeView} onApply={() => {}} />)
+    render(<IntroDraftPanel view={makeView() as ResumeView} intro={{}} onApply={() => {}} />)
     expect(toggle()).toHaveAttribute('aria-expanded', 'true')
     expect(audience()).toBeInTheDocument()
     await userEvent.click(toggle())
@@ -42,7 +42,7 @@ describe('<IntroDraftPanel>', () => {
   })
 
   it('starts folded when the view already has an introduction, in any language', async () => {
-    render(<IntroDraftPanel view={makeView({ introduction: { no: 'Erfaren arkitekt.' } }) as ResumeView} onApply={() => {}} />)
+    render(<IntroDraftPanel view={makeView() as ResumeView} intro={{ no: '<p>Erfaren arkitekt.</p>' }} onApply={() => {}} />)
     expect(toggle()).toHaveAttribute('aria-expanded', 'false')
     expect(audience()).toBeNull()
     await userEvent.click(toggle())

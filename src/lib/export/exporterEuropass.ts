@@ -32,7 +32,7 @@ import type {
 } from '../../../shared/types'
 import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
-import { applyView, viewProfileTagLine } from '../views/viewFilter'
+import { applyView, viewTitle } from '../views/viewFilter'
 import { sortItems } from '../editor/sectionSort'
 
 /** Europass proficiency element names, in the schema's own order. */
@@ -233,7 +233,7 @@ export function exportEuropassXml(
     }
     if (ident.length) learner.appendChild(el('Identification', {}, ident))
 
-    const title = viewProfileTagLine(store, view, locale) || resolve(r.title, locale)
+    const title = viewTitle(store, view, locale)
     if (title) {
       learner.appendChild(el('Headline', {}, [
         el('Description', {}, [el('Label', {}, title)]),
