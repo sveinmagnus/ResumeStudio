@@ -8,11 +8,11 @@
 
 import { describe, it, expect } from 'vitest'
 import { resolveOp, type OpContext } from '../../server/mcp/ops'
-import { rev, itemView, itemMatches } from '../../server/mcp/digest'
+import { rev, itemView, itemMatches, itemLabel } from '../../server/mcp/digest'
 import { SCALAR_FIELDS } from '../../server/mcp/scalars'
 import { applyPatches, invertPatch, type Patch } from '../../shared/agentPatches'
 import {
-  emptyStore, makeProject, makePublication, makeWork, makeRole, makeSpokenLanguage, makeKQ, makeKeyCompetency, makeCourse, makeSkill,
+  emptyStore, makeProject, makePublication, makeWork, makeRole, makeSpokenLanguage, makeKQ, makeKeyCompetency, makeCourse, makeSkill, makeRecommendation,
 } from '../fixtures'
 
 type Rec = Record<string, unknown>
@@ -225,5 +225,47 @@ describe('the table', () => {
         if (f.kind === 'ref' || f.kind === 'ids') expect(f.target, `${section}.${f.key}`).toBeTruthy()
       }
     }
+  })
+})
+
+describe('linked values and labels name things, never just ids', () => {
+  it('a change to a linked list is labelled by what it adds or removes', () => {
+    const c = ctx()
+    ;(c.data.roles as Rec[]).push(makeRole({ id: 'r2' }) as unknown as Rec)
+    item(c, 'work_experiences', 'w1').role_ids = ['r1']
+    const base = { op: 'set_field', section: 'work_experiences', item_id: 'w1', field: 'role_ids', expect_rev: rev(['r1']) }
+    expect(ok(c, { ...base, value: ['r1', 'r2'] }).label).toMatch(/^Add to Roles — Acme/)
+    expect(ok(c, { ...base, value: [] }).label).toMatch(/^Remove from Roles/)
+    expect(ok(c, { ...base, value: ['r2'] }).label).toMatch(/^Change Roles/)
+    item(c, 'work_experiences', 'w1').role_ids = ['r1', 'r2']
+    expect(ok(c, { ...base, expect_rev: rev(['r1', 'r2']), value: ['r2', 'r1'] }).label).toMatch(/^Reorder Roles/)
+  })
+
+  it('get_items carries the names behind an id list and a single ref', () => {
+    const c = ctx()
+    item(c, 'work_experiences', 'w1').role_ids = ['r1', 'gone']
+    ;(c.data.roles as Rec[])[0].name = { en: 'Architect', no: 'Arkitekt' }
+    const w = itemView('work_experiences', item(c, 'work_experiences', 'w1'), c.locales, { primary: 'no', data: c.data })
+    expect((w.values as Rec).role_ids).toMatchObject({ value: ['r1', 'gone'], names: ['Arkitekt'] })
+
+    item(c, 'projects', 'p1').work_experience_id = 'w1'
+    const p = itemView('projects', item(c, 'projects', 'p1'), c.locales, { primary: 'en', data: c.data })
+    expect((p.values as Rec).work_experience_id).toMatchObject({ value: 'w1', name: 'Acme' })
+  })
+
+  it('a recommendation or profile with no identity text is labelled by what it says, not its id', () => {
+    const rec = makeRecommendation({ id: 'rec1', recommender_title: {}, relationship: {}, recommender_name: 'Jane Colleague' })
+    expect(itemLabel('recommendations', rec as unknown as Rec, 'en')).toBe('Jane Colleague')
+    const kq = makeKQ({ id: 'k9', tag_line: {}, summary: { en: '<p>Twenty years of building payment systems for Nordic banks and insurers.</p>' } })
+    const label = itemLabel('key_qualifications', kq as unknown as Rec, 'en')
+    expect(label).toMatch(/^Twenty years of building/)
+    expect(label.length).toBeLessThanOrEqual(60)
+    expect(itemLabel('key_qualifications', { id: 'bare' }, 'en')).toBe('bare')
+  })
+
+  it('a new item still needs its own name — prose alone does not make one', () => {
+    const c = ctx()
+    expect(err(c, { op: 'add_item', section: 'key_qualifications', fields: { summary: 'Only a description.' } }))
+      .toMatch(/needs at least its name\/title/)
   })
 })

@@ -9,11 +9,11 @@
 import { describe, it, expect } from 'vitest'
 import {
   acceptEntries, revertEntries, unreviewedIds, unreviewedInView, attentionCount,
-  entryPreview, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder, entryHeading, decideAcross,
+  entryPreview, entryAction, acceptWarning, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder, entryHeading, decideAcross,
   isPending, entryLocale, refKey,
 } from '../../../src/lib/agents/agentInbox'
 import type { Changeset, ChangesetEntry } from '../../../src/lib/agents/agentApi'
-import { emptyStore, makeProject, makeView, makeCourse } from '../../fixtures'
+import { emptyStore, makeProject, makeView, makeCourse, makeRole, makeWork, makeKeyCompetency, makeSkill } from '../../fixtures'
 import type { ResumeStore } from '../../../shared/types'
 
 function store(): ResumeStore {
@@ -116,6 +116,48 @@ describe('previews', () => {
     expect(value(3, 5)).toEqual({ before: '3', after: '5' })
     expect(value([], [{ id: 'c', name: 'Kari', role: {} }, { id: 'd', name: 'Ola' }])).toEqual({ before: '', after: 'Kari, Ola' })
     expect(value({}, { reading: 'C2' })).toEqual({ before: '', after: 'reading: C2' })
+  })
+})
+
+describe('a linked field previews by name, not by id (the reported bug)', () => {
+  const s = emptyStore()
+  s.roles = [makeRole({ id: 'r1', name: { en: 'Architect', no: 'Arkitekt' } }), makeRole({ id: 'r2', name: { en: 'Developer' } })]
+  s.skills = [makeSkill({ id: 's1', name: { en: 'Rust' } })]
+  s.key_competencies = [makeKeyCompetency({ id: 'kc1', title: { en: 'Delivery' } })]
+  s.work_experiences = [makeWork({ id: 'w1', employer: { en: 'Acme' } })]
+  const ctx = { data: s, locale: 'no' }
+  const value = (section: string, field: string, before: unknown, after: unknown, c: typeof ctx = ctx) => entryPreview(entry({
+    cls: 'replace', patches: [{ kind: 'set_value', section, itemId: 'x', field, before, after }],
+  }), c)
+
+  it('names roles, skills, competencies and an employer in the editor language', () => {
+    expect(value('positions', 'role_ids', [], ['r1', 'r2'])).toMatchObject({ before: '', after: 'Arkitekt, Developer' })
+    expect(value('work_experiences', 'role_ids', ['r2'], ['r1'])).toMatchObject({ before: 'Developer', after: 'Arkitekt' })
+    expect(value('courses', 'skill_ids', [], ['s1'])).toMatchObject({ before: '', after: 'Rust' })
+    expect(value('key_qualifications', 'competency_ids', [], ['kc1'])).toMatchObject({ before: '', after: 'Delivery' })
+    expect(value('projects', 'work_experience_id', null, 'w1')).toEqual({ before: '', after: 'Acme' })
+  })
+
+  it('shows an id nothing carries any more as the id, and stored ids without a resume to read', () => {
+    expect(value('positions', 'role_ids', [], ['gone', 'r2'])).toMatchObject({ before: '', after: 'gone, Developer' })
+    expect(entryPreview(entry({ patches: [{ kind: 'set_value', section: 'positions', itemId: 'x', field: 'role_ids', before: [], after: ['r1'] }] })))
+      .toEqual({ before: '', after: 'r1', diff: true })
+  })
+
+  it('shows what a linked list gains and loses, not the old and new lists as an overwrite', () => {
+    expect(value('positions', 'role_ids', ['r2'], ['r2', 'r1'])).toEqual({ before: '', after: 'Arkitekt', diff: true })
+    expect(value('positions', 'role_ids', ['r1', 'r2'], ['r2'])).toEqual({ before: 'Arkitekt', after: '', diff: true })
+    expect(value('positions', 'role_ids', ['r1', 'r2'], ['r2', 'r1'])).toEqual({ before: 'Arkitekt, Developer', after: 'Developer, Arkitekt' })
+  })
+
+  it('shows a stored code by its label', () => {
+    expect(value('work_experiences', 'employment_type', null, 'part_time').after).toBe('Part-time')
+    expect(value('positions', 'position_type', null, 'board_member').after).toBe('Board member')
+    expect(value('publications', 'publication_type', 'article', 'book')).toEqual({ before: 'Article', after: 'Book' })
+    expect(value('courses', 'category', null, 'finance').after).toBe('Finance & Investments')
+    expect(value('projects', 'location_country_code', 'NO', 'SE', { data: s, locale: 'en' })).toEqual({ before: 'Norway', after: 'Sweden' })
+    expect(value('projects', 'location_country_code', null, 'NONE').after).toBe('No country')
+    expect(value('work_experiences', 'employment_type', null, 'toString').after).toBe('toString')
   })
 })
 
@@ -257,8 +299,9 @@ describe('every kind of change previews as words', () => {
     expect(value({ listening: 'B2', writing: 'C1' }, [])).toEqual({ before: 'listening: B2, writing: C1', after: '' })
   })
 
-  it('only a removal of an item is drawn as a removal', () => {
-    expect(isRemoval(entry({ patches: [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }] }))).toBe(false)
+  it('a removal of an item or of a link is drawn as a removal; adding one is not', () => {
+    expect(isRemoval(entry({ patches: [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }] }))).toBe(true)
+    expect(isRemoval(entry({ patches: [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }] }))).toBe(false)
     expect(isRemoval(entry({ patches: [addCourse.patches[0], { kind: 'remove_item', section: 'courses', itemId: 'c1', before: {} }] }))).toBe(true)
   })
 })
@@ -350,5 +393,60 @@ describe('deciding, the remaining cases', () => {
     const r = acceptEntries(store(), c, [1, 0])
     expect(r.applied).toEqual([0, 1])
     expect(r.data.projects[0].long_description).toEqual({ en: '<p>Newer</p>' })
+  })
+})
+
+describe('what a change does, in words that do not claim text is being rewritten (the reported wording)', () => {
+  const ids = (before: unknown, after: unknown, field = 'role_ids') => entry({
+    op: 'set_field', cls: 'replace', label: 'Set Roles — Lead',
+    patches: [{ kind: 'set_value', section: 'positions', itemId: 'x', field, before, after }],
+  })
+  const text = (before: string) => entry({ cls: before ? 'replace' : 'add', label: 'Rewrite Description (en) — Acme',
+    patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'long_description', locale: 'en', before, after: '<p>New</p>' }] })
+
+  it('tells adding links apart from removing, changing and reordering them — roles, skills and competencies alike', () => {
+    expect(entryAction(ids([], ['r1']))).toBe('adds')
+    expect(entryAction(ids(null, ['r1']))).toBe('adds')
+    expect(entryAction(ids(['r1'], ['r1', 'r2']))).toBe('adds')
+    expect(entryAction(ids(['r1', 'r2'], ['r1']))).toBe('removes')
+    expect(entryAction(ids(['r1'], ['r2']))).toBe('changes')
+    expect(entryAction(ids(['r1', 'r2'], ['r2', 'r1']))).toBe('reorders')
+    expect(entryAction(ids([], ['s1'], 'skill_ids'))).toBe('adds')
+    expect(entryAction(ids(['kc1'], [], 'competency_ids'))).toBe('removes')
+  })
+
+  it('a link added or removed on a project, and text, plain values and items', () => {
+    expect(entryAction(entry({ patches: [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'industries', link: { id: 'l' } }] }))).toBe('adds')
+    expect(entryAction(entry({ patches: [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'industries', link: { id: 'l', name: { en: 'Banking' } } }] }))).toBe('removes')
+    expect(entryPreview(entry({ patches: [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l', name: { en: 'Go' } } }] })))
+      .toEqual({ before: 'Go', after: '' })
+    expect(entryAction(text('<p>Old</p>'))).toBe('rewrites')
+    expect(entryAction(text(''))).toBe('adds')
+    expect(entryAction(ids(null, 'https://a.example/', 'url'))).toBe('sets')
+    expect(entryAction(ids('https://a.example/', 'https://b.example/', 'url'))).toBe('changes')
+    expect(entryAction(addCourse)).toBe('adds')
+  })
+
+  it('removing links is a removal; adding them is not', () => {
+    expect(isRemoval(ids(['r1'], []))).toBe(true)
+    expect(isRemoval(ids([], ['r1']))).toBe(false)
+  })
+
+  it('headings say "Add roles", "Remove skills", whatever the stored label said', () => {
+    expect(entryHeading(ids(['r1'], ['r1', 'r2']))).toBe('Add roles')
+    expect(entryHeading(ids(['r1'], [], 'skill_ids'))).toBe('Remove skills')
+    expect(entryHeading(ids(['kc1'], ['kc2'], 'competency_ids'))).toBe('Change competencies')
+    expect(entryHeading(ids(['a', 'b'], ['b', 'a']))).toBe('Reorder roles')
+  })
+
+  it('accepting only additions — new roles, filled fields — needs no warning', () => {
+    expect(acceptWarning([ids([], ['r1']), ids(['r1'], ['r1', 'r2'], 'skill_ids'), ids(null, 'x', 'url'), text('')])).toBeNull()
+  })
+
+  it('the warning names what is at stake, and claims rewritten text only for text', () => {
+    expect(acceptWarning([ids(['r1'], [])])).toBe('Of these, 1 removes something that is there now. You can undo the whole batch with Ctrl+Z.')
+    expect(acceptWarning([ids(['r1'], ['r2'])])).not.toMatch(/text/)
+    expect(acceptWarning([text('<p>Old</p>'), text('<p>Old</p>'), ids(['r1'], []), ids(['r1'], ['r2']), ids([], ['r3'])]))
+      .toBe('Of these, 2 rewrite text you wrote, 1 removes something that is there now and 1 changes a value or link that is set now. You can undo the whole batch with Ctrl+Z.')
   })
 })

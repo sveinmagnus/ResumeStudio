@@ -34,6 +34,25 @@ editor's vocabularies. Project contacts are offered (the owner's choice);
 the References section and a view-scoped read still expose no one's contact
 details.
 
+**Ids are for the agent, names are for the person.** A plain field that links
+by id (`role_ids`, `skill_ids`, `competency_ids`, `work_experience_id`) is
+read with the linked names beside the ids, and the inbox previews such a
+change by name, resolved against the open resume — it stores the patch
+exactly as the agent sent it, so names come at render, which also fixes
+proposals already waiting. A stored code (employment or position type,
+category, country) previews by its label. An item with no identity text is
+labelled by its plain name field or the start of its prose; its id is the
+label only when it has no text at all.
+
+The inbox words a change by what it DOES to what is there
+(`agentInbox.ts → entryAction`: adds / sets / rewrites / changes / reorders /
+removes / merges), never by the server's `cls`. `cls` only says whether a
+person must decide, and every plain field waits for one — so reading it as
+"rewrites your text" told a person approving new roles that their writing was
+at stake. A linked list (roles, skills, competencies) previews as what it
+gains and loses; the Accept-all warning (`acceptWarning`) counts only what
+rewrites text, removes, or changes a set value, and says which.
+
 The token's tier decides what each class may do (`mcp/submit.ts`): `read`
 nothing; `propose` (the DEFAULT) queues everything in the person's inbox;
 `apply` applies additions at once and still queues every replacement. A

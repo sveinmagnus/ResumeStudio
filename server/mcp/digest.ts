@@ -152,14 +152,62 @@ function linkNames(raw: unknown, locale: string): string[] {
 }
 
 /** The first non-empty identity/title value, for a human-readable label. */
-export function itemLabel(section: string, item: Rec, locale: string): string {
+/** An item's name from its identity text fields (never prose); '' when it has none. */
+export function itemName(section: string, item: Rec, locale: string): string {
   for (const f of agentFieldsOf(section)) {
     if (f.prose || f.list) continue
     const ls = localized(item[f.key])
     const v = ls[locale] || Object.values(ls).find(Boolean)
     if (v) return v
   }
+  return ''
+}
+
+/** Plain fields that name an item whose identity text is empty — a recommendation is its recommender. */
+const PLAIN_NAME_KEYS = ['recommender_name', 'recommender_company'] as const
+
+const LABEL_CLIP = 60
+
+/**
+ * What a person reads an item as: in the inbox, in an op's label, in a search
+ * hit. Its name; failing that a plain name field, then the start of its prose;
+ * the id only for an item with no text at all. A recommendation with no title
+ * or a profile with no title line is still recognisable by what it says — the
+ * id is not, and the inbox would otherwise head a proposal with one.
+ */
+export function itemLabel(section: string, item: Rec, locale: string): string {
+  const name = itemName(section, item, locale)
+  if (name) return name
+  for (const k of PLAIN_NAME_KEYS) {
+    const v = item[k]
+    if (typeof v === 'string' && v.trim()) return v.trim()
+  }
+  for (const f of agentFieldsOf(section)) {
+    if (!f.prose || f.list) continue
+    const ls = localized(item[f.key])
+    const raw = ls[locale] || Object.values(ls).find(Boolean)
+    const t = raw ? slotText(f, raw).replace(/\s+/g, ' ').trim() : ''
+    if (t) return t.length > LABEL_CLIP ? `${t.slice(0, LABEL_CLIP - 1).trimEnd()}…` : t
+  }
   return String(item.id ?? '')
+}
+
+/**
+ * The names behind a linked plain field (a ref or an id list), so an agent
+ * reading `role_ids` sees which roles they are without a second lookup.
+ * An id nothing carries any more is left out.
+ */
+function refNames(data: Rec, target: string, ids: readonly unknown[], locale: string): string[] {
+  const list = Array.isArray(data[target]) ? (data[target] as Rec[]) : []
+  const out: string[] = []
+  for (const id of ids) {
+    const hit = list.find((x) => x && x.id === id)
+    if (!hit) continue
+    const ls = localized(hit.name)
+    const n = ls[locale] || Object.values(ls).find(Boolean) || itemLabel(target, hit, locale)
+    if (n) out.push(n)
+  }
+  return out
 }
 
 /** An item as an agent reads it. `fields` narrows which text fields come back. */
@@ -167,7 +215,7 @@ export function itemView(
   section: string,
   item: Rec,
   locales: readonly string[],
-  opts: { fields?: readonly string[]; primary: string } = { primary: 'en' },
+  opts: { fields?: readonly string[]; primary: string; data?: Rec } = { primary: 'en' },
 ): Rec {
   const out: Rec = {
     id: item.id,
@@ -192,7 +240,13 @@ export function itemView(
     // A view-scoped read has the notes removed from the data: absent, not null.
     if (f.key === 'internal_notes' && !(f.key in item)) continue
     const v = item[f.key] ?? null
-    values[f.key] = { value: v, rev: rev(v) }
+    const entry: Rec = { value: v, rev: rev(v) }
+    if (opts.data && f.target && (f.kind === 'ids' || f.kind === 'ref') && v !== null) {
+      const names = refNames(opts.data, f.target, Array.isArray(v) ? v : [v], opts.primary)
+      if (f.kind === 'ids') entry.names = names
+      else if (names.length) entry.name = names[0]
+    }
+    values[f.key] = entry
   }
   if (Object.keys(values).length) out.values = values
   if (section === 'projects') {

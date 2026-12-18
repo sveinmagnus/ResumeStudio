@@ -10,7 +10,7 @@ import { useAgentInbox } from '../../src/store/useAgentInbox'
 import { agentApi, type Changeset } from '../../src/lib/agents/agentApi'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeProject } from '../fixtures'
+import { emptyStore, makeProject, makePosition, makeRole } from '../fixtures'
 
 function pending(): Changeset {
   return {
@@ -111,6 +111,28 @@ describe('<AgentInbox>', () => {
     await userEvent.click(screen.getByRole('button', { name: /Accept all/ }))
     await resolveConfirm('cancel')
     expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('a role an agent adds to a position reads as an added role, by name, and accepting it warns about nothing (the reported bug)', async () => {
+    const cs: Changeset = { ...pending(), entries: [
+      { op: 'set_field', label: 'Set Roles — Lead', why: '', cls: 'replace', state: 'pending',
+        patches: [{ kind: 'set_value', section: 'positions', itemId: 'pos1', field: 'role_ids', before: ['r1'], after: ['r1', 'r2'] }] },
+    ] }
+    seed([cs])
+    const data = useStore.getState().data
+    useStore.setState({ data: { ...data,
+      positions: [makePosition({ id: 'pos1', name: { en: 'Lead' }, role_ids: ['r1'] })],
+      roles: [makeRole({ id: 'r1', name: { en: 'Developer' } }), makeRole({ id: 'r2', name: { en: 'Architect' } })] } })
+    const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})
+    render(<AgentInbox onClose={() => {}} />)
+    expect(screen.getByText('Add roles')).toBeInTheDocument()
+    expect(screen.getByText('adds')).toBeInTheDocument()
+    expect(screen.getByText('Architect')).toBeInTheDocument()
+    expect(screen.queryByText('r2')).not.toBeInTheDocument()
+    expect(screen.queryByText(/replaces|rewrite/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Accept all/ }))
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [0], rejected: [], stale: [] }))
+    expect(useStore.getState().data.positions[0].role_ids).toEqual(['r1', 'r2'])
   })
 
   it('shows an item\u2019s languages together, the primary one first', () => {

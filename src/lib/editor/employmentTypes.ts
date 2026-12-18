@@ -8,6 +8,8 @@
  * it stays on the editor side of the export/editor boundary — see
  * lib/export/exportStrings.ts on why editor chrome isn't localized.
  */
+import { lookup } from '../../../shared/lookup'
+
 
 export const EMPLOYMENT_TYPES: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'permanent', label: 'Permanent' },
@@ -21,7 +23,7 @@ const LABELS: Record<string, string> = Object.fromEntries(
   EMPLOYMENT_TYPES.map((t) => [t.value, t.label]),
 )
 
-/** Human label for a stored employment_type; '' for none/unknown. */
+/** Human label for a stored employment_type; '' for none/unknown. Via `lookup`: the value is stored data (CLAUDE.md §2). */
 export function employmentTypeLabel(type: string | null | undefined): string {
-  return (type != null && LABELS[type]) || ''
+  return type == null ? '' : lookup(LABELS, type, '')
 }

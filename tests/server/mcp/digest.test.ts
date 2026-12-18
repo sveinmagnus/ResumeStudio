@@ -143,8 +143,9 @@ describe('itemLabel', () => {
     expect(itemLabel('projects', { id: 'p', customer: { en: '', no: 'Acme AS' } }, 'en')).toBe('Acme AS')
   })
 
-  it('skips prose and an empty identity field, and falls back to the id', () => {
-    expect(itemLabel('projects', { id: 'p', customer: {}, long_description: { en: 'Prose' } }, 'en')).toBe('p')
+  it('skips an empty identity field for prose, and falls back to the id only with no text at all', () => {
+    expect(itemLabel('projects', { id: 'p', customer: {}, long_description: { en: '<p>Prose</p>' } }, 'en')).toBe('Prose')
+    expect(itemLabel('projects', { id: 'p', customer: {}, long_description: {} }, 'en')).toBe('p')
     expect(itemLabel('projects', { customer: 'not localized' }, 'en')).toBe('')
   })
 })

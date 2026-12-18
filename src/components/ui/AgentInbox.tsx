@@ -7,7 +7,8 @@ import { useAgentInbox } from '../../store/useAgentInbox'
 import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agents/agentApi'
 import {
   revertEntries, entryPreview, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
-  entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef,
+  entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef, type PreviewContext,
+  entryAction, acceptWarning, type EntryPreview,
 } from '../../lib/agents/agentInbox'
 import { SECTIONS } from '../../lib/core/sections'
 import { LOCALE_LABELS } from '../../lib/core/locales'
@@ -103,18 +104,17 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     const stale = r.decisions.reduce((n, d) => n + d.stale.length, 0)
     const parts: string[] = []
     if (accept.length) parts.push(`Applied ${applied} of ${accept.length}.`)
-    if (stale) parts.push(`${stale} skipped — the text changed since the agent read it.`)
+    if (stale) parts.push(`${stale} skipped — it changed since the agent read it.`)
     if (reject.length) parts.push(`Rejected ${reject.length}; the agent will see that.`)
     return parts.join(' ')
   })
 
-  const replacing = (refs: PendingRef[]) => refs.filter((r) => r.entry.cls !== 'add').length
   const acceptAll = async () => {
-    const n = replacing(allRefs)
-    if (n) {
+    const warning = acceptWarning(allRefs.map((r) => r.entry))
+    if (warning) {
       const ok = await confirmDialog({
         title: `Accept all ${allRefs.length} changes?`,
-        message: `${n} of them ${n === 1 ? 'rewrites or removes' : 'rewrite or remove'} text you wrote. You can undo the whole batch with Ctrl+Z.`,
+        message: warning,
         confirmLabel: 'Accept all',
       })
       if (!ok) return
@@ -162,7 +162,8 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
         </div>
         <p className="ai-sub">
           Changes from AI agents connected over MCP. Agents may only add on their own;
-          anything that rewrites or removes your text waits here for you.
+          anything that changes or removes what is already there waits here for you,
+          and so does every link, type or other fact.
         </p>
 
         {inbox && canAct && (
@@ -348,26 +349,46 @@ function CardHead({ cs }: { cs: Changeset }) {
   )
 }
 
+/** The open resume and the editor's language, so a preview names what an id points at. */
+function usePreviewContext(): PreviewContext {
+  const data = useStore((s) => s.data)
+  const locale = useStore((s) => s.primaryLocale)
+  return useMemo(() => ({ data, locale }), [data, locale])
+}
+
 function EntryRow({ e, control }: { e: ChangesetEntry; control?: React.ReactNode }) {
-  const p = entryPreview(e)
+  const p = entryPreview(e, usePreviewContext())
   return (
     <li className={`ai-entry ${isRemoval(e) ? 'is-removal' : ''}`}>
       {control}
       <div className="ai-entry-body">
         <span className="ai-entry-label">
           {isRemoval(e) && <TriangleAlert size={13} aria-hidden="true" />} {e.label}
-          <span className={`ai-tag is-${e.cls}`}>{e.cls === 'add' ? 'adds' : 'replaces'}</span>
+          <ActionTag e={e} />
         </span>
         {e.why && <span className="ai-why">{e.why}</span>}
         {(p.before || p.after) && (
           <div className="ai-diff">
-            {p.before && <><span className="ai-diff-k">Now</span><span className="ai-diff-before">{p.before}</span></>}
-            {p.after && <><span className="ai-diff-k">New</span><span className="ai-diff-after">{p.after}</span></>}
+            {p.before && <><span className="ai-diff-k">{boxKeys(p, false).before}</span><span className="ai-diff-before">{p.before}</span></>}
+            {p.after && <><span className="ai-diff-k">{boxKeys(p, false).after}</span><span className="ai-diff-after">{p.after}</span></>}
           </div>
         )}
       </div>
     </li>
   )
+}
+
+/** The tag beside a change: what it does to what is there, never "replaces" for a new link. */
+function ActionTag({ e }: { e: ChangesetEntry }) {
+  const action = entryAction(e)
+  const quiet = action === 'adds' || action === 'sets'
+  return <span className={`ai-tag is-${quiet ? 'add' : 'replace'}`}>{action}</span>
+}
+
+/** The before/after captions: a linked list shows what it loses and gains, a value what it is and becomes. */
+function boxKeys(p: EntryPreview, removal: boolean): { before: string; after: string } {
+  if (p.diff) return { before: 'Removes', after: 'Adds' }
+  return { before: removal ? 'Removed' : 'Now', after: 'New' }
 }
 
 function sectionLabel(key: string | null): string {
@@ -385,24 +406,24 @@ function LangChange({ r, canAct, checked, onToggle }: {
   const e = r.entry
   const locale = entryLocale(e)
   const lang = locale ? LOCALE_LABELS[locale] : undefined
-  const p = entryPreview(e)
+  const p = entryPreview(e, usePreviewContext())
   const removal = isRemoval(e)
   return (
     <div className="ai-lang">
       <span className="ai-lang-name">
         {canAct && <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Apply: ${e.label}`} />}
         {locale && <>{lang?.flag} {lang?.name ?? locale}</>}
-        <span className={`ai-tag is-${e.cls}`}>{removal ? 'removes' : e.cls === 'add' ? 'adds' : 'replaces'}</span>
+        <ActionTag e={e} />
       </span>
       <div className="ai-lang-body">
         {e.why && <span className="ai-why">{e.why}</span>}
         {p.before && (
-          <div className={`ai-box ${removal ? 'is-gone' : 'is-now'}`}>
-            <span className="ai-box-k">{removal ? 'Removed' : 'Now'}</span>{p.before}
+          <div className={`ai-box ${removal || p.diff ? 'is-gone' : 'is-now'}`}>
+            <span className="ai-box-k">{boxKeys(p, removal).before}</span>{p.before}
           </div>
         )}
         {p.after && (
-          <div className="ai-box is-new"><span className="ai-box-k">New</span>{p.after}</div>
+          <div className="ai-box is-new"><span className="ai-box-k">{boxKeys(p, removal).after}</span>{p.after}</div>
         )}
       </div>
     </div>

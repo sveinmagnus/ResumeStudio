@@ -248,7 +248,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_items',
     title: 'Read items',
-    description: 'Items of one section with every language slot raw (an empty slot is really empty — no fallback) and a rev per slot, plus "values": every plain field (links, types, categories, numbers, country, id lists, contacts, notes) with its rev. Echo a slot\'s or value\'s rev as expect_rev to propose replacing it.',
+    description: 'Items of one section with every language slot raw (an empty slot is really empty — no fallback) and a rev per slot, plus "values": every plain field (links, types, categories, numbers, country, id lists, contacts, notes) with its rev; a field that links by id also carries the names of what it links to ("names" for a list, "name" for one). Echo a slot\'s or value\'s rev as expect_rev to propose replacing it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -277,7 +277,7 @@ export const TOOLS: readonly ToolDef[] = [
       return {
         section,
         total: list.length,
-        items: list.slice(0, ids ? 200 : 100).map((it) => itemView(section, it, locales, { fields, primary: r.primary })),
+        items: list.slice(0, ids ? 200 : 100).map((it) => itemView(section, it, locales, { fields, primary: r.primary, data: r.data })),
       }
     },
   },

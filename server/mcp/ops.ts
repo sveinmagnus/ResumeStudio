@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto'
 import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
 import { itemSpecOf } from './itemSpecs.js'
 import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
-import { rev, storedText, itemLabel } from './digest.js'
+import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
@@ -358,8 +358,8 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
     item[f.key] = r.value
   }
 
+  if (!itemName(section, item, ctx.primary)) return { ok: false, error: 'a new item needs at least its name/title field' }
   const label = itemLabel(section, item, ctx.primary)
-  if (label === item.id) return { ok: false, error: 'a new item needs at least its name/title field' }
 
   // Refuse a duplicate: same name in any language and the same start. An agent
   // retrying a batch is the commonest way the same project gets added twice.
@@ -681,6 +681,26 @@ function scalarCtx(ctx: OpContext, current?: unknown): ScalarCtx {
 }
 
 /**
+ * The verb of a set_field label. A linked list (roles, skills, competencies)
+ * says what it gains or loses — adding a second role is not "changing" the
+ * first — and a value says whether it was empty.
+ */
+function setFieldVerb(kind: string, current: unknown, next: unknown): string {
+  if (kind === 'ids') {
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map(String) : [])
+    const b = ids(current)
+    const a = ids(next)
+    const added = a.some((x) => !b.includes(x))
+    const removed = b.some((x) => !a.includes(x))
+    if (added && removed) return 'Change'
+    if (added) return 'Add to'
+    if (removed) return 'Remove from'
+    return 'Reorder'
+  }
+  return valueOrNull(next) === null ? 'Clear' : valueOrNull(current) === null ? 'Set' : 'Change'
+}
+
+/**
  * Set one plain (non-localized) field of an existing item: a URL, a category,
  * a type, a number, a country, an id list, a project's contacts. ALWAYS a
  * person's call, filled or not (see scalars.ts) — unless the item is this
@@ -719,7 +739,7 @@ function setField(ctx: OpContext, op: Rec): OpResult {
     ok: true,
     resolved: {
       op: 'set_field',
-      label: `${valueOrNull(r.value) === null ? 'Clear' : valueOrNull(current) === null ? 'Set' : 'Change'} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
+      label: `${setFieldVerb(field.kind, current, r.value)} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
       cls: own ? 'add' : 'replace',
       patches: [{ kind: 'set_value', section, itemId: String(item.id), field: field.key, before: current, after: r.value }],

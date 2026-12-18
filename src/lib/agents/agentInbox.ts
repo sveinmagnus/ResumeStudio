@@ -19,6 +19,15 @@ import type { Changeset, ChangesetEntry } from './agentApi'
 import { applyEntries, invertEntry, createdIds, type Patch } from '../../../shared/agentPatches'
 import { applyView } from '../views/viewFilter'
 import { richToPlain } from '../core/richText'
+import { resolve } from '../core/locales'
+import { isNoCountry } from '../core/countries'
+import { CV_FIELDS } from '../../../shared/cvFields'
+import { lookup } from '../../../shared/lookup'
+import { countryLabel } from '../editor/cardFacts'
+import { employmentTypeLabel } from '../editor/employmentTypes'
+import { positionTypeLabel } from '../editor/positionTypes'
+import { publicationTypeLabel } from '../editor/publicationTypes'
+import { courseCategoryLabel } from '../editor/courseCategories'
 
 type Rec = Record<string, unknown>
 
@@ -65,6 +74,12 @@ export function unreviewedInView(store: ResumeStore, view: ResumeView, ids: Read
 export interface EntryPreview {
   before: string
   after: string
+  /**
+   * True when `before`/`after` are what a linked list LOSES and GAINS rather
+   * than its whole value: adding one role to a position shows that role, not
+   * the old and new list side by side as if something were overwritten.
+   */
+  diff?: boolean
 }
 
 function text(v: unknown): string {
@@ -81,7 +96,85 @@ function firstText(item: Rec): string {
   return ''
 }
 
-function previewOf(p: Patch): EntryPreview {
+/**
+ * What a preview names things against: the open resume, read in the editor's
+ * language. A plain field that LINKS to something stores its id — a role, a
+ * skill, a competency, an employer — and a person asked to approve "Roles:
+ * 3f2c…" cannot tell what they are approving.
+ */
+export interface PreviewContext {
+  data: ResumeStore
+  locale: string
+}
+
+function localizedText(v: unknown, locale: string): string {
+  if (typeof v === 'string') return v.trim()
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return ''
+  return text(resolve(v as Record<string, string>, locale))
+}
+
+/** An item's or registry entry's name: its `name`, else the first identity field it has. */
+function nameOf(section: string, item: Rec, locale: string): string {
+  const keys = ['name', ...lookup(CV_FIELDS, section, [])
+    .filter((f) => !f.prose && !f.list)
+    .map((f) => f.key)]
+  for (const k of keys) {
+    const s = localizedText(item[k], locale)
+    if (s) return s
+  }
+  return ''
+}
+
+/** The name of whatever in the resume carries `id`; the id itself when nothing does (deleted since). */
+function nameForId(id: string, ctx: PreviewContext): string {
+  for (const [section, list] of Object.entries(ctx.data as unknown as Rec)) {
+    if (!Array.isArray(list)) continue
+    const hit = (list as unknown[]).find((x): x is Rec => !!x && typeof x === 'object' && (x as Rec).id === id)
+    if (hit) return nameOf(section, hit, ctx.locale) || id
+  }
+  return id
+}
+
+/** A stored code's label, for the plain fields that store one; '' for any other field. */
+function codeLabel(field: string, v: string, locale: string): string {
+  switch (field) {
+    case 'employment_type': return employmentTypeLabel(v)
+    case 'position_type': return positionTypeLabel(v)
+    case 'publication_type': return publicationTypeLabel(v)
+    case 'category': return courseCategoryLabel(v)
+    case 'location_country_code': return isNoCountry(v) ? 'No country' : countryLabel(v, locale)
+    default: return ''
+  }
+}
+
+/** A linked list's ids, or null for a value that is not one. */
+function idList(field: string, v: unknown): string[] | null {
+  if (!field.endsWith('_ids')) return null
+  if (v === null || v === undefined) return []
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null
+}
+
+/** What a change to a linked list does to it: ids it gains and ids it loses. */
+function idDiff(field: string, before: unknown, after: unknown): { added: string[]; removed: string[]; reordered: boolean } | null {
+  const b = idList(field, before)
+  const a = idList(field, after)
+  if (!b || !a) return null
+  const added = a.filter((x) => !b.includes(x))
+  const removed = b.filter((x) => !a.includes(x))
+  return { added, removed, reordered: !added.length && !removed.length && a.join() !== b.join() }
+}
+
+/** A plain field's value as a person reads it: names for linked ids, labels for codes. */
+function fieldLine(field: string, v: unknown, ctx: PreviewContext | undefined): string {
+  if (ctx && field.endsWith('_ids') && Array.isArray(v)) {
+    return v.filter((x): x is string => typeof x === 'string').map((x) => nameForId(x, ctx)).join(', ')
+  }
+  if (ctx && field.endsWith('_id') && typeof v === 'string' && v) return nameForId(v, ctx)
+  if (typeof v === 'string' && v) return codeLabel(field, v, ctx?.locale ?? 'en') || v
+  return valueLine(v)
+}
+
+function previewOf(p: Patch, ctx: PreviewContext | undefined): EntryPreview {
   switch (p.kind) {
     case 'set_text': return { before: text(p.before), after: text(p.after) }
     case 'add_list_entry': return { before: '', after: Object.values(p.value).map(text).filter(Boolean).join(' / ') }
@@ -90,7 +183,15 @@ function previewOf(p: Patch): EntryPreview {
     case 'add_link': return { before: '', after: text(Object.values((p.link.name ?? {}) as Rec)[0]) }
     case 'set_starred': return { before: p.before ? 'Starred' : 'Not starred', after: p.after ? 'Starred' : 'Not starred' }
     case 'set_dates': return { before: dateLine(p.before), after: dateLine(p.after) }
-    case 'set_value': return { before: valueLine(p.before), after: valueLine(p.after) }
+    case 'set_value': {
+      const d = idDiff(p.field, p.before, p.after)
+      if (d && !d.reordered) {
+        const names = (ids: string[]) => ids.map((x) => (ctx ? nameForId(x, ctx) : x)).join(', ')
+        return { before: names(d.removed), after: names(d.added), diff: true }
+      }
+      return { before: fieldLine(p.field, p.before, ctx), after: fieldLine(p.field, p.after, ctx) }
+    }
+    case 'remove_link': return { before: text(Object.values((p.link.name ?? {}) as Rec)[0]), after: '' }
     case 'insert_view': return { before: '', after: String(p.view.name ?? '') }
     case 'update_view': return { before: Object.keys(p.before).join(', '), after: Object.keys(p.after).join(', ') }
     default: return { before: '', after: '' }
@@ -129,10 +230,13 @@ function dateLine(d: Rec): string {
     .join(', ')
 }
 
-/** The main before/after of an entry (its first patch carries the meaning). */
-export function entryPreview(e: ChangesetEntry): EntryPreview {
+/**
+ * The main before/after of an entry (its first patch carries the meaning).
+ * Without `ctx` a linked field's ids are shown as they are stored.
+ */
+export function entryPreview(e: ChangesetEntry, ctx?: PreviewContext): EntryPreview {
   if (!e.patches.length) return { before: '', after: '' }
-  const p = previewOf(e.patches[0])
+  const p = previewOf(e.patches[0], ctx)
   // A registry merge removes its source first; what a person judges is
   // source → target, and the target is named only in the label the server
   // wrote ("Merge skill: JS → JavaScript (used by 3 items)").
@@ -145,7 +249,80 @@ export function entryPreview(e: ChangesetEntry): EntryPreview {
 
 /** True for an entry that takes something away — drawn as a warning. A merge keeps what it folds in. */
 export function isRemoval(e: ChangesetEntry): boolean {
-  return e.op !== 'merge_registry_entries' && e.patches.some((p) => p.kind === 'remove_item')
+  return entryAction(e) === 'removes'
+}
+
+/**
+ * What an entry does to what is already there, in the words the inbox uses.
+ * Not the server's `cls`: that says whether a person must decide, and every
+ * plain field waits for one — so adding a role to a position is a 'replace'
+ * by class while it overwrites nothing. Reading the class as "rewrites your
+ * text" told a person approving three new roles that their writing was at stake.
+ */
+export type EntryAction = 'adds' | 'sets' | 'rewrites' | 'changes' | 'reorders' | 'removes' | 'merges'
+
+const isEmptyValue = (v: unknown) =>
+  v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)
+  || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v as Rec).length)
+
+export function entryAction(e: ChangesetEntry): EntryAction {
+  if (e.op === 'merge_registry_entries') return 'merges'
+  if (e.patches.some((p) => p.kind === 'remove_item' || p.kind === 'remove_view')) return 'removes'
+  const p = e.patches[0]
+  if (!p) return 'changes'
+  switch (p.kind) {
+    case 'set_text': return text(p.before) ? 'rewrites' : 'adds'
+    case 'add_list_entry':
+    case 'insert_item':
+    case 'add_link':
+    case 'insert_view':
+      return 'adds'
+    case 'remove_link':
+    case 'remove_list_entry':
+      return 'removes'
+    case 'set_value': {
+      const d = idDiff(p.field, p.before, p.after)
+      if (d) {
+        if (d.reordered) return 'reorders'
+        if (!d.removed.length) return 'adds'
+        if (!d.added.length) return 'removes'
+        return 'changes'
+      }
+      return isEmptyValue(p.before) ? 'sets' : 'changes'
+    }
+    default: return 'changes'
+  }
+}
+
+/**
+ * The warning before accepting several changes at once: what among them
+ * touches something already there, by kind. Null when nothing does — adding
+ * roles or filling empty fields needs no warning.
+ */
+export function acceptWarning(entries: readonly ChangesetEntry[]): string | null {
+  const count = (as: readonly EntryAction[]) => entries.filter((e) => as.includes(entryAction(e))).length
+  const one = (n: number, singular: string, plural: string) => `${n} ${n === 1 ? singular : plural}`
+  const parts: string[] = []
+  const rewrites = count(['rewrites'])
+  const removes = count(['removes'])
+  const changes = count(['changes', 'reorders', 'merges'])
+  if (rewrites) parts.push(one(rewrites, 'rewrites text you wrote', 'rewrite text you wrote'))
+  if (removes) parts.push(one(removes, 'removes something that is there now', 'remove something that is there now'))
+  if (changes) parts.push(one(changes, 'changes a value or link that is set now', 'change a value or link that is set now'))
+  if (!parts.length) return null
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+  return `Of these, ${list}. You can undo the whole batch with Ctrl+Z.`
+}
+
+/** Plain-language nouns for the linked lists, so a heading reads "Add roles", not "Set Roles". */
+const LINK_NOUNS: Record<string, string> = {
+  role_ids: 'roles',
+  skill_ids: 'skills',
+  competency_ids: 'competencies',
+}
+
+const LINK_VERBS: Partial<Record<EntryAction, string>> = {
+  adds: 'Add', removes: 'Remove', changes: 'Change', reorders: 'Reorder',
 }
 
 /**
@@ -232,6 +409,14 @@ export function localeOrder(primary: string, secondary: string | null, locales: 
 /** "Rewrite Description (no, #2) — Acme" → "Rewrite Description #2". */
 export function entryHeading(e: ChangesetEntry): string {
   const head = e.label.split(' — ')[0]
+  const p = e.patches[0]
+  if (p && p.kind === 'set_value' && idList(p.field, p.after)) {
+    // The label's verb predates knowing what the list gained ("Set Roles" for a
+    // list that had one role and gets a second), so the heading is rebuilt.
+    const noun = lookup(LINK_NOUNS, p.field, head.split(' ').slice(1).join(' ').toLowerCase())
+    const verb = LINK_VERBS[entryAction(e)]
+    if (verb && noun) return `${verb} ${noun}`
+  }
   const locale = entryLocale(e)
   if (!locale) return head.split(': ')[0]
   const plain = ` (${locale})`
