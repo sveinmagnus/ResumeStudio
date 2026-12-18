@@ -17,7 +17,7 @@ units:
     intent: "How must an agent work in this codebase? Conventions, the data model, store and persistence patterns, testing, operations, and a summary of each deep-dive area (architecture map, desktop + sync, advanced assists, accounts, MCP) with a pointer to its full document under .claude/architecture/. Holds invariants only — the exhaustive feature catalog is in feature-map."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-15"
+    validated: "2026-12-18"
     update_frequency: weekly
     triggers: [conventions, architecture, data-model, store, persistence, sections, accessibility, routing, export-parity, lookup, mcp, agents]
     content_structure:

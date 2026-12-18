@@ -150,8 +150,8 @@ Wishlist: §12.
   (340 kB gzip) and that the heavy chunks stay lazy; `npm run test:coverage`
   enforces a ratchet (global 78 % statements / 81 % lines, `src/lib` 86 % / 89 %)
   set just below current so it catches decay, not noise; `npm run test:mutation` (Stryker over
-  `src/lib` **and** `server/`) is an **audit you run before a release**, not a
-  CI gate — it reports which assertions aren't there. Both halves are logic
+  `src/lib`, `server/` **and** `shared/`) is an **audit you run before a release**, not a
+  CI gate — it reports which assertions aren't there. All three are logic
   whose failure is silent: a wrong branch in `src/lib` is a data defect, and a
   wrong one in `server/` is a wrong answer to "may this person read this row".
   It measures ONE module at a time (`scripts/mutation-run.mjs`) and generates a
@@ -703,7 +703,7 @@ npm run lint             # eslint (CI gate)   npm run lint:fix     # eslint --fi
 npm run check:bundle     # initial-payload budget (needs a build first)
 npm run check:text       # raw control characters anywhere git tracks (CI gate)
 npm run check:arch       # every module is named in the §3 architecture map (CI gate)
-npm run test:mutation    # Stryker over src/lib + server/ — slow, pre-release audit
+npm run test:mutation    # Stryker over src/lib + server/ + shared/ — slow, pre-release audit
 npm start                # production server (NODE_ENV=production)
 npm run desktop          # build client + run the desktop launcher from source (tsx)
 npm run build:desktop    # assemble the portable release/ folder (per target OS)

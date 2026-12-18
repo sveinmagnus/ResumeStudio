@@ -12,7 +12,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   slotsFor, summarySegments, summaryColumns, tabulatedColumns, fullItemLayout,
-  summaryLayoutLabel, tabulatedShares,
+  summaryLayoutLabel, tabulatedShares, blockOrderOf, orderedSegments, segmentColumns, estimateTextWidthEm,
+  tabStopsEm, lineSegments, orderedColumns, gridColumns, isTextColumn, TAB_GAP_EM, DEFAULT_BLOCK_ORDER,
 } from '../../../src/lib/views/itemLayout'
 import type { SummaryPart, SummaryView } from '../../../src/lib/views/sectionCatalog'
 import type { FullLayout, SummaryLayout } from '../../../shared/types'
@@ -275,4 +276,225 @@ describe('tabulatedShares', () => {
     const [, flat] = tabulatedShares(['title', 'org'], [flatRow])
     expect(org).toBeLessThan(flat)
   })
+})
+
+// ─── The part-list path (a view that arranged its own parts) ─────────────────
+
+/** A summary whose parts are already in the view's order. */
+const ordered = (parts: SummaryPart[], over: Partial<SummaryView> = {}): SummaryView => ({ parts, sep: '—', ordered: true, ...over })
+const drawn = (segs: Array<{ joiner: string; text: string }>): string => segs.map((s) => s.joiner + s.text).join('')
+
+describe('blockOrderOf', () => {
+  it('is the classic order for an item that orders nothing', () => {
+    expect(blockOrderOf({})).toEqual([...DEFAULT_BLOCK_ORDER])
+    expect(blockOrderOf({ blockOrder: [] })).toEqual([...DEFAULT_BLOCK_ORDER])
+  })
+
+  it('draws the item\'s own order first, then whatever it left out, and drops unknown blocks', () => {
+    expect(blockOrderOf({ blockOrder: ['points', 'facts', 'nonsense', 'lead'] }))
+      .toEqual(['points', 'facts', 'lead', 'body', 'tags', 'lines', 'links'])
+  })
+
+  it('keeps a repeated facts block — each one draws the next fact line', () => {
+    expect(blockOrderOf({ blockOrder: ['facts', 'body', 'facts'] }))
+      .toEqual(['facts', 'body', 'facts', 'lead', 'points', 'tags', 'lines', 'links'])
+  })
+})
+
+describe('orderedSegments', () => {
+  it('keeps the parts in the order given, one segment each, with their own bold', () => {
+    const segs = orderedSegments(ordered([
+      { key: 'org', value: 'Acme', part: 'customer', bold: true },
+      { key: 'title', value: 'Platform', part: 'name', anchor: true },
+    ]))
+    expect(segs).toEqual([
+      { slot: 'customer', text: 'Acme', bold: true, anchor: false, joiner: '' },
+      { slot: 'name', text: 'Platform', bold: false, anchor: true, joiner: ' · ' },
+    ])
+  })
+
+  it('introduces the second segment with the title separator only when the first is the anchor', () => {
+    const parts: SummaryPart[] = [{ key: 'title', value: 'A', anchor: true }, { key: 'org', value: 'B' }, { key: 'role', value: 'C' }]
+    expect(drawn(orderedSegments(ordered(parts)))).toBe('A • B · C')
+    expect(drawn(orderedSegments(ordered(parts, { sep: ':' })))).toBe('A: B · C')
+    expect(drawn(orderedSegments(ordered(parts, { headSep: ' | ' })))).toBe('A | B · C')
+    expect(drawn(orderedSegments(ordered([{ key: 'org', value: 'B' }, { key: 'title', value: 'A', anchor: true }])))).toBe('B · A')
+  })
+
+  it('joins a date range\'s two ends with a dash, and other parts sharing an origin with a middot', () => {
+    expect(drawn(orderedSegments(ordered([
+      { key: 'title', value: 'A', anchor: true },
+      { key: 'start', value: '2020', part: 'dates' },
+      { key: 'end', value: '2022', part: 'dates' },
+    ])))).toBe('A • 2020 – 2022')
+    expect(drawn(orderedSegments(ordered([
+      { key: 'org', value: 'X', part: 'orgs' },
+      { key: 'org', value: 'Y', part: 'orgs' },
+    ])))).toBe('X · Y')
+  })
+
+  it('a part repeated after another part is a new segment, not merged back', () => {
+    const segs = orderedSegments(ordered([
+      { key: 'org', value: 'X', part: 'a' }, { key: 'role', value: 'R', part: 'b' }, { key: 'org', value: 'Y', part: 'a' },
+    ]))
+    expect(segs.map((s) => s.text)).toEqual(['X', 'R', 'Y'])
+  })
+
+  it('drops an empty segment and an empty end, and the joiners follow what rendered', () => {
+    expect(drawn(orderedSegments(ordered([
+      { key: 'title', value: '', anchor: true },
+      { key: 'start', value: '2020', part: 'dates' },
+      { key: 'end', value: '', part: 'dates' },
+      { key: 'org', value: 'Acme' },
+    ])))).toBe('2020 · Acme')
+  })
+
+  it('carries a tab column only when it is not the first', () => {
+    const segs = orderedSegments(ordered([{ key: 'title', value: 'A', col: 0 }, { key: 'org', value: 'B', col: 2 }]))
+    expect('col' in segs[0]).toBe(false)
+    expect(segs[1].col).toBe(2)
+  })
+})
+
+describe('segmentColumns', () => {
+  const parts: SummaryPart[] = [
+    { key: 'title', value: 'Name', anchor: true, bold: true },
+    { key: 'org', value: 'Client' },
+    { key: 'start', value: '2020', part: 'd', col: 1 },
+    { key: 'end', value: '2021', part: 'd', col: 1 },
+    { key: 'role', value: 'Lead', col: 1 },
+  ]
+
+  it('is null for a line without tab stops', () => {
+    expect(segmentColumns(ordered(parts), orderedSegments(ordered(parts)))).toBeNull()
+    expect(segmentColumns(ordered(parts, { tabCols: 1 }), orderedSegments(ordered(parts)))).toBeNull()
+  })
+
+  it('splits at the stops, each column joining its own segments as a line would', () => {
+    const v = ordered(parts, { tabCols: 2 })
+    const cols = segmentColumns(v, orderedSegments(v))!
+    expect(cols.map(drawn)).toEqual(['Name • Client', '2020 – 2021 · Lead'])
+  })
+
+  it('a column that opens on a non-anchor uses middots throughout', () => {
+    const v = ordered([{ key: 'org', value: 'X' }, { key: 'title', value: 'T', anchor: true }, { key: 'role', value: 'R', col: 1 }], { tabCols: 2 })
+    expect(segmentColumns(v, orderedSegments(v))!.map(drawn)).toEqual(['X · T', 'R'])
+  })
+
+  it('clamps a column past the last into the last, and a negative one into the first', () => {
+    const v = ordered([{ key: 'title', value: 'A', col: -3 }, { key: 'org', value: 'B', col: 9 }], { tabCols: 3 })
+    expect(segmentColumns(v, orderedSegments(v))!.map(drawn)).toEqual(['A', '', 'B'])
+  })
+})
+
+describe('estimateTextWidthEm', () => {
+  it('weighs each character by its class', () => {
+    expect(estimateTextWidthEm('')).toBe(0)
+    expect(estimateTextWidthEm('i')).toBeCloseTo(0.3)
+    expect(estimateTextWidthEm(' ')).toBeCloseTo(0.3)
+    expect(estimateTextWidthEm('m')).toBeCloseTo(0.85)
+    expect(estimateTextWidthEm('W')).toBeCloseTo(0.85)
+    expect(estimateTextWidthEm('7')).toBeCloseTo(0.56)
+    expect(estimateTextWidthEm('A')).toBeCloseTo(0.68)
+    expect(estimateTextWidthEm('a')).toBeCloseTo(0.53)
+    expect(estimateTextWidthEm('ø')).toBeCloseTo(0.53)
+    expect(estimateTextWidthEm('Ø')).toBeCloseTo(0.68)
+    expect(estimateTextWidthEm('Ai7m ')).toBeCloseTo(0.68 + 0.3 + 0.56 + 0.85 + 0.3)
+  })
+
+  it('counts an astral character once, and bold a little wider', () => {
+    expect(estimateTextWidthEm('\u{1F600}')).toBeCloseTo(0.53)
+    expect(estimateTextWidthEm('ab', true)).toBeCloseTo(1.06 * 1.08)
+  })
+})
+
+describe('tabStopsEm', () => {
+  it('is null when no summary has stops', () => {
+    expect(tabStopsEm([])).toBeNull()
+    expect(tabStopsEm([ordered([{ key: 'title', value: 'A' }])])).toBeNull()
+    expect(tabStopsEm([ordered([{ key: 'title', value: 'A' }], { tabCols: 1 })])).toBeNull()
+  })
+
+  it('puts each stop past the widest entry of every column before it', () => {
+    const rows = [
+      ordered([{ key: 'title', value: 'aa', anchor: true }, { key: 'org', value: 'a', col: 1 }, { key: 'role', value: 'x', col: 2 }], { tabCols: 3 }),
+      ordered([{ key: 'title', value: 'aaaa', anchor: true }, { key: 'org', value: 'aaaaaa', col: 1 }, { key: 'role', value: 'x', col: 2 }], { tabCols: 3 }),
+    ]
+    const stops = tabStopsEm(rows)!
+    expect(stops).toHaveLength(2)
+    expect(stops[0]).toBeCloseTo(4 * 0.53 + TAB_GAP_EM)
+    expect(stops[1]).toBeCloseTo(stops[0] + 6 * 0.53 + TAB_GAP_EM)
+  })
+
+  it('counts the joiners and the bold inside a column', () => {
+    const v = ordered([
+      { key: 'title', value: 'aa', anchor: true, bold: true },
+      { key: 'org', value: 'a' },
+      { key: 'role', value: 'x', col: 1 },
+    ], { tabCols: 2 })
+    expect(tabStopsEm([v])![0]).toBeCloseTo(2 * 0.53 * 1.08 + estimateTextWidthEm(' • ') + 0.53 + TAB_GAP_EM)
+  })
+
+  it('takes the stop count from the summary with the most columns', () => {
+    const rows = [
+      ordered([{ key: 'title', value: 'a' }], { tabCols: 2 }),
+      ordered([{ key: 'title', value: 'a' }, { key: 'org', value: 'b', col: 2 }], { tabCols: 3 }),
+    ]
+    expect(tabStopsEm(rows)).toHaveLength(2)
+  })
+})
+
+describe('lineSegments', () => {
+  const parts: SummaryPart[] = [{ key: 'org', value: 'Acme' }, { key: 'title', value: 'Platform', anchor: true, bold: true }]
+
+  it('follows the part list for an ordered summary, whatever the slot layout says', () => {
+    expect(lineSegments(ordered(parts), 'title-role-org-date').map((s) => s.text)).toEqual(['Acme', 'Platform'])
+  })
+
+  it('follows the slot layout otherwise, with the title as the bold anchor', () => {
+    const segs = lineSegments(view(parts), 'title-role-org-date')
+    expect(segs.map((s) => [s.text, s.bold, s.anchor])).toEqual([['Platform', true, true], ['Acme', false, false]])
+  })
+})
+
+describe('orderedColumns / gridColumns', () => {
+  it('takes the columns in the order the rows carry them, each with its bold', () => {
+    const rows = [
+      ordered([{ key: 'org', value: 'A', bold: true }, { key: 'title', value: 'T' }]),
+      ordered([{ key: 'org', value: 'B' }, { key: 'title', value: 'U', bold: true }]),
+    ]
+    expect(orderedColumns(rows)).toEqual([{ key: 'org', bold: true }, { key: 'title', bold: false }])
+  })
+
+  it('slots a key a later row adds right after the column it follows in that row', () => {
+    const rows = [
+      ordered([{ key: 'title', value: 'T' }, { key: 'date', value: '2020' }]),
+      ordered([{ key: 'title', value: 'U' }, { key: 'org', value: 'O' }, { key: 'date', value: '2021' }]),
+    ]
+    expect(orderedColumns(rows).map((c) => c.key)).toEqual(['title', 'org', 'date'])
+  })
+
+  it('a row whose first key is new puts it first', () => {
+    const rows = [
+      ordered([{ key: 'title', value: 'T' }]),
+      ordered([{ key: 'org', value: 'O' }, { key: 'title', value: 'U' }]),
+    ]
+    expect(orderedColumns(rows).map((c) => c.key)).toEqual(['org', 'title'])
+  })
+
+  it('leaves out a key no row fills', () => {
+    expect(orderedColumns([ordered([{ key: 'title', value: 'T' }, { key: 'org', value: '' }])]).map((c) => c.key)).toEqual(['title'])
+  })
+
+  it('uses the part list when any row has one, else the slot layout with a bold title', () => {
+    const plain = [view([{ key: 'org', value: 'O' }, { key: 'title', value: 'T' }])]
+    expect(gridColumns(plain, 'title-role-org-date')).toEqual([{ key: 'title', bold: true }, { key: 'org', bold: false }])
+    expect(gridColumns([...plain, ordered([{ key: 'org', value: 'P' }])], 'title-role-org-date').map((c) => c.key)).toEqual(['org', 'title'])
+  })
+})
+
+describe('isTextColumn', () => {
+  it.each([
+    ['title', true], ['role', true], ['org', true], ['start', false], ['end', false], ['date', false], ['sep', false],
+  ] as const)('%s → %s', (c, out) => { expect(isTextColumn(c)).toBe(out) })
 })

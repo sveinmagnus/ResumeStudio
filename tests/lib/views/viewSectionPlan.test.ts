@@ -311,6 +311,72 @@ describe('sectionItems', () => {
     expect(items.map((p) => p.id)).toEqual(['a', 'b'])
   })
 
+  /** A view whose `key` section reads its own order. */
+  const viewOrdered = (key: string, order: string[], extra: Partial<ViewSection> = {}) => view({
+    sections: buildViewSections().map((s) => (
+      s.key === key ? { ...s, detail: 'full' as const, sort: 'view' as const, order, ...extra } : s
+    )),
+  })
+
+  it('a section set to the view\'s own order renders in that order', () => {
+    const store = {
+      ...emptyStore(),
+      projects: [
+        makeProject({ id: 'a', sort_order: 0 }), makeProject({ id: 'b', sort_order: 1 }), makeProject({ id: 'c', sort_order: 2 }),
+      ],
+    }
+    const v = viewOrdered('projects', ['c', 'a', 'b'])
+    expect((sectionItems(store, v, store, planFor(v, 'projects'), 'en') as Array<{ id: string }>).map((p) => p.id)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('promoted projects follow the view\'s own order too, and the master order otherwise', () => {
+    const store = {
+      ...emptyStore(),
+      projects: [
+        makeProject({ id: 'a', starred: true, sort_order: 0, customer: { en: 'Zed' } }),
+        makeProject({ id: 'b', starred: true, sort_order: 1, customer: { en: 'Acme' } }),
+      ],
+    }
+    const own = viewOrdered('promoted_projects', ['b', 'a'])
+    expect((sectionItems(store, own, store, planFor(own, 'promoted_projects'), 'en') as Array<{ id: string }>).map((p) => p.id)).toEqual(['b', 'a'])
+    const alpha = viewOrdered('promoted_projects', ['a', 'b'], { sort: 'alpha' })
+    expect((sectionItems(store, alpha, store, planFor(alpha, 'promoted_projects'), 'en') as Array<{ id: string }>).map((p) => p.id)).toEqual(['b', 'a'])
+  })
+
+  it('a section that cannot be hand-arranged ignores a view order and keeps the master order', () => {
+    // A crafted import can carry sort:'view' on a section the editor never
+    // offers it for; it must read as the master order, not as the stored list.
+    const store = {
+      ...emptyStore(),
+      key_qualifications: [
+        { ...makeProject({ id: 'k1', sort_order: 0 }) }, { ...makeProject({ id: 'k2', sort_order: 1 }) },
+      ] as never,
+    }
+    const v = viewOrdered('key_qualifications', ['k2', 'k1'])
+    expect((sectionItems(store, v, store, planFor(v, 'key_qualifications'), 'en') as Array<{ id: string }>).map((p) => p.id)).toEqual(['k1', 'k2'])
+  })
+
+  it('promoted projects take the country display set on THEIR section', () => {
+    const store = {
+      ...emptyStore(),
+      resume: { ...emptyStore().resume, place_of_residence: { en: 'Oslo, Norway' } },
+      projects: [makeProject({ id: 'p1', starred: true, location_country_code: null })],
+    }
+    const pick = (key: string, display: 'always' | 'foreign') => {
+      const v = view({
+        sections: buildViewSections().map((s) => (
+          s.key === key ? { ...s, detail: 'full' as const, style: { country_display: display } } : s
+        )),
+      })
+      return (promotedProjectItems(store as never, v) as Array<{ location_country_code?: string | null }>)[0].location_country_code
+    }
+    // An unset country takes the home one; 'foreign' leaves the home one unsaid.
+    expect(pick('promoted_projects', 'always')).toBe('NO')
+    expect(pick('promoted_projects', 'foreign')).toBeNull()
+    // The setting on the regular Projects section is not this section's.
+    expect(pick('projects', 'foreign')).toBe('NO')
+  })
+
   it('is empty for a planned section that owns no store array', () => {
     // Defensive: planViewSections only yields exportable sections, which all
     // have a storeKey. Reached directly, the guard has to answer "no items"

@@ -16,7 +16,7 @@
     "returns an empty string) and reports which changes NO test caught. Those are",
     "the assertions that aren't there.",
     "",
-    "Scoped to src/lib and server/ on purpose. Both hold logic whose failure is",
+    "Scoped to src/lib, server/ and shared/ on purpose. Both hold logic whose failure is",
     "SILENT. In src/lib a wrong branch is a data defect \u2014 the merge engine, the",
     "importers, the view filter, the escaping. In server/ it is a wrong answer to",
     "'may this person read this row' (access.ts, and db.ts where that answer is",
@@ -66,6 +66,8 @@
     "src/lib/**/*.ts",
     "!src/lib/**/*.test.ts",
     "server/**/*.ts",
+    "shared/**/*.ts",
+    "!shared/types/**",
     "!server/index.ts",
     "!server/desktop/launcher.ts",
     "!server/desktop/openBrowser.ts"

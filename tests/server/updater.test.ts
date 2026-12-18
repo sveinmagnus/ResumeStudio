@@ -8,7 +8,7 @@ import {
   checksumNameFor, installBlocker, type UpdateInfo,
 } from '../../server/update/releases'
 import {
-  parseChecksum, sha256File, fetchChecksum, ChecksumError, fetchSignedChecksum,
+  parseChecksum, sha256File, fetchChecksum, ChecksumError, fetchSignedChecksum, downloadAsset, downloadVerified,
 } from '../../server/update/verify'
 import { stageUpdate } from '../../server/desktop/installer'
 import { trustTestKey, signSidecar, signWithUntrustedKey } from '../helpers/releaseKeys'
@@ -534,5 +534,219 @@ describe('stageUpdate verification', () => {
     })
     await expect(stageUpdate(info(), root, undefined, 'linux', f)).rejects.toThrow(ChecksumError)
     expect(fs.existsSync(path.join(root, '0.9.2'))).toBe(false)
+  })
+})
+
+// ── Redirects, response codes and the streamed download ─────────────────────
+
+describe('fetchFollowing (through fetchChecksum)', () => {
+  const start = 'https://api.github.com/repos/x/y/releases/assets/1'
+  const cdn = 'https://objects.githubusercontent.com/blob/1'
+  const digest = 'c'.repeat(64)
+
+  /** One canned response per URL, recording every request made. */
+  function hops(routes: Record<string, () => Response>) {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = []
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init })
+      const r = routes[String(url)]
+      return r ? r() : new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    return { f, calls }
+  }
+  const redirect = (to: string | null, status = 302) =>
+    () => new Response(null, { status, headers: to === null ? {} : { location: to } })
+
+  it('follows a redirect to an allowed host, asking fetch NOT to follow it itself', async () => {
+    const { f, calls } = hops({ [start]: redirect(cdn), [cdn]: () => new Response(`${digest}  pkg.tar.gz\n`) })
+    await expect(fetchChecksum(start, 'pkg.tar.gz', f)).resolves.toBe(digest)
+    expect(calls.map((c) => c.url)).toEqual([start, cdn])
+    // An automatic redirect would land wherever the server pointed it, past
+    // the host check that runs before every hop.
+    for (const c of calls) {
+      expect(c.init?.redirect).toBe('manual')
+      expect((c.init?.headers as Record<string, string>)['User-Agent']).toBe('ResumeStudio')
+      expect((c.init?.headers as Record<string, string>).Accept).toBe('text/plain')
+    }
+  })
+
+  it('resolves a relative location against the hop it came from', async () => {
+    const { f, calls } = hops({
+      [start]: redirect('/repos/x/y/releases/assets/2'),
+      'https://api.github.com/repos/x/y/releases/assets/2': () => new Response(`${digest}  pkg.tar.gz\n`),
+    })
+    await expect(fetchChecksum(start, 'pkg.tar.gz', f)).resolves.toBe(digest)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('re-checks the host on every hop: a redirect off GitHub is refused before it is fetched', async () => {
+    const { f, calls } = hops({ [start]: redirect('https://evil.example.com/x') })
+    await expect(fetchChecksum(start, 'pkg.tar.gz', f)).rejects.toThrow(/host not allowed/)
+    expect(calls.map((c) => c.url)).toEqual([start])
+  })
+
+  it('treats every 3xx as a redirect, and nothing outside 300-399', async () => {
+    for (const status of [300, 301, 307, 308, 399]) {
+      const { f, calls } = hops({ [start]: redirect(cdn, status), [cdn]: () => new Response(`${digest}  pkg.tar.gz\n`) })
+      await expect(fetchChecksum(start, 'pkg.tar.gz', f)).resolves.toBe(digest)
+      expect(calls).toHaveLength(2)
+    }
+    // A 400 with a location header is an error response, not a redirect.
+    const { f, calls } = hops({ [start]: () => new Response('', { status: 400, headers: { location: cdn } }) })
+    await expect(fetchChecksum(start, 'pkg.tar.gz', f)).rejects.toThrow('Checksum download failed (400)')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('refuses a redirect without a location', async () => {
+    const { f } = hops({ [start]: redirect(null) })
+    await expect(fetchChecksum(start, 'pkg.tar.gz', f)).rejects.toThrow('Redirect without a location')
+  })
+
+  it('gives up after six hops', async () => {
+    const urls = Array.from({ length: 7 }, (_, i) => `https://github.com/hop/${i}`)
+    const routes: Record<string, () => Response> = {}
+    urls.forEach((u, i) => { routes[u] = i < 6 ? redirect(urls[i + 1]) : () => new Response(`${digest}  pkg.tar.gz\n`) })
+    const { f, calls } = hops(routes)
+    await expect(fetchChecksum(urls[0], 'pkg.tar.gz', f)).rejects.toThrow('Too many redirects')
+    expect(calls).toHaveLength(6)
+    // Five redirects then a body is within the limit.
+    const { f: f5 } = hops({ ...routes, [urls[5]]: () => new Response(`${digest}  pkg.tar.gz\n`) })
+    await expect(fetchChecksum(urls[0], 'pkg.tar.gz', f5)).resolves.toBe(digest)
+  })
+})
+
+describe('checksum and signature responses', () => {
+  const sumUrl = 'https://github.com/x/y/pkg.tar.gz.sha256'
+  const sigUrl = `${sumUrl}.sig`
+  const digest = 'd'.repeat(64)
+  const sidecar = `${digest}  pkg.tar.gz\n`
+  beforeEach(trustTestKey)
+  afterEach(() => vi.unstubAllEnvs())
+
+  /** Like routedFetch, with a status per URL. */
+  function statusFetch(routes: Record<string, [number, string]>): typeof fetch {
+    return (async (url: string) => {
+      const r = routes[String(url)]
+      return r ? new Response(r[1], { status: r[0] }) : new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+  }
+
+  it('an error status is a failed download, even with a digest-shaped body', async () => {
+    await expect(fetchChecksum(sumUrl, 'pkg.tar.gz', statusFetch({ [sumUrl]: [500, sidecar] })))
+      .rejects.toThrow('Checksum download failed (500)')
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', statusFetch({ [sumUrl]: [503, sidecar], [sigUrl]: [200, signSidecar(sidecar)] })))
+      .rejects.toThrow('Checksum download failed (503)')
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', statusFetch({ [sumUrl]: [200, sidecar], [sigUrl]: [403, signSidecar(sidecar)] })))
+      .rejects.toThrow('Signature download failed (403)')
+  })
+
+  it('a validly signed sidecar with no line for this asset is refused, not returned empty', async () => {
+    const other = `${digest}  other.tar.gz\n`
+    const f = routedFetch({ [sumUrl]: other, [sigUrl]: signSidecar(other) })
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).rejects.toThrow('Checksum file has no entry for pkg.tar.gz')
+  })
+
+  it('reads no further than 64 kB into a sidecar', async () => {
+    const padded = `${'#'.repeat(64_000)}\n${digest}  pkg.tar.gz\n`
+    await expect(fetchChecksum(sumUrl, 'pkg.tar.gz', routedFetch({ [sumUrl]: padded }))).rejects.toThrow(/no entry/)
+    const f = routedFetch({ [sumUrl]: padded, [sigUrl]: signSidecar(padded) })
+    // The signature covers the whole file, so a truncated read does not verify.
+    await expect(fetchSignedChecksum(sumUrl, sigUrl, 'pkg.tar.gz', f)).rejects.toThrow(ChecksumError)
+  })
+})
+
+describe('downloadAsset', () => {
+  const url = 'https://github.com/x/y/releases/download/v9.9.9/pkg.tar.gz'
+
+  /** A body streamed in the given chunks, with an optional Content-Length. */
+  function streamed(chunks: string[], length?: number, status = 200): typeof fetch {
+    return (async () => new Response(
+      new ReadableStream({
+        start(c) { for (const ch of chunks) c.enqueue(new TextEncoder().encode(ch)); c.close() },
+      }),
+      { status, headers: length === undefined ? {} : { 'content-length': String(length) } },
+    )) as unknown as typeof fetch
+  }
+
+  it('writes every chunk and reports progress against Content-Length', async () => {
+    const dest = path.join(tmpRoot(), 'nested', 'pkg.tar.gz')
+    const seen: number[] = []
+    const n = await downloadAsset(url, dest, (f) => seen.push(f), streamed(['ab', 'cd'], 4))
+    expect(n).toBe(4)
+    expect(fs.readFileSync(dest, 'utf8')).toBe('abcd')
+    expect(seen).toEqual([0.5, 1])
+  })
+
+  it('reports no progress without a Content-Length, and still writes the file', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    const seen: number[] = []
+    expect(await downloadAsset(url, dest, (f) => seen.push(f), streamed(['abc']))).toBe(3)
+    expect(seen).toEqual([])
+    expect(fs.readFileSync(dest, 'utf8')).toBe('abc')
+  })
+
+  it('never reports progress past 1 when the server under-states the length', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    const seen: number[] = []
+    await expect(downloadAsset(url, dest, (f) => seen.push(f), streamed(['ab', 'cd'], 2))).rejects.toThrow('Incomplete download (4/2 bytes)')
+    expect(seen).toEqual([1, 1])
+  })
+
+  it('refuses a download that ends short of its Content-Length', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    await expect(downloadAsset(url, dest, undefined, streamed(['ab'], 10))).rejects.toThrow('Incomplete download (2/10 bytes)')
+  })
+
+  it('refuses an error status', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    await expect(downloadAsset(url, dest, undefined, streamed(['x'], 1, 500))).rejects.toThrow('Download failed (500)')
+    expect(fs.existsSync(dest)).toBe(false)
+  })
+
+  it('refuses a response with no body', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    const f = (async () => new Response(null, { status: 200 })) as unknown as typeof fetch
+    await expect(downloadAsset(url, dest, undefined, f)).rejects.toThrow('Download failed (200)')
+  })
+
+  it('turns a disk error into a failed install rather than an uncaught exception', async () => {
+    // The destination is a directory, so opening it for writing fails.
+    const dest = tmpRoot()
+    await expect(downloadAsset(url, dest, undefined, streamed(['abc'], 3))).rejects.toThrow(/^Could not save the download \(/)
+  })
+})
+
+describe('downloadVerified', () => {
+  const assetUrl = 'https://github.com/x/y/releases/download/v9.9.9/pkg.tar.gz'
+  const payload = 'the-real-bytes'
+  const realDigest = createHash('sha256').update(payload).digest('hex')
+  const sidecar = `${realDigest}  pkg.tar.gz\n`
+  const base: UpdateInfo = {
+    currentVersion: '1.0.0', latestVersion: '9.9.9', updateAvailable: true, notes: '', htmlUrl: 'https://github.com/x/y/releases',
+    assetName: 'pkg.tar.gz', assetUrl, checksumUrl: `${assetUrl}.sha256`, signatureUrl: `${assetUrl}.sha256.sig`, fallback: null,
+  }
+  beforeEach(trustTestKey)
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('accepts bytes that match a signed checksum', async () => {
+    const dest = path.join(tmpRoot(), 'pkg.tar.gz')
+    const f = routedFetch({ [assetUrl]: payload, [base.checksumUrl!]: sidecar, [base.signatureUrl!]: signSidecar(sidecar) })
+    await expect(downloadVerified(base, dest, undefined, f)).resolves.toBeUndefined()
+    expect(fs.readFileSync(dest, 'utf8')).toBe(payload)
+  })
+
+  it('says so when there is no asset for this platform, and fetches nothing', async () => {
+    const f = vi.fn()
+    await expect(downloadVerified({ ...base, assetUrl: null }, path.join(tmpRoot(), 'x'), undefined, f as unknown as typeof fetch))
+      .rejects.toThrow('No download for this platform (pkg.tar.gz).')
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  it('names what is missing when the release cannot be verified', async () => {
+    const dest = path.join(tmpRoot(), 'x')
+    await expect(downloadVerified({ ...base, signatureUrl: null }, dest, undefined, routedFetch({})))
+      .rejects.toThrow('This release publishes no signature for pkg.tar.gz, so the download cannot be verified.')
+    await expect(downloadVerified({ ...base, checksumUrl: null }, dest, undefined, routedFetch({})))
+      .rejects.toThrow('This release publishes no checksum for pkg.tar.gz, so the download cannot be verified.')
   })
 })

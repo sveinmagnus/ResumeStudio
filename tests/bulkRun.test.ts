@@ -56,6 +56,59 @@ describe('the stored pass', () => {
       expect(loadBulkRun('r1', 'courses')).toBeNull()
     }
   })
+
+  it('refuses each malformed shape on its own, the rest of the record being valid', () => {
+    // One valid entry everywhere, so each case fails for its stated reason only:
+    // an empty pending list returns null on its own and masks the others.
+    const ok = { id: 'c1', locale: 'no', before: '' }
+    for (const o of [
+      null,
+      { v: 2, pending: [ok], locales: ['no'] },
+      { pending: [ok], locales: ['no'] },
+      { v: 1, pending: 'c1', locales: ['no'] },
+      { v: 1, pending: [ok], locales: 'no' },
+      { v: 1, pending: [ok] },
+      { v: 1, pending: [null, { id: 'c1', locale: 'no' }, { id: 'c1', before: '' }, { locale: 'no', before: '' }], locales: ['no'] },
+    ]) {
+      localStorage.setItem('rs.bulkRun.r1.courses', JSON.stringify(o))
+      expect(loadBulkRun('r1', 'courses'), JSON.stringify(o)).toBeNull()
+    }
+  })
+
+  it('keeps the valid entries and values of a partly damaged record', () => {
+    localStorage.setItem('rs.bulkRun.r1.courses', JSON.stringify({
+      v: 1, overwrite: 'yes', startedAt: 42, locales: ['no', 7, 'en'],
+      pending: [{ id: 'c1', locale: 'no', before: 'x', failures: 1 }, { id: 2, locale: 'no', before: '' }],
+    }))
+    expect(loadBulkRun('r1', 'courses')).toEqual({
+      v: 1, overwrite: false, locales: ['no', 'en'], startedAt: '',
+      pending: [{ id: 'c1', locale: 'no', before: 'x', failures: 1 }],
+    })
+    localStorage.setItem('rs.bulkRun.r1.courses', JSON.stringify({ v: 1, overwrite: true, startedAt: 'then', locales: [], pending: [{ id: 'c1', locale: 'no', before: '' }] }))
+    expect(loadBulkRun('r1', 'courses')).toMatchObject({ overwrite: true, startedAt: 'then' })
+  })
+
+  it('saving null clears a stored pass', () => {
+    const s = filled()
+    saveBulkRun('r1', 'courses', startBulkRun(s, 'courses', [t('c1')], ['no'], false))
+    expect(loadBulkRun('r1', 'courses')).not.toBeNull()
+    saveBulkRun('r1', 'courses', null)
+    expect(localStorage.getItem('rs.bulkRun.r1.courses')).toBeNull()
+  })
+
+  it('does not throw when storage refuses the write', () => {
+    const s = filled()
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+    expect(() => saveBulkRun('r1', 'courses', startBulkRun(s, 'courses', [t('c1')], ['no'], false))).not.toThrow()
+    spy.mockRestore()
+  })
+
+  it('a snapshot of a field that is gone, or of a section with no summaries, is empty', () => {
+    const s = filled()
+    expect(startBulkRun(s, 'courses', [t('ghost')], ['no'], false).pending).toEqual([{ id: 'ghost', locale: 'no', before: '' }])
+    expect(startBulkRun(s, 'references', [t('c1')], ['no'], false).pending).toEqual([{ id: 'c1', locale: 'no', before: '' }])
+    expect(startBulkRun({ ...s, courses: [null, 'x', ...s.courses] as never }, 'courses', [t('c2')], ['no'], false).pending[0].before).toBe('Old B')
+  })
 })
 
 describe('continuing a REPLACE pass', () => {

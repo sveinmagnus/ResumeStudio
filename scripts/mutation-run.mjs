@@ -14,7 +14,7 @@
  * dry run drops from minutes to about a second, and the mutants that survive are
  * the ones those tests should have killed.
  *
- * SCOPE: `src/lib/**` and `server/**`. Both are logic whose failure is silent —
+ * SCOPE: `src/lib/**`, `server/**` and `shared/**` (what both of them import). Both are logic whose failure is silent —
  * in src/lib a wrong branch is a data defect, in server/ it is a wrong answer to
  * "may this person read this row" (access.ts, db.ts), a credential that verifies
  * when it should not (passwords.ts, csrf.ts, auth.ts), or two machines deleting
@@ -145,17 +145,25 @@ const names = argv.filter((a, i) => !a.startsWith('--')
  */
 function sourceModules() {
   const out = []
-  const walk = (dir, prefix) => {
+  const walk = (dir, prefix, skip = []) => {
     const entries = readdirSync(path.join(ROOT, dir), { withFileTypes: true })
       .sort((a, b) => a.name.localeCompare(b.name))
     for (const e of entries) {
-      if (e.isDirectory()) { walk(`${dir}/${e.name}`, `${prefix}/${e.name}`); continue }
+      if (e.isDirectory()) {
+        if (!skip.includes(e.name)) walk(`${dir}/${e.name}`, `${prefix}/${e.name}`)
+        continue
+      }
       if (!e.name.endsWith('.ts') || e.name.endsWith('.d.ts') || e.name.endsWith('.test.ts')) continue
       out.push({ key: `${prefix}/${e.name.replace(/\.ts$/, '')}`, file: `${dir}/${e.name}` })
     }
   }
   walk('src/lib', 'lib')
   walk('server', 'server')
+  // Code both trees run, moved out of src/lib and server/ on 2026-12-14 — and out
+  // of this audit with it, since only those two were walked: the agent-patch
+  // applier and the prototype-safe lookup went unmeasured from that day. Its
+  // types/ holds declarations only, which have nothing to mutate.
+  walk('shared', 'shared', ['types'])
   return out.sort((a, b) => a.key.localeCompare(b.key))
 }
 
@@ -174,16 +182,23 @@ const baseOf = (key) => key.slice(key.lastIndexOf('/') + 1)
  * The link between them is the mount path, and app.ts is where it is declared.
  * Parsed rather than listed here, so a route mounted tomorrow is picked up
  * without anyone remembering this file: `import xRouter from './routes/x.js'`
- * gives the module, `app.use('/api/…', …, xRouter)` gives its prefix, and a
- * test that boots the app and mentions that prefix is a test of that route.
+ * or `import { createXRouter } from './routes/x.js'` gives the module,
+ * `app.use('/api/…', …, xRouter)` or `…, createXRouter(db))` gives its prefix,
+ * and a test that boots the app and mentions that prefix is a test of that route.
+ *
+ * Both import shapes, because the routers that take the database became named
+ * factories (2026-12-14) and a default-import-only pattern stopped seeing them:
+ * routes/agents and routes/resume were reported as having no test at all, and
+ * four others lost every suite that reaches them by URL.
  */
 let mounts = null
 function routeMounts() {
   if (mounts) return mounts
   const text = readFileSync(path.join(ROOT, 'server', 'app.ts'), 'utf8')
   const byIdent = new Map()
-  for (const m of text.matchAll(/import\s+(\w+)\s+from\s+'\.\/routes\/([\w-]+)\.js'/g)) {
-    byIdent.set(m[1], `server/routes/${m[2]}`)
+  for (const m of text.matchAll(/import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+'\.\/routes\/([\w-]+)\.js'/g)) {
+    const idents = m[1] ? [m[1]] : m[2].split(',').map((s) => s.trim().split(/\s+as\s+/).pop()).filter(Boolean)
+    for (const ident of idents) byIdent.set(ident, `server/routes/${m[3]}`)
   }
   mounts = new Map()
   for (const m of text.matchAll(/app\.use\(\s*'(\/api\/[\w-]*)'([^\n]*)/g)) {
@@ -210,8 +225,25 @@ function routeMounts() {
  */
 const NEVER_MEASURE_WITH = new Set(['tests/server/loginTimingRevealsALockedAccount.test.ts'])
 
-/** Every tests/**\/*.test.ts(x), with its text — walked once per process. */
+/**
+ * Every tests/**\/*.test.ts(x), with its text — cached, and re-read before each
+ * module by `rereadTree`.
+ *
+ * Once per PROCESS was wrong for a sweep, which runs for most of a day while
+ * work continues in the tree. Stryker mutates each module as it stands when its
+ * turn comes, but the test list came from the start of the sweep: the 2026-12
+ * sweep measured server/desktop/installer and server/mcp/ops at their latest
+ * versions against test sets that predated updateInstallSafety.test.ts and
+ * mcpPlainFields.test.ts, the suites written for exactly those changes, and
+ * reported their survivors as untested. A module added mid-sweep with only a
+ * new test to reach it (server/mcp/scalars) was never queued at all.
+ */
 let testFiles = null
+/** Forget the cached test files and route mounts, so the next lookup sees the tree as it is now. */
+function rereadTree() {
+  testFiles = null
+  mounts = null
+}
 function allTestFiles() {
   if (testFiles) return testFiles
   const out = []
@@ -663,7 +695,16 @@ function summarise(report) {
       console.log('Numbers below for a module it has not reached are from the previous run.')
     }
   }
-  const measured = Object.entries(report.files).filter(([, v]) => !v.error)
+  // Only modules that exist NOW. A result outlives its file: the 2026-12-14
+  // regroup moved most modules into area folders, so `server/backupRuntime`
+  // and `server/sync/backupRuntime` both had scores, the old one counted in the
+  // total and topping the weakest list for a file that is not there.
+  const live = new Set(moduleKeys())
+  const gone = Object.keys(report.files).filter((k) => !live.has(k))
+  const measured = Object.entries(report.files).filter(([k, v]) => !v.error && live.has(k))
+  if (gone.length) {
+    console.log(`(${gone.length} result(s) for modules that no longer exist are left out: ${gone.slice(0, 6).join(' ')}${gone.length > 6 ? ' …' : ''})`)
+  }
   if (measured.length) {
     const sum = (k) => measured.reduce((n, [, v]) => n + (v[k] || 0), 0)
     const total = sum('killed') + sum('survived') + sum('noCoverage') + sum('timeout')
@@ -678,7 +719,7 @@ function summarise(report) {
       console.log(`  ${String(v.score).padStart(6)}%  ${name.padEnd(24)} ${v.survived} survived, ${v.noCoverage} uncovered`)
     }
   }
-  const failed = Object.entries(report.files).filter(([, v]) => v.error)
+  const failed = Object.entries(report.files).filter(([k, v]) => v.error && live.has(k))
   if (failed.length) {
     console.log(`\n${failed.length} file(s) could not be measured:`)
     for (const [name, v] of failed) console.log(`  ${name}: ${v.error}`)
@@ -806,6 +847,7 @@ function main() {
   console.log(`Measuring ${todo.length} file(s); results are saved after each one.\n`)
 
   for (const [i, key] of todo.entries()) {
+    rereadTree()
     const tests = testsFor(key)
     if (!tests.length) {
       // Named explicitly on the command line but nothing tests it.
@@ -854,6 +896,7 @@ function main() {
   // open, so --report went on announcing "UNFINISHED: 153 done, 0 to go" and
   // warning that the numbers were from a previous run — about a sweep that had
   // just replaced every one of them.
+  rereadTree()
   if (sweep && candidates().every((k) => sweep.done.includes(k))) {
     delete report.sweep
     saveReport(report)

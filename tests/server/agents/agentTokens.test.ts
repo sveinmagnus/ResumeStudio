@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { createResumeDb, type ResumeDb } from '../../../server/persistence/db'
 import { grantOf, AGENT_TOKEN_PREFIX, createAgentTokenStore } from '../../../server/agents/agentTokens'
 import { openDatabase } from '../../../server/persistence/sqlite'
-import { MAX_CLIENTS } from '../../../server/agents/oauthStore'
+import { MAX_CLIENTS, createOAuthStore } from '../../../server/agents/oauthStore'
 
 let db: ResumeDb
 
@@ -55,6 +55,65 @@ describe('agent tokens', () => {
     expect(store.resolve(token)!.tier).toBe('read')
     raw.prepare('UPDATE agent_tokens SET resume_ids = ? WHERE id = ?').run('{not json', row.id)
     expect(store.resolve(token)!.resume_ids).toEqual([])
+  })
+
+  it('an "own" token and an unscoped-locale token read back as minted', () => {
+    // 'own' is stored bare, not as JSON: stringified it would come back as
+    // '"own"', which parses to a string rather than a list and narrows to [] —
+    // a token for "my resumes" that then sees none of them.
+    const { raw } = db.agentTokens.mint({ userId: null, name: 'x', tier: 'read', resumeIds: 'own' })
+    const t = db.agentTokens.resolve(raw)!
+    expect(t.resume_ids).toBe('own')
+    // No locale scope is null (every supported locale), never [] (none).
+    expect(t.locales).toBeNull()
+    expect(db.agentTokens.get(t.id)!.locales).toBeNull()
+  })
+
+  it('drops non-string entries from stored id and locale lists', () => {
+    const raw = openDatabase(':memory:')
+    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY)')
+    const store = createAgentTokenStore(raw)
+    const { raw: token, token: row } = store.mint({ userId: null, name: 'x', tier: 'read', resumeIds: ['r1'], locales: ['no'] })
+    raw.prepare('UPDATE agent_tokens SET resume_ids = ?, locales = ? WHERE id = ?').run('["r1", 7, null]', '["no", {"x": 1}]', row.id)
+    const t = store.resolve(token)!
+    expect(t.resume_ids).toEqual(['r1'])
+    expect(t.locales).toEqual(['no'])
+    raw.prepare('UPDATE agent_tokens SET locales = ? WHERE id = ?').run('{not json', row.id)
+    // Unreadable is the narrowest scope — no locale — never "all of them".
+    expect(store.resolve(token)!.locales).toEqual([])
+    raw.prepare('UPDATE agent_tokens SET locales = ? WHERE id = ?').run('"no"', row.id)
+    expect(store.resolve(token)!.locales).toEqual([])
+  })
+
+  it('is dead at the exact moment it expires', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { raw, token } = db.agentTokens.mint({ userId: null, name: 'x', tier: 'read', resumeIds: 'own', ttlDays: 1 })
+    vi.setSystemTime(Date.parse(token.expires_at) - 1)
+    expect(db.agentTokens.resolve(raw)).not.toBeNull()
+    vi.setSystemTime(Date.parse(token.expires_at))
+    expect(db.agentTokens.resolve(raw)).toBeNull()
+  })
+
+  it('records use, but writes last_used_at at most once a minute', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { raw, token } = db.agentTokens.mint({ userId: null, name: 'x', tier: 'read', resumeIds: 'own' })
+    expect(token.last_used_at).toBeNull()
+    expect(db.agentTokens.resolve(raw)!.last_used_at).toBe('2026-01-01T00:00:00.000Z')
+    expect(db.agentTokens.get(token.id)!.last_used_at).toBe('2026-01-01T00:00:00.000Z')
+    // Within the minute: every MCP call resolves the token, and a write per
+    // call would turn reads into writes.
+    vi.setSystemTime(new Date('2026-01-01T00:01:00Z'))
+    expect(db.agentTokens.resolve(raw)!.last_used_at).toBe('2026-01-01T00:00:00.000Z')
+    expect(db.agentTokens.get(token.id)!.last_used_at).toBe('2026-01-01T00:00:00.000Z')
+    vi.setSystemTime(new Date('2026-01-01T00:01:00.001Z'))
+    expect(db.agentTokens.resolve(raw)!.last_used_at).toBe('2026-01-01T00:01:00.001Z')
+    expect(db.agentTokens.get(token.id)!.last_used_at).toBe('2026-01-01T00:01:00.001Z')
+  })
+
+  it('get answers null for an unknown id', () => {
+    expect(db.agentTokens.get('nope')).toBeNull()
   })
 
   it('deleting the person deletes their tokens (cascade)', () => {
@@ -131,5 +190,53 @@ describe('OAuth client registration', () => {
     const late = db.oauth.mintCode({ client_id: c.id, redirect_uri: 'https://ok.example/cb', code_challenge: 'x', grant })
     vi.setSystemTime(new Date('2026-01-01T00:11:00Z'))
     expect(db.oauth.redeemCode(late)).toBeNull()
+  })
+
+  it('a code lives ten minutes, to the millisecond', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const c = db.oauth.registerClient('C', ['https://ok.example/cb'])!
+    const grant = { userId: null, tier: 'read' as const, resumeIds: 'own' as const, locales: null, ttlDays: 30, name: 'C' }
+    const mint = () => db.oauth.mintCode({ client_id: c.id, redirect_uri: 'https://ok.example/cb', code_challenge: 'x', grant })
+    const inTime = mint()
+    const atExpiry = mint()
+    vi.setSystemTime(new Date('2026-01-01T00:09:59.999Z'))
+    expect(db.oauth.redeemCode(inTime)).toEqual({ client_id: c.id, redirect_uri: 'https://ok.example/cb', code_challenge: 'x', grant })
+    vi.setSystemTime(new Date('2026-01-01T00:10:00Z'))
+    expect(db.oauth.redeemCode(atExpiry)).toBeNull()
+  })
+
+  it('refuses an unknown, empty or non-string code without throwing', () => {
+    expect(db.oauth.redeemCode('no-such-code')).toBeNull()
+    expect(db.oauth.redeemCode('')).toBeNull()
+    expect(db.oauth.redeemCode(undefined as unknown as string)).toBeNull()
+    expect(db.oauth.redeemCode(42 as unknown as string)).toBeNull()
+  })
+
+  it('reads a client back with its redirect list, and null for an unknown id', () => {
+    const c = db.oauth.registerClient('C', ['https://a.example/cb', 'http://localhost:7777/cb'])!
+    expect(db.oauth.getClient(c.id)).toEqual({
+      id: c.id, name: 'C', redirect_uris: ['https://a.example/cb', 'http://localhost:7777/cb'], created_at: c.created_at,
+    })
+    expect(db.oauth.getClient('nope')).toBeNull()
+  })
+
+  it('a stored redirect list that does not parse allows no redirect at all', () => {
+    const raw = openDatabase(':memory:')
+    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY)')
+    createAgentTokenStore(raw)
+    const store = createOAuthStore(raw)
+    const c = store.registerClient('C', ['https://ok.example/cb'])!
+    raw.prepare('UPDATE oauth_clients SET redirect_uris = ? WHERE id = ?').run('{broken', c.id)
+    expect(store.getClient(c.id)!.redirect_uris).toEqual([])
+  })
+
+  it('below the cap, registering never prunes an idle older client', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const idle = db.oauth.registerClient('Idle', ['https://ok.example/cb'])!
+    vi.setSystemTime(new Date('2026-01-05T00:00:00Z'))
+    expect(db.oauth.registerClient('New', ['https://ok.example/cb'])).not.toBeNull()
+    expect(db.oauth.getClient(idle.id)).not.toBeNull()
   })
 })
