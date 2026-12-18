@@ -61,6 +61,8 @@
  *   node scripts/mutation-run.mjs --force server/persistence/db --budget 20
  *                                                 # a true figure for a module
  *                                                 #   the default budget caps
+ *   node scripts/mutation-run.mjs --force lib/export/exporter --timeout 240
+ *                                                 # a module the hour cap stops
  *   node scripts/mutation-run.mjs --report        # print what's been measured
  *   node scripts/mutation-run.mjs --survivors x   # print x's UNKILLED mutants
  *   node scripts/mutation-run.mjs --survivors --skip StringLiteral
@@ -82,9 +84,20 @@ const detailPath = (key) => path.join(ROOT, 'reports', 'mutation', 'files', `${r
  * as an error and loses its mutant detail, so the ceiling has to sit clear of
  * the worst real file rather than near it.
  */
-const PER_FILE_TIMEOUT_MS = 60 * 60 * 1000
-
 const argv = process.argv.slice(2)
+/**
+ * `--timeout 240` — minutes before one module is given up on (default 60).
+ *
+ * The hour is right for a whole-tree run, where one hung module must not hold
+ * up the rest. It is wrong for the three largest export modules (exporter,
+ * pdfExporter, itemParts): each is reached by the heaviest suites in the repo
+ * (the parity and preview suites), Stryker re-runs those per surviving mutant,
+ * and all three hit the cap in the 2026-12 run and recorded nothing. Like
+ * --budget, this makes the figure obtainable for one module at a time.
+ */
+const timeoutIdx = argv.indexOf('--timeout')
+const PER_FILE_TIMEOUT_MS = (timeoutIdx >= 0 && Number(argv[timeoutIdx + 1]) > 0 ? Number(argv[timeoutIdx + 1]) : 60) * 60 * 1000
+
 const force = argv.includes('--force')
 const reportOnly = argv.includes('--report')
 const survivorsOnly = argv.includes('--survivors')
@@ -135,7 +148,8 @@ const names = argv.filter((a, i) => !a.startsWith('--')
   && !(limitIdx >= 0 && i === limitIdx + 1)
   && !(skipIdx >= 0 && i === skipIdx + 1)
   && !(fromIdx >= 0 && i === fromIdx + 1)
-  && !(budgetIdx >= 0 && i === budgetIdx + 1))
+  && !(budgetIdx >= 0 && i === budgetIdx + 1)
+  && !(timeoutIdx >= 0 && i === timeoutIdx + 1))
 
 /**
  * Every mutable module, read off disk each run — never a checked-in list.
