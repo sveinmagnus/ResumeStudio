@@ -106,7 +106,7 @@ jobs:
           cat release-notes.md
 
       - name: Create the release (no assets yet)
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           draft: false
           prerelease: false
@@ -233,7 +233,7 @@ jobs:
           tar -czf "${{ matrix.asset }}" -C staging ResumeStudio
 
       - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           # The human-download bundle, plus the auto-updater .tar.gz and its
           # .sha256 sidecar (build-desktop.mjs emits both into release-dist/).
@@ -297,7 +297,7 @@ jobs:
         run: node scripts/sign-release.mjs release-dist/resume-studio-webhost.zip.sha256
 
       - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           files: |
             release-dist/resume-studio-webhost.zip
