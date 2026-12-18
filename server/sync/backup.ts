@@ -131,7 +131,9 @@ export function parseStoreRegistry(json: unknown): RegistryEntry[] {
  */
 export function backupSignature(entries: ResumeBackupEntry[]): string {
   return entries
-    .map((e) => `${e.id}:${e.saved_at}`)
+    // The sort record has its own clock, so a sort-only change still counts as
+    // a change: otherwise it would never be written out or merged in.
+    .map((e) => `${e.id}:${e.saved_at}:${e.section_sort?.at ?? ''}`)
     .sort()
     .join('|')
 }

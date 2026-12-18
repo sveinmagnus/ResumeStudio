@@ -100,7 +100,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
     // ETag mirrors meta.version — the optimistic-concurrency token the client
     // echoes back as base_version on the next save.
     res.setHeader('ETag', `"${full.meta.version}"`)
-    res.json({ data: full.data, meta: full.meta })
+    res.json({ data: full.data, meta: full.meta, section_sort: full.section_sort ?? null })
   })
 
   /**
@@ -189,6 +189,32 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       return
     }
     res.json({ ok: true })
+  })
+
+  /**
+   * PUT /api/resumes/:id/sort — { section, mode }: one section's editor sort
+   * mode ('custom' clears it). Answers with the whole stored record so the tab
+   * adopts what other tabs and machines chose too.
+   *
+   * Its own route because it is not content: it bumps neither `version` nor
+   * `saved_at`, so changing a sort can never make the next save 409.
+   */
+  router.put('/:id/sort', (req: Request<IdParams>, res: Response): void => {
+    const body = objectBody(req, res)
+    if (!body) return
+    const { section, mode } = body
+    const token = /^[a-z][a-z_]{0,39}$/
+    if (typeof section !== 'string' || !token.test(section)
+      || typeof mode !== 'string' || !token.test(mode)) {
+      res.status(400).json({ error: 'section and mode must be section and sort-mode keys' })
+      return
+    }
+    const record = db().setSectionSort(viewerOf(res), req.params.id, section, mode)
+    if (!record) {
+      res.status(404).json({ error: 'Resume not found' })
+      return
+    }
+    res.json({ section_sort: record })
   })
 
   /**

@@ -16,7 +16,7 @@ import {
 import { createAgentTokenStore, type AgentTokenStore } from '../agents/agentTokens.js'
 import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
-import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary } from '../../shared/contracts.js'
+import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
@@ -91,6 +91,41 @@ function stripSnapshotImages(data: unknown): unknown {
 export interface ResumeFull {
   meta: ResumeMeta
   data: Record<string, unknown>
+  /** The editor's sort modes; null when none has ever been saved for this resume. */
+  section_sort?: SectionSortRecord | null
+}
+
+/** Most sections a stored sort record may name — there are ~20; this only bounds junk. */
+const MAX_SORT_SECTIONS = 64
+/** A section key or a mode name: lower-case words joined by `_`, never `__proto__`. */
+const SORT_TOKEN = /^[a-z][a-z_]{0,39}$/
+
+/**
+ * The usable part of a sort-mode map that came from outside (a request body, a
+ * sync file, the column itself). Drops anything that is not a plain
+ * token → token pair rather than rejecting the whole record: the client
+ * ignores a mode it does not know, so an extra entry is harmless and a lost
+ * record is not.
+ */
+export function cleanSortModes(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out
+  for (const [section, mode] of Object.entries(value as Record<string, unknown>)) {
+    if (Object.keys(out).length >= MAX_SORT_SECTIONS) break
+    // Not a name Object.prototype already has: the client reads this map by key.
+    if (SORT_TOKEN.test(section) && !(section in Object.prototype) && typeof mode === 'string' && SORT_TOKEN.test(mode) && mode !== 'custom') {
+      out[section] = mode
+    }
+  }
+  return out
+}
+
+/** A sort record off a sync file, or null when it carries none usable. */
+function cleanSortRecord(value: unknown): SectionSortRecord | null {
+  if (!value || typeof value !== 'object') return null
+  const { modes, at } = value as { modes?: unknown; at?: unknown }
+  if (typeof at !== 'string' || !at) return null
+  return { modes: cleanSortModes(modes), at }
 }
 
 /**
@@ -123,6 +158,12 @@ export interface ResumeBackupEntry {
    * trusted to assign anything on its own.
    */
   author?: { username: string; display_name: string; email: string } | null
+  /**
+   * The editor's sort modes. Merged on its OWN timestamp, not `saved_at`: a
+   * sort change touches no content, so a content-gated merge would never carry
+   * it to another machine. Absent in files written before it existed.
+   */
+  section_sort?: SectionSortRecord | null
   /**
    * The owning account on the instance that wrote the file. Optional: files
    * written before accounts existed carry none, and one from another firm's
@@ -231,6 +272,13 @@ export interface ResumeDb extends RegistryStore {
   ): SaveResult
   deleteResume(viewer: Viewer, id: string): boolean
   renameResume(viewer: Viewer, id: string, name: string): boolean
+  /**
+   * Set ONE section's editor sort mode ('custom' clears it), merged into what is
+   * stored so concurrent tabs cannot erase each other's choices. Bumps neither
+   * `version` nor `saved_at`. Writers only: a colleague reading a shared CV
+   * sorts it for themselves, in their browser. Null when not found/writable.
+   */
+  setSectionSort(viewer: Viewer, id: string, section: string, mode: string): SectionSortRecord | null
   /** Change who else may read a resume. Only whoever may write it may reshare it. */
   setVisibility(viewer: Viewer, id: string, visibility: Visibility): boolean
   /** Hand a resume to another account. Owner only; null returns it to unowned. */
@@ -371,6 +419,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
   if (!columns.some((c) => c.name === 'agents')) {
     db.exec("ALTER TABLE resumes ADD COLUMN agents TEXT NOT NULL DEFAULT 'allowed'")
   }
+  // Additive migration: the editor's sort modes. NULL = never saved, which the
+  // client reads as "adopt what this browser remembers"; '{}' = all Custom.
+  if (!columns.some((c) => c.name === 'section_sort')) {
+    db.exec('ALTER TABLE resumes ADD COLUMN section_sort TEXT')
+    db.exec('ALTER TABLE resumes ADD COLUMN section_sort_at TEXT')
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_resumes_owner ON resumes(owner_id)')
 
   // Accounts share this connection: `owner_id` points into `users`, and the two
@@ -425,9 +479,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
   const selectResumeAccess = db.prepare('SELECT id, owner_id, visibility, agents FROM resumes WHERE id = ?')
   const updateAgentAccess = db.prepare('UPDATE resumes SET agents = ? WHERE id = ?')
   const selectResumeFull = db.prepare(`
-    SELECT ${META_COLS}, data
+    SELECT ${META_COLS}, data, section_sort, section_sort_at
     FROM resumes WHERE id = ?
   `)
+  const updateSectionSort = db.prepare(
+    'UPDATE resumes SET section_sort = ?, section_sort_at = ? WHERE id = ?',
+  )
   const insertResume = db.prepare(`
     INSERT INTO resumes (id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id, visibility)
     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'private')
@@ -450,7 +507,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     DELETE FROM resumes WHERE id = ?
   `)
   const DUMP_COLS =
-    'id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id'
+    'id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id, section_sort, section_sort_at'
   const selectAllFull = db.prepare(`
     SELECT ${DUMP_COLS}
     FROM resumes ORDER BY created_at ASC
@@ -521,8 +578,19 @@ export function createResumeDb(dbPath: string): ResumeDb {
     /** json_extract answers whatever the JSON holds — narrowed in metaOf. */
     email: unknown
   }
-  interface FullRow extends MetaRow { data: string }
-  interface DumpRow extends Omit<MetaRow, 'saved_by' | 'visibility' | 'agents'> { data: string }
+  interface SortCols { section_sort: string | null; section_sort_at: string | null }
+  interface FullRow extends MetaRow, SortCols { data: string }
+  interface DumpRow extends Omit<MetaRow, 'saved_by' | 'visibility' | 'agents'>, SortCols { data: string }
+
+  /** The stored sort record, or null when none was ever saved (or it is unreadable). */
+  const sortOf = (row: SortCols): SectionSortRecord | null => {
+    if (row.section_sort == null || !row.section_sort_at) return null
+    try {
+      return { modes: cleanSortModes(JSON.parse(row.section_sort)), at: row.section_sort_at }
+    } catch {
+      return null
+    }
+  }
 
   /** The row's access columns, or null when there is no such resume. */
   const accessOf = (id: string): OwnedRow | null =>
@@ -591,7 +659,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       // returns a clean 500 rather than the client silently losing the resume.
       throw new Error(`Corrupt data for resume ${id}: ${(err as Error).message}`, { cause: err })
     }
-    return { meta: metaOf(row), data }
+    return { meta: metaOf(row), data, section_sort: sortOf(row) }
   }
 
   /**
@@ -647,6 +715,22 @@ export function createResumeDb(dbPath: string): ResumeDb {
     })
     tx()
     return { status: 'saved', saved_at, version: newVersion }
+  }
+
+  const setSectionSort = (
+    viewer: Viewer, id: string, section: string, mode: string,
+  ): SectionSortRecord | null => {
+    const write = db.transaction((): SectionSortRecord | null => {
+      const row = selectResumeFull.get(id) as FullRow | undefined
+      if (!row || !canWrite(viewer, row)) return null
+      const modes = { ...(sortOf(row)?.modes ?? {}) }
+      delete modes[section]
+      Object.assign(modes, cleanSortModes({ [section]: mode }))
+      const at = new Date().toISOString()
+      updateSectionSort.run(JSON.stringify(modes), at, id)
+      return { modes, at }
+    })
+    return write()
   }
 
   const renameResume = (viewer: Viewer, id: string, name: string): boolean => {
@@ -787,6 +871,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
         created_at: row.created_at,
         owner_id: row.owner_id,
         author: authorOf(row.owner_id),
+        section_sort: sortOf(row),
         data,
       })
     }
@@ -828,6 +913,14 @@ export function createResumeDb(dbPath: string): ResumeDb {
         pruneSnapshots.run(id, 'human', id, 'human', MAX_SNAPSHOTS)
       }
     }
+    // The sort record merges on its own clock: a newer one is taken whether or
+    // not the content beside it is. Called only once the row is known writable.
+    const mergeSort = (id: string, incoming: unknown, existingAt: string | null) => {
+      const rec = cleanSortRecord(incoming)
+      if (rec && (!existingAt || rec.at > existingAt)) {
+        updateSectionSort.run(JSON.stringify(rec.modes), rec.at, id)
+      }
+    }
     const tx = db.transaction(() => {
       for (const e of entries) {
         const existing = selectResumeFull.get(e.id) as FullRow | undefined
@@ -838,6 +931,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
             e.id, e.name, json, e.primary_locale, e.secondary_locale, e.saved_at, e.created_at,
             restoreOwner(viewer, e),
           )
+          mergeSort(e.id, e.section_sort, null)
           snapshot(e.id, snapJson, e.saved_at)
           summary.inserted++
           continue
@@ -858,6 +952,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
           summary.skipped++
           continue
         }
+        mergeSort(e.id, e.section_sort, existing.section_sort_at)
         // Newest-wins by saved_at (ISO-8601 UTC strings sort chronologically).
         // A tie or older incoming row, or identical content, is a no-op so the
         // merge converges without churning versions/snapshots/backups.
@@ -915,7 +1010,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     setOwner,
     setAgentAccess,
     listResumes, createResume, getResume, saveResume,
-    deleteResume, renameResume, setVisibility, listSnapshots, getSnapshot,
+    deleteResume, renameResume, setSectionSort, setVisibility, listSnapshots, getSnapshot,
     storageStats, dumpResumes, restoreResumes, claimUnownedResumes, close,
     ...registry,
   }

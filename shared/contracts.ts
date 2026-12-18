@@ -62,6 +62,18 @@ export interface SnapshotMeta {
   source: SnapshotSource
 }
 
+/**
+ * A resume's editor sort modes (section key → sort mode), with when they last
+ * changed. Display preference, not content: kept beside the document rather
+ * than in it, so changing one bumps neither `version` nor `saved_at` and can
+ * never cause a save conflict. `at` is what lets the sync folder carry a sort
+ * change on its own, newest-wins, independently of the content.
+ */
+export interface SectionSortRecord {
+  modes: Record<string, string>
+  at: string
+}
+
 /** A resume's language pair, as PUT /api/resumes/:id/locales takes it. */
 export interface LocaleUpdate {
   primary_locale: string

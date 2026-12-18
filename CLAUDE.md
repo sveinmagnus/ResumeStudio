@@ -473,7 +473,7 @@ Navigation: `setActiveSection(key)` / `setExpandedItem(id)`. Undo/redo: `useUndo
 
 ### The editor's sort mode is a DISPLAY preference, and it persists
 `sectionSort` never enters `data`: nothing about it is resume content, so it
-must not auto-save, sync, snapshot or land on the undo stack. But it also must
+must not auto-save, snapshot, bump `version` or land on the undo stack. But it also must
 not evaporate — it lived only in Zustand memory, so every reload (and every
 `loadStore`, i.e. also a remote-update reload and a snapshot restore) silently
 dropped the user back to Custom. It is stored per resume in localStorage
@@ -488,6 +488,16 @@ side by side in several tabs, and a tab that wrote its in-memory map erased
 every sort chosen elsewhere since it opened: those sections reopened in Custom
 order with nobody having reordered anything. Every hand reorder control goes
 through `useReorderGuard`, which asks before a computed order is replaced.
+
+**The server row is the authority** (`section_sort` + `section_sort_at` beside
+the document, `PUT /api/resumes/:id/sort`, `store/sortSync.ts`); localStorage is
+its cache and the offline fallback. localStorage alone is per address, and the
+desktop app does not always open at the same one (port 80 vs 1923, the
+configured name vs 127.0.0.1), so a sort set at one was missing at the next.
+The write bumps neither `version` nor `saved_at` — a sort change can never 409
+a save — and the sync file carries the record on its OWN timestamp, newest
+wins, because a content-gated merge would never move a sort-only change. A
+resume the viewer cannot write is sorted in their browser only.
 
 The type filter is deliberately NOT persisted; it hides rows, and silently
 restoring a filtered view is worse than re-picking it.

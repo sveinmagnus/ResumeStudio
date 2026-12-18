@@ -34,6 +34,7 @@ import { decideBoot, selectDrainTargets, type BootAction } from '../lib/sync/syn
 import { mergeStores, type MergeConflict } from '../lib/sync/threeWayMerge'
 import { navigate } from '../lib/core/router'
 import { watchSortPrefs } from '../lib/editor/sortPrefs'
+import { adoptServerSort, pushSortChanges, watchSortChanges } from './sortSync'
 
 export type AppLoad = 'loading' | 'auth' | 'ready' | 'not-found'
 
@@ -394,6 +395,9 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
           : ({ kind: 'load-server' } as const)
         applyBoot(action, res, pending)
         if (res) {
+          // After applyBoot: loadStore restores the browser's copy, which the
+          // server's record then replaces (see sortSync.ts).
+          adoptServerSort(resumeId, res.section_sort, writable)
           // Overlays canonical names for display only — never writes.
           reconcileRegistry(registry)
           // Server reachable on boot — drain any OTHER resumes' queued edits
@@ -425,6 +429,9 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     () => watchSortPrefs(resumeId, (prefs) => useStore.getState().adoptSortPrefs(prefs)),
     [resumeId],
   )
+  // ...and every sort change is stored with the resume on the server, so it
+  // holds at any address the app is opened from and on other machines.
+  useEffect(() => watchSortChanges(resumeId), [resumeId])
 
   // ── Queue write: short debounce so we don't stringify per keystroke. Marks
   //    the record dirty (unsynced) with the base version it was derived from,
@@ -478,6 +485,8 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
       // Active resume resolves through the editor (can raise a conflict modal),
       // unless a conflict is already pending. Others push in the background.
       if (active && !conflictPaused.current && !readOnly.current) void flushToServer()
+      // A sort changed while offline was kept in the browser; send it now.
+      pushSortChanges(resumeId)
       for (const id of background) void backgroundFlush(id)
     })
     return unsub
@@ -532,6 +541,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
       // The resume was deleted elsewhere while this editor was open.
       if (!res) { navigate('/', { replace: true }); return }
       adoptServerCopy(res.data, res.meta)
+      adoptServerSort(resumeId, res.section_sort, !readOnly.current)
       setRemoteUpdate(false)
       setSaveState('idle')
     } catch (err) {
@@ -587,6 +597,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     const res = await api.loadResume(resumeId)
     if (res) {
       adoptServerCopy(res.data, res.meta)
+      adoptServerSort(resumeId, res.section_sort, !readOnly.current)
       setLoadState('ready')
     } else {
       setLoadState('not-found')

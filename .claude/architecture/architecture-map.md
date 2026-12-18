@@ -34,6 +34,8 @@ src/
 │                      useUndoRedo, useResumePersistence (boot+auto-save+3-way merge),
 │                      saveState (the status one live region renders), useTranslation,
 │                      useSortedItems, useReorderGuard, useStableExpanded,
+│                      sortSync (the section sort modes stored with the resume on
+│                      the server; the browser copy is cache + offline fallback),
 │                      useCanonicalRegistrySync (debounced rename→canonical push),
 │                      useAdvisors + useAdvisorRun (AI runs; a SEPARATE store — never
 │                      saved/synced/undone), useAgentInbox (the open resume's MCP
@@ -126,8 +128,8 @@ src/
 │   │   pageBreaks (section "start on a new page" + the spill fit: tightens the
 │   │     sections before a break, spacing only, when they spill a few lines —
 │   │     measured on the real PDF layout, the same steps handed to HTML + Word),
-│   sortPrefs (the section sort mode, persisted per resume in localStorage —
-│     a DISPLAY preference, so never in `data`; see §7),
+│   sortPrefs (the section sort mode's browser copy, per resume in localStorage —
+│     a DISPLAY preference, so never in `data`; see §7 and store/sortSync),
 │   registryQuery (the registry editors' free-text filter: every language of a
 │     name, accent-folded, every term must match),
 │   │   exportFilename, fonts (catalog + pdfFont mapping) + fontDetect (is a font

@@ -222,6 +222,23 @@ describe('single resume', () => {
     expect(r2.status).toBe(400)
   })
 
+  it('PUT /api/resumes/:id/sort → stores one section, returned with the resume, without a version bump', async () => {
+    const before = await request(app).get(`/api/resumes/${id}`)
+    const put = await request(app).put(`/api/resumes/${id}/sort`).send({ section: 'courses', mode: 'end' })
+    expect(put.status).toBe(200)
+    expect(put.body.section_sort.modes).toEqual({ courses: 'end' })
+    const get = await request(app).get(`/api/resumes/${id}`)
+    expect(get.body.section_sort.modes).toEqual({ courses: 'end' })
+    expect(get.body.meta.version).toBe(before.body.meta.version)
+  })
+
+  it('PUT /api/resumes/:id/sort → 400 for a non-token section or mode, 404 for unknown id', async () => {
+    for (const body of [{}, { section: 'courses' }, { section: '__proto__', mode: 'end' }, { section: 'courses', mode: 'End Date' }]) {
+      expect((await request(app).put(`/api/resumes/${id}/sort`).send(body)).status).toBe(400)
+    }
+    expect((await request(app).put('/api/resumes/bogus/sort').send({ section: 'courses', mode: 'end' })).status).toBe(404)
+  })
+
   it('PATCH /api/resumes/:id → 404 for unknown id', async () => {
     const res = await request(app).patch('/api/resumes/bogus').send({ name: 'x' })
     expect(res.status).toBe(404)

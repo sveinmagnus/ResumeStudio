@@ -1,6 +1,6 @@
 import type { LocalizedString, RegistryEntry, RegistryKind, ResumeStore } from '../../../../shared/types'
 import type { StorageStats } from '../storage'
-import type { LocaleUpdate, ResumeMeta, SnapshotMeta, Visibility } from '../../../../shared/contracts'
+import type { LocaleUpdate, ResumeMeta, SectionSortRecord, SnapshotMeta, Visibility } from '../../../../shared/contracts'
 import { ConflictError, NotFoundError, RegistryConflictError, ServerError, fail, request, safe } from './http'
 import type { CreateResumeInput } from './types'
 
@@ -28,12 +28,26 @@ export const resumesApi = {
    * Load one resume's full data + metadata. Returns null if the id doesn't
    * exist (server 404). Throws UnauthorizedError if the token is missing/wrong.
    */
-  async loadResume(id: string): Promise<{ data: ResumeStore; meta: ResumeMeta } | null> {
+  async loadResume(id: string): Promise<
+    { data: ResumeStore; meta: ResumeMeta; section_sort?: SectionSortRecord | null } | null
+  > {
     const res = await request('GET', `/api/resumes/${encodeURIComponent(id)}`)
     if (res.status === 404) return null
     if (!res.ok) throw new ServerError(res.status, `Load failed: ${res.statusText}`)
-    const json = await res.json() as { data: ResumeStore; meta: ResumeMeta }
+    const json = await res.json() as { data: ResumeStore; meta: ResumeMeta; section_sort?: SectionSortRecord | null }
     return json
+  },
+
+  /**
+   * Store ONE section's editor sort mode with the resume ('custom' clears it).
+   * Returns the whole stored record. Not content: no version bump, no conflict.
+   */
+  async saveSectionSort(id: string, section: string, mode: string): Promise<SectionSortRecord> {
+    const res = await request('PUT', `/api/resumes/${encodeURIComponent(id)}/sort`, { section, mode })
+    if (res.status === 404) throw new NotFoundError('Resume not found')
+    if (!res.ok) throw new ServerError(res.status, `Sort save failed: ${res.statusText}`)
+    const json = await res.json() as { section_sort: SectionSortRecord }
+    return json.section_sort
   },
 
   /**

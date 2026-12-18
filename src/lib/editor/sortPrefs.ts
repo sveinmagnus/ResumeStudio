@@ -90,6 +90,23 @@ export function saveSortPref(
 }
 
 /**
+ * Replace a resume's stored modes outright with the server's record, which is
+ * the authority once it exists: this browser's copy is only a cache of it (and
+ * the fallback offline, or for a CV someone else owns).
+ */
+export function replaceSortPrefs(
+  resumeId: string | null | undefined, modes: Record<string, string>,
+): Record<string, SortMode> {
+  if (!resumeId) return {}
+  try {
+    const key = KEY_PREFIX + resumeId
+    if (Object.keys(modes).length === 0) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(modes))
+  } catch { /* storage disabled or full */ }
+  return loadSortPrefs(resumeId)
+}
+
+/**
  * Call `onChange` with the resume's fresh modes whenever ANOTHER tab changes
  * them (the `storage` event never fires in the tab that wrote). Returns the
  * unsubscribe. Without it a second tab keeps showing the order it opened with.
