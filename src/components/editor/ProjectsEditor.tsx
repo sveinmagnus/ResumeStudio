@@ -128,7 +128,7 @@ export function ProjectsEditor() {
               <span className="sub-hint">
                 a page a reader can open for more on this engagement — your own case study,
                 the client&rsquo;s write-up, a third-party article, or extended project details.
-                Shown as a clickable link when a view turns on Links.
+                Shown as a clickable link when a view turns on Links, and never on an anonymized project.
               </span>
             </div>
             <TextField label="Link address (URL)" value={p.external_url || ''} onChange={(v) => updateItem('projects', p.id, { external_url: v })} placeholder="https://…" />

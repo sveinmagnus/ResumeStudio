@@ -278,6 +278,28 @@ describe('links are real links in every format that can hold one', () => {
     }
   })
 
+  it('an anonymized project prints no case-study link in any format — its address and words name the client', async () => {
+    const anonymized = store('https://acme.example/case', 'How Acme cut settlement time')
+    anonymized.projects[0].use_anonymized = true
+    anonymized.projects[0].customer_anonymized = { en: 'A Nordic bank' }
+    const forced = store('https://acme.example/case', 'How Acme cut settlement time')
+    for (const [label, s, view] of [
+      ['its own flag', anonymized, viewWith(true)],
+      ['the view forcing it', forced, { ...viewWith(true), force_anonymized: true }],
+    ] as const) {
+      const out = await renderAll(s, view)
+      for (const [adapter, text] of Object.entries(out)) {
+        expect(text, `${adapter}, ${label}`).not.toContain('acme.example/case')
+        expect(text, `${adapter}, ${label}`).not.toContain('How Acme cut')
+      }
+      const dd = await buildPdfDocDefinition(s, view, 'en')
+      expect(JSON.stringify(dd.content), label).not.toContain('acme.example/case')
+    }
+    // The same project, not anonymized, keeps its link.
+    const out = await renderAll(store('https://acme.example/case', 'How Acme cut settlement time'), viewWith(true))
+    expect(out['HTML preview']).toContain('href="https://acme.example/case"')
+  })
+
   it('cannot break out of the href or the link text in the preview', () => {
     const html = buildViewHtml(store('https://case.example/"><script>x</script>', '<img src=x onerror=alert(1)>'), viewWith(true), 'en')
     expect(html).not.toContain('<script>x')

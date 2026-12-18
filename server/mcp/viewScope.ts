@@ -99,7 +99,12 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   out.projects = (out.projects as Rec[]).map((p) => {
     const anon = force || p.use_anonymized === true
     const c = { ...p }
-    if (anon) c.customer = isRec(p.customer_anonymized) ? p.customer_anonymized : {}
+    if (anon) {
+      c.customer = isRec(p.customer_anonymized) ? p.customer_anonymized : {}
+      // The case-study link usually names the client, so the export prints none.
+      delete c.external_url
+      delete c.external_url_label
+    }
     delete c.customer_anonymized
     // Client contact persons are third parties' phone numbers and inboxes, like
     // references below, so a view-scoped agent never reads them.

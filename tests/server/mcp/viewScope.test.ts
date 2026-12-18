@@ -29,6 +29,27 @@ function data(sections: Rec[]): Rec {
 
 const ids = (v: unknown) => (v as Rec[]).map((x) => x.id)
 
+describe('scopeToView — anonymized projects', () => {
+  it('drop the case-study link and its text, as the export does', () => {
+    const d: Rec = {
+      projects: [
+        { id: 'a', customer: { en: 'RealClient' }, use_anonymized: true, customer_anonymized: { en: 'A bank' },
+          external_url: 'https://realclient.example/case', external_url_label: { en: 'RealClient case' } },
+        { id: 'b', customer: { en: 'Open' }, external_url: 'https://open.example/case', external_url_label: { en: 'Open case' } },
+      ],
+      views: [{ id: 'v1', sections: [{ key: 'projects', detail: 'full' }] }],
+    }
+    const out = scopeToView(d, 'v1')!
+    const [a, b] = out.projects as Rec[]
+    expect(JSON.stringify(a)).not.toContain('realclient')
+    expect(a.customer).toEqual({ en: 'A bank' })
+    expect(b).toMatchObject({ external_url: 'https://open.example/case', external_url_label: { en: 'Open case' } })
+    // A view that forces anonymization strips it from every project.
+    const forced = scopeToView({ ...d, views: [{ id: 'v1', force_anonymized: true, sections: [{ key: 'projects', detail: 'full' }] }] }, 'v1')!
+    expect(JSON.stringify(forced.projects)).not.toContain('.example/case')
+  })
+})
+
 describe('scopeToView — registries', () => {
   const noShowcase = [
     { key: 'projects', detail: 'full' }, { key: 'courses', detail: 'full' }, { key: 'certifications', detail: 'full' },

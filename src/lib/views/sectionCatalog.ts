@@ -464,8 +464,11 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         : shortDesc.trim()
       // A client contact names the client, so an anonymized project (its own
       // flag, or the view's force_anonymized, which sets it on the copies)
-      // prints none — the alias would be pointless beside kari@client.no.
-      const contacts = it.use_anonymized ? { primary: null, others: [] } : splitContacts(it)
+      // prints none — the alias would be pointless beside kari@client.no. The
+      // case-study link goes for the same reason: its address or its words
+      // usually name the client.
+      const anon = it.use_anonymized === true
+      const contacts = anon ? { primary: null, others: [] } : splitContacts(it)
       return {
         name: ls(it, 'description', locale),
         customer: projectCustomer(it, locale),
@@ -480,7 +483,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         highlights: ((it.highlights as LocalizedString[] | undefined) ?? [])
           .map((h) => resolve(h, locale)).filter(Boolean).map((h) => ({ label: '', body: h })),
         skills: skillNames(it, locale),
-        link: linkOf(it.external_url, ls(it, 'external_url_label', locale)),
+        link: anon ? [] : linkOf(it.external_url, ls(it, 'external_url_label', locale)),
         contact: contacts.primary ? contactLine(contacts.primary, locale) : '',
         other_contacts: contacts.others.map((c) => contactLine(c, locale)),
       }

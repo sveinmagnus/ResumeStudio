@@ -9,7 +9,7 @@
  *
  * SECURITY — anonymization: a project whose `use_anonymized` is set (or any
  * project under a `force_anonymized` view, which applyView rewrites) emits its
- * alias ONLY. There is no fallback to the real customer name — a project with
+ * alias ONLY, and no case-study `url` (a link usually names the client). There is no fallback to the real customer name — a project with
  * no alias simply omits `entity`, the same rule as sectionCatalog's
  * projectCustomer.
  *
@@ -221,7 +221,8 @@ export function buildJsonResume(
       keywords: p.skills.map((s) => resolve(s.name, locale)).filter(Boolean),
       roles: p.roles.filter((role) => !role.disabled)
         .map((role) => resolve(role.name, locale)).filter(Boolean),
-      url: p.external_url ?? '',
+      // The case-study link usually names the client, so an anonymized project has none.
+      url: p.use_anonymized ? '' : p.external_url ?? '',
       startDate: isoDate(p.start),
       endDate: isoDate(p.end),
     })

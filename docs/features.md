@@ -313,7 +313,9 @@ has been followed.
 - **Page limit with real advice.** Set a page budget, watch the live
   page-count estimate, and ask the AI what to cut when you're over.
 - **Anonymized variants.** A per-view toggle that anonymizes customers and
-  redacts references to initials — for tenders and broker submissions.
+  redacts references to initials — for tenders and broker submissions. An
+  anonymized project prints neither its client contacts nor its case-study
+  link, since both usually name the client.
 - **Per-view export language** — the same view can ship in English to one
   client and Norwegian to another.
 - **Promoted Projects** and **Skill Matrix** as synthetic sections — surface

@@ -8,6 +8,20 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Security
+
+- **An anonymized project no longer exports its case-study link.** A link's
+  address or its text usually names the client ("How Acme cut settlement
+  time"), so an anonymized project now prints none, in every format — preview,
+  PDF, Word, ATS text, Markdown and JSON Resume — as it already printed no
+  client contacts. An AI agent reading through an anonymized view no longer
+  sees it either.
+- **An AI agent bound to one view sees only the skills, roles and industries
+  that view uses.** It could read the whole list before, including names only
+  hidden projects used, and those can be a client's.
+- Updated three server dependencies with published denial-of-service fixes
+  (body-parser, qs, ip-address).
+
 ## 1.3.1 — 2026-12-16
 
 **On Windows, if you are on 1.2.14 to 1.3.0, download this version from the

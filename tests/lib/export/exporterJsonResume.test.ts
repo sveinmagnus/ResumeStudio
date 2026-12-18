@@ -353,6 +353,16 @@ describe('buildJsonResume — anonymization never leaks the customer', () => {
     expect(JSON.stringify(doc)).not.toContain('RealClient')
     expect(rows(doc, 'projects')[0].entity).toBe('A bank')
   })
+
+  it('an anonymized project carries no case-study url — the address names the client', () => {
+    const project = (over: Record<string, unknown>) => makeProject({ external_url: 'https://realclient.example/case', ...over })
+    const own = buildJsonResume(seeded({ projects: [project({ use_anonymized: true })] }), makeView(), 'en')
+    expect(JSON.stringify(own)).not.toContain('realclient.example')
+    const forced = buildJsonResume(seeded({ projects: [project({})] }), makeView({ force_anonymized: true }), 'en')
+    expect(JSON.stringify(forced)).not.toContain('realclient.example')
+    const plain = buildJsonResume(seeded({ projects: [project({})] }), makeView(), 'en')
+    expect(rows(plain, 'projects')[0].url).toBe('https://realclient.example/case')
+  })
 })
 
 // ─── Round trip ───────────────────────────────────────────────────────────────
