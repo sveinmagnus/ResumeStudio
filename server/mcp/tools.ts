@@ -2,9 +2,9 @@
  * The MCP tool surface. What an agent can call, and nothing else.
  *
  * WHAT IS ABSENT IS THE POINT. There is no tool to delete a resume, delete an
- * item outright, change ownership or visibility, restore a snapshot, change
- * settings, or merge registry entries. Removing an item exists only as a
- * PROPOSAL op a person must accept. A capability that is not exposed cannot be
+ * item outright, change ownership or visibility, restore a snapshot, or change
+ * settings. Removing an item, and removing or merging registry entries, exist
+ * only as PROPOSAL ops a person must accept. A capability that is not exposed cannot be
  * reached by a prompt injection, however persuasive. `tests/server/mcp.test.ts`
  * pins the exact tool list so adding one is a deliberate test change.
  *
@@ -122,6 +122,10 @@ ${PLAIN_FIELDS_DOC}
 - set_starred {section, item_id, starred}
 - set_dates {section, item_id, dates: {start?, end?, ...}}
 - remove_item {section, item_id, why}      Always a proposal; "why" is required.
+- remove_registry_entry {kind: skill|role|industry, entry_id, why}
+    Removes a registry entry AND every reference to it (project links, role/skill id lists). Always a proposal; "why" is required. To fold a duplicate into the right entry, use merge_registry_entries instead.
+- merge_registry_entries {kind: skill|role|industry, from_id, into_id, why}
+    Points every reference to from_id at into_id, then removes from_id. Always a proposal; "why" is required. Ids from get_registry.
 - create_view {name, purpose?, introduction?, sections?: [{key, detail: off|summary|full}], include_item_ids?, profile_id?, base_view_id?, starred_only?, page_limit?}
     Look and letterhead are copied from base_view_id (or the first view). Sections not listed are off. include_item_ids lists the items to show in the listed sections; everything else there is excluded.
 - update_view {view_id, expect_rev, ...same fields as create_view}
@@ -306,7 +310,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_registry',
     title: 'Skills, roles or industries',
-    description: 'The resume\'s skill, role or industry registry: every name in every language and how many projects use it. add_item and link reuse these names.',
+    description: 'The resume\'s skill, role or industry registry: every name in every language and how many projects use it. add_item and link reuse these names; remove_registry_entry and merge_registry_entries take these ids.',
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, kind: { type: 'string', enum: ['skill', 'role', 'industry'] } },

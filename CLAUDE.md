@@ -847,7 +847,7 @@ Full rules: **`.claude/architecture/mcp-agents.md`** (read it before touching
 `server/mcp/`, `server/agents/`, `routes/agents.ts` or the inbox). The invariants:
 
 - **An agent may ADD; only a person may REPLACE or REMOVE.** `mcp/ops.ts` classes every op; the token tier decides (`read` / `propose` default / `apply`), and a replacement always waits in the person's inbox.
-- **What is absent is the point**: no tool deletes a resume or an item outright, changes ownership/visibility/opt-out, restores a snapshot, changes settings or merges registries. `tests/server/mcp.test.ts` pins the tool list.
+- **What is absent is the point**: no tool deletes a resume or an item outright, changes ownership/visibility/opt-out, restores a snapshot or changes settings. Removing an item, and removing or merging a registry entry, are proposal-only ops (always a replacement, a reason required). `tests/server/mcp.test.ts` pins the tool list.
 - No whole-document writes; every patch is compare-and-swap (`shared/agentPatches.ts`, one applier for server and browser); plain text in, never markup.
 - `/mcp` takes agent tokens only (hashed, expiring, revoked with the issuer's password); off unless `mcp_enabled`. A grant narrows, never widens — intersected in `access.ts`.
 - Applied-but-unreviewed additions stay flagged until a person looks, including a warning on any view that would export one.

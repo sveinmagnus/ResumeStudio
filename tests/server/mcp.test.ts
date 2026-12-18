@@ -376,6 +376,31 @@ describe('proposing', () => {
     expect(project('p1')).toBeTruthy()
   })
 
+  it('registry removals and merges are only ever proposals', async () => {
+    const t = mint(kari, { tier: 'apply' })
+    const [linked] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'skills', ops: [
+        { op: 'link', item_id: 'p1', kind: 'skill', name: 'JS' },
+        { op: 'link', item_id: 'p2', kind: 'skill', name: 'JavaScript' },
+      ],
+    })
+    expect(linked).toBe(true)
+    const [, reg] = await call(t, 'get_registry', { resume_id: karis, kind: 'skill' })
+    const idOf = (n: string) => String((reg.entries as Rec[]).find((e) => (e.name as Rec).en === n)!.id)
+    const [ok, r] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'tidy', ops: [
+        { op: 'merge_registry_entries', kind: 'skill', from_id: idOf('JS'), into_id: idOf('JavaScript'), why: 'Same skill, two spellings' },
+        { op: 'remove_registry_entry', kind: 'skill', entry_id: idOf('JavaScript'), why: 'Not something to list at all' },
+      ],
+    })
+    expect(ok).toBe(true)
+    expect(r.applied).toBeUndefined()
+    expect(r.queued).toBeTruthy()
+    const [, after] = await call(t, 'get_registry', { resume_id: karis, kind: 'skill' })
+    expect((after.entries as Rec[])).toHaveLength(2)
+    expect(((project('p1').skills as Rec[])[0]).skill_id).toBe(idOf('JS'))
+  })
+
   it('refuses identity rewrites outright from an apply token — they queue', async () => {
     const t = mint(kari, { tier: 'apply' })
     const rev = await revOf(t, 'p1', 'customer', 'en')

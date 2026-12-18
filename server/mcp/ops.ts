@@ -9,7 +9,8 @@
  *    a link or a view, or edits something this same token added that nobody
  *    has reviewed yet.
  *  - `replace` — overwrites non-empty text, touches an identity field or a
- *    date, stars/unstars, removes, or edits an existing view.
+ *    date, stars/unstars, removes, merges registry entries, or edits an
+ *    existing view.
  *
  * The tier (`policy.ts`) decides what each class may do; this module never
  * writes anything. A malformed op is an ERROR with a message the model can act
@@ -22,6 +23,7 @@ import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection }
 import { itemSpecOf } from './itemSpecs.js'
 import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
 import { rev, storedText, itemLabel } from './digest.js'
+import { mergeRegistryEntries, removeRegistryEntry } from './registryOps.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
 type Rec = Record<string, unknown>
@@ -714,6 +716,8 @@ const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   set_starred: setStarred,
   set_dates: setDates,
   remove_item: removeItem,
+  remove_registry_entry: removeRegistryEntry,
+  merge_registry_entries: mergeRegistryEntries,
   create_view: createView,
   update_view: updateView,
 }

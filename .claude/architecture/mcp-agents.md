@@ -42,9 +42,18 @@ replacement never lands without a person, whatever tool it came through.
 ### What is absent is the point
 
 There is **no** tool to delete a resume, delete an item outright, change
-ownership, visibility or the agent opt-out, restore a snapshot, change
-settings, or merge registry entries. `remove_item` exists only as a PROPOSAL op
-that needs a written reason and is drawn in red. A capability that is not
+ownership, visibility or the agent opt-out, restore a snapshot, or change
+settings. `remove_item` exists only as a PROPOSAL op that needs a written
+reason and is drawn in red. Registry hygiene goes the same way
+(`mcp/registryOps.ts`): `remove_registry_entry` (the entry AND every reference
+to it) and `merge_registry_entries` (references move to the target, the source
+goes) are always replacements, need a reason, and resolve into the ordinary
+patches — a `remove_item` of the entry first (the inbox previews and groups by
+it), then one whole-field `set_value` per referencing item — so the entry
+applies, reverts and goes stale as one unit with no new patch kind. The
+reference sites mirror `lib/core/merge.ts` plus course/certification
+`skill_ids`; `tests/server/mcpRegistryOps.test.ts` pins that none is left
+pointing at a deleted id. A capability that is not
 exposed cannot be reached by a prompt injection. `tests/server/mcp.test.ts`
 pins the exact tool list: adding a tool is a deliberate test change.
 

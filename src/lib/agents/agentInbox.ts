@@ -131,12 +131,21 @@ function dateLine(d: Rec): string {
 
 /** The main before/after of an entry (its first patch carries the meaning). */
 export function entryPreview(e: ChangesetEntry): EntryPreview {
-  return e.patches.length ? previewOf(e.patches[0]) : { before: '', after: '' }
+  if (!e.patches.length) return { before: '', after: '' }
+  const p = previewOf(e.patches[0])
+  // A registry merge removes its source first; what a person judges is
+  // source → target, and the target is named only in the label the server
+  // wrote ("Merge skill: JS → JavaScript (used by 3 items)").
+  if (e.op === 'merge_registry_entries') {
+    const target = e.label.split(' → ').slice(1).join(' → ').replace(/ \((?:unused|used by \d+ items?)\)$/, '')
+    return { before: p.before, after: target }
+  }
+  return p
 }
 
-/** True for an entry that takes something away — drawn as a warning. */
+/** True for an entry that takes something away — drawn as a warning. A merge keeps what it folds in. */
 export function isRemoval(e: ChangesetEntry): boolean {
-  return e.patches.some((p) => p.kind === 'remove_item')
+  return e.op !== 'merge_registry_entries' && e.patches.some((p) => p.kind === 'remove_item')
 }
 
 /**
