@@ -28,6 +28,7 @@ import {
 import { ChecksumError, UpdateFailure } from './verify.js'
 import { APP_VERSION, APP_VERSION_LABEL } from '../version.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import { downloadingLabel } from '../../shared/updateProgress.js'
 
 export type UpdateState =
   | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
@@ -209,7 +210,7 @@ export function trayView(): UpdateTrayView {
       break
     case 'downloading':
       view.checkEnabled = false
-      view.installTitle = `Downloading… ${Math.round(progress * 100)}%`
+      view.installTitle = downloadingLabel(progress)
       break
     case 'applying':
       view.checkEnabled = false

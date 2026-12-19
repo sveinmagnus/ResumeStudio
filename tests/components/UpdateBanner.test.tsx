@@ -93,3 +93,30 @@ describe('<UpdateBanner>', () => {
     expect(screen.getByText(/42%/)).toBeInTheDocument()
   })
 })
+
+// The download usually finishes inside the idle 15-second poll, so the banner
+// used to show its first reading — "0%" — until the app restarted.
+describe('<UpdateBanner> — following a download', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+  it('shows no percentage before the first reading', async () => {
+    vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ state: 'downloading', progress: 0 }))
+    render(<UpdateBanner onUnauthorized={() => {}} />)
+    expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
+    expect(screen.queryByText(/0%/)).not.toBeInTheDocument()
+  })
+
+  it('re-reads the progress every second while the download runs', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const reads = [0, 0.3, 0.75]
+    let i = 0
+    vi.spyOn(api, 'updateStatus').mockImplementation(() =>
+      Promise.resolve(status({ state: 'downloading', progress: reads[Math.min(i++, reads.length - 1)] })))
+    render(<UpdateBanner onUnauthorized={() => {}} />)
+    expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(await screen.findByText('Downloading update… 30%')).toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(await screen.findByText('Downloading update… 75%')).toBeInTheDocument()
+  })
+})

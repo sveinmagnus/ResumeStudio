@@ -550,3 +550,37 @@ describe('<SettingsModal>', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+// The Version tab read the status once, at the Install click, and then sat on
+// "Downloading… 0%" until the app restarted. It follows the install now.
+describe('<SettingsModal> — following an install', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+  const upd = (over: Partial<UpdateStatus>): UpdateStatus => ({
+    supported: true, state: 'available', currentVersion: '1.2.3', versionLabel: 'v1.2.3', latestVersion: '1.2.4',
+    updateAvailable: true, downloadable: true, installVersion: '1.2.4', progress: 0, lastCheckedAt: null,
+    notes: '', htmlUrl: null, error: null, ...over,
+  })
+
+  it('shows the download\u2019s progress as it comes in, then the install', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
+    vi.spyOn(api, 'installUpdate').mockResolvedValue(undefined as never)
+    const reads = [
+      upd({}),
+      upd({ state: 'downloading', progress: 0 }),
+      upd({ state: 'downloading', progress: 0.6 }),
+      upd({ state: 'applying', progress: 1 }),
+    ]
+    let i = 0
+    vi.spyOn(api, 'updateStatus').mockImplementation(() => Promise.resolve(reads[Math.min(i++, reads.length - 1)]))
+    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: /install v1\.2\.4/i }))
+    expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
+    expect(screen.queryByText(/0%/)).not.toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(await screen.findByText('Downloading update… 60%')).toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(await screen.findByText(/Installing — the app will restart/)).toBeInTheDocument()
+  })
+})

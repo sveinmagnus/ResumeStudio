@@ -19,6 +19,7 @@ import { Loader2, Check, AlertCircle, Download, RefreshCw, Undo2 } from 'lucide-
 import { confirmDialog } from '../ui/ConfirmDialog'
 import { useSettingsForm } from './context'
 import { ELEVATION_NOTE } from '../UpdateBanner'
+import { downloadingLabel } from '../../../shared/updateProgress'
 
 export function VersionTab() {
   const {
@@ -125,7 +126,7 @@ export function VersionTab() {
             <div className="sm-inline">
               <Loader2 size={13} className="sm-spin" />{' '}
               {upd.state === 'downloading'
-                ? `Downloading… ${Math.round(upd.progress * 100)}%`
+                ? downloadingLabel(upd.progress)
                 : 'Installing — the app will restart.'}
             </div>
           )}

@@ -6,6 +6,16 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Fixed
+
+- **The update screen follows the download.** Settings → Version read the
+  status once when you clicked Install and then showed "Downloading… 0%" until
+  the app restarted; the banner checked only every 15 seconds. Both now follow
+  the download every second while it runs, and show no percentage until the
+  download reports one.
+
 ## 1.3.2 — 2026-12-19
 
 ### Added

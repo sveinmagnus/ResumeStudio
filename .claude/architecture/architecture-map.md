@@ -27,6 +27,8 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 │                      title/introduction fields (exports, migrate, MCP view scope + ops)
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
+├── updateProgress.ts ← an install in progress: its label (no "0%" before a reading) and how
+│                      often a page follows it — the tray, banner and Version tab alike
 └── lookup.ts        ← lookup — the ONLY safe read of a map keyed by DATA; see §2
 
 src/

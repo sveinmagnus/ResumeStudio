@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, Loader2, X, Sparkles, AlertCircle } from 'lucide-react'
 import { api, type UpdateStatus, UnauthorizedError } from '../lib/sync/api'
+import { downloadingLabel, updatePollMs } from '../../shared/updateProgress'
 
 /**
  * The install folder is protected, so Windows asks for administrator rights
@@ -44,13 +45,15 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
     api.updateStatus().then(setStatus).catch(() => setStatus(null))
   }, [])
 
+  // Poll while mounted so a background (daily) check is reflected without a
+  // reload — and every second while an install runs, so the download's
+  // progress is followed rather than its first reading (updatePollMs).
+  const pollMs = updatePollMs(status?.state)
   useEffect(() => {
     refresh()
-    // Poll while mounted so a background (daily) check or an in-progress
-    // download is reflected without a manual reload.
-    const t = setInterval(refresh, 15_000)
+    const t = setInterval(refresh, pollMs)
     return () => clearInterval(t)
-  }, [refresh])
+  }, [refresh, pollMs])
 
   const onInstall = useCallback(async () => {
     setInstalling(true); setErr(null)
@@ -82,12 +85,12 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
   return (
     <div className="ub-banner">
       <div className="ub-icon">
-        {applying ? <Loader2 size={18} className="ub-spin" /> : <Sparkles size={18} />}
+        {applying || downloading ? <Loader2 size={18} className="ub-spin" /> : <Sparkles size={18} />}
       </div>
       <div className="ub-text">
         {downloading ? (
           <>
-            <strong>Downloading update…</strong> {Math.round(status.progress * 100)}%
+            <strong>{downloadingLabel(status.progress)}</strong>
           </>
         ) : applying ? (
           <>

@@ -25,6 +25,7 @@ import { AddressTab } from './settings/AddressTab'
 import { DesktopTab } from './settings/DesktopTab'
 import { AgentsTab } from './settings/AgentsTab'
 import { DefaultFontsSection } from './settings/sections'
+import { updatePollMs } from '../../shared/updateProgress'
 
 /**
  * Version first, and the default: it's what people most often open Settings to
@@ -216,6 +217,18 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
       setUpdBusy(null)
     }
   }, [onUnauthorized])
+
+  // While an install runs, follow it: the status was read once at the click,
+  // so the tab sat on its first reading ("0%") until the app restarted. Idle,
+  // nothing here needs a poll — the tab reads the status when it opens.
+  const installRunning = upd?.state === 'downloading' || upd?.state === 'applying'
+  useEffect(() => {
+    if (!installRunning) return
+    const t = setInterval(() => {
+      api.updateStatus().then(setUpd).catch(() => { /* the app may be restarting; keep the last reading */ })
+    }, updatePollMs(upd?.state))
+    return () => clearInterval(t)
+  }, [installRunning, upd?.state])
 
   const onInstallUpdate = useCallback(async () => {
     setUpdBusy('install')
