@@ -3,6 +3,7 @@ import { UserRound, ChevronDown, LogOut, Users } from 'lucide-react'
 import { api, type MeInfo } from '../../lib/sync/api'
 import { Link, navigate } from '../../lib/core/router'
 import { signOut } from '../ui/signOut'
+import { useDismiss } from '../ui/useDismiss'
 
 /**
  * "Signed in as …" plus the way out.
@@ -25,22 +26,10 @@ export function AccountMenu() {
     return () => { cancelled = true }
   }, [])
 
-  // Close on outside click; Escape closes and returns focus to the trigger.
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setOpen(false); triggerRef.current?.focus() }
-    }
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, wrapRef, () => setOpen(false), {
+    keepIfDetached: true,
+    onEscape: () => { setOpen(false); triggerRef.current?.focus() },
+  })
 
   if (!me || me.mode === 'open') return null
 

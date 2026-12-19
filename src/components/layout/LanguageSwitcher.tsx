@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
+import { useDismiss } from '../ui/useDismiss'
 import { useShallow } from 'zustand/react/shallow'
 import { LOCALE_LABELS } from '../../lib/core/locales'
 import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from 'lucide-react'
@@ -26,16 +27,7 @@ export function LanguageSwitcher() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  // Outside click closes. Mousedown (not click) so selecting inside a native
-  // <select> dropdown doesn't bounce the popover shut on some platforms.
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  useDismiss(open, wrapRef, () => setOpen(false))
 
   const onPopKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {

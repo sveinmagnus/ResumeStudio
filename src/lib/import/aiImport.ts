@@ -26,6 +26,7 @@
  */
 
 import { uuidv4 } from '../core/uuid'
+import { blankResume, unstampedStore } from '../core/freshStore'
 import type {
   ResumeStore, Resume, Skill, Role, KeyQualification, KeyCompetency,
   Project, ProjectRole, ProjectSkill, WorkExperience, Education,
@@ -350,25 +351,15 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   // ── Profile ────────────────────────────────────────────────────────────────
   const p = input.profile ?? {}
   const resume: Resume = {
-    id: resumeId,
+    ...blankResume(resumeId, loc, now),
     full_name: str(p.full_name),
     email: str(p.email),
     phone: strOrNull(p.phone),
     title: L(p.title),
     nationality: L(p.nationality),
     place_of_residence: L(p.place_of_residence),
-    date_of_birth: null,
-    twitter: null,
     linkedin_url: strOrNull(p.linkedin_url),
     website_url: strOrNull(p.website_url),
-    profile_image_url: null,
-    profile_photo: null,
-    company_logo: null,
-    company_name: null,
-    default_locale: loc,
-    supported_locales: [loc],
-    created_at: now,
-    updated_at: now,
   }
 
   // ── Key qualifications + competencies ─────────────────────────────────────
@@ -605,10 +596,9 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   }))
 
   return {
-    resume,
+    ...unstampedStore(resume),
     skills,
     roles,
-    industries: [],
     key_qualifications,
     key_competencies,
     recommendations,
@@ -619,12 +609,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     certifications,
     spoken_languages,
     skill_categories,
-    positions: [],
-    presentations: [],
-    honor_awards: [],
-    publications: [],
-    references: [],
-    views: [], cover_letters: [],
   }
 }
 

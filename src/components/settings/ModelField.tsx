@@ -21,8 +21,9 @@
  * type-ahead filter of its own inside the popup, which we can make behave.
  */
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw, ChevronDown, Check } from 'lucide-react'
+import { useDismiss } from '../ui/useDismiss'
 import { useSettingsForm } from './context'
 import { modelPlaceholder, noModelsHint } from '../../lib/ai/cloudModelCatalog'
 
@@ -38,19 +39,7 @@ export function ModelField() {
   const listId = useId()
 
   // Close on an outside click / Esc, like every other popover in the app.
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, wrapRef, () => setOpen(false), { keepIfDetached: true, onEscape: () => setOpen(false) })
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase()

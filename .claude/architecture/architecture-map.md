@@ -150,6 +150,7 @@ src/
 │   │   competencyBundles (pure profile-bundle reassignment)
 │   │ — AI assist (ordinary tier): translateClient + llmClient (memoized availability
 │   │   + high-end probe), llmAssist (looksHighEnd + the shared prompt scaffolding),
+│   │   pastedJson (a pasted LLM reply → value | schema issues | message, for the paste boxes),
 │   │   summarizeBatch (SUMMARY_FIELDS source→target per section; emptySummaryTargets
 │   │   work list; summarizableSource — the ONE "has a source" rule, shared with DualField),
 │   │   skillExtract, keyPoints, writingCoach, debrief (the project debrief

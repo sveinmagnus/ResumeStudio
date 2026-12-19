@@ -1,4 +1,6 @@
 import { uuidv4 } from '../core/uuid'
+import { unstampedStore } from '../core/freshStore'
+import { sortLocales } from '../core/locales'
 import type {
   ResumeStore, Resume, Skill, Role, KeyQualification, KeyCompetency, Project,
   WorkExperience, Education, Course, Certification, SpokenLanguage,
@@ -174,12 +176,7 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
       // Merge in all locales detected in the actual content
       detectedLocales.forEach(l => { if (!mapped.includes(l)) mapped.push(l) })
       if (!mapped.includes('en')) mapped.push('en')
-      // Put primary (no) first, then en, then others
-      const ordered = [...new Set(mapped)].sort((a, b) => {
-        const rank = (l: string) => l === 'no' ? 0 : l === 'en' ? 1 : 2
-        return rank(a) - rank(b)
-      })
-      return ordered
+      return sortLocales(mapped)
     })(),
     created_at: (raw.created_at as string) || now,
     updated_at: now,
@@ -558,13 +555,11 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   }
 
   return {
-    resume,
+    ...unstampedStore(resume),
     skills,
     roles,
-    industries: [],
     key_qualifications,
     key_competencies,
-    recommendations: [],
     projects,
     work_experiences,
     educations,
@@ -575,8 +570,5 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
     positions,
     presentations,
     honor_awards,
-    publications: [],
-    references: [],
-    views: [], cover_letters: [],
   }
 }

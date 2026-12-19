@@ -11,7 +11,7 @@ import { useStore } from '../../store/useStore'
 import { useDialog } from './useDialog'
 import { AssistRun } from './AssistRun'
 import { useAdvancedAssist } from './AdvancedAssistCard'
-import { extractJson } from '../../lib/ai/llmAssist'
+import { readPastedJson } from '../../lib/ai/pastedJson'
 import { downloadText } from '../../lib/core/download'
 
 interface BulkImportModalProps {
@@ -92,31 +92,18 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
   // ── Step 2: validate + stage the pasted JSON ──────────────────────────────
   const validate = useCallback((text: string) => {
     reset()
-    // Tolerate ```json fences / a chatty preamble — models add them whatever the
-    // instructions say, and a pasted reply usually carries them too.
-    const trimmed = extractJson(text)
-    if (!trimmed) { setParseError('Paste the JSON your LLM produced, or choose a .json file.'); return }
-
-    let json: unknown
-    try {
-      json = JSON.parse(trimmed)
-    } catch (e) {
-      setParseError(`That isn't valid JSON: ${(e as Error).message}`)
-      return
-    }
-
-    try {
-      const file = validateBulkImport(json, spec.key)
-      const { items, additions } = mapBulkItems(file, spec, data, primaryLocale)
+    const r = readPastedJson(text, 'Paste the JSON your LLM produced, or choose a .json file.', (json): Staged => {
+      const { items, additions } = mapBulkItems(validateBulkImport(json, spec.key), spec, data, primaryLocale)
       const existing = (data[spec.key] ?? []) as unknown as Record<string, unknown>[]
-      const duplicates = findDuplicates(items, existing, spec)
-      setStaged({ items, additions, duplicates })
+      return { items, additions, duplicates: findDuplicates(items, existing, spec) }
+    }, (e) => (e instanceof InvalidBulkImportError ? e.issues : null))
+    if (r.kind === 'ok') {
+      const { items, duplicates } = r.value
+      setStaged(r.value)
       // Likely duplicates start unchecked; the user can override.
       setChecked(new Set(items.map((_, i) => i).filter((i) => !duplicates.has(i))))
-    } catch (e) {
-      if (e instanceof InvalidBulkImportError) setIssues(e.issues)
-      else setParseError((e as Error).message)
-    }
+    } else if (r.kind === 'issues') setIssues(r.issues)
+    else setParseError(r.message)
   }, [spec, data, primaryLocale])
 
   const onFile = useCallback(async (file: File) => {
