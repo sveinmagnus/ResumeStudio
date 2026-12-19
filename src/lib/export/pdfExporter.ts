@@ -28,7 +28,6 @@ import type {
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
-import { xs, fmtYears } from './exportStrings'
 import {
   SECTION_CATALOG, catalogCtx,
   type AnyItem as CatalogItem, type ItemView,
@@ -40,7 +39,7 @@ import {
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
   type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
+import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import {
@@ -597,33 +596,17 @@ function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
   locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): PdfNode {
-  const showCategory = rows.some((r) => r.category)
-  const cols: Array<{ key: 'skill' | 'category' | 'exp' | 'prof' | 'date'; label: string }> = [
-    { key: 'skill', label: xs('matrix_skill', locale) },
-    ...(showCategory ? [{ key: 'category' as const, label: xs('matrix_category', locale) }] : []),
-    { key: 'exp', label: xs('matrix_experience', locale) },
-    { key: 'prof', label: xs('matrix_proficiency', locale) },
-    ...(showDates ? [{ key: 'date' as const, label: xs('matrix_last_used', locale) }] : []),
-  ]
+  const { header, cells } = matrixCells(rows, locale, showDates, dateFormat)
   const accent = `#${tokens.accentHex}`
-  const cellText = (key: typeof cols[number]['key'], r: SkillMatrixRow): string => {
-    switch (key) {
-      case 'skill':    return r.name
-      case 'category': return r.category
-      case 'exp':      return fmtYears(r.years, locale)
-      case 'prof':     return fmtProficiency(r.proficiency)
-      case 'date':     return fmtLastUsed(r, locale, dateFormat)
-    }
-  }
-  const headerRow: PdfNode[] = cols.map((c) => ({ text: c.label, bold: true, color: accent, fontSize: tokens.smallFontSizePt }))
-  const bodyRows: PdfNode[][] = rows.map((r) =>
-    cols.map((c) => ({ text: cellText(c.key, r), color: '#374151', fontSize: tokens.smallFontSizePt } as PdfNode)),
+  const headerRow: PdfNode[] = header.map((label) => ({ text: label, bold: true, color: accent, fontSize: tokens.smallFontSizePt }))
+  const bodyRows: PdfNode[][] = cells.map((row) =>
+    row.map((text) => ({ text, color: '#374151', fontSize: tokens.smallFontSizePt } as PdfNode)),
   )
   // The header keeps its own rule; between body rows, the section's divider.
   const { padPt, rule } = rowStyle
   const isBodyRule = (i: number, n: number | undefined) => i > 1 && n !== undefined && i < n
   return {
-    table: { headerRows: 1, widths: cols.map(() => '*'), body: [headerRow, ...bodyRows] },
+    table: { headerRows: 1, widths: header.map(() => '*'), body: [headerRow, ...bodyRows] },
     layout: {
       hLineWidth: (i: number, node?: { table: { body: unknown[] } }) => (i === 0 || i === 1 || i === node?.table.body.length ? 0.5
         : isBodyRule(i, node?.table.body.length) && rule.kind !== 'none' ? rule.weightPt * 0.5 : 0),
@@ -631,7 +614,7 @@ function skillMatrixTable(
       hLineColor: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) ? `#${rule.colorHex}` : '#d1d5db'),
       hLineStyle: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) && (rule.kind === 'dashed' || rule.kind === 'dotted')
         ? { dash: { length: rule.kind === 'dotted' ? 1 : 3, space: 2 } } : null),
-      paddingLeft: () => 0, paddingRight: (i: number) => (i === cols.length - 1 ? 0 : 8), paddingTop: () => padPt, paddingBottom: () => padPt,
+      paddingLeft: () => 0, paddingRight: (i: number) => (i === header.length - 1 ? 0 : 8), paddingTop: () => padPt, paddingBottom: () => padPt,
     },
     margin: [0, 0, 0, 6] as Margin,
   }

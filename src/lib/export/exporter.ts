@@ -41,8 +41,7 @@ import {
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
   type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
-import { xs, fmtYears } from './exportStrings'
+import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
@@ -1110,32 +1109,16 @@ function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
   locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): Table {
-  const showCategory = rows.some((r) => r.category)
-  // Column widths, dropping the columns that aren't shown and re-normalising.
-  const cols: Array<{ key: 'skill' | 'category' | 'exp' | 'prof' | 'date'; label: string }> = [
-    { key: 'skill', label: xs('matrix_skill', locale) },
-    ...(showCategory ? [{ key: 'category' as const, label: xs('matrix_category', locale) }] : []),
-    { key: 'exp', label: xs('matrix_experience', locale) },
-    { key: 'prof', label: xs('matrix_proficiency', locale) },
-    ...(showDates ? [{ key: 'date' as const, label: xs('matrix_last_used', locale) }] : []),
-  ]
-  const width = Math.round(100 / cols.length)
-  const cell = (key: typeof cols[number]['key'], r: SkillMatrixRow): string => {
-    switch (key) {
-      case 'skill':    return r.name
-      case 'category': return r.category
-      case 'exp':      return fmtYears(r.years, locale)
-      case 'prof':     return fmtProficiency(r.proficiency)
-      case 'date':     return fmtLastUsed(r, locale, dateFormat)
-    }
-  }
+  const { header: labels, cells } = matrixCells(rows, locale, showDates, dateFormat)
+  // Equal widths over the columns actually shown.
+  const width = Math.round(100 / labels.length)
   const header = new TableRow({
     tableHeader: true,
-    children: cols.map((c) => matrixCell(c.label, tokens, { bold: true, width })),
+    children: labels.map((label) => matrixCell(label, tokens, { bold: true, width })),
   })
   // Between body rows, the section's divider; never under the last row.
-  const body = rows.map((r, i) => new TableRow({
-    children: cols.map((c) => matrixCell(cell(c.key, r), tokens, {
+  const body = cells.map((row, i) => new TableRow({
+    children: row.map((text) => matrixCell(text, tokens, {
       width, padPt: rowStyle.padPt, rule: i < rows.length - 1 ? rowStyle.rule : null,
     })),
   }))

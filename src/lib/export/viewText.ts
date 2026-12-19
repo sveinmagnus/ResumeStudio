@@ -18,8 +18,7 @@ import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSecti
 import { SECTION_CATALOG, catalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
 import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
-import { xs, fmtYears } from './exportStrings'
+import { skillMatrixRows, matrixCells } from '../views/skillMatrix'
 import { resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
@@ -196,30 +195,16 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       const resolved = resolveSectionStyle(viewStyle, s.sectionStyle)
       const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary', sort: s.sort })
       if (!rows.length) continue
-      const showCategory = rows.some((r) => r.category)
-      const showDates = !resolved.hide_dates
+      const { header, cells } = matrixCells(rows, locale, !resolved.hide_dates, resolved.date_format)
       const heading = resolved.hide_heading ? '' : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
       if (md) {
         if (heading) out.push(`## ${heading}`)
-        const cols = [
-          xs('matrix_skill', locale),
-          ...(showCategory ? [xs('matrix_category', locale)] : []),
-          xs('matrix_experience', locale),
-          xs('matrix_proficiency', locale),
-          ...(showDates ? [xs('matrix_last_used', locale)] : []),
-        ]
-        out.push(`| ${cols.join(' | ')} |`)
-        out.push(`| ${cols.map(() => '---').join(' | ')} |`)
-        for (const r of rows) {
-          const cells = [r.name, ...(showCategory ? [r.category] : []), fmtYears(r.years, locale), fmtProficiency(r.proficiency), ...(showDates ? [fmtLastUsed(r, locale, resolved.date_format)] : [])]
-          out.push(`| ${cells.join(' | ')} |`)
-        }
+        out.push(`| ${header.join(' | ')} |`)
+        out.push(`| ${header.map(() => '---').join(' | ')} |`)
+        for (const row of cells) out.push(`| ${row.join(' | ')} |`)
       } else {
         if (heading) { out.push(heading.toUpperCase()); out.push('-'.repeat(Math.max(4, heading.length))) }
-        for (const r of rows) {
-          out.push(['- ' + r.name, showCategory ? r.category : '', fmtYears(r.years, locale), fmtProficiency(r.proficiency), showDates ? fmtLastUsed(r, locale, resolved.date_format) : '']
-            .filter(Boolean).join(' — '))
-        }
+        for (const [name, ...rest] of cells) out.push([`- ${name}`, ...rest].filter(Boolean).join(' — '))
       }
       out.push('')
       continue

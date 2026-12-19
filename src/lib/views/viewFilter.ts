@@ -12,8 +12,7 @@ import {
   type DrawBlock, type SummarySegment,
 } from './itemLayout'
 
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle } from './skillMatrix'
-import { xs, fmtYears } from '../export/exportStrings'
+import { skillMatrixRows, matrixCells, matrixRowStyle } from './skillMatrix'
 import { renderRichHtml, renderRichInlineHtml, parseRichBlocks } from '../core/richText'
 import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
 import { deriveTokens, resolveSectionStyle, sectionHeadingText, sectionNote, type SectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
@@ -651,13 +650,9 @@ export function buildViewHtml(
         if (!rows.length) return ''
         perSectionCss.push(matrixCss(resolved, deriveTokens(resolved)))
         const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale)
-        const showDates = !resolved.hide_dates
-        // Show the Category column only if at least one row has a category.
-        const showCategory = rows.some((row) => row.category)
-        const head = `<tr><th>${escapeHtml(xs('matrix_skill', locale))}</th>${showCategory ? `<th>${escapeHtml(xs('matrix_category', locale))}</th>` : ''}<th>${escapeHtml(xs('matrix_experience', locale))}</th><th>${escapeHtml(xs('matrix_proficiency', locale))}</th>${showDates ? `<th>${escapeHtml(xs('matrix_last_used', locale))}</th>` : ''}</tr>`
-        const body = rows.map((row) =>
-          `<tr><td>${escapeHtml(row.name)}</td>${showCategory ? `<td>${escapeHtml(row.category)}</td>` : ''}<td>${escapeHtml(fmtYears(row.years, locale))}</td><td>${escapeHtml(fmtProficiency(row.proficiency))}</td>${showDates ? `<td>${escapeHtml(fmtLastUsed(row, locale, resolved.date_format))}</td>` : ''}</tr>`,
-        ).join('\n')
+        const { header, cells } = matrixCells(rows, locale, !resolved.hide_dates, resolved.date_format)
+        const head = `<tr>${header.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`
+        const body = cells.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')
         return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}${resolved.page_break_before ? ' ve-break' : ''}">
   ${heading}
   <table class="ve-matrix"><thead>${head}</thead><tbody>${body}</tbody></table>

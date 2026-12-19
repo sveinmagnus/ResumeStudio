@@ -16,7 +16,7 @@
 import type { ResumeStore, ResumeView, YearMonth, SortMode, DividerStyle } from '../../../shared/types'
 import { dividerSpec, type DividerSpec } from './viewStyle'
 import { resolve, fmtDate, type DateFormat } from '../core/locales'
-import { xs } from '../export/exportStrings'
+import { xs, fmtYears } from '../export/exportStrings'
 import { skillExperience } from '../core/experience'
 
 export interface SkillMatrixRow {
@@ -174,4 +174,31 @@ export function fmtLastUsed(row: SkillMatrixRow, locale = 'en', format: DateForm
 /** Display string for proficiency: '4/5' or '' when unknown. */
 export function fmtProficiency(p: number): string {
   return p > 0 ? `${p}/5` : ''
+}
+
+/**
+ * The matrix as text, for every adapter: the localized column headings and
+ * one row of cells per skill. The Category column appears only when some skill
+ * has a category, the Last used column only when the section shows dates.
+ */
+export function matrixCells(
+  rows: readonly SkillMatrixRow[], locale: string, showDates: boolean, format: DateFormat,
+): { header: string[]; cells: string[][] } {
+  const showCategory = rows.some((r) => r.category)
+  return {
+    header: [
+      xs('matrix_skill', locale),
+      ...(showCategory ? [xs('matrix_category', locale)] : []),
+      xs('matrix_experience', locale),
+      xs('matrix_proficiency', locale),
+      ...(showDates ? [xs('matrix_last_used', locale)] : []),
+    ],
+    cells: rows.map((r) => [
+      r.name,
+      ...(showCategory ? [r.category] : []),
+      fmtYears(r.years, locale),
+      fmtProficiency(r.proficiency),
+      ...(showDates ? [fmtLastUsed(r, locale, format)] : []),
+    ]),
+  }
 }
