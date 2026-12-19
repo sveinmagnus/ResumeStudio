@@ -23,7 +23,7 @@ import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection }
 import { itemSpecOf } from './itemSpecs.js'
 import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
 import { rev, storedText, itemLabel, itemName } from './digest.js'
-import { mergeRegistryEntries, removeRegistryEntry } from './registryOps.js'
+import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 
@@ -158,6 +158,32 @@ const LINK_KINDS = {
 
 type LinkKind = keyof typeof LINK_KINDS
 
+/**
+ * Every item a registry kind can be attached to, and the field that holds it:
+ * a project embeds link objects (`skills`/`roles`/`industries`), the rest
+ * keep an id list (`role_ids`, `skill_ids`). Derived from the same table
+ * the merge and removal ops rewrite, so a place an agent can attach a role is
+ * always a place a merge repoints.
+ */
+export const LINK_SITES: Readonly<Record<LinkKind, Readonly<Record<string, string>>>> = {
+  skill: { projects: 'skills', ...Object.fromEntries(REGISTRY_KINDS.skill.idLists) },
+  role: { projects: 'roles', ...Object.fromEntries(REGISTRY_KINDS.role.idLists) },
+  industry: { projects: 'industries', ...Object.fromEntries(REGISTRY_KINDS.industry.idLists) },
+}
+
+function linkKindOf(v: unknown): LinkKind | null {
+  return v === 'skill' || v === 'role' || v === 'industry' ? v : null
+}
+
+/** The field of `section` that holds `kind`, or null where it cannot be attached. */
+function linkSite(kind: LinkKind, section: string): string | null {
+  return Object.hasOwn(LINK_SITES[kind], section) ? LINK_SITES[kind][section] : null
+}
+
+function siteList(kind: LinkKind): string {
+  return Object.keys(LINK_SITES[kind]).join(', ')
+}
+
 function registryEntry(ctx: OpContext, kind: LinkKind, name: string, pendingCount: number): Rec {
   const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
   const id = randomUUID()
@@ -187,22 +213,34 @@ function findRegistry(ctx: OpContext, kind: LinkKind, name: string): Rec | null 
   return null
 }
 
+/**
+ * The registry entry a name means: an existing one in any of its languages
+ * ("Kubernetes" and "kubernetes" are one skill), one created earlier in the
+ * same op, or a new one in the primary language (`isNew`).
+ */
+function internEntry(
+  ctx: OpContext, kind: LinkKind, rawName: unknown, created: Map<string, Rec>,
+): { entry: Rec; isNew: boolean } | { error: string } {
+  const name = str(rawName).replace(/\s+/g, ' ').trim()
+  if (!name || name.length > 120) return { error: `${kind} name must be 1-120 characters` }
+  const ck = `${kind}:${norm(name)}`
+  const found = findRegistry(ctx, kind, name) ?? created.get(ck)
+  if (found) return { entry: found, isNew: false }
+  // Only this registry's own new entries come before it in its order.
+  const pendingHere = [...created.keys()].filter((k) => k.startsWith(`${kind}:`)).length
+  const entry = registryEntry(ctx, kind, name, pendingHere)
+  created.set(ck, entry)
+  return { entry, isNew: true }
+}
+
 function linkPatch(
   ctx: OpContext, project: Rec, kind: LinkKind, rawName: unknown, created: Map<string, Rec>,
 ): { patch: Patch } | { error: string } | { skip: true } {
-  const name = str(rawName).replace(/\s+/g, ' ').trim()
-  if (!name || name.length > 120) return { error: `${kind} name must be 1-120 characters` }
   const spec = LINK_KINDS[kind]
-  const ck = `${kind}:${norm(name)}`
-  let entry = findRegistry(ctx, kind, name) ?? created.get(ck) ?? null
-  let registry: { section: string; entry: Rec } | undefined
-  if (!entry) {
-    // Only this registry's own new entries come before it in its order.
-    const pendingHere = [...created.keys()].filter((k) => k.startsWith(`${kind}:`)).length
-    entry = registryEntry(ctx, kind, name, pendingHere)
-    created.set(ck, entry)
-    registry = { section: spec.registry, entry }
-  }
+  const interned = internEntry(ctx, kind, rawName, created)
+  if ('error' in interned) return interned
+  const entry = interned.entry
+  const registry = interned.isNew ? { section: spec.registry, entry } : undefined
   const existing = Array.isArray(project[spec.field]) ? (project[spec.field] as Rec[]) : []
   if (existing.some((l) => isRec(l) && l[spec.idKey] === entry.id)) return { skip: true }
   const link: Rec = kind === 'skill'
@@ -319,7 +357,7 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
     ...agentFieldsOf(section).map((f) => f.key),
     ...spec.dates,
     ...scalarFieldsOf(section).map((s) => s.key),
-    ...(section === 'projects' ? ['skills', 'roles', 'industries'] : []),
+    ...(['skill', 'role', 'industry'] as const).filter((k) => linkSite(k, section)).map((k) => LINK_KINDS[k].field),
   ])
   for (const k of Object.keys(fields)) {
     if (!allowed.has(k)) return { ok: false, error: `${section} has no field "${k}"; allowed: ${[...allowed].join(', ')}` }
@@ -401,6 +439,26 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
         linkPatches.push(r.patch)
       }
     }
+  } else {
+    // Roles on a job or position, skills on a course or certification: an id
+    // list on the item itself, with any new registry entry inserted after it.
+    const created = new Map<string, Rec>()
+    for (const kind of ['skill', 'role', 'industry'] as const) {
+      const site = linkSite(kind, section)
+      const key = LINK_KINDS[kind].field
+      if (!site || !(key in fields)) continue
+      const names = fields[key]
+      if (!Array.isArray(names) || names.length > 40) return { ok: false, error: `${key} must be a list of names (max 40)` }
+      const ids = Array.isArray(item[site]) ? [...(item[site] as unknown[])] : []
+      for (const n of names) {
+        const r = internEntry(ctx, kind, n, created)
+        if ('error' in r) return { ok: false, error: r.error }
+        if (ids.includes(r.entry.id)) continue
+        ids.push(r.entry.id)
+        if (r.isNew) linkPatches.push({ kind: 'insert_item', section: LINK_KINDS[kind].registry, item: r.entry, keepOrder: true })
+      }
+      item[site] = ids
+    }
   }
   patches.push({ kind: 'insert_item', section, item }, ...linkPatches)
   return {
@@ -409,11 +467,21 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   }
 }
 
+/**
+ * Attach a skill, role or industry by NAME to any item that holds one: a
+ * project's links, a job's or position's roles, a course's or certification's
+ * skills. An addition wherever it lands — it overwrites nothing — so an
+ * apply-tier token's role on a position lands like its role on a project.
+ */
 function link(ctx: OpContext, op: Rec): OpResult {
+  const kind = linkKindOf(op.kind)
+  if (!kind) return { ok: false, error: 'kind must be skill, role or industry' }
+  const section = op.section === undefined ? 'projects' : str(op.section)
+  const site = linkSite(kind, section)
+  if (!site) return { ok: false, error: `a ${kind} can be linked to: ${siteList(kind)} (not ${JSON.stringify(op.section)})` }
+  if (section !== 'projects') return linkToIdList(ctx, op, kind, section, site)
   const project = findItem(ctx.data, 'projects', op.item_id)
   if (!project) return { ok: false, error: `no project with id ${JSON.stringify(op.item_id)}` }
-  const kind = op.kind
-  if (kind !== 'skill' && kind !== 'role' && kind !== 'industry') return { ok: false, error: 'kind must be skill, role or industry' }
   const r = linkPatch(ctx, project, kind, op.name, new Map())
   if ('error' in r) return { ok: false, error: r.error }
   if ('skip' in r) return { ok: false, error: `the project already has that ${kind}` }
@@ -425,6 +493,115 @@ function link(ctx: OpContext, op: Rec): OpResult {
       why: why(op),
       cls: 'add',
       patches: [r.patch],
+    },
+  }
+}
+
+function linkToIdList(ctx: OpContext, op: Rec, kind: LinkKind, section: string, field: string): OpResult {
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  const r = internEntry(ctx, kind, op.name, new Map())
+  if ('error' in r) return { ok: false, error: r.error }
+  const before = Array.isArray(item[field]) ? (item[field] as unknown[]) : []
+  if (before.includes(r.entry.id)) return { ok: false, error: `the item already has that ${kind}` }
+  const patches: Patch[] = [{ kind: 'set_value', section, itemId: String(item.id), field, before: item[field] ?? null, after: [...before, r.entry.id] }]
+  if (r.isNew) patches.push({ kind: 'insert_item', section: LINK_KINDS[kind].registry, item: r.entry, keepOrder: true })
+  return {
+    ok: true,
+    resolved: {
+      op: 'link',
+      label: `Link ${kind} "${str(op.name).replace(/\s+/g, ' ').trim()}" — ${itemLabel(section, item, ctx.primary)}`,
+      why: why(op),
+      cls: 'add',
+      patches,
+    },
+  }
+}
+
+/**
+ * Take ONE skill, role or industry off one item, leaving the registry entry
+ * (and every other item's link to it) alone. A removal: always a person's
+ * call, with a reason — the narrow alternative to remove_registry_entry.
+ */
+function unlink(ctx: OpContext, op: Rec): OpResult {
+  const kind = linkKindOf(op.kind)
+  if (!kind) return { ok: false, error: 'kind must be skill, role or industry' }
+  const section = op.section === undefined ? 'projects' : str(op.section)
+  const site = linkSite(kind, section)
+  if (!site) return { ok: false, error: `a ${kind} is linked only to: ${siteList(kind)} (not ${JSON.stringify(op.section)})` }
+  const item = findItem(ctx.data, section, op.item_id)
+  if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  const registry = LINK_KINDS[kind].registry
+  const entry = typeof op.entry_id === 'string'
+    ? items(ctx.data, registry).find((e) => e.id === op.entry_id) ?? null
+    : findRegistry(ctx, kind, str(op.name))
+  if (!entry) return { ok: false, error: `no ${kind} matching ${JSON.stringify(op.entry_id ?? op.name)} (send entry_id from get_registry, or its name)` }
+  if (why(op).length < 10) return { ok: false, error: 'unlink needs a "why" a person can judge (10+ characters)' }
+  const name = registryName(entry, ctx.primary)
+  const label = `Unlink ${kind} "${name}" — ${itemLabel(section, item, ctx.primary)}`
+  let patch: Patch
+  if (section === 'projects') {
+    const idKey = LINK_KINDS[kind].idKey
+    const link = (Array.isArray(item[site]) ? (item[site] as unknown[]) : []).find((l): l is Rec => isRec(l) && l[idKey] === entry.id)
+    if (!link) return { ok: false, error: `the project has no ${kind} "${name}"` }
+    patch = { kind: 'remove_link', section, itemId: String(item.id), field: site, link }
+  } else {
+    const before = Array.isArray(item[site]) ? (item[site] as unknown[]) : []
+    if (!before.includes(entry.id)) return { ok: false, error: `the item has no ${kind} "${name}"` }
+    patch = { kind: 'set_value', section, itemId: String(item.id), field: site, before, after: before.filter((x) => x !== entry.id) }
+  }
+  return { ok: true, resolved: { op: 'unlink', label, why: why(op), cls: 'replace', patches: [patch] } }
+}
+
+function registryName(entry: Rec, locale: string): string {
+  const n = isRec(entry.name) ? entry.name : {}
+  const v = n[locale]
+  if (typeof v === 'string' && v.trim()) return v.trim()
+  const any = Object.values(n).find((x) => typeof x === 'string' && x.trim())
+  return typeof any === 'string' ? any.trim() : String(entry.id ?? '')
+}
+
+/**
+ * Name a registry entry in one language: fill a missing translation (an
+ * addition) or rename it (a replacement, needing the slot's rev from
+ * get_registry, like replacing any text). Like a rename in the editor it
+ * changes the entry only; a project keeps the name its link was made with.
+ * A name another entry already has is refused — that is a merge.
+ */
+function setRegistryName(ctx: OpContext, op: Rec): OpResult {
+  const kind = linkKindOf(op.kind)
+  if (!kind) return { ok: false, error: 'kind must be skill, role or industry' }
+  const registry = LINK_KINDS[kind].registry
+  const entry = items(ctx.data, registry).find((e) => e.id === op.entry_id)
+  if (!entry) return { ok: false, error: `no ${kind} with id ${JSON.stringify(op.entry_id)} (ids from get_registry)` }
+  if (!canWriteLocale(ctx, op.locale)) return { ok: false, error: localeError(ctx, op.locale) }
+  const name = str(op.name).replace(/\s+/g, ' ').trim()
+  if (!name || name.length > 120) return { ok: false, error: 'name must be 1-120 characters' }
+  if (/[<>]/.test(name)) return { ok: false, error: 'name is plain text: no markup' }
+  const slots = isRec(entry.name) ? entry.name : {}
+  const before = typeof slots[op.locale] === 'string' ? (slots[op.locale] as string) : ''
+  if (before === name) return { ok: false, error: 'the name is unchanged' }
+  if (before && op.expect_rev !== rev(before)) {
+    return {
+      ok: false,
+      error: op.expect_rev === undefined
+        ? 'this language already has a name; send expect_rev (from get_registry "revs") to propose renaming it'
+        : 'stale: the name changed since you read it (expect_rev does not match); read it again',
+    }
+  }
+  const clash = items(ctx.data, registry).find((e) => e.id !== entry.id && isRec(e.name)
+    && Object.values(e.name).some((v) => typeof v === 'string' && norm(v) === norm(name)))
+  if (clash) {
+    return { ok: false, error: `another ${kind} is already called that (${String(clash.id)}); to make them one, use merge_registry_entries` }
+  }
+  return {
+    ok: true,
+    resolved: {
+      op: 'set_registry_name',
+      label: `${before ? `Rename ${kind}` : `Name ${kind}`} (${op.locale}) — ${registryName(entry, ctx.primary)}`,
+      why: why(op),
+      cls: before && !ctx.ownUnreviewed.has(String(entry.id)) ? 'replace' : 'add',
+      patches: [{ kind: 'set_text', section: registry, itemId: String(entry.id), field: 'name', locale: op.locale, before, after: name }],
     },
   }
 }
@@ -753,6 +930,8 @@ const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   add_highlight: addHighlight,
   add_item: addItem,
   link,
+  unlink,
+  set_registry_name: setRegistryName,
   set_starred: setStarred,
   set_dates: setDates,
   remove_item: removeItem,

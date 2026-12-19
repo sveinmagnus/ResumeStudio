@@ -72,7 +72,25 @@ it), then one whole-field `set_value` per referencing item — so the entry
 applies, reverts and goes stale as one unit with no new patch kind. The
 reference sites mirror `lib/core/merge.ts` plus course/certification
 `skill_ids`; `tests/server/mcpRegistryOps.test.ts` pins that none is left
-pointing at a deleted id. A capability that is not
+pointing at a deleted id.
+
+Between adding and that hygiene sit three narrower registry ops (`ops.ts`,
+`tests/server/mcpRegistryLinks.test.ts`). `link` attaches a skill, role or
+industry BY NAME to every item that can hold one — `LINK_SITES`, derived
+from the same `REGISTRY_KINDS` table a merge rewrites, so a place an agent can
+attach a role is always a place a merge repoints. It reuses an entry in any
+language or creates one, and is an ADDITION everywhere: a role on a position
+used to need the whole id list through `set_field` (always reviewed, ids
+only), while the same role on a project applied at once. `unlink` takes one
+link off one item and leaves the entry — a removal with a reason, the narrow
+alternative to deleting the entry everywhere. `set_registry_name` fills a
+missing translation (an addition) or renames (a replacement, by rev); like a
+rename in the editor it leaves the name snapshots on project links alone, and
+a name another entry already has is refused in favour of a merge.
+`get_registry` counts uses across every link site, not projects alone: a role
+used only on positions read as unused, an invitation to propose removing it.
+
+A capability that is not
 exposed cannot be reached by a prompt injection. `tests/server/mcp.test.ts`
 pins the exact tool list: adding a tool is a deliberate test change.
 

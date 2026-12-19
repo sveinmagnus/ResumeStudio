@@ -401,6 +401,27 @@ describe('proposing', () => {
     expect(((project('p1').skills as Rec[])[0]).skill_id).toBe(idOf('JS'))
   })
 
+  it('a role added to a position by name lands like one on a project, and the registry counts every use', async () => {
+    const t = mint(kari, { tier: 'apply' })
+    const [ok, r] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'roles', ops: [
+        { op: 'add_item', section: 'positions', fields: { name: 'Board member', roles: ['Chair'] } },
+        { op: 'link', item_id: 'p1', kind: 'role', name: 'Chair' },
+      ],
+    })
+    expect(ok).toBe(true)
+    expect(r.queued).toBeUndefined()
+    const [, reg] = await call(t, 'get_registry', { resume_id: karis, kind: 'role' })
+    const chair = (reg.entries as Rec[]).find((e) => (e.name as Rec).en === 'Chair')!
+    expect(chair).toMatchObject({ uses: 2, used_by: { projects: 1, positions: 1 } })
+    expect((chair.revs as Rec).en).toBeTruthy()
+    const [named, n] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'translate', ops: [{ op: 'set_registry_name', kind: 'role', entry_id: chair.id, locale: 'no', name: 'Styreleder' }],
+    })
+    expect(named).toBe(true)
+    expect(n.applied).toBeTruthy()
+  })
+
   it('refuses identity rewrites outright from an apply token — they queue', async () => {
     const t = mint(kari, { tier: 'apply' })
     const rev = await revOf(t, 'p1', 'customer', 'en')

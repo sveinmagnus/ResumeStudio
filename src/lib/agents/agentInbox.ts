@@ -125,8 +125,15 @@ function nameOf(section: string, item: Rec, locale: string): string {
   return ''
 }
 
-/** The name of whatever in the resume carries `id`; the id itself when nothing does (deleted since). */
-function nameForId(id: string, ctx: PreviewContext): string {
+/**
+ * The name of whatever carries `id`: a registry entry the same change creates
+ * (a new role linked to a position is not in the resume until accepted), else
+ * anything in the resume; the id itself when nothing does (deleted since).
+ */
+function nameForId(id: string, ctx: PreviewContext | undefined, created: readonly Rec[]): string {
+  const fresh = created.find((x) => x.id === id)
+  if (fresh) return nameOf('', fresh, ctx?.locale ?? 'en') || id
+  if (!ctx) return id
   for (const [section, list] of Object.entries(ctx.data as unknown as Rec)) {
     if (!Array.isArray(list)) continue
     const hit = (list as unknown[]).find((x): x is Rec => !!x && typeof x === 'object' && (x as Rec).id === id)
@@ -165,16 +172,16 @@ function idDiff(field: string, before: unknown, after: unknown): { added: string
 }
 
 /** A plain field's value as a person reads it: names for linked ids, labels for codes. */
-function fieldLine(field: string, v: unknown, ctx: PreviewContext | undefined): string {
-  if (ctx && field.endsWith('_ids') && Array.isArray(v)) {
-    return v.filter((x): x is string => typeof x === 'string').map((x) => nameForId(x, ctx)).join(', ')
+function fieldLine(field: string, v: unknown, ctx: PreviewContext | undefined, created: readonly Rec[] = []): string {
+  if (field.endsWith('_ids') && Array.isArray(v) && (ctx || created.length)) {
+    return v.filter((x): x is string => typeof x === 'string').map((x) => nameForId(x, ctx, created)).join(', ')
   }
-  if (ctx && field.endsWith('_id') && typeof v === 'string' && v) return nameForId(v, ctx)
+  if (ctx && field.endsWith('_id') && typeof v === 'string' && v) return nameForId(v, ctx, created)
   if (typeof v === 'string' && v) return codeLabel(field, v, ctx?.locale ?? 'en') || v
   return valueLine(v)
 }
 
-function previewOf(p: Patch, ctx: PreviewContext | undefined): EntryPreview {
+function previewOf(p: Patch, ctx: PreviewContext | undefined, created: readonly Rec[]): EntryPreview {
   switch (p.kind) {
     case 'set_text': return { before: text(p.before), after: text(p.after) }
     case 'add_list_entry': return { before: '', after: Object.values(p.value).map(text).filter(Boolean).join(' / ') }
@@ -186,10 +193,10 @@ function previewOf(p: Patch, ctx: PreviewContext | undefined): EntryPreview {
     case 'set_value': {
       const d = idDiff(p.field, p.before, p.after)
       if (d && !d.reordered) {
-        const names = (ids: string[]) => ids.map((x) => (ctx ? nameForId(x, ctx) : x)).join(', ')
+        const names = (ids: string[]) => ids.map((x) => nameForId(x, ctx, created)).join(', ')
         return { before: names(d.removed), after: names(d.added), diff: true }
       }
-      return { before: fieldLine(p.field, p.before, ctx), after: fieldLine(p.field, p.after, ctx) }
+      return { before: fieldLine(p.field, p.before, ctx, created), after: fieldLine(p.field, p.after, ctx, created) }
     }
     case 'remove_link': return { before: text(Object.values((p.link.name ?? {}) as Rec)[0]), after: '' }
     case 'insert_view': return { before: '', after: String(p.view.name ?? '') }
@@ -236,7 +243,8 @@ function dateLine(d: Rec): string {
  */
 export function entryPreview(e: ChangesetEntry, ctx?: PreviewContext): EntryPreview {
   if (!e.patches.length) return { before: '', after: '' }
-  const p = previewOf(e.patches[0], ctx)
+  const created = e.patches.slice(1).flatMap((x) => (x.kind === 'insert_item' ? [x.item] : []))
+  const p = previewOf(e.patches[0], ctx, created)
   // A registry merge removes its source first; what a person judges is
   // source → target, and the target is named only in the label the server
   // wrote ("Merge skill: JS → JavaScript (used by 3 items)").

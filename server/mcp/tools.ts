@@ -20,7 +20,7 @@ import { scalarFieldsOf, type ScalarField, type ScalarKind } from './scalars.js'
 import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'
 import { submitChanges, localesOf } from './submit.js'
-import { OP_NAMES, VIEW_SECTION_KEYS } from './ops.js'
+import { OP_NAMES, VIEW_SECTION_KEYS, LINK_SITES } from './ops.js'
 import { liftLegacyViewFields, resolveViewPackage } from '../../shared/viewProfile.js'
 
 type Rec = Record<string, unknown>
@@ -118,8 +118,13 @@ const OPS_DOC = `Each op is an object with "op" and its fields. Every op may car
     Fields per section:
 ${PLAIN_FIELDS_DOC}
 - add_highlight {item_id, text}            text: string (primary locale) or {"<locale>": text}. Projects only.
-- add_item {section, fields}               fields: {<text field>: text or {"<locale>": text}, <date>: "YYYY-MM"/"YYYY"/null, <plain field>: value as for set_field}. Projects also take skills/roles/industries: [names]. Names reuse existing registry entries.
-- link {item_id, kind: skill|role|industry, name}   Adds a skill/role/industry to a project.
+- add_item {section, fields}               fields: {<text field>: text or {"<locale>": text}, <date>: "YYYY-MM"/"YYYY"/null, <plain field>: value as for set_field}. Projects also take skills/roles/industries: [names]; work_experiences and positions roles: [names]; courses and certifications skills: [names]. Names reuse existing registry entries.
+- link {section?, item_id, kind: skill|role|industry, name}
+    Adds a skill, role or industry BY NAME, reusing an existing entry in any language or creating one. section defaults to projects; roles also go on work_experiences and positions, skills on courses and certifications. An addition: nothing is overwritten.
+- unlink {section?, item_id, kind, entry_id or name, why}
+    Takes one skill/role/industry off ONE item; the registry entry and its other links stay. Always a proposal; "why" is required.
+- set_registry_name {kind, entry_id, locale, name, expect_rev?}
+    Names a registry entry in one language. Filling a missing translation is an addition; renaming needs expect_rev from get_registry "revs" and is reviewed. A name another entry already has is refused: merge them instead.
 - set_starred {section, item_id, starred}
 - set_dates {section, item_id, dates: {start?, end?, ...}}
 - remove_item {section, item_id, why}      Always a proposal; "why" is required.
@@ -312,7 +317,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_registry',
     title: 'Skills, roles or industries',
-    description: 'The resume\'s skill, role or industry registry: every name in every language and how many projects use it. add_item and link reuse these names; remove_registry_entry and merge_registry_entries take these ids.',
+    description: 'The resume\'s skill, role or industry registry: every name in every language with a rev per language (set_registry_name expect_rev), and how many items use it — "uses" in all, "used_by" per section (projects, jobs, positions, courses, certifications). An entry with uses 0 is unused everywhere. add_item and link reuse these names; unlink, set_registry_name, remove_registry_entry and merge_registry_entries take these ids.',
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, kind: { type: 'string', enum: ['skill', 'role', 'industry'] } },
@@ -327,16 +332,37 @@ export const TOOLS: readonly ToolDef[] = [
       if (!Object.hasOwn(map, kind)) throw new ToolError('kind must be skill, role or industry')
       const [section, idKey] = map[kind as keyof typeof map]
       const r = load(ctx, args.resume_id)
-      const usage = new Map<string, number>()
-      for (const p of items(r.data, 'projects')) {
-        const links = p[section]
-        if (!Array.isArray(links)) continue
-        for (const l of links) if (isRec(l)) usage.set(String(l[idKey]), (usage.get(String(l[idKey])) ?? 0) + 1)
+      // Every place the kind can be attached: counting projects alone made a
+      // role used only on positions look unused, an open invitation to propose
+      // removing it.
+      const usage = new Map<string, Record<string, number>>()
+      const count = (id: unknown, where: string) => {
+        const u = usage.get(String(id)) ?? {}
+        u[where] = (u[where] ?? 0) + 1
+        usage.set(String(id), u)
+      }
+      for (const [where, field] of Object.entries(LINK_SITES[kind as keyof typeof LINK_SITES])) {
+        for (const it of items(r.data, where)) {
+          const v = it[field]
+          if (!Array.isArray(v)) continue
+          const ids = new Set(where === 'projects' ? v.filter(isRec).map((l) => l[idKey]) : v)
+          for (const id of ids) count(id, where)
+        }
       }
       audit(ctx, 'get_registry', r.meta.id, kind)
       return {
         kind,
-        entries: items(r.data, section).map((e) => ({ id: e.id, name: isRec(e.name) ? e.name : {}, projects: usage.get(String(e.id)) ?? 0 })),
+        entries: items(r.data, section).map((e) => {
+          const name = isRec(e.name) ? e.name : {}
+          const usedBy = usage.get(String(e.id)) ?? {}
+          return {
+            id: e.id,
+            name,
+            revs: Object.fromEntries(Object.entries(name).map(([l, v]) => [l, rev(v)])),
+            uses: Object.values(usedBy).reduce((a, b) => a + b, 0),
+            used_by: usedBy,
+          }
+        }),
       }
     },
   },
