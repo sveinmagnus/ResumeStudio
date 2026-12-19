@@ -8,6 +8,7 @@ import { TranslationPopover } from '../../ui/TranslationPopover'
 import { resolve } from '../../../lib/core/locales'
 import { COURSE_CATEGORIES } from '../../../lib/editor/courseCategories'
 import type { KeyQualification, KeyCompetency, Role, Skill, LocalizedString } from '../../../../shared/types'
+import { newRole, newSkill } from '../../../../shared/itemTemplates'
 import { X } from 'lucide-react'
 import { WritingAssist } from '../../ui/WritingAssist'
 
@@ -136,21 +137,9 @@ function RegistryLinks({ kind, ids, onChange, label, hint }: {
     // open:false — creating the entry must not steal focus from (and collapse)
     // the parent card. Link the new id immediately (the item's title untouched).
     if (kind === 'roles') {
-      const r: Role = {
-        id, resume_id: data.resume!.id,
-        name: { [primaryLocale]: text },
-        years_of_experience: 0, years_of_experience_offset: 0,
-        starred: false, sort_order: data.roles.length, disabled: false,
-      }
-      addItem('roles', r, { open: false })
+      addItem('roles', newRole(id, data.resume!.id, { [primaryLocale]: text }, data.roles.length), { open: false })
     } else {
-      const s: Skill = {
-        id, resume_id: data.resume!.id,
-        name: { [primaryLocale]: text },
-        category_id: null, total_duration_in_years: 0, proficiency: 0,
-        is_highlighted: false, created_at: new Date().toISOString(),
-      }
-      addItem('skills', s, { open: false })
+      addItem('skills', newSkill(id, data.resume!.id, { [primaryLocale]: text }, new Date().toISOString()), { open: false })
     }
     onChange([...ids, id])
   }

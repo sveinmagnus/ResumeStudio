@@ -22,7 +22,7 @@ import { collectReferencedCanonical } from '../skills/registryReintern'
 import { emptyStore } from '../core/freshStore'
 import { api } from './api'
 import { downloadText } from '../core/download'
-import { isPlainObject } from '../core/coerce'
+import { isPlainObject, IssuesError, type ImportIssue } from '../core/coerce'
 
 // ─── Backup format types ──────────────────────────────────────────────────────
 
@@ -147,25 +147,17 @@ export function isBackupFormat(json: unknown): json is AnyBackup {
 // isn't a malformed string, it's a `projects` that isn't an array or an item
 // with no `id`, which breaks the store the moment it loads.
 
-export interface BackupIssue {
-  /** Dotted path to the offending field, e.g. `sections.projects[3].id`. */
-  path: string
-  reason: string
-}
+/** A problem in a backup file; `path` is dotted, e.g. `sections.projects[3].id`. */
+export type BackupIssue = ImportIssue
 
 /**
  * Thrown when a backup file is structurally unusable. Carries every issue found
  * (not just the first) so a caller could list them; `ImportScreen` surfaces the
  * message. Same shape/spirit as `InvalidAIImportError`.
  */
-export class InvalidBackupError extends Error {
-  constructor(public issues: BackupIssue[]) {
-    super(
-      issues.length === 1
-        ? `${issues[0].path}: ${issues[0].reason}`
-        : `This backup file has ${issues.length} structural problems and can't be imported.`,
-    )
-    this.name = 'InvalidBackupError'
+export class InvalidBackupError extends IssuesError {
+  constructor(issues: BackupIssue[]) {
+    super('InvalidBackupError', issues, `This backup file has ${issues.length} structural problems and can't be imported.`)
   }
 }
 

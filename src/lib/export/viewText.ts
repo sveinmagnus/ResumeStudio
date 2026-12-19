@@ -15,7 +15,7 @@ import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { SECTION_CATALOG, catalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
+import { SECTION_CATALOG, catalogCtx, sectionShape, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
 import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, matrixCells } from '../views/skillMatrix'
@@ -220,10 +220,11 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     if (!desc || (!desc.full && !desc.summary)) continue
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
     const cctx = catalogCtx(resolved, locale, s.detail, 'docx')
+    const summary = sectionShape(desc, s.detail, false) === 'summary'
 
     const body: string[] = []
     for (const item of items as Array<Record<string, unknown>>) {
-      if (s.detail === 'summary' && !desc.alwaysFull) {
+      if (summary) {
         const sum = desc.summary?.(item, cctx)
         if (sum) {
           const segments = orderedSegments(sum)

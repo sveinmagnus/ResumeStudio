@@ -21,6 +21,17 @@ export interface ImportIssue {
   reason: string
 }
 
+/**
+ * An error carrying every problem a validator found, so a caller can list them
+ * all. A single problem reads as its own message; several read as `many`.
+ */
+export class IssuesError extends Error {
+  constructor(name: string, public issues: ImportIssue[], many: string) {
+    super(issues.length === 1 ? `${issues[0].path}: ${issues[0].reason}` : many)
+    this.name = name
+  }
+}
+
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
 }

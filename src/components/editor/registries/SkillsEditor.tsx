@@ -17,6 +17,7 @@ import { usageOfSkill, skillUsageCount } from '../../../lib/core/usage'
 import { skillExperience } from '../../../lib/core/experience'
 import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Skill, LocalizedString } from '../../../../shared/types'
+import { newSkill } from '../../../../shared/itemTemplates'
 import { X, Plus, Sparkles, List, LayoutGrid, Wand2 } from 'lucide-react'
 import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
 
@@ -289,11 +290,7 @@ export function SkillsEditor() {
     replaceData(mergeSkills(data, sourceId, targetId))
   })()
 
-  const makeSkill = (name: Skill['name']): Skill => ({
-    id: newId(), resume_id: data.resume!.id, name,
-    total_duration_in_years: 0, proficiency: 0, is_highlighted: false,
-    category_id: null, created_at: new Date().toISOString(),
-  })
+  const makeSkill = (name: Skill['name']): Skill => newSkill(newId(), data.resume!.id, name, new Date().toISOString())
   // Datalist for the editor: every known category's resolved name (empty
   // categories included).
   const categories = useMemo(

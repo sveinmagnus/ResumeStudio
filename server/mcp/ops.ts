@@ -25,6 +25,7 @@ import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './sc
 import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
+import { newRole, newSkill } from '../../shared/itemTemplates.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 import { isRec, str, items, why, type Rec } from './rec.js'
 
@@ -164,19 +165,9 @@ function registryEntry(ctx: OpContext, kind: LinkKind, name: string, pendingCoun
   const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
   const id = randomUUID()
   const n = { [ctx.primary]: name }
-  if (kind === 'skill') {
-    return {
-      id, resume_id: resumeId, name: n, category_id: null, total_duration_in_years: 0,
-      proficiency: 0, is_highlighted: false, created_at: new Date().toISOString(),
-    }
-  }
+  if (kind === 'skill') return { ...newSkill(id, resumeId, n, new Date().toISOString()) }
   const order = items(ctx.data, LINK_KINDS[kind].registry).length + pendingCount
-  if (kind === 'role') {
-    return {
-      id, resume_id: resumeId, name: n, years_of_experience: 0, years_of_experience_offset: 0,
-      starred: false, sort_order: order, disabled: false,
-    }
-  }
+  if (kind === 'role') return { ...newRole(id, resumeId, n, order) }
   return { id, resume_id: resumeId, name: n, sort_order: order, disabled: false }
 }
 

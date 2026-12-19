@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SECTION_CATALOG, isEmptyItemView,
+  SECTION_CATALOG, isEmptyItemView, sectionShape,
   type CatalogCtx, type ItemView,
 } from '../../../src/lib/views/sectionCatalog'
 import { summaryTitleMeta } from '../../helpers/summaryTitleMeta'
@@ -38,6 +38,40 @@ describe('SECTION_CATALOG — coverage', () => {
       expect(SECTION_CATALOG[key].full).toBeUndefined()
       expect(SECTION_CATALOG[key].summary).toBeUndefined()
     }
+  })
+
+  // sectionShape reads "no summary" as full. That only matches the summary
+  // detail's meaning while every section without a summary line is always-full.
+  it('gives every exportable section a summary line unless it is always-full', () => {
+    for (const key of EXPORTABLE) {
+      expect(!!SECTION_CATALOG[key].summary, key).toBe(!SECTION_CATALOG[key].alwaysFull)
+    }
+  })
+})
+
+describe('sectionShape — the one answer every renderer lays a section out by', () => {
+  const projects = SECTION_CATALOG.projects
+  const profile = SECTION_CATALOG.key_qualifications
+
+  it('prints summary detail as lines, or as the grid when the style tabulates', () => {
+    expect(sectionShape(projects, 'summary', false)).toBe('summary')
+    expect(sectionShape(projects, 'summary', undefined)).toBe('summary')
+    expect(sectionShape(projects, 'summary', true)).toBe('tabulated')
+  })
+
+  it('prints full detail in full whatever the style says', () => {
+    expect(sectionShape(projects, 'full', true)).toBe('full')
+    expect(sectionShape(projects, 'full', false)).toBe('full')
+  })
+
+  it('never tabulates or summarises an always-full section', () => {
+    expect(sectionShape(profile, 'summary', true)).toBe('full')
+    expect(sectionShape(profile, 'summary', false)).toBe('full')
+  })
+
+  it('answers full for a section with no descriptor, or one that renders nothing', () => {
+    expect(sectionShape(undefined, 'summary', true)).toBe('full')
+    expect(sectionShape(SECTION_CATALOG.skills, 'summary', true)).toBe('full')
   })
 })
 

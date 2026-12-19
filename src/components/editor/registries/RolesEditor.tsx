@@ -16,6 +16,7 @@ import { usageOfRole } from '../../../lib/core/usage'
 import { roleExperience } from '../../../lib/core/experience'
 import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Role } from '../../../../shared/types'
+import { newRole } from '../../../../shared/itemTemplates'
 import { List, LayoutGrid } from 'lucide-react'
 import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, REGISTRY_STAR_HINT, confirmMerge } from './registryFields'
 
@@ -85,10 +86,7 @@ export function RolesEditor() {
     [sortedItems, query],
   )
 
-  const makeRole = (): Role => ({
-    id: newId(), resume_id: data.resume!.id, name: {}, years_of_experience: 0,
-    years_of_experience_offset: 0, starred: false, sort_order: sortedItems.length, disabled: false, category: null,
-  })
+  const makeRole = (): Role => ({ ...newRole(newId(), data.resume!.id, {}, sortedItems.length), category: null })
   const add = () => addItem('roles', makeRole())
   // From By-category: create the role and open its editor lightbox.
   const addInCategory = () => {

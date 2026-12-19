@@ -19,6 +19,7 @@
 
 import { uuidv4 } from '../core/uuid'
 import { freshStore } from '../core/freshStore'
+import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { isPlainObject, str, strOrNull, toNames, norm } from '../core/coerce'
 import { skillKey } from '../../../shared/skillKey'
 import { plainParagraphs } from '../core/richText'
@@ -155,14 +156,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     if (!key) return undefined
     const existing = skillByKey.get(key)
     if (existing) return existing
-    const skill: Skill = {
-      id: uuidv4(), resume_id: resumeId,
-      name: { [loc]: name },
-      category_id: null,
-      total_duration_in_years: 0, proficiency: 0,
-      is_highlighted: false, created_at: now,
-      ...over,
-    }
+    const skill: Skill = { ...newSkill(uuidv4(), resumeId, { [loc]: name }, now), ...over }
     skillByKey.set(key, skill)
     store.skills.push(skill)
     return skill
@@ -173,12 +167,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     if (!key) return undefined
     const existing = roleByKey.get(key)
     if (existing) return existing
-    const role: Role = {
-      id: uuidv4(), resume_id: resumeId,
-      name: { [loc]: name },
-      years_of_experience: 0, years_of_experience_offset: 0,
-      starred: false, sort_order: roleByKey.size, disabled: false,
-    }
+    const role = newRole(uuidv4(), resumeId, { [loc]: name }, roleByKey.size)
     roleByKey.set(key, role)
     store.roles.push(role)
     return role

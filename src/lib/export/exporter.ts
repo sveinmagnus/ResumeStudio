@@ -31,7 +31,7 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG, catalogCtx,
+  SECTION_CATALOG, catalogCtx, sectionShape,
   type AnyItem as CatalogItem, type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
@@ -783,7 +783,8 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
-  if (ctx.detail === 'summary' && !desc.alwaysFull && ctx.resolved.tabulate && desc.summary) {
+  const shape = sectionShape(desc, ctx.detail, ctx.resolved.tabulate)
+  if (shape === 'tabulated') {
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
@@ -795,12 +796,12 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   // rather than after every paragraph.
   const blocks: Paragraph[][] = []
   // The section's tab stops, from every summary line it will draw.
-  const stopsEm = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary
+  const stopsEm = shape === 'summary'
     ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
     : null
   for (const it of list) {
     const out: Paragraph[] = []
-    if (ctx.detail === 'summary' && !desc.alwaysFull) {
+    if (shape === 'summary') {
       const s = desc.summary?.(it, cctx)
       if (s) {
         const segments = orderedSegments(s)
@@ -836,7 +837,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     divider && i < bs.length - 1 ? [...b, divider] : b)
   // Plain summary items can flow into 2–3 side-by-side columns, the same
   // chunks the preview and the PDF lay out (itemLayout → columnChunks).
-  const sumCols = ctx.detail === 'summary' && !desc.alwaysFull && desc.summary ? ctx.resolved.summary_columns : 1
+  const sumCols = shape === 'summary' ? ctx.resolved.summary_columns : 1
   if (sumCols > 1 && blocks.length) {
     return wrap(label, [summaryColumnsTable(columnChunks(blocks, sumCols).map(joined), ctx.tokens)], ctx)
   }

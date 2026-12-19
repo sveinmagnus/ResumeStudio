@@ -116,6 +116,18 @@ export function catalogCtx(
   }
 }
 
+/**
+ * How a section's items print: the aligned grid, one summary line each, or the
+ * full item. An always-full section prints full in either detail. Every
+ * renderer asks here, so the preview, PDF, Word and text cannot disagree.
+ */
+export function sectionShape(
+  desc: SectionDescriptor | undefined, detail: SectionDetail, tabulate: boolean | undefined,
+): 'tabulated' | 'summary' | 'full' {
+  if (detail !== 'summary' || !desc?.summary || desc.alwaysFull) return 'full'
+  return tabulate ? 'tabulated' : 'summary'
+}
+
 /** One bullet point under an item. `label` is plain text, `body` is rich text. */
 export interface ItemPoint { label: string; body: string }
 

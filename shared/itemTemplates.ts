@@ -10,8 +10,8 @@
  */
 
 import type {
-  Certification, Course, Education, HonorAward, KeyCompetency, KeyQualification,
-  Position, Presentation, Project, Publication, Recommendation, SpokenLanguage, WorkExperience,
+  Certification, Course, Education, HonorAward, KeyCompetency, KeyQualification, LocalizedString,
+  Position, Presentation, Project, Publication, Recommendation, Role, Skill, SpokenLanguage, WorkExperience,
 } from './types'
 
 type Template<T> = Omit<T, 'id' | 'resume_id'>
@@ -87,3 +87,15 @@ export const TEMPLATE_SECTIONS = Object.keys(TEMPLATES) as readonly TemplateSect
 export function itemTemplate<S extends TemplateSection>(section: S): (typeof TEMPLATES)[S] {
   return JSON.parse(JSON.stringify(TEMPLATES[section])) as (typeof TEMPLATES)[S]
 }
+
+/** A new registry skill: unused, uncategorised. Every path that creates one from a name starts here. */
+export const newSkill = (id: string, resumeId: string, name: LocalizedString, createdAt: string): Skill => ({
+  id, resume_id: resumeId, name, category_id: null, total_duration_in_years: 0,
+  proficiency: 0, is_highlighted: false, created_at: createdAt,
+})
+
+/** A new registry role at `sortOrder`. */
+export const newRole = (id: string, resumeId: string, name: LocalizedString, sortOrder: number): Role => ({
+  id, resume_id: resumeId, name, years_of_experience: 0, years_of_experience_offset: 0,
+  starred: false, sort_order: sortOrder, disabled: false,
+})

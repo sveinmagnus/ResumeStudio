@@ -30,7 +30,8 @@ import {
 import { resolve, fmtRange } from '../../lib/core/locales'
 import { DebriefModal } from './DebriefModal'
 import { newContact, setPrimaryContact, removeContact } from '../../lib/core/projectContacts'
-import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Skill, Industry, Role, LocalizedString } from '../../../shared/types'
+import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Industry, LocalizedString } from '../../../shared/types'
+import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {
@@ -390,12 +391,7 @@ function ProjectRolesEditor({ project }: { project: Project }) {
   // Create a brand-new registry role from typed text, then attach it — mirrors
   // ProjectSkillsEditor.createAndLink so roles and skills behave identically.
   const createAndLink = (text: string) => {
-    const reg: Role = {
-      id: newId(), resume_id: data.resume!.id,
-      name: { [primaryLocale]: text },
-      years_of_experience: 0, years_of_experience_offset: 0,
-      starred: false, sort_order: data.roles.length, disabled: false,
-    }
+    const reg = newRole(newId(), data.resume!.id, { [primaryLocale]: text }, data.roles.length)
     // `open: false` — the default would expand the new role's card and collapse
     // the project card the user is still working in.
     addItem('roles', reg, { open: false })
@@ -483,13 +479,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
   // attach it to this project. Mirrors how CategorySkillChip handles the
   // same flow inside TechCategoriesEditor.
   const createAndLink = (text: string) => {
-    const reg: Skill = {
-      id: newId(), resume_id: data.resume!.id,
-      name: { [primaryLocale]: text },
-      category_id: null,
-      total_duration_in_years: 0, proficiency: 0,
-      is_highlighted: false, created_at: new Date().toISOString(),
-    }
+    const reg = newSkill(newId(), data.resume!.id, { [primaryLocale]: text }, new Date().toISOString())
     // `open: false` for the same reason as the role case above.
     addItem('skills', reg, { open: false })
     const ps: ProjectSkill = {

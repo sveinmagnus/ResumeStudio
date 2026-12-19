@@ -32,7 +32,7 @@ import { plainToRich } from '../../../shared/viewProfile'
 import { DEFAULT_VIEW_STYLE } from '../views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../views/viewHeader'
 import { resolve } from '../core/locales'
-import { isPlainObject } from '../core/coerce'
+import { isPlainObject, IssuesError, type ImportIssue } from '../core/coerce'
 
 export const TAILOR_SCHEMA = 'resumestudio-tailor/v1'
 
@@ -148,21 +148,13 @@ ${JSON.stringify(catalog, null, 1)}
 
 // ─── Detection + validation ──────────────────────────────────────────────────
 
-export interface TailorIssue {
-  /** Dotted path to the offending field, e.g. `section_detail.projects`. */
-  path: string
-  reason: string
-}
+/** A problem in a tailor response; `path` is dotted, e.g. `section_detail.projects`. */
+export type TailorIssue = ImportIssue
 
 /** Thrown when a tailor response is structurally unusable. Carries every issue found. */
-export class InvalidTailorResponseError extends Error {
-  constructor(public issues: TailorIssue[]) {
-    super(
-      issues.length === 1
-        ? `${issues[0].path}: ${issues[0].reason}`
-        : `Found ${issues.length} problems in the tailoring response.`,
-    )
-    this.name = 'InvalidTailorResponseError'
+export class InvalidTailorResponseError extends IssuesError {
+  constructor(issues: TailorIssue[]) {
+    super('InvalidTailorResponseError', issues, `Found ${issues.length} problems in the tailoring response.`)
   }
 }
 

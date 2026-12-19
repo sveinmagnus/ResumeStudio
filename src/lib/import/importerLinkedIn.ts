@@ -17,8 +17,9 @@
 
 import { uuidv4 } from '../core/uuid'
 import { blankResume, unstampedStore } from '../core/freshStore'
+import { newSkill } from '../../../shared/itemTemplates'
 import type {
-  ResumeStore, Resume, Skill, Certification,
+  ResumeStore, Resume, Certification,
   SpokenLanguage, Project, Recommendation, LocalizedString, YearMonth,
 } from '../../../shared/types'
 
@@ -190,13 +191,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
     const name = s['Name']
     if (!name || seen.has(name.toLowerCase())) return
     seen.add(name.toLowerCase())
-    const skill: Skill = {
-      id: uuidv4(), resume_id: resumeId,
-      name: { [loc]: name },
-      category_id: null,
-      total_duration_in_years: 0, proficiency: 0,
-      is_highlighted: false, created_at: now,
-    }
+    const skill = newSkill(uuidv4(), resumeId, { [loc]: name }, now)
     store.skills.push(skill)
   })
 

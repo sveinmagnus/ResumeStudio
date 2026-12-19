@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/types'
 import { SECTIONS, localizedSectionHeading, canStarSection } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
+import { SECTION_CATALOG, catalogCtx, sectionShape, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
 import {
   headingSep,
   tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
@@ -399,15 +399,15 @@ function renderSummaryInline(s: SummaryView, bullet: string | null = null, chips
 }
 
 /**
- * The column count of a summary section's tab stops (1 = none). Asked of the
- * summaries themselves, so it agrees with what renderSummaryInline draws.
+ * The column count of a summary-line section's tab stops (1 = none). Asked of
+ * the summaries themselves, so it agrees with what renderSummaryInline draws.
  */
 function sectionTabCols(renderKey: string, items: readonly unknown[], ctx: RenderCtx): number {
-  const desc = SECTION_CATALOG[renderKey]
-  if (ctx.detail !== 'summary' || !desc?.summary || desc.alwaysFull) return 1
+  const summary = SECTION_CATALOG[renderKey]?.summary
+  if (!summary) return 1
   const cctx = htmlCtx(ctx)
   let n = 1
-  for (const it of items) n = Math.max(n, desc.summary(it as AnyItem, cctx)?.tabCols ?? 1)
+  for (const it of items) n = Math.max(n, summary(it as AnyItem, cctx)?.tabCols ?? 1)
   return Math.min(n, 24)
 }
 
@@ -476,7 +476,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   if (!desc) return ''
   const cctx = htmlCtx(ctx)
 
-  if (ctx.detail === 'summary' && !desc.alwaysFull) {
+  if (sectionShape(desc, ctx.detail, false) === 'summary') {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
     return renderSummaryInline(s, ctx.style.item_bullets ? bulletGlyph(ctx.style) : null, ctx.style.tag_style === 'chips')
@@ -668,11 +668,12 @@ export function buildViewHtml(
       const desc = SECTION_CATALOG[renderKey]
       // Tabulation only applies to the one-line summary layout (never full or
       // always-full sections like spoken languages).
-      const tabulated = resolved.tabulate && s.detail === 'summary' && !!desc?.summary && !desc?.alwaysFull
+      const shape = sectionShape(desc, s.detail, resolved.tabulate)
+      const tabulated = shape === 'tabulated'
       // Per-section density/divider CSS applies to BOTH the regular item list and
       // the tabulated grid (the rules target `.ve-item` and `.ve-tab-row`).
       perSectionCss.push(sectionStyleCss(s.key, resolved, tokens))
-      const tabCols = tabulated ? 1 : sectionTabCols(renderKey, items, ctx)
+      const tabCols = shape === 'summary' ? sectionTabCols(renderKey, items, ctx) : 1
       // A summary line with tab stops is a row of the section's own grid: the
       // columns before the last size to their widest entry, the last takes
       // what is left. `tabCols` is a bounded integer from the code, not data.
@@ -684,8 +685,7 @@ export function buildViewHtml(
       }
       // Plain summary items can flow into 2–3 side-by-side columns
       // (lib/views/itemLayout → columnChunks; the count is normalised to 1–3).
-      const sumCols = s.detail === 'summary' && !tabulated && !!desc?.summary && !desc?.alwaysFull
-        ? resolved.summary_columns : 1
+      const sumCols = shape === 'summary' ? resolved.summary_columns : 1
       const itemsHtml = tabulated
         ? renderTabulatedSummary(renderKey, items, ctx)
         : sumCols > 1

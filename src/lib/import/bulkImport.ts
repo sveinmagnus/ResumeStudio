@@ -32,7 +32,7 @@
  */
 
 import { uuidv4 } from '../core/uuid'
-import { itemTemplate } from '../../../shared/itemTemplates'
+import { itemTemplate, newRole, newSkill } from '../../../shared/itemTemplates'
 import type {
   ResumeStore, LocalizedString, YearMonth, Skill, Role,
   Project, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
@@ -43,7 +43,7 @@ import { localeName } from '../core/locales'
 import { POSITION_TYPES } from '../editor/positionTypes'
 import {
   isPlainObject, str, strOrNull, norm, toNames, toYearMonth, checkDate,
-  type ImportIssue,
+  IssuesError, type ImportIssue,
 } from '../core/coerce'
 
 // ─── Format marker ──────────────────────────────────────────────────────────
@@ -650,14 +650,9 @@ export type BulkImportIssue = ImportIssue
  * so the modal can list them and the user can re-prompt their LLM with the
  * whole list rather than one at a time.
  */
-export class InvalidBulkImportError extends Error {
-  constructor(public issues: BulkImportIssue[]) {
-    super(
-      issues.length === 1
-        ? `${issues[0].path}: ${issues[0].reason}`
-        : `Found ${issues.length} problems in the bulk import file.`,
-    )
-    this.name = 'InvalidBulkImportError'
+export class InvalidBulkImportError extends IssuesError {
+  constructor(issues: BulkImportIssue[]) {
+    super('InvalidBulkImportError', issues, `Found ${issues.length} problems in the bulk import file.`)
   }
 }
 
@@ -853,11 +848,7 @@ export function mapBulkItems(
       if (existing) return existing
       const id = uuidv4()
       skillByName.set(key, id)
-      newSkills.push({
-        id, resume_id: resumeId, name: { [defaultLocale]: name },
-        category_id: null, total_duration_in_years: 0, proficiency: 0,
-        is_highlighted: false, created_at: now,
-      })
+      newSkills.push(newSkill(id, resumeId, { [defaultLocale]: name }, now))
       return id
     },
     internRole: (rawName) => {
@@ -867,11 +858,7 @@ export function mapBulkItems(
       if (existing) return existing
       const id = uuidv4()
       roleByName.set(key, id)
-      newRoles.push({
-        id, resume_id: resumeId, name: { [defaultLocale]: name },
-        years_of_experience: 0, years_of_experience_offset: 0,
-        starred: false, sort_order: store.roles.length + newRoles.length, disabled: false,
-      })
+      newRoles.push(newRole(id, resumeId, { [defaultLocale]: name }, store.roles.length + newRoles.length))
       return id
     },
   }

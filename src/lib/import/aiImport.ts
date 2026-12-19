@@ -35,9 +35,10 @@ import type {
 } from '../../../shared/types'
 import { LOCALE_LABELS } from '../core/locales'
 import { lookup } from '../../../shared/lookup'
+import { newRole, newSkill } from '../../../shared/itemTemplates'
 import {
   isPlainObject, str, strOrNull, norm, toYearMonth, checkDate,
-  type ImportIssue,
+  IssuesError, type ImportIssue,
 } from '../core/coerce'
 
 // ─── Format marker ──────────────────────────────────────────────────────────
@@ -168,14 +169,9 @@ export type AIImportIssue = ImportIssue
  * found (not just the first) so the modal can list them and the user can fix
  * them in one pass or re-prompt their LLM with the full list.
  */
-export class InvalidAIImportError extends Error {
-  constructor(public issues: AIImportIssue[]) {
-    super(
-      issues.length === 1
-        ? `${issues[0].path}: ${issues[0].reason}`
-        : `Found ${issues.length} problems in the AI import file.`,
-    )
-    this.name = 'InvalidAIImportError'
+export class InvalidAIImportError extends IssuesError {
+  constructor(issues: AIImportIssue[]) {
+    super('InvalidAIImportError', issues, `Found ${issues.length} problems in the AI import file.`)
   }
 }
 
@@ -313,16 +309,7 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     if (existing) return existing
     const sid = uuidv4()
     skillByName.set(key, sid)
-    skills.push({
-      id: sid,
-      resume_id: resumeId,
-      name: { [loc]: name },
-      category_id: null,
-      total_duration_in_years: 0,
-      proficiency: 0,
-      is_highlighted: false,
-      created_at: now,
-    })
+    skills.push(newSkill(sid, resumeId, { [loc]: name }, now))
     return sid
   }
 
@@ -335,16 +322,7 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     if (existing) return existing
     const rid = uuidv4()
     roleByName.set(key, rid)
-    roles.push({
-      id: rid,
-      resume_id: resumeId,
-      name: { [loc]: name },
-      years_of_experience: 0,
-      years_of_experience_offset: 0,
-      starred: false,
-      sort_order: roles.length,
-      disabled: false,
-    })
+    roles.push(newRole(rid, resumeId, { [loc]: name }, roles.length))
     return rid
   }
 
