@@ -31,6 +31,7 @@
  * whole feature could easily become, and it costs the user an interview.
  */
 
+import { capStr } from '../../core/coerce'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewText } from '../../export/viewText'
 import { resolve } from '../../core/locales'
@@ -290,10 +291,6 @@ export function buildAtsPrompt(
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /**
  * Validate the model reply. Two guards worth the code:
  *  - a term we never asked about is dropped (it isn't in the posting, so the
@@ -321,7 +318,7 @@ export function validateAtsResponse(json: unknown, asked: readonly string[]): At
     if (!entry || typeof entry !== 'object') { dropped.push(`Entry ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const termRaw = str(e.term, 80)
+    const termRaw = capStr(e.term, 80)
     const term = wanted.get(termRaw.toLowerCase())
     if (!term) {
       dropped.push(`"${termRaw || '—'}" is not one of the terms from the posting.`)
@@ -330,7 +327,7 @@ export function validateAtsResponse(json: unknown, asked: readonly string[]): At
     if (seen.has(term)) continue
     seen.add(term)
 
-    const quote = str(e.quote, 500)
+    const quote = capStr(e.quote, 500)
     let verdict: AtsEquivalence['verdict'] =
       e.verdict === 'covered' || e.verdict === 'phrasing' ? e.verdict : 'missing'
     if (verdict === 'covered' && !quote) verdict = 'phrasing'
@@ -342,7 +339,7 @@ export function validateAtsResponse(json: unknown, asked: readonly string[]): At
       quote,
       // A missing term gets no suggestion — that path is how keyword stuffing
       // would get in.
-      suggestion: verdict === 'phrasing' ? str(e.suggestion, 600) : '',
+      suggestion: verdict === 'phrasing' ? capStr(e.suggestion, 600) : '',
     })
   }
 

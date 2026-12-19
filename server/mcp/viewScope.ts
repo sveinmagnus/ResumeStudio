@@ -13,15 +13,10 @@
  */
 
 import { liftLegacyViewFields, withViewProfile } from '../../shared/viewProfile.js'
-
-type Rec = Record<string, unknown>
+import { isRec, type Rec } from './rec.js'
 
 /** Sections a view's detail defaults to 'off' for when it does not list them. */
 const DEFAULT_OFF = new Set(['promoted_projects', 'skill_matrix'])
-
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
 
 function itemsOf(data: Rec, key: string): Rec[] {
   const v = data[key]

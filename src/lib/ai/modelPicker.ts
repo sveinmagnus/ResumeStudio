@@ -6,7 +6,7 @@
  * real ids this key can run today, which is the whole point of asking.
  */
 
-import { OLLAMA_CATALOG, fmtModelSize, type InstalledModel } from './ollamaCatalog'
+import { OLLAMA_CATALOG } from './ollamaCatalog'
 
 /** One row in the picker. */
 export interface ModelOption {
@@ -60,12 +60,4 @@ export function buildModelOptions(provider: string, live: readonly LiveModel[]):
   }
 
   return out
-}
-
-/** Ollama's `/api/tags` shape, mapped onto the generic one. */
-export function fromInstalled(installed: readonly InstalledModel[]): LiveModel[] {
-  return installed.map((m) => ({
-    id: m.name,
-    label: ['Installed', m.size ? fmtModelSize(m.size) : ''].filter(Boolean).join(' · '),
-  }))
 }

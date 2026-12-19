@@ -45,9 +45,6 @@ import {
   type ImportIssue,
 } from '../core/coerce'
 
-// Re-exported: callers (and tests) import the date coercion from here.
-export { toYearMonth }
-
 // ─── Format marker ──────────────────────────────────────────────────────────
 
 export const BULK_IMPORT_SCHEMA = 'resumestudio-bulk/v1'
@@ -135,8 +132,6 @@ export function toLocalized(v: unknown, defaultLocale: string): LocalizedString 
   const s = str(v)
   return s ? { [defaultLocale]: s } : {}
 }
-
-/** Coerce a date-ish value (year number, `{year, month}`, or null) to `YearMonth | null`. */
 
 /** First non-empty value of a LocalizedString, preferring `locale`. */
 function pick(ls: unknown, locale: string): string {

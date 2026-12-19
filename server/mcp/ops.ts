@@ -26,8 +26,7 @@ import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
-
-type Rec = Record<string, unknown>
+import { isRec, str, items, why, type Rec } from './rec.js'
 
 export type OpClass = 'add' | 'replace'
 
@@ -63,39 +62,16 @@ export const VIEW_SECTION_KEYS: readonly string[] = [
 
 const DETAILS = ['off', 'summary', 'full'] as const
 
-/**
- * Fields of a view an agent may change, and nothing else (no style, header,
- * images). `profile` is reached only through the op's `title` and
- * `introduction`: the view's own versions of those two parts of its profile.
- */
-export const VIEW_EDITABLE = ['name', 'purpose', 'profile', 'sections', 'excluded_item_ids', 'starred_only', 'page_limit'] as const
 
 const MAX_ITEMS_IN_SECTION = 500
-
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : ''
-}
 
 function norm(s: string): string {
   return s.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-function items(data: Rec, section: string): Rec[] {
-  const v = data[section]
-  return Array.isArray(v) ? (v as Rec[]).filter(isRec) : []
-}
-
 function findItem(data: Rec, section: string, id: unknown): Rec | null {
   if (typeof id !== 'string' || !id) return null
   return items(data, section).find((it) => it.id === id) ?? null
-}
-
-function why(op: Rec): string {
-  return str(op.why).replace(/\s+/g, ' ').trim().slice(0, 400)
 }
 
 function canWriteLocale(ctx: OpContext, locale: unknown): locale is string {

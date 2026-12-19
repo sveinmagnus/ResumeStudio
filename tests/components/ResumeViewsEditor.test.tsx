@@ -29,7 +29,6 @@ import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
  * work rather than hiding a behaviour.
  */
 vi.mock('../../src/lib/export/pdfExporter', () => ({
-  countPdfPages: vi.fn().mockResolvedValue(1),
   fitPdfLayout: vi.fn().mockResolvedValue({ pages: 1, fit: {} }),
   exportPdf: vi.fn().mockResolvedValue(undefined),
 }))

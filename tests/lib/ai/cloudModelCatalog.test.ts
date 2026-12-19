@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isListableProvider, modelPlaceholder, noModelsHint } from '../../../src/lib/ai/cloudModelCatalog'
-import { buildModelOptions, fromInstalled } from '../../../src/lib/ai/modelPicker'
+import { buildModelOptions } from '../../../src/lib/ai/modelPicker'
 import { OLLAMA_CATALOG } from '../../../src/lib/ai/ollamaCatalog'
 
 /**
@@ -71,7 +71,7 @@ describe('buildModelOptions()', () => {
    * models the instance has not pulled, which no endpoint can report.
    */
   it('appends the Ollama catalog with download sizes, installed first', () => {
-    const opts = buildModelOptions('ollama_docker', fromInstalled([{ name: 'my-custom:7b', size: 4_200_000_000 }]))
+    const opts = buildModelOptions('ollama_docker', [{ id: 'my-custom:7b', label: 'Installed · ~4.2 GB' }])
     expect(opts[0]).toMatchObject({ name: 'my-custom:7b', available: true })
     expect(opts[0].label).toMatch(/Installed/)
     expect(opts.length).toBe(1 + OLLAMA_CATALOG.length)
@@ -81,7 +81,7 @@ describe('buildModelOptions()', () => {
 
   it('does not duplicate a pulled model that is also in the catalog', () => {
     const first = OLLAMA_CATALOG[0].name
-    const opts = buildModelOptions('ollama_docker', fromInstalled([{ name: first }]))
+    const opts = buildModelOptions('ollama_docker', [{ id: first }])
     expect(opts.filter((o) => o.name === first)).toHaveLength(1)
     expect(opts[0].available).toBe(true)
   })
@@ -113,13 +113,6 @@ describe('buildModelOptions()', () => {
 })
 
 describe('modelPicker — the meta line under each model', () => {
-  it('omits the size for an installed model that reports none', () => {
-    // The label is built from a list of optional parts joined by a middot; an
-    // empty part leaves a trailing separator under the model name.
-    expect(fromInstalled([{ name: 'my-custom:7b' } as never])[0].label).toBe('Installed')
-    expect(fromInstalled([{ name: 'm', size: 4_200_000_000 }])[0].label).toMatch(/^Installed · /)
-  })
-
   it('omits the parameter count for a catalog entry without one', () => {
     const opts = buildModelOptions('ollama_docker', [])
     for (const o of opts) {

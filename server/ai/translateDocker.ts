@@ -12,53 +12,12 @@
  * injection surface.
  */
 
-import { spawn } from 'child_process'
 import { DOCKER_TRANSLATE_URL } from '../platform/settings.js'
-import { runtimeConfig } from '../platform/runtimeConfig.js'
+import { composeFile, run, dockerAvailable, type DockerActionResult } from './dockerCli.js'
 
-/** docker-compose file location (set by the launcher shim / dev fallback). */
-function composeFile(): string | null {
-  return runtimeConfig.composeFile() || null
-}
+export { dockerAvailable, type DockerActionResult }
 
 const SERVICE = 'libretranslate'
-
-interface RunResult { code: number; stdout: string; stderr: string }
-
-/** Run a command to completion, capturing output. Never rejects — failures
- *  come back as a non-zero `code` (or 127 when the binary is missing). */
-function run(cmd: string, args: string[], timeoutMs = 60_000): Promise<RunResult> {
-  return new Promise((resolve) => {
-    let stdout = ''
-    let stderr = ''
-    let child
-    try {
-      child = spawn(cmd, args, { windowsHide: true })
-    } catch {
-      resolve({ code: 127, stdout: '', stderr: 'spawn failed' })
-      return
-    }
-    const timer = setTimeout(() => { try { child.kill() } catch { /* ignore */ } }, timeoutMs)
-    timer.unref?.()
-    child.stdout?.on('data', (d) => { stdout += String(d) })
-    child.stderr?.on('data', (d) => { stderr += String(d) })
-    child.on('error', () => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: stderr || 'not found' }) })
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? 1, stdout, stderr }) })
-  })
-}
-
-/** Is the Docker CLI present and its daemon responsive? */
-export async function dockerAvailable(): Promise<boolean> {
-  const r = await run('docker', ['version', '--format', '{{.Server.Version}}'], 10_000)
-  return r.code === 0 && r.stdout.trim().length > 0
-}
-
-export interface DockerActionResult {
-  ok: boolean
-  /** Whether Docker itself is available (false → user must install it). */
-  available: boolean
-  message: string
-}
 
 /** `docker compose up -d libretranslate` using the bundled compose file. */
 export async function startTranslate(): Promise<DockerActionResult> {

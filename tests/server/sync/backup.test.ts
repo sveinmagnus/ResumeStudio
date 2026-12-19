@@ -3,9 +3,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import {
-  BACKUP_FILENAME, buildStoreBackup, isStoreBackup, parseStoreBackup, parseStoreRegistry,
-  backupSignature, writeBackupAtomic, readBackupFile, readStoreBackup, UnreadableBackupError,
+  BACKUP_FILENAME, isStoreBackup, parseStoreBackup, parseStoreRegistry,
+  backupSignature, UnreadableBackupError,
 } from '../../../server/sync/backup'
+import { writeJsonAtomic, scanBackupDir } from '../../../server/sync/backupFiles'
+import { buildStoreBackup } from '../../helpers/legacyBackup'
 import type { ResumeBackupEntry } from '../../../server/persistence/db'
 import type { RegistryEntry } from '../../../server/persistence/registryDb'
 
@@ -61,17 +63,15 @@ describe('parseStoreRegistry (lenient)', () => {
   })
 })
 
-describe('readStoreBackup round-trip (resumes + registry)', () => {
+describe('a combined backup file round-trips through the folder scan (resumes + registry)', () => {
   it('writes and reads back both resumes and the registry', () => {
     const dir = tmp()
     try {
-      writeBackupAtomic(dir, buildStoreBackup([entry(), entry({ id: 'r2' })], [regEntry(), regEntry({ id: 'c2', key: 'go', name: { en: 'Go' } })]))
-      const back = readStoreBackup(dir)!
+      writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry(), entry({ id: 'r2' })], [regEntry(), regEntry({ id: 'c2', key: 'go', name: { en: 'Go' } })]))
+      const back = scanBackupDir(dir)
       expect(back.resumes).toHaveLength(2)
       expect(back.registry).toHaveLength(2)
       expect(back.registry.map((e) => e.key).sort()).toEqual(['go', 'react'])
-      // The resume-only reader still works.
-      expect(readBackupFile(dir)).toHaveLength(2)
     } finally { rmQuiet(dir) }
   })
 })
@@ -132,24 +132,23 @@ describe('backupSignature', () => {
   })
 })
 
-describe('writeBackupAtomic / readBackupFile', () => {
+describe('the combined backup file on disk', () => {
   it('round-trips through a real file and creates the dir', () => {
     const root = tmp()
     // Does not exist yet
     const dir = path.join(root, 'nested', 'sync')
-    const res = writeBackupAtomic(dir, buildStoreBackup([entry(), entry({ id: 'r2' })]))
+    const res = writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry(), entry({ id: 'r2' })]))
     expect(res.file).toBe(path.join(dir, BACKUP_FILENAME))
     expect(res.bytes).toBeGreaterThan(0)
     expect(fs.existsSync(res.file)).toBe(true)
 
-    const back = readBackupFile(dir)
-    expect(back?.map((e) => e.id)).toEqual(['r1', 'r2'])
+    expect(scanBackupDir(dir).resumes.map((e) => e.id)).toEqual(['r1', 'r2'])
     rmQuiet(root)
   })
 
   it('leaves no temp files behind', () => {
     const dir = tmp()
-    writeBackupAtomic(dir, buildStoreBackup([entry()]))
+    writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry()]))
     const leftovers = fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'))
     expect(leftovers).toEqual([])
     rmQuiet(dir)
@@ -157,23 +156,23 @@ describe('writeBackupAtomic / readBackupFile', () => {
 
   it('overwrites in place on a second write (stable filename)', () => {
     const dir = tmp()
-    writeBackupAtomic(dir, buildStoreBackup([entry()]))
-    writeBackupAtomic(dir, buildStoreBackup([entry({ id: 'r1' }), entry({ id: 'r2' })]))
+    writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry()]))
+    writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry({ id: 'r1' }), entry({ id: 'r2' })]))
     expect(fs.readdirSync(dir).filter((f) => f === BACKUP_FILENAME)).toHaveLength(1)
-    expect(readBackupFile(dir)).toHaveLength(2)
+    expect(scanBackupDir(dir).resumes).toHaveLength(2)
     rmQuiet(dir)
   })
 
-  it('readBackupFile returns null when no file exists', () => {
+  it('a folder with no file scans to no resumes', () => {
     const dir = tmp()
-    expect(readBackupFile(dir)).toBeNull()
+    expect(scanBackupDir(dir).resumes).toEqual([])
     rmQuiet(dir)
   })
 
-  it('readBackupFile throws UnreadableBackupError on invalid JSON', () => {
+  it('records invalid JSON as unreadable instead of throwing', () => {
     const dir = tmp()
     fs.writeFileSync(path.join(dir, BACKUP_FILENAME), '{ not json')
-    expect(() => readBackupFile(dir)).toThrow(UnreadableBackupError)
+    expect(scanBackupDir(dir).unreadable).toEqual([BACKUP_FILENAME])
     rmQuiet(dir)
   })
 })

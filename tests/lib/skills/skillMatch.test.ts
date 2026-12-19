@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  normalizeKey, tokenize, editDistance, buildDomainIndex, matchSkillDomain,
+  tokenize, editDistance, buildDomainIndex, matchSkillDomain,
   matchSemantic, INFERRED_TIERS, type SkillDomainModel,
 } from '../../../src/lib/skills/skillMatch'
+import { normalizeKey } from '../../../shared/skillKey'
 
 const DOMAINS: Record<string, string> = {
   'React': 'Software Development',

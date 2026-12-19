@@ -272,7 +272,8 @@ server/              ← Express API + SQLite persistence
 │   llmModels.ts (asks the provider what it offers — no hardcoded hosted model ids) ·
 │   summarize.ts (one FEATURE on top of it: the one-line short description) ·
 │   glossary.ts (C3 per provider: prompt block / DeepL resource / notranslate spans) ·
-│   ollamaDocker.ts (app-driven local Ollama, like translateDocker)
+│   ollamaDocker.ts (app-driven local Ollama, like translateDocker) ·
+│   dockerCli.ts (the spawn/compose/availability calls both Docker modules share)
 ├── agentTokens.ts (the AGENT credential: hashed, scoped, expiring, revoked with
 │   the issuer's password) · agentStore.ts (changesets + the read-inclusive
 │   audit log) · oauthStore.ts (OAuth clients + single-use codes) — see §17
@@ -288,7 +289,8 @@ server/              ← Express API + SQLite persistence
 │                      itemSpecs (shared/itemTemplates + the dates a new item takes) ·
 │                      viewScope / digest (narrow copies of applyView and the
 │                      bilingual digest — both render rich text through the DOM) · prompts ·
-│                      oauth (discovery, registration, consent, PKCE exchange)
+│                      oauth (discovery, registration, consent, PKCE exchange) ·
+│                      rec (the loose-record readers the modules above share)
 ├── update/          ← UPDATES, shared by every build that installs one (§14):
 │                      releases (the release feed: asset names, host allowlist,
 │                      check, install target) · verify (download + SHA-256 +

@@ -39,7 +39,7 @@ export class InvalidPageFitError extends Error {
  * The prompt. `over` is how many pages too long the view currently is, so the
  * model can size its answer rather than cutting everything it dislikes.
  * `pages` is a whole number — the caller gets it from pdfmake's real
- * pagination (`countPdfPages`), so there is no fractional page to report.
+ * pagination (`fitPdfLayout`), so there is no fractional page to report.
  */
 export function buildPageFitPrompt(
   store: ResumeStore, view: ResumeView, locale: string, pages: number, limit: number,

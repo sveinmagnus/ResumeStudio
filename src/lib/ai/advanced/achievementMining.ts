@@ -22,6 +22,7 @@
  *    library, when the same capability shows up across SEVERAL items.
  */
 
+import { capStr } from '../../core/coerce'
 import { uuidv4 } from '../../core/uuid'
 import type { KeyCompetency, LocalizedString, ResumeStore } from '../../../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
@@ -117,10 +118,6 @@ export function buildMiningPrompt(data: ResumeStore, locale: string): string {
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /**
  * Validate a reply into achievements. Unknown references are dropped with a
  * note, as everywhere else; so is any proposal with no evidence quote, since
@@ -143,7 +140,7 @@ export function validateMining(json: unknown, data: ResumeStore, locale: string)
     if (!entry || typeof entry !== 'object') { dropped.push(`Entry ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const section = str(e.section, 60)
+    const section = capStr(e.section, 60)
     if (!isAdvisorSection(section, data)) {
       dropped.push(`Entry ${i + 1} named an unknown section ("${section || '—'}").`)
       continue
@@ -155,14 +152,14 @@ export function validateMining(json: unknown, data: ResumeStore, locale: string)
       }
       cache.set(section, map)
     }
-    const item = cache.get(section)!.get(str(e.item_id, 80))
+    const item = cache.get(section)!.get(capStr(e.item_id, 80))
     if (!item) { dropped.push(`Entry ${i + 1} pointed at an item that isn't in ${section}.`); continue }
 
-    const text = str(e.text, 300)
+    const text = capStr(e.text, 300)
     if (!text) { dropped.push(`Entry ${i + 1} had no text.`); continue }
 
     // No quote, no proposal. This is the whole anti-invention contract.
-    const evidence = str(e.evidence, 600)
+    const evidence = capStr(e.evidence, 600)
     if (!evidence) {
       dropped.push(`Entry ${i + 1} ("${text.slice(0, 40)}…") quoted no supporting text.`)
       continue
@@ -182,7 +179,7 @@ export function validateMining(json: unknown, data: ResumeStore, locale: string)
       itemId: item.id as string,
       itemLabel: labelOf(section, item, locale),
       text,
-      detail: target === 'competency' ? str(e.detail, 800) : '',
+      detail: target === 'competency' ? capStr(e.detail, 800) : '',
       evidence,
     })
   }

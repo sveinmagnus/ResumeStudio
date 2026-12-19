@@ -21,6 +21,7 @@
  *    coach's discipline and the only honest way to surface a missing fact.
  */
 
+import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
@@ -98,10 +99,6 @@ interface RawFinding {
   ask?: unknown
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /**
  * Validate a model reply into findings, resolving every reference against the
  * live store. Throws only when the reply isn't a findings document at all;
@@ -125,11 +122,11 @@ export function validateFindings(json: unknown, data: ResumeStore, locale = 'en'
     if (!entry || typeof entry !== 'object') { dropped.push(`Finding ${i + 1} was not an object.`); continue }
     const f = entry as RawFinding
 
-    const title = str(f.title, 200)
-    const detail = str(f.detail, 1000)
+    const title = capStr(f.title, 200)
+    const detail = capStr(f.detail, 1000)
     if (!title && !detail) { dropped.push(`Finding ${i + 1} had no text.`); continue }
 
-    const section = str(f.section, 60)
+    const section = capStr(f.section, 60)
     if (!isAdvisorSection(section, data)) {
       dropped.push(`Finding ${i + 1} named an unknown section ("${section || '—'}").`)
       continue
@@ -163,13 +160,13 @@ export function validateFindings(json: unknown, data: ResumeStore, locale = 'en'
     findings.push({
       key: `${section}:${itemId ?? 'section'}:${i}`,
       severity,
-      kind: str(f.kind, 40) || 'note',
+      kind: capStr(f.kind, 40) || 'note',
       section,
       itemId,
       itemLabel: itemId ? (known.get(itemId) ?? '') : '',
       title: title || detail.slice(0, 80),
       detail,
-      ...(str(f.ask, 300) ? { ask: str(f.ask, 300) } : {}),
+      ...(capStr(f.ask, 300) ? { ask: capStr(f.ask, 300) } : {}),
     })
   }
 

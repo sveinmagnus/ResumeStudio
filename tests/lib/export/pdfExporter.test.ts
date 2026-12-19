@@ -3,7 +3,7 @@
  *
  * Covers the pure doc-definition builder. The actual pdfmake render + download
  * (exportPdf) needs the browser + the ~1.5 MB font vfs, so it isn't unit-tested
- * here — we assert the structure pdfmake will consume instead. countPdfPages is
+ * here — we assert the structure pdfmake will consume instead. The page count is
  * covered with pdfmake stubbed, since what matters there is that we read the
  * count out of the footer callback and hand pdfmake an undisturbed document.
  */
@@ -236,7 +236,7 @@ describe('footer note placement', () => {
 
 // ─── True page count ─────────────────────────────────────────────────────────
 
-describe('countPdfPages', () => {
+describe('fitPdfLayout page count', () => {
   beforeEach(() => { vi.resetModules(); __resetPdfMakeForTests() })
   const FONT_MODULES = [
     'pdfmake/build/fonts/Roboto',
@@ -287,16 +287,16 @@ describe('countPdfPages', () => {
 
   it('reports the page count pdfmake actually paginated to', async () => {
     stubPdfMake(3)
-    const { countPdfPages } = await import('../../../src/lib/export/pdfExporter')
-    await expect(countPdfPages(store(), makeView(), 'en')).resolves.toBe(3)
+    const { fitPdfLayout } = await import('../../../src/lib/export/pdfExporter')
+    await expect(fitPdfLayout(store(), makeView(), 'en')).resolves.toMatchObject({ pages: 3 })
   })
 
   it('attaches the probe footer without disturbing the document', async () => {
     // The footer exists only to read pageCount; everything pdfmake lays out
     // must be byte-identical to what the export produces.
     const seen = stubPdfMake(2)
-    const { countPdfPages, buildPdfDocDefinition } = await import('../../../src/lib/export/pdfExporter')
-    await countPdfPages(store(), makeView(), 'en')
+    const { fitPdfLayout, buildPdfDocDefinition } = await import('../../../src/lib/export/pdfExporter')
+    await fitPdfLayout(store(), makeView(), 'en')
     const real = await buildPdfDocDefinition(store(), makeView(), 'en')
 
     expect(typeof seen.doc!.footer).toBe('function')
@@ -308,8 +308,8 @@ describe('countPdfPages', () => {
 
   it('never reports less than one page', async () => {
     stubPdfMake(0)
-    const { countPdfPages } = await import('../../../src/lib/export/pdfExporter')
-    await expect(countPdfPages(store(), makeView(), 'en')).resolves.toBe(1)
+    const { fitPdfLayout } = await import('../../../src/lib/export/pdfExporter')
+    await expect(fitPdfLayout(store(), makeView(), 'en')).resolves.toMatchObject({ pages: 1 })
   })
 
   it('registers every font family a view can select', async () => {
@@ -318,8 +318,8 @@ describe('countPdfPages', () => {
     // silent substitution — it throws mid-layout, and only for the users who
     // picked that font. Pin all four rather than trusting the import list.
     const seen = stubPdfMake(1)
-    const { countPdfPages } = await import('../../../src/lib/export/pdfExporter')
-    await countPdfPages(store(), makeView(), 'en')
+    const { fitPdfLayout } = await import('../../../src/lib/export/pdfExporter')
+    await fitPdfLayout(store(), makeView(), 'en')
     expect(seen.fonts.sort()).toEqual(['Courier', 'Helvetica', 'Roboto', 'Times'])
   })
 })
@@ -2371,13 +2371,13 @@ describe('exportPdf - the file it hands the browser', () => {
     const seen = stubPdfMake()
     const mod = await import('../../../src/lib/export/pdfExporter')
     const store = { ...emptyStore(), resume: makeResume({ full_name: 'Ada Lovelace' }) }
-    await mod.countPdfPages(store, makeView(), 'en')
+    await mod.fitPdfLayout(store, makeView(), 'en')
     const once = seen.fonts.length
     expect(once).toBeGreaterThan(0)
-    await mod.countPdfPages(store, makeView(), 'en')
+    await mod.fitPdfLayout(store, makeView(), 'en')
     expect(seen.fonts).toHaveLength(once)
     mod.__resetPdfMakeForTests()
-    await mod.countPdfPages(store, makeView(), 'en')
+    await mod.fitPdfLayout(store, makeView(), 'en')
     expect(seen.fonts).toHaveLength(once * 2)
   })
 })

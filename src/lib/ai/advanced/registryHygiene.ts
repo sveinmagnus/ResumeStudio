@@ -33,9 +33,10 @@
  * explicit act.
  */
 
+import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
 import { countRegistryReferences, mergeRegistry, type RegistryKind } from '../../core/merge'
-import { assignSkillCategory, categoryNameIndex, skillCategoryList } from '../../skills/skillCategorize'
+import { assignSkillCategory, skillCategoryList } from '../../skills/skillCategorize'
 import { resolve } from '../../core/locales'
 
 export const HYGIENE_SCHEMA = 'resumestudio-registry-hygiene/v1'
@@ -167,10 +168,6 @@ export function buildHygienePrompt(store: ResumeStore, locale: string): string {
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /**
  * Validate a reply into proposals. Resolves every id against the live store and
  * computes the reference counts the reviewer needs. Returns proposals only —
@@ -195,12 +192,12 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
     if (!entry || typeof entry !== 'object') { dropped.push(`Merge ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const kind = str(e.kind, 20) as RegistryKind
+    const kind = capStr(e.kind, 20) as RegistryKind
     if (!KINDS.includes(kind)) { dropped.push(`Merge ${i + 1} named an unknown registry ("${kind || '—'}").`); continue }
 
     const list = store[kind]
-    const keepId = str(e.keep_id, 80)
-    const dropId = str(e.drop_id, 80)
+    const keepId = capStr(e.keep_id, 80)
+    const dropId = capStr(e.drop_id, 80)
     const keep = list.find((x) => x.id === keepId)
     const drop = list.find((x) => x.id === dropId)
     if (!keep || !drop) { dropped.push(`Merge ${i + 1} referenced an entry that isn't in ${kind}.`); continue }
@@ -222,7 +219,7 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
       dropId, dropName: resolve(drop.name, locale),
       dropRefs: countRegistryReferences(store, kind, dropId),
       keepRefs: countRegistryReferences(store, kind, keepId),
-      reason: str(e.reason, 400),
+      reason: capStr(e.reason, 400),
     })
   }
 
@@ -235,7 +232,7 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
     if (!entry || typeof entry !== 'object') { dropped.push(`Category ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const skillId = str(e.skill_id, 80)
+    const skillId = capStr(e.skill_id, 80)
     const skill = store.skills.find((s) => s.id === skillId)
     if (!skill) { dropped.push(`Category ${i + 1} named a skill that isn't in the registry.`); continue }
     if (seenSkills.has(skillId)) continue
@@ -247,13 +244,13 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
     }
     seenSkills.add(skillId)
 
-    const catId = str(e.category_id, 80)
+    const catId = capStr(e.category_id, 80)
     const existing = catId ? byId.get(catId) : undefined
     if (catId && !existing) {
       dropped.push(`Category ${i + 1} referenced a category that doesn't exist.`)
       continue
     }
-    const name = existing ?? str(e.category_name, 120)
+    const name = existing ?? capStr(e.category_name, 120)
     if (!name) { dropped.push(`Category ${i + 1} had no category name.`); continue }
 
     categories.push({
@@ -263,7 +260,7 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
       categoryId: existing ? catId : null,
       categoryName: name,
       isNewCategory: !existing,
-      reason: str(e.reason, 300),
+      reason: capStr(e.reason, 300),
     })
   }
 
@@ -333,6 +330,3 @@ export function hygieneImpact(
 export function hasRegistryContent(store: ResumeStore): boolean {
   return store.skills.length + store.roles.length + store.industries.length > 1
 }
-
-/** Re-export for the panel's category-name lookups. */
-export { categoryNameIndex }

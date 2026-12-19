@@ -32,6 +32,11 @@ export function str(v: unknown): string {
   return ''
 }
 
+/** A model's string, trimmed and capped; anything that is not a string is empty. */
+export function capStr(v: unknown, cap: number): string {
+  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
+}
+
 /** `str()`, but an empty result becomes null (for nullable scalar columns). */
 export function strOrNull(v: unknown): string | null {
   return str(v) || null

@@ -69,17 +69,6 @@ export function usageOfRole(store: ResumeStore, roleId: string): RoleUsage {
   return { projects, work_experiences, positions }
 }
 
-/** True when no entity anywhere references this skill — safe to remove. */
-export function isSkillUnused(store: ResumeStore, skillId: string): boolean {
-  return usageOfSkill(store, skillId).projects.length === 0
-}
-
-/** True when no entity anywhere references this role — safe to remove. */
-export function isRoleUnused(store: ResumeStore, roleId: string): boolean {
-  const u = usageOfRole(store, roleId)
-  return u.projects.length === 0 && u.work_experiences.length === 0 && u.positions.length === 0
-}
-
 /** All projects that reference a given industry via `industries[]`. */
 export function usageOfIndustry(store: ResumeStore, industryId: string): IndustryUsage {
   return { projects: store.projects.filter((p) => p.industries.some((pi) => pi.industry_id === industryId)) }

@@ -38,7 +38,7 @@ import { type ResumeDb } from '../persistence/db.js'
 import { requireOwner, viewerOf } from '../auth/auth.js'
 import { isUnrestricted } from '../auth/access.js'
 import type { Viewer } from '../auth/accounts.js'
-import { backupSignature, UnreadableBackupError } from '../sync/backup.js'
+import { backupSignature } from '../sync/backup.js'
 import {
   configuredBackupDir, folderLastWrite, reconcileSources, scanBackupDir,
   writeResumeFiles, type ScannedFolder,
@@ -186,11 +186,6 @@ export function createBackupRouter(db: () => ResumeDb): Router {
       }
       res.json({ ok: true, mode, ...mergeScanned(viewerOf(res), scan, mode) })
     } catch (err) {
-      if (err instanceof UnreadableBackupError) {
-        // A controlled, path-free message describing why the backup won't parse.
-        res.status(422).json({ error: err.message })
-        return
-      }
       console.error('[backup] restore failed:', err)
       res.status(500).json({ error: 'Restore failed' })
     }
@@ -272,10 +267,6 @@ export function createBackupRouter(db: () => ResumeDb): Router {
       }
       res.json({ ok: true, mode: 'merge', ...mergeScanned(viewerOf(res), scan, 'merge'), unreadable: scan.unreadable })
     } catch (err) {
-      if (err instanceof UnreadableBackupError) {
-        res.status(422).json({ error: err.message })
-        return
-      }
       console.error('[backup] import failed:', err)
       res.status(500).json({ error: 'Import failed' })
     }

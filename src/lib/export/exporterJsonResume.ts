@@ -26,7 +26,7 @@ import { applyView, viewTitle, defaultViewDetail } from '../views/viewFilter'
 import { sortItems } from '../editor/sectionSort'
 import { showcaseGroups } from '../views/showcase'
 import { skillMatrixRows } from '../views/skillMatrix'
-import { skillKey } from '../ai/skillExtract'
+import { skillKey } from '../../../shared/skillKey'
 import { socialSiteName } from '../views/socialSite'
 
 export const JSON_RESUME_SCHEMA =

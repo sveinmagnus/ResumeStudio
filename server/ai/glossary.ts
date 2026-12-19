@@ -219,10 +219,6 @@ export async function ensureDeeplGlossary(
   }
 }
 
-/** Test seam — the cache is module state, so tests need to clear it. */
-export function resetDeeplGlossaryCache(): void {
-  deeplCache.clear()
-}
 
 // ─── Google (v2) ─────────────────────────────────────────────────────────────
 

@@ -5,10 +5,10 @@ import path from 'path'
 import {
   REGISTRY_FILENAME, LEGACY_REGISTRY_FILENAME,
   TOMBSTONE_FILENAME, LEGACY_TOMBSTONE_FILENAME,
-  slugForResume, resumeFileName, resumeIdFromFileName,
+  slugForResume, resumeFileName,
   referencedCanonicalIds, collectReferencedRegistry,
   buildResumeFile, reconcileSources, scanBackupDir, folderFingerprint, folderLastWrite,
-  writeResumeFiles, recordDeletion, readTombstones, TOMBSTONE_TTL_MS, type Tombstone,
+  writeResumeFiles, recordDeletion, TOMBSTONE_TTL_MS, type Tombstone,
 } from '../../../server/sync/backupFiles'
 import { BACKUP_FILENAME } from '../../../server/sync/backup'
 import type { ResumeBackupEntry } from '../../../server/persistence/db'
@@ -72,18 +72,12 @@ describe('slugForResume', () => {
   })
 })
 
-describe('resumeFileName / resumeIdFromFileName', () => {
-  it('is stable for a given name+id and round-trips the id', () => {
+describe('resumeFileName', () => {
+  it('is stable for a given name+id', () => {
     const name = resumeFileName('abc-123', 'Ada Lovelace — CV')
     expect(name).toBe('ada-lovelace-cv__abc-123.json')
     // Deterministic
     expect(resumeFileName('abc-123', 'Ada Lovelace — CV')).toBe(name)
-    expect(resumeIdFromFileName(name)).toBe('abc-123')
-  })
-
-  it('returns null for a filename that carries no id (a hint, never the identity)', () => {
-    expect(resumeIdFromFileName('registry.json')).toBeNull()
-    expect(resumeIdFromFileName('something.json')).toBeNull()
   })
 })
 
@@ -433,7 +427,7 @@ describe('recordDeletion', () => {
       expect(fs.existsSync(path.join(dir, 'ada-lovelace-cv__r1.json'))).toBe(false)
       expect(fs.existsSync(path.join(dir, 'keeper__r2.json'))).toBe(true)
 
-      const tombstones = readTombstones(dir)
+      const tombstones = scanBackupDir(dir).tombstones
       expect(tombstones).toHaveLength(1)
       expect(tombstones[0].id).toBe('r1')
       // The marker that propagates an erasure must not itself carry the data.
@@ -456,7 +450,7 @@ describe('recordDeletion', () => {
         ],
       }))
       recordDeletion(dir, 'fresh', now)
-      expect(readTombstones(dir).map((t) => t.id).sort()).toEqual(['fresh', 'recent'])
+      expect(scanBackupDir(dir).tombstones.map((t) => t.id).sort()).toEqual(['fresh', 'recent'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -466,10 +460,10 @@ describe('recordDeletion', () => {
     expect(() => recordDeletion(path.join(os.tmpdir(), 'rs-nope-' + Date.now(), 'deep'), 'r1')).not.toThrow()
   })
 
-  it('readTombstones is empty for a folder with none', () => {
+  it('a folder with no tombstone file scans to none', () => {
     const dir = tmp()
     try {
-      expect(readTombstones(dir)).toEqual([])
+      expect(scanBackupDir(dir).tombstones).toEqual([])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -502,7 +496,7 @@ describe('recordDeletion', () => {
       legacyTombstoneFile(dir, [{ id: 'erased', deleted_at: '2026-07-01T00:00:00.000Z' }])
       // Both the by-name read and the schema-driven scan must see it, or an
       // erasure made before the upgrade silently stops propagating.
-      expect(readTombstones(dir).map((t) => t.id)).toEqual(['erased'])
+      expect(scanBackupDir(dir).tombstones.map((t) => t.id)).toEqual(['erased'])
       expect(scanBackupDir(dir).tombstones.map((t) => t.id)).toEqual(['erased'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -521,7 +515,7 @@ describe('recordDeletion', () => {
       expect(names).not.toContain(LEGACY_TOMBSTONE_FILENAME)
       expect(result.removed).toContain(LEGACY_TOMBSTONE_FILENAME)
       // The deletion survived the move — the whole point.
-      expect(readTombstones(dir).map((t) => t.id)).toEqual(['erased-before-upgrade'])
+      expect(scanBackupDir(dir).tombstones.map((t) => t.id)).toEqual(['erased-before-upgrade'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -547,7 +541,7 @@ describe('recordDeletion', () => {
       recordDeletion(dir, 'new', new Date('2026-08-02T00:00:00.000Z'))
 
       expect(fs.readdirSync(dir)).not.toContain(LEGACY_TOMBSTONE_FILENAME)
-      expect(readTombstones(dir).map((t) => t.id).sort()).toEqual(['new', 'old'])
+      expect(scanBackupDir(dir).tombstones.map((t) => t.id).sort()).toEqual(['new', 'old'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

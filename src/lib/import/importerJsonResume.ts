@@ -20,7 +20,7 @@
 import { uuidv4 } from '../core/uuid'
 import { freshStore } from '../core/freshStore'
 import { isPlainObject, str, strOrNull, toNames, norm } from '../core/coerce'
-import { skillKey } from '../ai/skillExtract'
+import { skillKey } from '../../../shared/skillKey'
 import { plainParagraphs } from '../core/richText'
 import { escapeHtml } from '../views/viewFilter'
 import { isBackupFormat, isMergeableBackupFormat, looksLikeResumeStore } from '../sync/backup'

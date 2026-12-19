@@ -5,12 +5,12 @@ import path from 'path'
 import {
   loadOrInitSettings, loadSettings, saveSettings, applyToEnv, toView,
   isDesktop, settingsFilePath, DOCKER_TRANSLATE_URL, DOCKER_OLLAMA_URL, DEFAULT_SETTINGS,
-  validateSettingsPatch, settingsToMailConfig, settingsToLlmConfig, settingsToTranslateConfig,
+  validateSettingsPatch, settingsToLlmConfig, settingsToTranslateConfig,
   applyServerSettings, currentSettings,
 }  from '../../../server/platform/settings'
 import { TRANSLATE_PROVIDERS } from '../../../server/ai/translate'
 import { LLM_PROVIDERS } from '../../../server/ai/llm'
-import { MAIL_TRANSPORTS, SMTP_SECURITIES, isMailConfigured, DEFAULT_SENDMAIL_PATH } from '../../../server/platform/mail'
+import { MAIL_TRANSPORTS, SMTP_SECURITIES, isMailConfigured, resolveMailConfig, DEFAULT_SENDMAIL_PATH } from '../../../server/platform/mail'
 
 const ENV_KEYS = [
   'RESUME_DATA_DIR', 'RESUME_DESKTOP', 'LIBRETRANSLATE_URL', 'LIBRETRANSLATE_API_KEY',
@@ -448,7 +448,7 @@ describe('validateSettingsPatch', () => {
     expect(process.env.SMTP_PASS).toBe('p')
     expect(process.env.RESUME_APP_BASE_URL).toBe('https://cv.example.com')
     // The saved settings feed the transport without a second mapping.
-    expect(isMailConfigured(settingsToMailConfig(loadSettings()))).toBe(true)
+    expect(isMailConfigured(resolveMailConfig())).toBe(true)
   })
 
   it('reports the SMTP password only as "set", never by value', () => {
@@ -734,10 +734,8 @@ describe('settingsTo*Config — the docker override and the slash rule', () => {
   })
 
   it('substitutes the stock sendmail path when the setting is empty', () => {
-    expect(settingsToMailConfig({ ...DEFAULT_SETTINGS, sendmail_path: '' }).sendmailPath)
-      .toBe(DEFAULT_SENDMAIL_PATH)
-    expect(settingsToMailConfig({ ...DEFAULT_SETTINGS, sendmail_path: '/opt/msmtp' }).sendmailPath)
-      .toBe('/opt/msmtp')
+    expect(resolveMailConfig({ SENDMAIL_PATH: '' }).sendmailPath).toBe(DEFAULT_SENDMAIL_PATH)
+    expect(resolveMailConfig({ SENDMAIL_PATH: '/opt/msmtp' }).sendmailPath).toBe('/opt/msmtp')
   })
 })
 

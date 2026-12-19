@@ -28,9 +28,6 @@ const STOP = new Set([
   'by', 'as', 'is', 'be', 'using', 'based', 'via', 'from', 'into', 'per',
 ])
 
-/** The match key, shared with the server: see shared/skillKey.ts. */
-export { normalizeKey }
-
 /** Significant tokens (normalized, stopwords + 1-char tokens removed). */
 export function tokenize(s: string): string[] {
   return normalizeKey(s).split(' ').filter((t) => t.length >= 2 && !STOP.has(t))

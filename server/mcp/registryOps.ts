@@ -17,8 +17,7 @@
 
 import { sameValue, type Patch } from '../../shared/agentPatches.js'
 import type { OpContext, OpResult } from './ops.js'
-
-type Rec = Record<string, unknown>
+import { isRec, items, why, type Rec } from './rec.js'
 
 export const REGISTRY_KINDS = {
   skill: { section: 'skills', idKey: 'skill_id', links: 'skills', idLists: [['courses', 'skill_ids'], ['certifications', 'skill_ids']] },
@@ -27,23 +26,6 @@ export const REGISTRY_KINDS = {
 } as const
 
 type RegistryKind = keyof typeof REGISTRY_KINDS
-
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : ''
-}
-
-function items(data: Rec, section: string): Rec[] {
-  const v = data[section]
-  return Array.isArray(v) ? (v as Rec[]).filter(isRec) : []
-}
-
-function why(op: Rec): string {
-  return str(op.why).replace(/\s+/g, ' ').trim().slice(0, 400)
-}
 
 function kindOf(op: Rec): RegistryKind | null {
   const k = op.kind

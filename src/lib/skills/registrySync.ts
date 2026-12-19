@@ -22,8 +22,7 @@
 import type {
   ResumeStore, RegistryEntry, RegistryKind, Skill, Role, Industry, SkillCategory, LocalizedString,
 } from '../../../shared/types'
-import { skillKey } from '../ai/skillExtract'
-import { normalizeKey } from './skillMatch'
+import { skillKey, normalizeKey } from '../../../shared/skillKey'
 
 /** The resume-store array + entity for each registry kind. */
 const KIND_ARRAY: Record<RegistryKind, keyof Pick<ResumeStore, 'skills' | 'roles' | 'industries' | 'skill_categories'>> = {

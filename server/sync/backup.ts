@@ -13,12 +13,11 @@
  * the merge happens deterministically in `db.restoreResumes` (newest-wins per
  * resume by `saved_at`). See CLAUDE.md §8.
  *
- * Pure + filesystem helpers only — no Express, no DB handle. The route/launcher
- * layer wires these to the live DB.
+ * This single-file format is no longer WRITTEN: the folder holds one file per
+ * resume now (`backupFiles.ts`). What remains here reads a file an older build
+ * left behind, plus the signature the scheduler compares. Pure helpers only.
  */
 
-import fs from 'fs'
-import path from 'path'
 import type { ResumeBackupEntry } from '../persistence/db.js'
 import type { RegistryEntry } from '../persistence/registryDb.js'
 import { isValidResumeId } from '../persistence/resumeId.js'
@@ -39,18 +38,6 @@ export interface StoreBackupV1 {
    * or by a build with no registry, omit it; `parseStoreRegistry` returns [].
    */
   registry?: RegistryEntry[]
-}
-
-/** Wrap the DB's resume dump (+ optional registry) in the versioned envelope. */
-export function buildStoreBackup(entries: ResumeBackupEntry[], registry?: RegistryEntry[]): StoreBackupV1 {
-  return {
-    $schema: 'resumestudio-store/v1',
-    format_version: 1,
-    exported_at: new Date().toISOString(),
-    generator: 'resume-studio',
-    resumes: entries,
-    ...(registry?.length ? { registry } : {}),
-  }
 }
 
 /** Lenient shape check — enough to reject a wrong/garbage file before parsing. */
@@ -136,52 +123,4 @@ export function backupSignature(entries: ResumeBackupEntry[]): string {
     .map((e) => `${e.id}:${e.saved_at}:${e.section_sort?.at ?? ''}`)
     .sort()
     .join('|')
-}
-
-export interface WriteResult {
-  file: string
-  bytes: number
-}
-
-/**
- * Atomically write the backup to `<dir>/resume-studio-backup.json`. Writes a
- * uniquely-named temp file in the same directory, fsyncs, then renames over the
- * target — so a sync client never observes a half-written file, and a crash
- * mid-write leaves the previous good backup intact. Creates `dir` if needed.
- */
-export function writeBackupAtomic(dir: string, backup: StoreBackupV1): WriteResult {
-  fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, BACKUP_FILENAME)
-  const json = JSON.stringify(backup, null, 2)
-  const tmp = path.join(dir, `.${BACKUP_FILENAME}.${process.pid}.${Date.now()}.tmp`)
-  const fd = fs.openSync(tmp, 'w')
-  try {
-    fs.writeFileSync(fd, json)
-    fs.fsyncSync(fd)
-  } finally {
-    fs.closeSync(fd)
-  }
-  fs.renameSync(tmp, file)
-  // Best-effort tighten perms — the file holds every CV in plaintext. No-op on
-  // Windows (toggles read-only only) and never fatal.
-  try { fs.chmodSync(file, 0o600) } catch { /* ignore */ }
-  return { file, bytes: Buffer.byteLength(json) }
-}
-
-/** Read + parse the whole file in `dir` (resumes + registry), or null if absent. */
-export function readStoreBackup(dir: string): { resumes: ResumeBackupEntry[]; registry: RegistryEntry[] } | null {
-  const file = path.join(dir, BACKUP_FILENAME)
-  if (!fs.existsSync(file)) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
-    throw new UnreadableBackupError('Backup file is not valid JSON.')
-  }
-  return { resumes: parseStoreBackup(parsed), registry: parseStoreRegistry(parsed) }
-}
-
-/** Read + parse just the resume entries in `dir`, or null if it doesn't exist. */
-export function readBackupFile(dir: string): ResumeBackupEntry[] | null {
-  return readStoreBackup(dir)?.resumes ?? null
 }

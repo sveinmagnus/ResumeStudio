@@ -25,6 +25,7 @@
  * shown in the preview.
  */
 
+import { capStr } from '../../core/coerce'
 import { uuidv4 } from '../../core/uuid'
 import type { KeyCompetency, KeyQualification, ResumeStore } from '../../../../shared/types'
 import { buildCvDigest } from './cvDigest'
@@ -148,10 +149,6 @@ export function buildProfilePrompt(
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /** Validate a reply into draft profiles, resolving bundle ids against the library. */
 export function validateProfileDraft(
   json: unknown,
@@ -176,8 +173,8 @@ export function validateProfileDraft(
     if (!entry || typeof entry !== 'object') { dropped.push(`Profile ${i + 1} was not an object.`); continue }
     const p = entry as Record<string, unknown>
 
-    const tagLine = str(p.tag_line, 200)
-    const summary = str(p.summary, 3000)
+    const tagLine = capStr(p.tag_line, 200)
+    const summary = capStr(p.summary, 3000)
     if (!tagLine && !summary) { dropped.push(`Profile ${i + 1} had no title or profile description.`); continue }
 
     const bundle: BundleEntry[] = []
@@ -186,7 +183,7 @@ export function validateProfileDraft(
     for (const b of rawBundle) {
       if (!b || typeof b !== 'object') continue
       const e = b as Record<string, unknown>
-      const id = str(e.id, 80)
+      const id = capStr(e.id, 80)
       const existing = id ? known.get(id) : undefined
       if (id && !existing) {
         // An id that doesn't resolve is a hallucination, not a new competency:
@@ -206,19 +203,19 @@ export function validateProfileDraft(
         })
         continue
       }
-      const title = str(e.title, 200)
+      const title = capStr(e.title, 200)
       if (!title) continue
-      bundle.push({ id: null, title, description: str(e.description, 1000), isNew: true })
+      bundle.push({ id: null, title, description: capStr(e.description, 1000), isNew: true })
     }
 
     profiles.push({
       key: `profile:${i}`,
       tagLine,
       summary,
-      summaryShort: str(p.summary_short, 800),
-      rationale: str(p.rationale, 400),
+      summaryShort: capStr(p.summary_short, 800),
+      rationale: capStr(p.rationale, 400),
       evidence: Array.isArray(p.evidence)
-        ? p.evidence.map((x) => str(x, 160)).filter(Boolean).slice(0, 12)
+        ? p.evidence.map((x) => capStr(x, 160)).filter(Boolean).slice(0, 12)
         : [],
       bundle,
     })

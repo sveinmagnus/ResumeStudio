@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   BULK_IMPORT_SCHEMA, BULK_SPECS, bulkSpec, isBulkSection, isBulkImportFormat,
   validateBulkImport, mapBulkItems, appendBulkItems, findDuplicates,
-  bulkInstructions, intakeInstructions, toLocalized, toYearMonth, InvalidBulkImportError,
+  bulkInstructions, intakeInstructions, toLocalized, InvalidBulkImportError,
   type BulkSectionSpec, type BulkFileV1,
 } from '../../../src/lib/import/bulkImport'
 import { emptyStore, makeResume, makeProject, makeCourse, makeSkill, makeRole, makeWork } from '../../fixtures'
@@ -33,20 +33,6 @@ describe('toLocalized()', () => {
     expect(toLocalized(2024, 'en')).toEqual({ en: '2024' })
     expect(toLocalized('', 'en')).toEqual({})
     expect(toLocalized(null, 'en')).toEqual({})
-  })
-})
-
-describe('toYearMonth()', () => {
-  it('accepts a bare year, an object, and null', () => {
-    expect(toYearMonth(2019)).toEqual({ year: 2019, month: null })
-    expect(toYearMonth('2019')).toEqual({ year: 2019, month: null })
-    expect(toYearMonth({ year: 2019, month: 6 })).toEqual({ year: 2019, month: 6 })
-    expect(toYearMonth(null)).toBeNull()
-  })
-
-  it('drops an out-of-range month rather than failing', () => {
-    expect(toYearMonth({ year: 2019, month: 13 })).toEqual({ year: 2019, month: null })
-    expect(toYearMonth({ year: 2019, month: 0 })).toEqual({ year: 2019, month: null })
   })
 })
 

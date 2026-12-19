@@ -79,9 +79,6 @@ export type TemplateSection = keyof typeof TEMPLATES
 
 export const TEMPLATE_SECTIONS = Object.keys(TEMPLATES) as readonly TemplateSection[]
 
-export function isTemplateSection(section: unknown): section is TemplateSection {
-  return typeof section === 'string' && Object.prototype.hasOwnProperty.call(TEMPLATES, section)
-}
 
 /**
  * A fresh copy of a section's empty item (templates are plain JSON). A copy, because the template's

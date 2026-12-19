@@ -8,7 +8,8 @@ import {
   REGISTRY_FILENAME, TOMBSTONE_FILENAME, buildResumeFile, buildTombstoneFile,
   resumeFileName, writeJsonAtomic, type Tombstone,
 } from '../../../server/sync/backupFiles'
-import { BACKUP_FILENAME, buildStoreBackup, writeBackupAtomic } from '../../../server/sync/backup'
+import { BACKUP_FILENAME } from '../../../server/sync/backup'
+import { buildStoreBackup } from '../../helpers/legacyBackup'
 import { createResumeDb, SYSTEM_VIEWER, type ResumeBackupEntry, type ResumeDb } from '../../../server/persistence/db'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
@@ -310,7 +311,7 @@ describe('BackupWatcher', () => {
     const w = make()
     w.start()
 
-    writeBackupAtomic(dir, buildStoreBackup([entry({ id: 'r2', name: 'From an old build' })]))
+    writeJsonAtomic(dir, BACKUP_FILENAME, buildStoreBackup([entry({ id: 'r2', name: 'From an old build' })]))
     const legacy = path.join(dir, BACKUP_FILENAME)
     fs.utimesSync(legacy, new Date('2027-01-01T00:00:00Z'), new Date('2027-01-01T00:00:00Z'))
     pollOnce()

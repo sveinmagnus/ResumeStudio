@@ -26,7 +26,7 @@ import { type LocalizedString } from '../../shared/agentPatches.js'
 /** Longest single-line value (identity fields, short descriptions, highlights). */
 export const MAX_LINE = 600
 
-type Rec = Record<string, unknown>
+import { isRec, type Rec } from './rec.js'
 
 export type ScalarKind =
   | 'line' | 'notes' | 'url' | 'enum' | 'bool' | 'int' | 'country'
@@ -156,10 +156,6 @@ export function safeUrl(v: unknown): string | null | undefined {
   } catch {
     return undefined
   }
-}
-
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
 }
 
 function oneLine(v: string): string {

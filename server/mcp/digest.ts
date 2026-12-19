@@ -53,8 +53,6 @@ function escapeHtml(s: string): string {
 export const MAX_TEXT = 8000
 export { MAX_LINE }
 
-/** The text an agent supplies: a string, or explicit paragraphs / bullets. */
-export type AgentText = string | { paragraphs: string[] } | { bullets: string[] }
 
 function cleanLine(s: string): string {
   // Control characters (bar tab/newline handled by callers) never belong in a CV.

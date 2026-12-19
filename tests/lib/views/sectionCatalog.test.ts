@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SECTION_CATALOG, summaryTitleMeta, isEmptyItemView,
+  SECTION_CATALOG, isEmptyItemView,
   type CatalogCtx, type ItemView,
 } from '../../../src/lib/views/sectionCatalog'
+import { summaryTitleMeta } from '../../helpers/summaryTitleMeta'
 import { extrasFor } from '../../../src/lib/views/sectionExtras'
 import { quoteRich } from '../../../src/lib/views/itemParts'
 import { attributionRuns } from '../../../src/lib/views/itemLayout'

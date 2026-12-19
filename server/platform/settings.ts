@@ -24,7 +24,7 @@ import { DEFAULT_OLLAMA_URL, LLM_PROVIDERS, type LlmConfig, type LlmProvider } f
 import { isValidLocalHostname, DEFAULT_LOCALHOST_NAME } from './localHost.js'
 import {
   DEFAULT_SENDMAIL_PATH, isValidEmailAddress, MAIL_TRANSPORTS, SMTP_SECURITIES,
-  type MailConfig, type MailTransport, type SmtpSecurity,
+  type MailTransport, type SmtpSecurity,
 } from './mail.js'
 
 export const SETTINGS_FILENAME = 'settings.json'
@@ -615,21 +615,6 @@ export function settingsToLlmConfig(s: AppSettings): LlmConfig {
   }
 }
 
-/** Map persisted settings to a MailConfig (mirrors settingsToLlmConfig). */
-export function settingsToMailConfig(s: AppSettings): MailConfig {
-  return {
-    transport: s.mail_transport,
-    from: s.mail_from,
-    sendmailPath: s.sendmail_path || DEFAULT_SENDMAIL_PATH,
-    smtp: {
-      host: s.smtp_host,
-      port: s.smtp_port,
-      security: s.smtp_security,
-      user: s.smtp_user,
-      pass: s.smtp_pass,
-    },
-  }
-}
 
 /** Map persisted settings to a TranslateConfig — used to test pending config
  *  without mutating process.env (the test route) and anywhere a one-off config

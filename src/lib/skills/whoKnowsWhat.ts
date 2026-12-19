@@ -18,7 +18,7 @@
 
 import type { ResumeStore } from '../../../shared/types'
 import { resolve } from '../core/locales'
-import { skillKey } from '../ai/skillExtract'
+import { skillKey } from '../../../shared/skillKey'
 
 /** One person's command of a skill. */
 export interface SkillHolder {

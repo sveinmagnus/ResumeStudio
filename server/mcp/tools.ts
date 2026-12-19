@@ -22,8 +22,7 @@ import { scopeToView } from './viewScope.js'
 import { submitChanges, localesOf } from './submit.js'
 import { OP_NAMES, VIEW_SECTION_KEYS, LINK_SITES } from './ops.js'
 import { liftLegacyViewFields, resolveViewPackage } from '../../shared/viewProfile.js'
-
-type Rec = Record<string, unknown>
+import { isRec, str, items, type Rec } from './rec.js'
 
 export interface ToolContext {
   db: ResumeDb
@@ -43,14 +42,6 @@ export interface ToolDef {
   run: (ctx: ToolContext, args: Rec) => unknown
 }
 
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : ''
-}
-
 const RESUME_ID = { type: 'string', description: 'Resume id from list_resumes.' }
 
 /** A resume as this agent may see it: through its view when the grant has one. */
@@ -67,11 +58,6 @@ function load(ctx: ToolContext, resumeId: unknown): { meta: ResumeMeta; data: Re
   }
   const { primary, locales } = localesOf(data, full.meta.primary_locale)
   return { meta: full.meta, data, primary, locales }
-}
-
-function items(data: Rec, section: string): Rec[] {
-  const v = data[section]
-  return Array.isArray(v) ? (v as Rec[]).filter(isRec) : []
 }
 
 function audit(ctx: ToolContext, tool: string, resumeId: string | null, detail = ''): void {

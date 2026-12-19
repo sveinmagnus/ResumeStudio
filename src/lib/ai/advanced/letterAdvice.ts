@@ -22,6 +22,7 @@
  * with doesn't show.
  */
 
+import { capStr } from '../../core/coerce'
 import type { CoverLetter, ResumeStore } from '../../../../shared/types'
 import { applyView } from '../../views/viewFilter'
 import { buildCvDigest } from './cvDigest'
@@ -183,10 +184,6 @@ export function buildLetterCritiquePrompt(
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /** Strip anything that would land a greeting or sign-off in the body field. */
 function tidyBody(raw: string): string {
   let s = raw.trim()
@@ -211,12 +208,12 @@ export function validateLetterAngles(json: unknown): LetterAngle[] {
   for (const [i, entry] of raw.slice(0, MAX_ANGLES).entries()) {
     if (!entry || typeof entry !== 'object') continue
     const e = entry as Record<string, unknown>
-    const body = tidyBody(str(e.body, 6000))
+    const body = tidyBody(capStr(e.body, 6000))
     if (!body) continue
     angles.push({
       key: `angle:${i}`,
-      name: str(e.name, 120) || `Option ${i + 1}`,
-      rationale: str(e.rationale, 600),
+      name: capStr(e.name, 120) || `Option ${i + 1}`,
+      rationale: capStr(e.rationale, 600),
       body,
     })
   }
@@ -236,8 +233,8 @@ export function validateLetterCritique(json: unknown): CritiqueResult {
   for (const [i, entry] of raw.slice(0, MAX_NOTES).entries()) {
     if (!entry || typeof entry !== 'object') continue
     const e = entry as Record<string, unknown>
-    const title = str(e.title, 200)
-    const detail = str(e.detail, 1000)
+    const title = capStr(e.title, 200)
+    const detail = capStr(e.detail, 1000)
     if (!title && !detail) continue
     notes.push({
       key: `note:${i}`,
@@ -246,13 +243,13 @@ export function validateLetterCritique(json: unknown): CritiqueResult {
         : 'medium',
       title: title || detail.slice(0, 80),
       detail,
-      ...(str(e.ask, 300) ? { ask: str(e.ask, 300) } : {}),
+      ...(capStr(e.ask, 300) ? { ask: capStr(e.ask, 300) } : {}),
     })
   }
 
   notes.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
 
-  const overall = str(o.overall, 800)
+  const overall = capStr(o.overall, 800)
   // "Nothing to flag" is a legitimate, useful answer — but a reply with neither
   // an overall read nor a single note is an empty response, not a clean bill.
   if (!overall && !notes.length) {

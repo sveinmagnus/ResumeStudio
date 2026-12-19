@@ -903,7 +903,8 @@ function loadPdfMake(): Promise<PdfMakeStatic> {
 export function __resetPdfMakeForTests(): void { pdfMakePromise = null }
 
 /**
- * The REAL number of pages this view renders to, from pdfmake's own pagination.
+ * One full pdfmake layout: the REAL number of pages this view renders to, from
+ * pdfmake's own pagination, and where each section break landed.
  *
  * Worth the round-trip because the alternative measures the wrong document.
  * The old estimate divided the HTML preview's scroll height by an A4 page — but
@@ -921,13 +922,6 @@ export function __resetPdfMakeForTests(): void { pdfMakePromise = null }
  * only public way pdfmake exposes it. Footers render in the page margin, not
  * the content box, so an empty one cannot change the pagination it reports.
  */
-export async function countPdfPages(
-  store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
-): Promise<number> {
-  return (await fitPdfLayout(store, view, locale, globalFonts)).pages
-}
-
-/** One full pdfmake layout: the page count and where each section break landed. */
 async function layoutPdf(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts | undefined, fit: SpillFit,
 ): Promise<{ pages: number; log: Map<string, BreakRecord> }> {

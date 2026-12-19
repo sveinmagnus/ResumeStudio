@@ -24,6 +24,7 @@
  * points nowhere is downgraded rather than believed — see `validateJobFit`.
  */
 
+import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
@@ -136,10 +137,6 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /**
  * Validate a reply into a fit report, resolving every evidence reference.
  *
@@ -179,15 +176,15 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
     if (!entry || typeof entry !== 'object') { dropped.push(`Requirement ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const requirement = str(e.requirement, 300)
+    const requirement = capStr(e.requirement, 300)
     if (!requirement) { dropped.push(`Requirement ${i + 1} had no text.`); continue }
 
     const evidence: FitEvidence[] = []
     for (const ev of Array.isArray(e.evidence) ? e.evidence : []) {
       if (!ev || typeof ev !== 'object') continue
       const r = ev as Record<string, unknown>
-      const section = str(r.section, 60)
-      const itemId = str(r.item_id, 80)
+      const section = capStr(r.section, 60)
+      const itemId = capStr(r.item_id, 80)
       const item = lookup(section, itemId)
       if (!item) {
         dropped.push(`"${requirement.slice(0, 40)}…" cited an item that isn't in the CV.`)
@@ -196,7 +193,7 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
       evidence.push({
         section, itemId,
         itemLabel: labelOf(section, item, locale),
-        note: str(r.note, 400),
+        note: capStr(r.note, 400),
       })
     }
 
@@ -212,7 +209,7 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
       weight: e.weight === 'desirable' ? 'desirable' : 'essential',
       status,
       evidence,
-      suggestion: str(e.suggestion, 600),
+      suggestion: capStr(e.suggestion, 600),
     })
   }
 
@@ -223,7 +220,7 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
     (r.weight === 'essential' ? 0 : 10) + STATUS_ORDER[r.status]
   requirements.sort((a, b) => rank(a) - rank(b))
 
-  return { verdict: str(o.verdict, 1200), requirements, dropped }
+  return { verdict: capStr(o.verdict, 1200), requirements, dropped }
 }
 
 /** Counts for the summary line, so the panel needn't re-derive them. */

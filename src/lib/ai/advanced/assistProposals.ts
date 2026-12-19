@@ -21,6 +21,7 @@
  *    edit they made after the run is the one unrecoverable outcome here.
  */
 
+import { capStr } from '../../core/coerce'
 import type { ResumeStore, LocalizedString } from '../../../../shared/types'
 import { fieldOf, isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
@@ -80,10 +81,6 @@ export function proposalsResponseSpec(): string {
   ].join('\n')
 }
 
-function str(v: unknown, cap: number): string {
-  return typeof v === 'string' ? v.trim().slice(0, cap) : ''
-}
-
 /** Flattened text of one locale slot — what the before/after compares. */
 function currentText(item: Record<string, unknown>, field: string, locale: string): string {
   const ls = item[field]
@@ -112,7 +109,7 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
     if (!entry || typeof entry !== 'object') { dropped.push(`Edit ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const section = str(e.section, 60)
+    const section = capStr(e.section, 60)
     if (!isAdvisorSection(section, data)) {
       dropped.push(`Edit ${i + 1} named an unknown section ("${section || '—'}").`)
       continue
@@ -124,13 +121,13 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
       }
       itemCache.set(section, map)
     }
-    const item = itemCache.get(section)!.get(str(e.item_id, 80))
+    const item = itemCache.get(section)!.get(capStr(e.item_id, 80))
     if (!item) {
       dropped.push(`Edit ${i + 1} pointed at an item that isn't in ${section}.`)
       continue
     }
 
-    const fieldKey = str(e.field, 60)
+    const fieldKey = capStr(e.field, 60)
     const field = fieldOf(section, fieldKey)
     if (!field) {
       dropped.push(`Edit ${i + 1} named an unknown field ("${fieldKey || '—'}").`)
@@ -143,7 +140,7 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
       continue
     }
 
-    const proposed = str(e.proposed, MAX_PROPOSED_CHARS)
+    const proposed = capStr(e.proposed, MAX_PROPOSED_CHARS)
     if (!proposed) { dropped.push(`Edit ${i + 1} had no replacement text.`); continue }
 
     const current = currentText(item, fieldKey, locale)
@@ -160,7 +157,7 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
       locale,
       current,
       proposed,
-      why: str(e.why, 200),
+      why: capStr(e.why, 200),
     })
   }
 

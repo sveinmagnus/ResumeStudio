@@ -26,7 +26,16 @@ export function normalizeKey(s: string): string {
     .join(' ')
 }
 
-/** normalizeKey plus dropping a trailing "js" token. */
+/**
+ * normalizeKey plus ONE alias rule: a trailing "js" token is dropped, so
+ * React.js ≡ React and Node ≡ Node.js whichever spelling each side uses.
+ *
+ * Deliberately no fuzzy/subset matching beyond that. It is tempting to collapse
+ * names that share a head, but "Spring Boot" is not "Spring" and "Java" is not
+ * "JavaScript" — merging those would corrupt the registry far worse than an
+ * occasional duplicate suggestion, which the user simply doesn't tick. Anything
+ * this rule misses surfaces as a NEW entry (unticked), which fails safe.
+ */
 export function skillKey(name: string): string {
   const parts = normalizeKey(name).split(' ').filter(Boolean)
   if (parts.length > 1 && parts[parts.length - 1] === 'js') parts.pop()

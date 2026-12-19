@@ -21,9 +21,8 @@ import type { ResumeDb } from '../persistence/db.js'
 import { canWrite } from '../auth/access.js'
 import type { ChangesetEntry, Changeset } from '../agents/agentStore.js'
 import { resolveOp, type ResolvedOp, type OpContext } from './ops.js'
-import { applyPatches, createdIds, type Patch } from '../../shared/agentPatches.js'
-
-type Rec = Record<string, unknown>
+import { applyEntries, applyPatches, createdIds } from '../../shared/agentPatches.js'
+import { isRec, type Rec } from './rec.js'
 
 export const MAX_OPS_PER_CALL = 50
 export const MAX_PENDING_CHANGESETS = 50
@@ -41,10 +40,6 @@ export interface SubmitResult {
   version?: number
 }
 
-function isRec(v: unknown): v is Rec {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
 /** The resume's locales, primary first. */
 export function localesOf(data: Rec, primary: string): { primary: string; locales: string[] } {
   const r = isRec(data.resume) ? data.resume : {}
@@ -53,19 +48,6 @@ export function localesOf(data: Rec, primary: string): { primary: string; locale
     : []
   const locales = supported.length ? supported : [primary]
   return { primary: locales.includes(primary) ? primary : locales[0], locales }
-}
-
-/** Apply each entry's patches as a unit: an entry with any stale patch applies none of them. */
-export function applyEntries(data: Rec, groups: readonly Patch[][]): { data: Rec; applied: number[]; stale: number[] } {
-  let cur = data
-  const applied: number[] = []
-  const stale: number[] = []
-  groups.forEach((g, i) => {
-    const r = applyPatches(cur, g)
-    if (r.stale.length) stale.push(i)
-    else { cur = r.data; applied.push(i) }
-  })
-  return { data: cur, applied, stale }
 }
 
 export function submitChanges(

@@ -219,16 +219,6 @@ export function resumeFileName(id: string, name: string): string {
   return `${slugForResume(name)}__${id}.json`
 }
 
-/**
- * The resume id a filename claims, or null. A HINT only — `scanBackupDir`
- * always trusts the id inside the file. Used to spot stale-named leftovers for
- * an id we just wrote under a new name.
- */
-export function resumeIdFromFileName(filename: string): string | null {
-  const m = /__([^_/\\]+)\.json$/i.exec(filename)
-  return m ? m[1] : null
-}
-
 // ─── Referenced-registry extraction ─────────────────────────────────────────
 
 /** Registry-bearing collections on a `ResumeStore`, in `data`. */
@@ -668,23 +658,6 @@ export function writeResumeFiles(
 }
 
 // ─── Erasure ────────────────────────────────────────────────────────────────
-
-/** Read the folder's tombstones (empty when there are none / the file is bad). */
-export function readTombstones(dir: string): Tombstone[] {
-  // Falls back to the pre-rename name. Unlike the registry — which is only ever
-  // reached through the schema-driven scan — this reads one file by name, so a
-  // folder written by an older build would otherwise report NO deletions, and
-  // "no tombstones" is precisely how an erased resume comes back.
-  for (const name of [TOMBSTONE_FILENAME, LEGACY_TOMBSTONE_FILENAME]) {
-    try {
-      const json: unknown = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
-      if (isTombstoneFile(json)) return parseTombstones(json.tombstones)
-    } catch {
-      // Missing or unreadable — try the next name.
-    }
-  }
-  return []
-}
 
 /** How long a tombstone is kept before it is pruned (a year of offline machines). */
 export const TOMBSTONE_TTL_MS = 365 * 24 * 60 * 60 * 1000

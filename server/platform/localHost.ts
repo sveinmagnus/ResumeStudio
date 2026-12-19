@@ -35,8 +35,6 @@ import { runtimeConfig } from './runtimeConfig.js'
 
 /** Offered by default: needs no setup at all. */
 export const DEFAULT_LOCALHOST_NAME = 'resumestudio.localhost'
-/** Offered by default for the hosts-file route. */
-export const DEFAULT_MDNS_NAME = 'resumestudio.local'
 
 /** Marker lines delimiting the block this app owns inside the hosts file. */
 const BLOCK_BEGIN = '# >>> Resume Studio (managed) >>>'

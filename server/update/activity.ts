@@ -17,7 +17,3 @@ export function msSinceWriteActivity(now = Date.now()): number {
   return lastWriteAt === 0 ? Number.POSITIVE_INFINITY : now - lastWriteAt
 }
 
-/** Test seam. */
-export function __resetActivityForTests(): void {
-  lastWriteAt = 0
-}

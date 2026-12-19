@@ -8,7 +8,7 @@
  * answer "React.js" when the registry already says "React" — and a registry that
  * grows a near-duplicate for every project is worse than no suggestions at all.
  * So every proposal is interned against what the resume ALREADY has (`skillKey`,
- * built on skillMatch's `normalizeKey`), and only genuinely-new names are
+ * built on `normalizeKey` in shared/skillKey), and only genuinely-new names are
  * offered as registry additions.
  *
  * The model never writes to the store: `extractionResult` is a proposal the user
@@ -142,20 +142,6 @@ export interface ExtractionResult {
    */
   inferred: SkillSuggestion[]
 }
-
-/**
- * The key a suggestion is interned on: `normalizeKey` (case, punctuation,
- * accents, version tokens) plus ONE alias rule — a trailing "js" token is
- * dropped, so React.js ≡ React and Node ≡ Node.js whichever spelling each side
- * happens to use. Applied to both the registry and the model's names.
- *
- * Deliberately no fuzzy/subset matching beyond that. It is tempting to collapse
- * names that share a head, but "Spring Boot" is not "Spring" and "Java" is not
- * "JavaScript" — merging those would corrupt the registry far worse than an
- * occasional duplicate suggestion, which the user simply doesn't tick. Anything
- * this rule misses surfaces as a NEW entry (unticked), which fails safe.
- */
-export { skillKey }
 
 /** Index the registry by match key, across every locale a skill is named in. */
 function registryIndex(skills: readonly Skill[]): Map<string, Skill> {

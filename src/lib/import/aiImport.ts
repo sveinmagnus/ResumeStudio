@@ -192,12 +192,6 @@ function isScalarish(v: unknown): boolean {
 }
 
 /**
- * Validate a date-ish value. Accepts: null/undefined, a bare year
- * (number or numeric string), or an object `{ year, month? }`. Pushes issues
- * for anything else or out-of-range values.
- */
-
-/**
  * Structurally validate parsed JSON as an AI import. Throws
  * `InvalidAIImportError` (with every issue) when unusable; returns the typed
  * object otherwise. Lenient on scalar coercion — only objects/arrays in the

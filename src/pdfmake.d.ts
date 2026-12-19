@@ -14,7 +14,7 @@ declare module 'pdfmake/build/pdfmake' {
   /**
    * A doc definition's `footer` callback. pdfmake hands it the total page count
    * once layout is done — the only public way to learn the real pagination, and
-   * how `countPdfPages` in lib/export/pdfExporter.ts gets a truthful number.
+   * how `fitPdfLayout` in lib/export/pdfExporter.ts gets a truthful number.
    */
   type FooterFn = (currentPage: number, pageCount: number, pageSize: unknown) => unknown
   /**

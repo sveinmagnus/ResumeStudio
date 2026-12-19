@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  usageOfSkill, usageOfRole, usageOfIndustry, isSkillUnused, isRoleUnused,
+  usageOfSkill, usageOfRole, usageOfIndustry,
 } from '../../../src/lib/core/usage'
 import {
   emptyStore, makeSkill, makeRole, makeIndustry, makeProject, makeWork, makePosition, makeProjectSkill, makeProjectRole, makeProjectIndustry
@@ -92,26 +92,6 @@ describe('usageOfRole()', () => {
   })
 })
 
-describe('isSkillUnused() / isRoleUnused()', () => {
-  it('isSkillUnused — true only when no project references it', () => {
-    const store = emptyStore()
-    store.skills.push(makeSkill({ id: 'k' }))
-    expect(isSkillUnused(store, 'k')).toBe(true)
-    store.projects.push(makeProject({
-      skills: [{ id: 'ps', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
-    }))
-    expect(isSkillUnused(store, 'k')).toBe(false)
-  })
-
-  it('isRoleUnused — true only when neither projects nor employments reference it', () => {
-    const store = emptyStore()
-    store.roles.push(makeRole({ id: 'r' }))
-    expect(isRoleUnused(store, 'r')).toBe(true)
-    store.work_experiences.push(makeWork({ role_ids: ['r'] }))
-    expect(isRoleUnused(store, 'r')).toBe(false)
-  })
-})
-
 describe('usageOfIndustry()', () => {
   it('lists every project linking the industry, and nothing else', () => {
     // Industry links are many-per-project (shape v4), so a project carrying the
@@ -177,7 +157,11 @@ describe('usageOfIndustry / industry references', () => {
   })
 })
 
-describe('isRoleUnused — every reference kind holds a role back', () => {
+describe('usageOfRole — every reference kind holds a role back', () => {
+  const isRoleUnused = (s: ResumeStore, id: string): boolean => {
+    const u = usageOfRole(s, id)
+    return u.projects.length + u.work_experiences.length + u.positions.length === 0
+  }
   const withRole = (over: Partial<ResumeStore>): ResumeStore => ({ ...emptyStore(), ...over })
 
   it('is unused only when no project, employment or position links it', () => {
@@ -208,7 +192,8 @@ describe('isRoleUnused — every reference kind holds a role back', () => {
   })
 })
 
-describe('isSkillUnused', () => {
+describe('usageOfSkill — which link holds a skill', () => {
+  const isSkillUnused = (s: ResumeStore, id: string): boolean => usageOfSkill(s, id).projects.length === 0
   it('is held by exactly the skill linked, not by a sibling link', () => {
     const s = emptyStore()
     s.projects = [makeProject({ skills: [makeProjectSkill({ skill_id: 's1', name: { en: 'Go' } })] })]
