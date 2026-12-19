@@ -30,7 +30,7 @@ import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
-import { plainParagraphs } from '../core/richText'
+import { hasPart, plainToRich } from '../../../shared/viewProfile'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
 
@@ -492,9 +492,6 @@ export function quoteBlock(sp: SectionParts, d: PartDef): boolean {
 // lead-in group said — the group only promoted it in FULL items.
 const groupOnForSummary = (d: PartDef): boolean => d.kind === 'lead' || !d.group
 
-const hasPart = (o: Record<string, boolean>, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(o, key)
-
 function lookupDef(sp: SectionParts, key: string): PartDef | undefined {
   return sp.parts.find((d) => d.key === key)
 }
@@ -754,8 +751,7 @@ function inlineRun(
  * its quote style, so a key extract reads exactly like the testimonial does.
  */
 export function quoteRich(v: Pick<ItemView, 'plainBody' | 'body'>): string {
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return plainParagraphs(v.plainBody).map((p) => `<p>${esc(p)}</p>`).join('') + v.body
+  return plainToRich(v.plainBody) + v.body
 }
 
 /**
@@ -772,8 +768,7 @@ function withBodyFallback(sp: SectionParts, layout: PartLayout, values: PartValu
   if (!isShown(body.key) || isShown(lead.key) || hasValue(values[body.key])) return values
   const short = textOf(values[lead.key]).trim()
   if (!short) return values
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return { ...values, [body.key]: plainParagraphs(short).map((p) => `<p>${esc(p)}</p>`).join('') }
+  return { ...values, [body.key]: plainToRich(short) }
 }
 
 /** The layout of a full item, independent of the content descriptor. */

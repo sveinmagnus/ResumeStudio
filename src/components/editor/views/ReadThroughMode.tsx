@@ -94,7 +94,8 @@ export function ReadThroughMode({ view, locale, onClose }: {
 
             {plan.map((s) => {
               if (!s.storeKey) return null
-              const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
+              const renderKey = renderKeyFor(s.key)
+              const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
               const heading = resolved.hide_heading
                 ? ''
                 : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
@@ -119,7 +120,6 @@ export function ReadThroughMode({ view, locale, onClose }: {
 
               const items = sectionItems(data, view, filtered, s, locale)
               if (!items.length) return null
-              const renderKey = renderKeyFor(s.key)
               const desc = SECTION_CATALOG[renderKey]
               if (!desc) return null
               const cctx = catalogCtx(resolved, locale, s.detail, 'html')

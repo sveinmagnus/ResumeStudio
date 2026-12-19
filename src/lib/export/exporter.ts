@@ -24,7 +24,7 @@ import {
   ExternalHyperlink, Tab, TabStopType,
 } from 'docx'
 import type {
-  ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
+  ResumeStore, ResumeView, Resume, SectionDetail,
   ViewHeaderConfig, FooterSeparator, CoverLetter,
 } from '../../../shared/types'
 import { resolveLetterParts } from './coverLetter'
@@ -72,10 +72,6 @@ interface ExportCtx {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function L(ls: LocalizedString | undefined, locale: string): string {
-  return resolve(ls, locale)
-}
 
 interface PStyle {
   italic?: boolean; bold?: boolean; color?: string; after?: number; before?: number
@@ -219,12 +215,6 @@ function sectionNotePara(text: string, tokens: StyleTokens, where: 'below' | 'af
 }
 
 /**
- * A near-invisible paragraph that only contributes `beforeTwips` of top space —
- * used when a section's heading is hidden, so the section keeps the top margin
- * the heading would have provided instead of crowding the previous one. The tiny
- * empty run keeps the spacer's own line height negligible.
- */
-/**
  * The page break before a section that starts on a new page: an empty,
  * near-zero-height paragraph rather than a flag on the heading, because the
  * first paragraph of a section differs by shape (heading, spacer, table) and
@@ -238,6 +228,12 @@ function pageBreakParagraph(): Paragraph {
   })
 }
 
+/**
+ * A near-invisible paragraph that only contributes `beforeTwips` of top space —
+ * used when a section's heading is hidden, so the section keeps the top margin
+ * the heading would have provided instead of crowding the previous one. The tiny
+ * empty run keeps the spacer's own line height negligible.
+ */
 function topSpacer(beforeTwips: number): Paragraph {
   return new Paragraph({
     spacing: { before: beforeTwips, after: 0 },
@@ -258,12 +254,10 @@ function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number
   ])
 }
 
-/**
- * Emit a single-line summary paragraph: bold title plus an inline meta tail.
- */
 /** The hanging indent of a bulleted summary line, in twips. */
 const SUMMARY_BULLET_IND = 220
 
+/** A summary line as one paragraph: its segments, then its trailing short description. */
 function summaryLine(
   segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, ctx: ExportCtx,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
@@ -427,11 +421,9 @@ function footerBorderStyle(sep: FooterSeparator): (typeof BorderStyle)[keyof typ
 /**
  * Render a ResumeView to a .docx blob and trigger a browser download.
  * Caller decides the export locale (typically one of the resume's
- * supported_locales).
- */
-/**
- * `fit` is the spill fit the PDF layout computed (lib/views/pageBreaks): Word lays
- * pages out itself and cannot be measured from here, so it borrows the PDF's.
+ * supported_locales). `fit` is the spill fit the PDF layout computed
+ * (lib/views/pageBreaks): Word lays pages out itself and cannot be measured
+ * from here, so it borrows the PDF's.
  */
 export async function exportDocx(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts, fit: SpillFit = NO_FIT,
@@ -529,7 +521,8 @@ export async function exportDocx(
     // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
     const items = sectionItems(store, view, filtered, def, locale)
     if (!items.length) continue
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key)), fit, def.key)
+    const renderKey = renderKeyFor(def.key)
+    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
     const ctx: ExportCtx = {
       locale,
       detail: def.detail,
@@ -537,7 +530,6 @@ export async function exportDocx(
       tokens: deriveTokens(resolved),
       icon: def.icon,
     }
-    const renderKey = renderKeyFor(def.key)
     const block = renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx)
     if (block.length) {
       if (resolved.page_break_before) children.push(pageBreakParagraph())
@@ -547,7 +539,7 @@ export async function exportDocx(
 
   // ── Footer (closing visual) ─────────────────────────────────────────────
   if (r) {
-    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), L(footer.note, locale))
+    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), resolve(footer.note, locale))
     const footerText = lines.length > 0
     if (footer.separator !== 'none') {
       children.push(new Paragraph({
@@ -670,6 +662,12 @@ const DIVIDER_BORDER: Record<Exclude<DividerKind, 'none'>, (typeof BorderStyle)[
   double: BorderStyle.DOUBLE,
 }
 
+/** A divider as a Word border, or none. Word measures a border in EIGHTHS of a point. */
+function wordBorder(spec: DividerSpec) {
+  if (spec.kind === 'none') return undefined
+  return { style: DIVIDER_BORDER[spec.kind], size: Math.max(1, Math.round(spec.weightPt * 8)), color: spec.colorHex, space: 1 }
+}
+
 /**
  * The rule drawn between two items, from the same {@link dividerSpec} the
  * preview and the PDF read.
@@ -680,14 +678,8 @@ const DIVIDER_BORDER: Record<Exclude<DividerKind, 'none'>, (typeof BorderStyle)[
  * (those span the column), so it becomes a fixed-width one-cell table.
  */
 function itemDivider(spec: DividerSpec, gapTwips: number): Paragraph | Table | null {
-  if (spec.kind === 'none') return null
-  const border = {
-    style: DIVIDER_BORDER[spec.kind],
-    // Word measures a border in EIGHTHS of a point.
-    size: Math.max(1, Math.round(spec.weightPt * 8)),
-    color: spec.colorHex,
-    space: 1,
-  }
+  const border = wordBorder(spec)
+  if (!border) return null
   const gap = Math.round(gapTwips / 2)
   if (spec.widthPt !== null) {
     return new Table({
@@ -729,12 +721,7 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
   // Each column's width follows what it holds (see tabulatedShares).
   const pct = tabulatedShares(cols, summaries).map((f) => Math.max(1, Math.round(f * 100)))
   const size = tokens.smallFontSizePt * 2
-  const border = divider.kind === 'none' ? undefined : {
-    style: DIVIDER_BORDER[divider.kind],
-    size: Math.max(1, Math.round(divider.weightPt * 8)),
-    color: divider.colorHex,
-    space: 1,
-  }
+  const border = wordBorder(divider)
   const rows = summaries.map((sum, ri) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
     const lists = new Map(sum.parts.filter((pt) => pt.list?.length).map((pt) => [pt.key, pt.list!]))
@@ -962,17 +949,19 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
       ],
     }))
   }
-  const msz = ctx.tokens.bodyFontSizePt * 2
+  // A line of facts, each part with its own weight: the details line, and
+  // any run of facts placed between blocks.
+  const factsPara = (segs: ReadonlyArray<{ text: string; bold: boolean }>) => new Paragraph({
+    spacing: { after: 80 }, indent: bodyIndent,
+    children: segs.flatMap((m, i) => [
+      ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: sz, font })] : []),
+      new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: sz, font }),
+    ]),
+  })
   const metaPara = !metaSegs.length ? []
     : !metaSegs.some((m) => m.bold)
       ? [para(metaSegs.map((m) => m.text).join(' · '), ctx, { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })]
-      : [new Paragraph({
-      spacing: { after: 80 }, indent: bodyIndent,
-      children: metaSegs.flatMap((m, i) => [
-        ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
-        new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
-      ]),
-    })]
+      : [factsPara(metaSegs)]
   out.push(...(metaFirst ? [...metaPara, ...head] : [...head, ...metaPara]))
   // The blocks, in the order the view's part list put them.
   let factIdx = 0
@@ -994,17 +983,8 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
         }
         break
       case 'facts': {
-        // A run of facts placed between blocks: styled like the details line.
         const segs = v.factLines?.[factIdx++] ?? []
-        if (segs.length) {
-          out.push(new Paragraph({
-            spacing: { after: 80 }, indent: bodyIndent,
-            children: segs.flatMap((m, i) => [
-              ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
-              new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
-            ]),
-          }))
-        }
+        if (segs.length) out.push(factsPara(segs))
         break
       }
     }
@@ -1089,7 +1069,7 @@ function matrixCell(
     width: { size: opts.width, type: WidthType.PERCENTAGE },
     margins: { top: pad, bottom: pad, right: 120 },
     ...(rule ? { borders: { bottom: {
-      style: rule.kind === 'dashed' ? BorderStyle.DASHED : rule.kind === 'dotted' ? BorderStyle.DOTTED : rule.kind === 'double' ? BorderStyle.DOUBLE : BorderStyle.SINGLE,
+      style: DIVIDER_BORDER[rule.kind as Exclude<DividerKind, 'none'>],
       size: Math.max(2, Math.round(rule.weightPt * 4)), color: rule.colorHex,
     } } } : {}),
     children: [new Paragraph({

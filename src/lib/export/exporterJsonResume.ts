@@ -10,15 +10,15 @@
  * SECURITY — anonymization: a project whose `use_anonymized` is set (or any
  * project under a `force_anonymized` view, which applyView rewrites) emits its
  * alias ONLY, and no case-study `url` (a link usually names the client). There is no fallback to the real customer name — a project with
- * no alias simply omits `entity`, the same rule as sectionCatalog's
- * projectCustomer.
+ * no alias simply omits `entity` (sectionCatalog.projectCustomer, shared with
+ * every other export).
  *
  * Interchange hygiene: empty strings, empty arrays and empty sections are
  * omitted rather than emitted blank.
  */
 
 import type {
-  ResumeStore, ResumeView, Project, YearMonth,
+  ResumeStore, ResumeView, YearMonth,
 } from '../../../shared/types'
 import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
@@ -26,6 +26,7 @@ import { applyView, viewTitle, defaultViewDetail } from '../views/viewFilter'
 import { sortItems } from '../editor/sectionSort'
 import { showcaseGroups } from '../views/showcase'
 import { skillMatrixRows } from '../views/skillMatrix'
+import { projectCustomer } from '../views/sectionCatalog'
 import { skillKey } from '../../../shared/skillKey'
 import { socialSiteName } from '../views/socialSite'
 
@@ -50,16 +51,6 @@ function compact(entry: Json): Json {
     out[k] = v
   }
   return out
-}
-
-/**
- * The exported customer name for a project — the anonymized alias when the
- * project asks for it, NEVER the real name as a fallback (sectionCatalog's
- * projectCustomer rule; regression-tested).
- */
-function projectCustomer(p: Project, locale: string): string {
-  const anon = p.use_anonymized ? resolve(p.customer_anonymized, locale) : ''
-  return anon || (p.use_anonymized ? '' : resolve(p.customer, locale))
 }
 
 /** Our 0–5 proficiency → the free-text level the importer maps back. */

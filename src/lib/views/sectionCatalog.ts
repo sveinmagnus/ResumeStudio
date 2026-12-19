@@ -364,13 +364,16 @@ const coAuthorsLine = (it: AnyItem): string => {
 
 /**
  * The exported customer name for a project: the anonymized alias when the
- * project asks for it. Both render paths use this — the editor title() below
- * deliberately does not, so the consultant always recognizes the real client
- * in the View editor's item list.
+ * project asks for it, and never the real name as a fallback. Every export
+ * uses this — the editor title() below deliberately does not, so the
+ * consultant always recognizes the real client in the View editor's item list.
  */
-function projectCustomer(it: AnyItem, locale: string): string {
-  const anon = it.use_anonymized ? ls(it, 'customer_anonymized', locale) : ''
-  return anon || (it.use_anonymized ? '' : ls(it, 'customer', locale))
+export function projectCustomer(
+  it: { use_anonymized?: boolean; customer?: LocalizedString; customer_anonymized?: LocalizedString },
+  locale: string,
+): string {
+  const anon = it.use_anonymized ? resolve(it.customer_anonymized, locale) : ''
+  return anon || (it.use_anonymized ? '' : resolve(it.customer, locale))
 }
 
 function projectRoleNames(it: AnyItem, locale: string): string[] {
@@ -490,7 +493,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       const contacts = anon ? { primary: null, others: [] } : splitContacts(it)
       return {
         name: ls(it, 'description', locale),
-        customer: projectCustomer(it, locale),
+        customer: projectCustomer(it as Parameters<typeof projectCustomer>[0], locale),
         roles: projectRoles(it, ctx),
         industries: projectIndustryNames(it, locale).join(', '),
         location: countryName(it.location_country_code, locale),

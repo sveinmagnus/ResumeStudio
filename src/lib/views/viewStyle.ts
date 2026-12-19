@@ -384,7 +384,6 @@ export function normalizeHiddenSlots(v: unknown): ReadonlySet<SummarySlot> {
   return new Set(SUMMARY_SLOTS.filter((k) => v.includes(k)))
 }
 
-/** The sentinel meaning "a natural list in the export locale". */
 /**
  * A stored team-size wording made safe: a known preset token, or the user's
  * own text with control characters removed and its length capped; undefined
@@ -399,16 +398,22 @@ export function normalizeOngoingLabel(v: unknown): string | undefined {
   return normalizeWording(v, ONGOING_PRESETS, 24)
 }
 
+/** `v` without control characters (C0, DEL, C1), capped at `max` UTF-16 units. */
+function printable(v: string, max: number): string {
+  return Array.from(v).filter((ch) => {
+    const c = ch.charCodeAt(0)
+    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
+  }).join('').slice(0, max)
+}
+
 function normalizeWording(v: unknown, presets: readonly string[], max: number): string | undefined {
   if (typeof v !== 'string') return undefined
   if (presets.includes(v)) return v
-  const clean = Array.from(v).filter((ch) => {
-    const c = ch.charCodeAt(0)
-    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
-  }).join('').slice(0, max).trim()
+  const clean = printable(v, max).trim()
   return clean || undefined
 }
 
+/** The sentinel meaning "a natural list in the export locale". */
 export const ROLE_SEPARATOR_AND = '{and}'
 const DEFAULT_ROLE_SEPARATOR = ', '
 const ROLE_SEPARATOR_MAX = 12
@@ -422,10 +427,7 @@ const ROLE_SEPARATOR_MAX = 12
 export function normalizeRoleSeparator(v: unknown): string {
   if (typeof v !== 'string') return DEFAULT_ROLE_SEPARATOR
   if (v === ROLE_SEPARATOR_AND) return v
-  const clean = Array.from(v).filter((ch) => {
-    const c = ch.charCodeAt(0)
-    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
-  }).join('').slice(0, ROLE_SEPARATOR_MAX)
+  const clean = printable(v, ROLE_SEPARATOR_MAX)
   return clean.trim() ? clean : DEFAULT_ROLE_SEPARATOR
 }
 
@@ -436,10 +438,7 @@ export function normalizeRoleSeparator(v: unknown): string {
  */
 export function normalizeHeadingSeparator(v: unknown): string {
   if (typeof v !== 'string') return DEFAULT_HEADING_SEPARATOR
-  const clean = Array.from(v).filter((ch) => {
-    const c = ch.charCodeAt(0)
-    return c >= 0x20 && c !== 0x7f && !(c >= 0x80 && c < 0xa0)
-  }).join('').slice(0, ROLE_SEPARATOR_MAX)
+  const clean = printable(v, ROLE_SEPARATOR_MAX)
   return clean.trim() ? clean : DEFAULT_HEADING_SEPARATOR
 }
 

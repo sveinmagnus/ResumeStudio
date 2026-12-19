@@ -68,9 +68,12 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
+/** A run of text, in Markdown bold when it is bold. */
+const strong = (r: { text: string; bold?: boolean }, fmt: Format): string => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)
+
 function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format, bullet: string | null = null): string {
   const body = segments
-    .map((g) => `${g.joiner}${fmt === 'markdown' && g.bold ? `**${g.text}**` : g.text}`)
+    .map((g) => `${g.joiner}${strong(g, fmt)}`)
     .join('')
   // Markdown keeps its own list marker; plain text uses the view's glyph.
   const mark = bullet && fmt === 'text' ? `${bullet} ` : '- '
@@ -96,7 +99,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
   // facts are stated in survives being read as plain text — so the linear
   // exports follow the same control as the paged ones.
   const { metaSegs, metaFirst } = fullItemLayout(v)
-  const metaTxt = metaSegs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
+  const metaTxt = metaSegs.map((m) => strong(m, fmt)).join(' · ')
 
   if (v.layout === 'inline') {
     lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? `${headingSep(v)}${metaTxt}` : ''}`)
@@ -106,7 +109,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
 
   if (v.layout === 'quote') {
     const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
-    const name = attributionRuns(v).map((r) => (md && r.bold && r.text.trim() ? `**${r.text}**` : r.text)).join('')
+    const name = attributionRuns(v).map((r) => (r.text.trim() ? strong(r, fmt) : r.text)).join('')
     const tail = [name, ...v.links.map((l) => linkText(l, fmt))].filter(Boolean).join(' · ')
     if (v.quoteFirst) {
       lines.push(...quote)
@@ -141,7 +144,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
       case 'links': for (const l of v.links) lines.push(linkText(l, fmt)); break
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
-        const txt = segs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
+        const txt = segs.map((m) => strong(m, fmt)).join(' · ')
         if (txt) lines.push(md ? `*${txt}*` : txt)
         break
       }
@@ -215,7 +218,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const renderKey = renderKeyFor(s.key)
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
-    const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
+    const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
     const cctx = catalogCtx(resolved, locale, s.detail, 'docx')
 
     const body: string[] = []
@@ -225,10 +228,10 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         if (sum) {
           const segments = orderedSegments(sum)
           const trail = summaryRuns(sum.trail, sum.trailSegs)
-            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
+            .map((r) => strong(r, fmt)).join('')
           body.push(summaryLine(segments, trail, headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
           const below = summaryRuns(sum.below, sum.belowSegs)
-            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
+            .map((r) => strong(r, fmt)).join('')
           if (below) body.push(`  ${below}`)
         }
         continue

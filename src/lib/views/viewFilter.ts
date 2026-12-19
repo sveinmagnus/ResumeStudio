@@ -343,6 +343,11 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
+/** A run of text, escaped, in bold when it is one. */
+function runHtml(r: TextRun): string {
+  return r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)
+}
+
 /** A tag list as chips — the full item's `.ve-tag` look, inline in a line or a cell. */
 function chipsHtml(list: readonly string[]): string {
   return `<span class="ve-tags ve-tags-run">${list.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</span>`
@@ -365,9 +370,7 @@ function renderSummaryInline(s: SummaryView, bullet: string | null = null, chips
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
-  const runsHtml = (runs: readonly TextRun[]) => runs
-    .map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)))
-    .join('')
+  const runsHtml = (runs: readonly TextRun[]) => runs.map(runHtml).join('')
   const trailHtml = (before: string) => (trail
     ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${runsHtml(summaryRuns(trail, s.trailSegs))}</span>`
     : '')
@@ -503,7 +506,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
     const quoteHtml = quoted ? `<div class="ve-rec-quote">${renderRichHtml(quoted, escapeHtml)}</div>` : ''
     // An attribution after the quote is signed with a dash; one that leads
     // the item stands as its heading line, without one.
-    const attrib = `${name.map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text))).join('')}${linkTail}`
+    const attrib = `${name.map(runHtml).join('')}${linkTail}`
     return v.quoteFirst
       ? `<div class="ve-item ve-rec">${quoteHtml}<div class="ve-rec-attrib">— ${attrib}</div></div>`
       : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
@@ -512,9 +515,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   // Compose the details line from the organisation meta + the (separate) date,
   // in the order the full-item layout asks for. `date` is '' when hidden.
   const { metaSegs, metaFirst } = fullItemLayout(v)
-  const metaHtml = metaSegs
-    .map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text)))
-    .join(' · ')
+  const metaHtml = metaSegs.map(runHtml).join(' · ')
   const pointsHtml = v.points.length
     ? `<ul class="ve-points">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
@@ -534,7 +535,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   const factHtml = (): string => {
     const segs = v.factLines?.[factIdx++] ?? []
     return segs.length
-      ? `<div class="ve-meta">${segs.map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text))).join(' · ')}</div>`
+      ? `<div class="ve-meta">${segs.map(runHtml).join(' · ')}</div>`
       : ''
   }
   const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
@@ -661,9 +662,9 @@ export function buildViewHtml(
       // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
       const items = sectionItems(store, view, filtered, s, locale)
       if (!items.length) return ''
-      const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key)), fit, s.key)
-      const ctx: RenderCtx = { locale, detail: s.detail, style: resolved }
       const renderKey = renderKeyFor(s.key)
+      const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle, renderKey), fit, s.key)
+      const ctx: RenderCtx = { locale, detail: s.detail, style: resolved }
       const desc = SECTION_CATALOG[renderKey]
       // Tabulation only applies to the one-line summary layout (never full or
       // always-full sections like spoken languages).
