@@ -6,7 +6,13 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
-## Unreleased
+## 1.3.3 — 2026-12-19
+
+### Added
+
+- **A note on Promoted Projects**, such as "Full descriptions follow under
+  Projects". A view places it under the heading, beside it, or after the list,
+  and it prints in the preview, PDF, Word, ATS text and Markdown.
 
 ### Fixed
 
@@ -15,6 +21,54 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   the app restarted; the banner checked only every 15 seconds. Both now follow
   the download every second while it runs, and show no percentage until the
   download reports one.
+- **The ATS keyword check finds real terms without a model.** It took every
+  capitalised word for a requirement, so a Norwegian posting reported each
+  bullet's first word. It now reads your registries, the skill library and what
+  the posting repeats, in eight languages, and its second pass says what it
+  found.
+- **Merging two skills moves their course and certification links**, which
+  were left pointing at the skill that was merged away.
+- **A copy button no longer says "Copied" when the clipboard refused.**
+- **An agent's addition to an existing item is flagged for review.** A
+  highlight, a filled field or a link an agent added directly showed on the
+  inbox badge only; the item's card and any view that exports it now warn too,
+  as they did for new items.
+- **In a view's item parts, a part's buttons stay on its first row**; options
+  that do not fit beside the name wrap below it.
+
+### Security
+
+- **A hosted owner can no longer choose the program the server runs for mail.**
+  The sendmail path could be set through the settings API, which let an owner's
+  session start any program on the host. On a server it now comes from the
+  environment only (`SENDMAIL_PATH`); the desktop app is unchanged.
+- **Importing a backup zip is bounded as a whole.** Each file had a size limit
+  but the archive did not, so a small upload could expand until the server ran
+  out of memory.
+- **The bundled LibreTranslate and Ollama containers listen on this computer
+  only.** They were reachable from the local network, and Ollama has no login.
+  If you started them from the app, restart them once to pick this up.
+- **Changing a password cancels reset links that were not used yet.**
+- **Signing out also removes saved AI runs** (advisor results and an
+  interrupted "summarize all"), which held text from the CV in the browser.
+- **Resending the email verification is rate-limited**, and "forgot password"
+  answers before it does any work, so its timing no longer hints at whether an
+  account exists.
+- **A placeholder owner code copied from the hosting guide is refused**, and
+  the guide's Docker example now generates one.
+- **A crafted resume or view can no longer crash the editor or an export** by
+  naming a language or header field after a built-in property.
+- Development tools updated for published advisories. The app's own
+  dependencies had none.
+
+### Changed
+
+- **Six dialogs share one frame**: AI import, bulk add, version history, agent
+  inbox, conflict and "what's missing". They look as before, except that
+  "what's missing" now fades in like the others and the agent inbox's close
+  button is a shade lighter.
+- Over 1,000 lines of duplicated and unused code removed, with no change in
+  behaviour.
 
 ## 1.3.2 — 2026-12-19
 
