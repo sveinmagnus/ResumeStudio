@@ -6,7 +6,69 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
-## Unreleased
+## 1.3.2 — 2026-12-19
+
+### Added
+
+- **One profile package per view.** A profile's Title, Introduction, Profile
+  description and Competencies travel together, and a view can override each
+  part on its own — a CV with no profile can still have a title and an
+  introduction. The view editor lists its settings in the order the document
+  prints them. Existing views are moved over on first open and print what they
+  printed before.
+- **The section sort is stored with the resume**, so it follows you to another
+  browser, address or computer; a sort chosen in one tab is no longer erased by
+  another.
+- **Search in Skills, Roles and Industries**, and a Tidy card that folds away
+  when little has changed since it last ran.
+- **Courses and certifications can list the skills they taught or prove**, and
+  a skill's usage panel lists them.
+- **Promoted Projects honours "All items"**, with a role filter and quick find.
+- **AI agents (MCP)** can propose removing and merging skills, roles and
+  industries (always reviewed); link roles and skills by name on jobs, other
+  roles, courses and certifications; take a single link off an item; and fill a
+  missing translation of a registry name. The inbox names roles, skills and
+  competencies instead of showing ids, and says what each change does.
+
+### Changed
+
+- **Each field has one name everywhere** — the section editor, the view's item
+  parts, the AI review, the completeness check and bulk add (Customer, Course
+  name, Provider, Issuer, Abstract, Awarded for, Their title…). Dates are Start
+  and End in every section, and each editor lists an item's dates before its
+  description, as every export prints them.
+- **Recommendations print as a quote in Summary and Full alike**, Full quoting
+  the testimonial and Summary the key extract. The testimonial's side of the
+  separator decides whether the quote or the name comes first, and the name line
+  reads the same in Summary, Full and every format. Tabulated is no longer
+  offered for recommendations.
+- **Every control in the view editor now changes the document.** A profile's
+  key points can be shown in Summary (by name), a language's Europass levels on
+  a Summary line, bold on any part of a quote's name line, showcase chips in
+  Summary and tabulated sections, and the skill matrix follows its section's
+  sort, density and divider (Summary shows the highlighted skills). A section
+  following the view's "Tabulated" setting shows as Tabulated.
+- **Skills, roles and industries can all be starred and hidden.** A skill's star
+  is its highlight; a hidden skill is offered by no picker and left out of the
+  skill matrix and showcase.
+- **An item with no name** is headed by the next fact that can name it, the same
+  in both details, and otherwise by "Untitled" in the export's language. A
+  missing description is filled by the short description.
+
+### Fixed
+
+- **PDF and Word print a language's Europass levels** when understanding,
+  speaking and writing differ (they were left out).
+- **A profile's competencies print in the order the profile lists them**, not
+  the library's order.
+- **Deleting a skill, role or industry removes its links**, and deleting a
+  competency removes it from every profile, wherever the delete starts. Deleting
+  a category that holds entries now asks first.
+- **Bulk add** puts project and employment text in the Description the editor
+  shows, takes a project name, and accepts only known role types.
+- **Awards can be starred**, and "Starred only" no longer empties Languages and
+  References, whose items cannot be starred.
+- The photo setting "beside name & title" now places it so in PDF too.
 
 ### Security
 
