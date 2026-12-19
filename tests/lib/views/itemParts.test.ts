@@ -263,7 +263,6 @@ describe('buildSummary', () => {
       ['name', { head: true, bold: true }], ['customer', { head: true }], ['dates', { head: true }],
       ['short'], ['industries'],
     ]), false)
-    expect(s.ordered).toBe(true)
     expect(s.parts.map((p) => p.key)).toEqual(['title', 'org', 'start', 'end'])
     expect(s.parts[0]).toMatchObject({ anchor: true, bold: true })
     expect(s.below).toBe('Rebuilt settlement · Banking')

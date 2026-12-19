@@ -11,18 +11,14 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  slotsFor, summarySegments, summaryColumns, tabulatedColumns, fullItemLayout,
+  slotsFor, tabulatedColumns, fullItemLayout,
   summaryLayoutLabel, tabulatedShares, blockOrderOf, orderedSegments, segmentColumns, estimateTextWidthEm,
-  tabStopsEm, lineSegments, orderedColumns, gridColumns, isTextColumn, TAB_GAP_EM, DEFAULT_BLOCK_ORDER,
+  tabStopsEm, orderedColumns, isTextColumn, TAB_GAP_EM, DEFAULT_BLOCK_ORDER,
 } from '../../../src/lib/views/itemLayout'
 import type { SummaryPart, SummaryView } from '../../../src/lib/views/sectionCatalog'
-import type { FullLayout, SummaryLayout } from '../../../shared/types'
+import type { SummaryLayout } from '../../../shared/types'
 
 const view = (parts: SummaryPart[], sep: SummaryView['sep'] = '—'): SummaryView => ({ parts, sep })
-
-/** The joined line an adapter would draw from the segments. */
-const line = (v: SummaryView, layout: SummaryLayout): string =>
-  summarySegments(v, layout).map((s) => s.joiner + s.text).join('')
 
 describe('slotsFor', () => {
   it('gives each three-slot layout its order, with the role directly before the org', () => {
@@ -55,138 +51,6 @@ describe('slotsFor', () => {
   })
 })
 
-describe('summarySegments', () => {
-  const full = view([
-    { key: 'title', value: 'Payments platform' },
-    { key: 'role', value: 'Tech lead' },
-    { key: 'org', value: 'Acme' },
-    { key: 'start', value: '2021' },
-    { key: 'end', value: '2023' },
-  ])
-
-  it('groups the parts into title, role, org and date, in the layout order', () => {
-    expect(summarySegments(full, 'title-org-date').map((s) => s.slot))
-      .toEqual(['title', 'role', 'org', 'date'])
-    expect(summarySegments(full, 'date-org-title').map((s) => s.slot))
-      .toEqual(['date', 'role', 'org', 'title'])
-    expect(summarySegments(full, 'org-role-date-title').map((s) => s.slot))
-      .toEqual(['org', 'role', 'date', 'title'])
-  })
-
-  it('leaves out the slots a view hides', () => {
-    expect(line(full, 'title-org-date' as SummaryLayout))
-      .toBe('Payments platform \u2022 Tech lead \u00b7 Acme \u00b7 2021 \u2013 2023')
-    expect(summarySegments(full, 'title-org-date', new Set(['role', 'date'])).map((s) => s.text))
-      .toEqual(['Payments platform', 'Acme'])
-    expect(summaryColumns([full], 'title-org-date', new Set(['title']))).toEqual(['role', 'org', 'start', 'end'])
-  })
-
-  it('reads the same facts in whichever order the layout asks for', () => {
-    expect(line(full, 'title-org-date')).toBe('Payments platform • Tech lead · Acme · 2021 – 2023')
-    expect(line(full, 'title-date-org')).toBe('Payments platform • 2021 – 2023 · Tech lead · Acme')
-    expect(line(full, 'org-title-date')).toBe('Tech lead · Acme · Payments platform · 2021 – 2023')
-    expect(line(full, 'date-org-title')).toBe('2021 – 2023 · Tech lead · Acme · Payments platform')
-  })
-
-  it('joins a date range with a dash and slots with a middot', () => {
-    const [role, org, date] = summarySegments(full, 'org-date-title')
-    expect(role.text).toBe('Tech lead')
-    expect(org.joiner + org.text).toBe(' \u00b7 Acme')
-    expect(date.text).toBe('2021 \u2013 2023')
-  })
-
-  it('leaves the first segment without a joiner', () => {
-    expect(summarySegments(full, 'title-org-date')[0].joiner).toBe('')
-    expect(summarySegments(full, 'date-title-org')[0].joiner).toBe('')
-  })
-
-  it('uses the em-dash lead-in only for the segment that follows a leading title', () => {
-    expect(summarySegments(full, 'title-org-date').map((s) => s.joiner))
-      .toEqual(['', ' \u2022 ', ' \u00b7 ', ' \u00b7 '])
-  })
-
-  it('honours the descriptor separator when the title leads', () => {
-    const colon = view(full.parts, ':')
-    expect(summarySegments(colon, 'title-org-date').map((s) => s.joiner))
-      .toEqual(['', ': ', ' \u00b7 ', ' \u00b7 '])
-    // The separator is a title lead-in, not a general joiner.
-    expect(summarySegments(colon, 'org-title-date').map((s) => s.joiner))
-      .toEqual(['', ' \u00b7 ', ' \u00b7 ', ' \u00b7 '])
-  })
-
-  it('keeps the middot when the configured layout puts something before the title', () => {
-    expect(summarySegments(full, 'date-title-org').map((s) => s.joiner))
-      .toEqual(['', ' \u00b7 ', ' \u00b7 ', ' \u00b7 '])
-  })
-
-  it('leads with the title anyway when the layout\'s earlier slots are empty', () => {
-    // Languages carry no date; a date-first layout must still read
-    // "Norwegian — Native", not "· Native".
-    const language = view([
-      { key: 'title', value: 'Norwegian' },
-      { key: 'org', value: 'Native' },
-    ])
-    expect(line(language, 'date-title-org')).toBe('Norwegian • Native')
-  })
-
-  it('drops a slot whose parts are all empty', () => {
-    const noOrg = view([
-      { key: 'title', value: 'Payments platform' },
-      { key: 'role', value: '' },
-      { key: 'org', value: '' },
-      { key: 'date', value: '2023' },
-    ])
-    expect(summarySegments(noOrg, 'title-org-date').map((s) => s.slot)).toEqual(['title', 'date'])
-    expect(line(noOrg, 'title-org-date')).toBe('Payments platform • 2023')
-  })
-
-  it('returns nothing at all for a summary with no values', () => {
-    // No segment means no leading title to key the joiners off — the empty
-    // case has to survive that lookup rather than throw.
-    expect(summarySegments(view([]), 'title-org-date')).toEqual([])
-    expect(summarySegments(view([{ key: 'title', value: '' }]), 'date-org-title')).toEqual([])
-  })
-})
-
-describe('summaryColumns', () => {
-  const rows: SummaryView[] = [
-    view([
-      { key: 'title', value: 'Payments platform' },
-      { key: 'role', value: 'Tech lead' },
-      { key: 'org', value: 'Acme' },
-      { key: 'start', value: '2021' },
-      { key: 'end', value: '2023' },
-    ]),
-    view([
-      { key: 'title', value: 'Data mesh' },
-      { key: 'date', value: '2020' },
-    ]),
-  ]
-
-  it('columns every key present across the rows, in slot order', () => {
-    expect(summaryColumns(rows, 'title-org-date'))
-      .toEqual(['title', 'role', 'org', 'start', 'end', 'date'])
-    expect(summaryColumns(rows, 'date-org-title'))
-      .toEqual(['start', 'end', 'date', 'role', 'org', 'title'])
-  })
-
-  it('omits a key no row fills', () => {
-    const titleOnly = [view([
-      { key: 'title', value: 'Data mesh' },
-      { key: 'role', value: '' },
-      { key: 'org', value: '' },
-      { key: 'start', value: '' },
-      { key: 'end', value: '' },
-      { key: 'date', value: '' },
-    ])]
-    expect(summaryColumns(titleOnly, 'title-org-date')).toEqual(['title'])
-  })
-
-  it('has no columns for no rows', () => {
-    expect(summaryColumns([], 'title-org-date')).toEqual([])
-  })
-})
-
 describe('tabulatedColumns', () => {
   it('slips a separator column between adjacent start and end dates', () => {
     expect(tabulatedColumns(['title', 'start', 'end']))
@@ -208,36 +72,30 @@ describe('tabulatedColumns', () => {
 
 describe('fullItemLayout', () => {
   const item = { meta: ['Acme', 'Tech lead'], date: '2021 – 2023' }
+  const texts = (v: Parameters<typeof fullItemLayout>[0]) => fullItemLayout(v).metaSegs.map((m) => m.text)
 
-  it('puts the date last for the org-first layouts and first for the date-first ones', () => {
-    expect(fullItemLayout(item, 'title-org-date').metaParts)
-      .toEqual(['Acme', 'Tech lead', '2021 – 2023'])
-    expect(fullItemLayout(item, 'lead-org-date').metaParts)
-      .toEqual(['Acme', 'Tech lead', '2021 – 2023'])
-    expect(fullItemLayout(item, 'title-date-org').metaParts)
-      .toEqual(['2021 – 2023', 'Acme', 'Tech lead'])
-    expect(fullItemLayout(item, 'lead-date-org').metaParts)
-      .toEqual(['2021 – 2023', 'Acme', 'Tech lead'])
+  it('puts the date last, or first when the item says so', () => {
+    expect(texts(item)).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
+    expect(texts({ ...item, dateFirst: false })).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
+    expect(texts({ ...item, dateFirst: true })).toEqual(['2021 – 2023', 'Acme', 'Tech lead'])
   })
 
-  it('draws the details line above the title only for the lead layouts', () => {
-    expect(fullItemLayout(item, 'title-org-date').metaFirst).toBe(false)
-    expect(fullItemLayout(item, 'title-date-org').metaFirst).toBe(false)
-    expect(fullItemLayout(item, 'lead-org-date').metaFirst).toBe(true)
-    expect(fullItemLayout(item, 'lead-date-org').metaFirst).toBe(true)
+  it('draws the details line above the title only when the item says so', () => {
+    expect(fullItemLayout(item).metaFirst).toBe(false)
+    expect(fullItemLayout({ ...item, metaFirst: false }).metaFirst).toBe(false)
+    expect(fullItemLayout({ ...item, metaFirst: true }).metaFirst).toBe(true)
+  })
+
+  it('carries each part\'s bold, the date\'s included', () => {
+    expect(fullItemLayout({ ...item, metaBold: [true, false], dateBold: true, dateFirst: true }).metaSegs)
+      .toEqual([{ text: '2021 – 2023', bold: true }, { text: 'Acme', bold: true }, { text: 'Tech lead', bold: false }])
   })
 
   it('drops the empty parts rather than rendering a bare separator', () => {
     const sparse = { meta: ['', 'Acme', ''], date: '' }
-    expect(fullItemLayout(sparse, 'title-org-date').metaParts).toEqual(['Acme'])
-    expect(fullItemLayout(sparse, 'title-date-org').metaParts).toEqual(['Acme'])
-    expect(fullItemLayout({ meta: [], date: '' }, 'lead-org-date').metaParts).toEqual([])
-  })
-
-  it('falls back to the details-line-last order for a value outside the enum', () => {
-    const out = fullItemLayout(item, 'sideways' as FullLayout)
-    expect(out.metaParts).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
-    expect(out.metaFirst).toBe(false)
+    expect(texts(sparse)).toEqual(['Acme'])
+    expect(texts({ ...sparse, dateFirst: true })).toEqual(['Acme'])
+    expect(texts({ meta: [], date: '' })).toEqual([])
   })
 })
 
@@ -281,7 +139,7 @@ describe('tabulatedShares', () => {
 // ─── The part-list path (a view that arranged its own parts) ─────────────────
 
 /** A summary whose parts are already in the view's order. */
-const ordered = (parts: SummaryPart[], over: Partial<SummaryView> = {}): SummaryView => ({ parts, sep: '—', ordered: true, ...over })
+const ordered = (parts: SummaryPart[], over: Partial<SummaryView> = {}): SummaryView => ({ parts, sep: '—', ...over })
 const drawn = (segs: Array<{ joiner: string; text: string }>): string => segs.map((s) => s.joiner + s.text).join('')
 
 describe('blockOrderOf', () => {
@@ -444,20 +302,7 @@ describe('tabStopsEm', () => {
   })
 })
 
-describe('lineSegments', () => {
-  const parts: SummaryPart[] = [{ key: 'org', value: 'Acme' }, { key: 'title', value: 'Platform', anchor: true, bold: true }]
-
-  it('follows the part list for an ordered summary, whatever the slot layout says', () => {
-    expect(lineSegments(ordered(parts), 'title-role-org-date').map((s) => s.text)).toEqual(['Acme', 'Platform'])
-  })
-
-  it('follows the slot layout otherwise, with the title as the bold anchor', () => {
-    const segs = lineSegments(view(parts), 'title-role-org-date')
-    expect(segs.map((s) => [s.text, s.bold, s.anchor])).toEqual([['Platform', true, true], ['Acme', false, false]])
-  })
-})
-
-describe('orderedColumns / gridColumns', () => {
+describe('orderedColumns', () => {
   it('takes the columns in the order the rows carry them, each with its bold', () => {
     const rows = [
       ordered([{ key: 'org', value: 'A', bold: true }, { key: 'title', value: 'T' }]),
@@ -484,12 +329,6 @@ describe('orderedColumns / gridColumns', () => {
 
   it('leaves out a key no row fills', () => {
     expect(orderedColumns([ordered([{ key: 'title', value: 'T' }, { key: 'org', value: '' }])]).map((c) => c.key)).toEqual(['title'])
-  })
-
-  it('uses the part list when any row has one, else the slot layout with a bold title', () => {
-    const plain = [view([{ key: 'org', value: 'O' }, { key: 'title', value: 'T' }])]
-    expect(gridColumns(plain, 'title-role-org-date')).toEqual([{ key: 'title', bold: true }, { key: 'org', bold: false }])
-    expect(gridColumns([...plain, ordered([{ key: 'org', value: 'P' }])], 'title-role-org-date').map((c) => c.key)).toEqual(['org', 'title'])
   })
 })
 

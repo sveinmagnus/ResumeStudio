@@ -25,21 +25,21 @@ import {
 } from 'docx'
 import type {
   ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
-  ViewHeaderConfig, FooterSeparator, CoverLetter, FullLayout, SummaryLayout,
+  ViewHeaderConfig, FooterSeparator, CoverLetter,
 } from '../../../shared/types'
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG,
-  type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
+  SECTION_CATALOG, catalogCtx,
+  type AnyItem as CatalogItem, type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
+  fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
-  type SummarySegment, type Slot,
+  type SummarySegment,
 } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
@@ -48,7 +48,7 @@ import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSecti
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
@@ -722,11 +722,8 @@ const NEWLINE = '\n'
  * view draws one, becomes the row's bottom border rather than a paragraph
  * between rows, so the rules span the full width like the preview's.
  */
-function tabulatedSummary(
-  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
-  divider: DividerSpec,
-): Table | null {
-  const gridCols = gridColumns(summaries, layout, hidden)
+function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider: DividerSpec): Table | null {
+  const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
@@ -796,14 +793,7 @@ type DocBlock = Paragraph | Table
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = {
-    locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved),
-    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
-    fullParts: ctx.resolved.full_parts ?? undefined,
-    summaryParts: ctx.resolved.summary_parts ?? undefined,
-  }
+  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -811,8 +801,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     return table ? wrap(label, [table], ctx) : []
   }
@@ -828,7 +817,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        const segments = orderedSegments(s)
         const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
         out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
         const below = summaryRuns(s.below, s.belowSegs)
@@ -850,10 +839,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     }
     const v = desc.full?.(it, cctx)
     if (v) {
-      out.push(...renderItemDocx(
-        v, ctx, ctx.resolved.date_position,
-        ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null,
-      ))
+      out.push(...renderItemDocx(v, ctx, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
     }
     if (out.length) blocks.push(out)
   }
@@ -897,9 +883,7 @@ function summaryColumnsTable(columns: DocBlock[][], tokens: StyleTokens): Table 
 }
 
 /** Lay out one catalog ItemView as DOCX paragraphs. All text rides in TextRun (XML-escaped by docx). */
-function renderItemDocx(
-  v: ItemView, ctx: ExportCtx, layout: FullLayout, bullet: string | null = null,
-): Paragraph[] {
+function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = null): Paragraph[] {
   const sz = ctx.tokens.bodyFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
   const out: Paragraph[] = []
@@ -961,7 +945,7 @@ function renderItemDocx(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const head: Paragraph[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? (ctx.tokens.h3Pt + 1) * 2 : sz

@@ -527,7 +527,7 @@ export function resolveParts(
   // The switch can be flipped before the list is ever rearranged: the
   // section's own choice, else the view's.
   const first = style?.details_first ?? (roles ? view?.default_details_first : undefined)
-  return first !== undefined ? { ...out, detailsFirst: first } : out
+  return first != null ? { ...out, detailsFirst: first } : out
 }
 
 // ─── Part roles: the view-wide default ──────────────────────────────────────
@@ -1017,7 +1017,7 @@ export function buildSummary(
     ;({ text: below, segs: belowSegs } = joinRuns(runs, ' · '))
   }
   return {
-    parts, sep: sp.sep ?? '—', ordered: true, trail, below, headSep,
+    parts, sep: sp.sep ?? '—', trail, below, headSep,
     ...(trailSegs ? { trailSegs } : {}),
     ...(belowSegs ? { belowSegs } : {}),
     ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}),

@@ -23,22 +23,22 @@
 
 import type {
   ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
-  ViewHeaderConfig, FooterSeparator, CoverLetter, FullLayout, SummaryLayout,
+  ViewHeaderConfig, FooterSeparator, CoverLetter,
 } from '../../../shared/types'
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import { xs, fmtYears } from './exportStrings'
 import {
-  SECTION_CATALOG,
-  type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
+  SECTION_CATALOG, catalogCtx,
+  type AnyItem as CatalogItem, type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
-  type SummarySegment, type Slot,
+  type SummarySegment,
 } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
@@ -49,7 +49,7 @@ import {
 } from '../views/pageBreaks'
 import { parseRichBlocks } from '../core/richText'
 import {
-  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph,
+  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
   type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
 } from '../views/viewStyle'
@@ -246,9 +246,7 @@ function summaryLine(
 
 // ─── Item rendering (mirrors renderItemDocx) ────────────────────────────────
 
-function renderItemPdf(
-  v: ItemView, tokens: StyleTokens, layout: FullLayout, bullet: string | null = null,
-): PdfNode[] {
+function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null = null): PdfNode[] {
   const fs = tokens.bodyFontSizePt
   const out: PdfNode[] = []
 
@@ -290,7 +288,7 @@ function renderItemPdf(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const head: PdfNode[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? tokens.h3Pt + 1 : fs
@@ -455,11 +453,8 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
  * the view draws one, becomes the table's horizontal rule rather than a node
  * between rows, so the rules line up across the full width like the preview's.
  */
-function tabulatedSummary(
-  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
-  divider: DividerSpec,
-): PdfNode | null {
-  const gridCols = gridColumns(summaries, layout, hidden)
+function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider: DividerSpec): PdfNode | null {
+  const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
@@ -506,14 +501,7 @@ function tabulatedSummary(
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): PdfNode[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = {
-    locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved),
-    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
-    fullParts: ctx.resolved.full_parts ?? undefined,
-    summaryParts: ctx.resolved.summary_parts ?? undefined,
-  }
+  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -521,8 +509,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     if (!table) return []
     return withHeading(label, [table], ctx)
@@ -539,7 +526,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        const segments = orderedSegments(s)
         const line: PdfNode[] = [summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
         const below = summaryRuns(s.below, s.belowSegs)
         if (below.some((r) => r.bold)) line.push(runsPara(below, ctx.tokens))
@@ -551,10 +538,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     }
     const v = desc.full?.(it, cctx)
     if (v) {
-      body.push(...renderItemPdf(
-        v, ctx.tokens, ctx.resolved.date_position,
-        ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null,
-      ))
+      body.push(...renderItemPdf(v, ctx.tokens, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
     }
     if (body.length) blocks.push(body)
   }

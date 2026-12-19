@@ -11,16 +11,16 @@
  * escaping applies. Do not repurpose these strings into an HTML context.
  */
 
-import type { ResumeStore, ResumeView, FullLayout } from '../../../shared/types'
+import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
+import { SECTION_CATALOG, catalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, lineSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
-import { resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
+import { resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -90,15 +90,13 @@ function linkText(l: ItemLink, fmt: Format): string {
   return l.text === shown ? shown : `${l.text}: ${shown}`
 }
 
-function renderItemLines(
-  v: ItemView, fmt: Format, layout: FullLayout, bullet: string | null = null,
-): string[] {
+function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null): string[] {
   const md = fmt === 'markdown'
   const lines: string[] = []
   // Where the date sits among the details is a view choice, and the order
   // facts are stated in survives being read as plain text — so the linear
   // exports follow the same control as the paged ones.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const metaTxt = metaSegs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
 
   if (v.layout === 'inline') {
@@ -233,21 +231,14 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
-    const cctx: CatalogCtx = {
-      locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
-      extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
-      kq: kqVisibility(resolved),
-      itemMode: s.detail === 'summary' ? 'summary' : 'full',
-      fullParts: resolved.full_parts ?? undefined,
-      summaryParts: resolved.summary_parts ?? undefined,
-    }
+    const cctx = catalogCtx(resolved, locale, s.detail, 'docx')
 
     const body: string[] = []
     for (const item of items as Array<Record<string, unknown>>) {
       if (s.detail === 'summary' && !desc.alwaysFull) {
         const sum = desc.summary?.(item, cctx)
         if (sum) {
-          const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
+          const segments = orderedSegments(sum)
           const trail = summaryRuns(sum.trail, sum.trailSegs)
             .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
           body.push(summaryLine(segments, trail, headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
@@ -259,9 +250,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       }
       const v = desc.full?.(item, cctx)
       if (!v) continue
-      const lines = renderItemLines(
-        v, fmt, resolved.date_position, resolved.item_bullets ? bulletGlyph(resolved) : null,
-      )
+      const lines = renderItemLines(v, fmt, resolved.item_bullets ? bulletGlyph(resolved) : null)
       if (lines.length) { body.push(...lines); body.push('') }
     }
     while (body.length && body[body.length - 1] === '') body.pop()

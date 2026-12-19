@@ -17,7 +17,8 @@
  * reviewed file rather than drifting between two parallel switch statements.
  */
 
-import type { LocalizedString } from '../../../shared/types'
+import type { LocalizedString, SectionDetail } from '../../../shared/types'
+import { kqVisibility, type ResolvedSectionStyle } from './viewStyle'
 import { publicationTypeLabel } from '../editor/publicationTypes'
 import { positionTypeLabel } from '../editor/positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/locales'
@@ -95,6 +96,26 @@ export interface CatalogCtx {
   summaryParts?: PartLayout
 }
 
+/**
+ * A section's catalog context, from its resolved style. Every adapter builds it
+ * here so none can pass the descriptors a setting the others leave out.
+ * `tabulated` asks for the grid's summaries.
+ */
+export function catalogCtx(
+  style: ResolvedSectionStyle, locale: string, detail: SectionDetail, target: CatalogCtx['target'], tabulated = false,
+): CatalogCtx {
+  return {
+    locale, hideDates: !!style.hide_dates, dateFormat: style.date_format, target,
+    extras: style.extras, roleSep: style.role_separator, headSep: style.heading_separator,
+    teamFormat: style.team_format, ongoing: style.ongoing_label, duration: style.duration,
+    ...(tabulated ? { detail: 'tabulated' as const } : {}),
+    kq: kqVisibility(style),
+    itemMode: tabulated || detail === 'summary' ? 'summary' : 'full',
+    fullParts: style.full_parts ?? undefined,
+    summaryParts: style.summary_parts ?? undefined,
+  }
+}
+
 /** One bullet point under an item. `label` is plain text, `body` is rich text. */
 export interface ItemPoint { label: string; body: string }
 
@@ -113,16 +134,14 @@ export interface ItemView {
   layout: 'default' | 'inline' | 'quote'
   /** Plain title. Empty string = the adapter skips the title block. */
   title: string
-  /** Plain date string kept SEPARATE from `meta` so each adapter can place it:
-   *  the DOCX/PDF adapters set it faintly after the title; the HTML adapter
-   *  composes it into the details line at the position the view's full-item
-   *  layout asks for (before or after the organisation meta). */
+  /** Plain date string kept SEPARATE from `meta`: every adapter composes it
+   *  into the details line at the end `dateFirst` names (itemLayout.fullItemLayout). */
   date: string
   /** Plain meta segments, joined with ' · ' by the adapters. */
   meta: string[]
   /** Rich-text main body (allowlisted markup from lib/core/richText). */
   body: string
-  /** Plain paragraph rendered before `body` (DOCX project short description). */
+  /** Plain lead-in paragraph (a short description) — the 'lead' block. */
   plainBody: string
   /** Plain secondary lines (grades, contact details) — subtle styling. */
   extraLines: string[]
@@ -130,7 +149,7 @@ export interface ItemView {
   links: ItemLink[]
   /** Plain tag names (skills). Suppressed in summary mode by the adapters. */
   tags: string[]
-  /** Label prefixed to the DOCX tags line ('Skills: ' on projects, '' on tech categories). */
+  /** Label prefixed to a tags line written as text ('Skills: ' on projects, '' on tech categories). */
   tagsLabel: string
   points: ItemPoint[]
   /** quote layout: plain attribution ("Name, Title, Company"). */
@@ -147,17 +166,17 @@ export interface ItemView {
    * list shows is the order every target prints.
    */
   quoteFirst?: boolean
-  /** DOCX title sizing: 'large' = h3+1pt (projects/work), 'body' = body-size bold. */
+  /** Paged title sizing (DOCX, PDF): 'large' = h3+1pt (projects/work), 'body' = body-size bold. */
   titleStyle: 'large' | 'body'
-  /** DOCX spacing before the title paragraph, in twips. 0 = library default. */
+  /** Paged spacing before the title (DOCX, PDF), in twips. 0 = library default. */
   spacingBefore: number
   /** Bold flags for `meta`, index for index (the view's per-part bold). */
   metaBold?: boolean[]
   /** The date's own bold flag. */
   dateBold?: boolean
-  /** The date leads the details line (else it ends it). Overrides the layout. */
+  /** The date leads the details line (else it ends it). */
   dateFirst?: boolean
-  /** The details line sits above the title. Overrides the layout. */
+  /** The details line sits above the title. */
   metaFirst?: boolean
   /**
    * The order the blocks are drawn in. Absent → the classic order: lead-in,
@@ -204,11 +223,6 @@ export interface SummaryPart {
   /** A tag list's members ('value' is them joined), for targets that draw chips. */
   list?: string[]
 }
-/**
- * `sep` only affects the HTML adapter ('—' vs ':'). `ordered` views carry
- * their parts in final order (the view's part list was applied), with `trail`
- * appended to the line and `below` as line two.
- */
 /** A run of text with its own weight. */
 export interface TextRun { text: string; bold: boolean }
 
@@ -219,10 +233,14 @@ export function summaryRuns(text: string | undefined, segs: readonly TextRun[] |
   return t ? [{ text: t, bold: false }] : []
 }
 
+/**
+ * The parts arrive in final order (the view's part list was applied), with
+ * `trail` appended to the line and `below` as line two. `sep` ':' joins the
+ * anchor to what follows with a colon rather than the heading separator.
+ */
 export interface SummaryView {
   parts: SummaryPart[]
   sep: '—' | ':'
-  ordered?: boolean
   trail?: string
   below?: string
   /**
