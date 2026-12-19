@@ -7,11 +7,11 @@ import { Autocomplete } from '../../ui/Autocomplete'
 import { TranslationPopover } from '../../ui/TranslationPopover'
 import { resolve } from '../../../lib/core/locales'
 import { COURSE_CATEGORIES } from '../../../lib/editor/courseCategories'
-import type { KeyQualification, KeyCompetency, Role, LocalizedString } from '../../../../shared/types'
+import type { KeyQualification, KeyCompetency, Role, Skill, LocalizedString } from '../../../../shared/types'
 import { X } from 'lucide-react'
 import { WritingAssist } from '../../ui/WritingAssist'
 
-/** Current year+month as a YearMonth — the default "To" date for a new course. */
+/** Current year+month as a YearMonth — the default End date for a new course. */
 export function thisMonth(): { year: number; month: number } {
   const d = new Date()
   return { year: d.getFullYear(), month: d.getMonth() + 1 }
@@ -87,54 +87,97 @@ export function RoleTypeLinks({ roleIds, onChange, hint }: {
   onChange: (roleIds: string[]) => void
   hint: string
 }) {
+  return <RegistryLinks kind="roles" ids={roleIds} onChange={onChange} label="Role type(s)" hint={hint} />
+}
+
+/**
+ * Links a course or certification to the skills it taught or proves. The same
+ * chip pattern as a role type: the skill's usage panel lists the item, a merge
+ * rewrites the link, and deleting the skill removes it — links that existed
+ * (an agent or an import could set them) with nothing in the editor to see or
+ * change them.
+ */
+export function SkillLinks({ skillIds, onChange, hint }: {
+  skillIds: string[]
+  onChange: (skillIds: string[]) => void
+  hint: string
+}) {
+  return <RegistryLinks kind="skills" ids={skillIds} onChange={onChange} label="Skills" hint={hint} />
+}
+
+const LINK_WORDS = {
+  roles: { noun: 'role type', fieldLabel: 'Role name', unnamed: '(unnamed role)' },
+  skills: { noun: 'skill', fieldLabel: 'Skill name', unnamed: '(unnamed skill)' },
+} as const
+
+function RegistryLinks({ kind, ids, onChange, label, hint }: {
+  kind: 'roles' | 'skills'
+  ids: string[]
+  onChange: (ids: string[]) => void
+  label: string
+  hint: string
+}) {
   const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const [editingId, setEditingId] = useState<string | null>(null)
-  const linked = roleIds
-    .map((id) => data.roles.find((r) => r.id === id))
-    .filter((r): r is Role => !!r)
-  const editing = editingId ? data.roles.find((r) => r.id === editingId) ?? null : null
+  const words = LINK_WORDS[kind]
+  const entries: Array<Role | Skill> = kind === 'roles' ? data.roles : data.skills
+  const linked = ids
+    .map((id) => entries.find((r) => r.id === id))
+    .filter((r): r is Role | Skill => !!r)
+  const editing = editingId ? entries.find((r) => r.id === editingId) ?? null : null
 
-  const add = (roleId: string) => {
-    if (roleIds.includes(roleId)) return
-    onChange([...roleIds, roleId])
+  const add = (id: string) => {
+    if (ids.includes(id)) return
+    onChange([...ids, id])
   }
-  const remove = (roleId: string) => onChange(roleIds.filter((id) => id !== roleId))
+  const remove = (id: string) => onChange(ids.filter((x) => x !== id))
   const createAndAdd = (text: string) => {
-    const r: Role = {
-      id: newId(), resume_id: data.resume!.id,
-      name: { [primaryLocale]: text },
-      years_of_experience: 0, years_of_experience_offset: 0,
-      starred: false, sort_order: data.roles.length, disabled: false,
-    }
-    // open:false — creating the role must not steal focus from (and collapse)
+    const id = newId()
+    // open:false — creating the entry must not steal focus from (and collapse)
     // the parent card. Link the new id immediately (the item's title untouched).
-    addItem('roles', r, { open: false })
-    onChange([...roleIds, r.id])
+    if (kind === 'roles') {
+      const r: Role = {
+        id, resume_id: data.resume!.id,
+        name: { [primaryLocale]: text },
+        years_of_experience: 0, years_of_experience_offset: 0,
+        starred: false, sort_order: data.roles.length, disabled: false,
+      }
+      addItem('roles', r, { open: false })
+    } else {
+      const s: Skill = {
+        id, resume_id: data.resume!.id,
+        name: { [primaryLocale]: text },
+        category_id: null, total_duration_in_years: 0, proficiency: 0,
+        is_highlighted: false, created_at: new Date().toISOString(),
+      }
+      addItem('skills', s, { open: false })
+    }
+    onChange([...ids, id])
   }
 
   return (
     <div className="erl-wrap">
-      <label className="erl-label">Role type(s) <span className="erl-hint">{hint}</span></label>
+      <label className="erl-label">{label} <span className="erl-hint">{hint}</span></label>
       {/* Search first, pills after it on one line — the same compact row as a
           project's roles and industries. */}
       <div className="erl-chips">
         <div className="erl-search">
           <Autocomplete
-            options={data.roles
-              .filter((r) => !r.disabled && !roleIds.includes(r.id))
+            options={entries
+              .filter((r) => !('disabled' in r && r.disabled) && !ids.includes(r.id))
               .map((r) => ({ id: r.id, label: resolve(r.name, primaryLocale) || '(unnamed)' }))}
             onPick={add}
             onAddNew={createAndAdd}
-            addLabel="role type"
-            placeholder="Add a role type…"
+            addLabel={words.noun}
+            placeholder={`Add a ${words.noun}…`}
           />
         </div>
           {linked.map((r) => (
             <span key={r.id} className="erl-chip">
               <button type="button" className="erl-chip-name" onClick={() => setEditingId((o) => (o === r.id ? null : r.id))} title="Edit translation in both languages">
-                {resolve(r.name, primaryLocale) || '(unnamed role)'}
+                {resolve(r.name, primaryLocale) || words.unnamed}
               </button>
-              <button type="button" className="erl-chip-x" onClick={() => remove(r.id)} aria-label={`Remove ${resolve(r.name, primaryLocale) || 'role'}`}>
+              <button type="button" className="erl-chip-x" onClick={() => remove(r.id)} aria-label={`Remove ${resolve(r.name, primaryLocale) || words.noun}`}>
                 <X size={12} />
               </button>
             </span>
@@ -142,12 +185,12 @@ export function RoleTypeLinks({ roleIds, onChange, hint }: {
       </div>
       {editing && (
         <TranslationPopover
-          title={`Edit “${resolve(editing.name, primaryLocale) || 'role'}” translation`}
-          fieldLabel="Role name"
+          title={`Edit “${resolve(editing.name, primaryLocale) || words.noun}” translation`}
+          fieldLabel={words.fieldLabel}
           value={editing.name}
           footnote="Changes the registry — all references update."
           onClose={() => setEditingId(null)}
-          onChange={(name) => updateItem('roles', editing.id, { name })}
+          onChange={(name) => updateItem(kind, editing.id, { name })}
         />
       )}
       <style>{`

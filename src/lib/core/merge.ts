@@ -175,6 +175,36 @@ export function registryDeleteNote(store: ResumeStore, kind: RegistryKind, id: s
     : `It is linked from ${n} place${n === 1 ? '' : 's'} in this CV; ${n === 1 ? 'that link is' : 'those links are'} removed too.`
 }
 
+/**
+ * A competency leaves the library and every profile bundle that holds it, in
+ * one step. The list card's delete once left the id in those bundles while the
+ * open competency's delete took it out — one item, two meanings of Delete.
+ */
+export function removeCompetency(store: ResumeStore, id: string): ResumeStore {
+  return {
+    ...store,
+    key_competencies: store.key_competencies.filter((c) => c.id !== id),
+    key_qualifications: store.key_qualifications.map((q) => ((q.competency_ids ?? []).includes(id)
+      ? { ...q, competency_ids: (q.competency_ids ?? []).filter((x) => x !== id) }
+      : q)),
+  }
+}
+
+/**
+ * What a delete confirmation says about an item, wherever the delete starts:
+ * what goes with it. One sentence for the card and the open editor alike.
+ */
+export function deleteItemNote(store: ResumeStore, section: string, id: string): string {
+  if (isRegistryKind(section)) return `This removes it from the resume. ${registryDeleteNote(store, section, id)}`
+  if (section === 'key_competencies') {
+    const n = store.key_qualifications.filter((q) => (q.competency_ids ?? []).includes(id)).length
+    return n === 0
+      ? 'This removes it from the competency library. No profile uses it.'
+      : `This removes it from the competency library and from the ${n} profile${n === 1 ? '' : 's'} that use${n === 1 ? 's' : ''} it.`
+  }
+  return 'This removes it from the resume.'
+}
+
 /** True for the three registries whose entries other items reference by id. */
 export function isRegistryKind(section: string): section is RegistryKind {
   return section === 'skills' || section === 'roles' || section === 'industries'

@@ -17,7 +17,7 @@
  */
 
 import type { FullLayout, SummaryLayout, SummarySlot } from '../../../shared/types'
-import type { SummaryPartKey, SummaryView } from './sectionCatalog'
+import type { SummaryPartKey, SummaryView, ItemView, TextRun } from './sectionCatalog'
 import { lookup } from '../../../shared/lookup'
 
 /**
@@ -96,6 +96,8 @@ export interface SummarySegment {
   anchor?: boolean
   /** The tab column it sits in (see SummaryView.tabCols); 0 when absent. */
   col?: number
+  /** A tag list's members, for targets that draw them as chips. */
+  list?: string[]
 }
 
 /** The block order every adapter draws when an item does not carry its own. */
@@ -210,6 +212,42 @@ export function fullItemLayout(
   }
 }
 
+// ─── A quote's name line ────────────────────────────────────────────────────
+
+/**
+ * A quote's name line as runs: the attribution's parts joined with ', ', then
+ * each trailing part after ' · ', every part with its own weight. One reading
+ * for every target — the preview once joined the trailing parts with a bare
+ * space where the paged and text exports used ' · '.
+ */
+export function attributionRuns(v: Pick<ItemView, 'attribution' | 'attributionMeta' | 'attributionSegs' | 'attributionMetaBold'>): TextRun[] {
+  const head = v.attributionSegs ?? (v.attribution ? [{ text: v.attribution, bold: false }] : [])
+  const out: TextRun[] = []
+  for (const r of head) {
+    if (!r.text) continue
+    if (out.length) out.push({ text: ', ', bold: false })
+    out.push(r)
+  }
+  v.attributionMeta.forEach((text, i) => {
+    if (!text) return
+    if (out.length) out.push({ text: ' · ', bold: false })
+    out.push({ text, bold: !!v.attributionMetaBold?.[i] })
+  })
+  return out
+}
+
+/** Runs with adjacent same-weight neighbours joined — one run of text where nothing changes weight. */
+export function mergeRuns(runs: readonly TextRun[]): TextRun[] {
+  const out: TextRun[] = []
+  for (const r of runs) {
+    if (!r.text) continue
+    const last = out[out.length - 1]
+    if (last && last.bold === r.bold) out[out.length - 1] = { text: last.text + r.text, bold: r.bold }
+    else out.push({ ...r })
+  }
+  return out
+}
+
 // ─── Ordered summaries (the view's part list) ───────────────────────────────
 
 /**
@@ -219,14 +257,14 @@ export function fullItemLayout(
  * is the line's anchor — the rule `summarySegments` keeps for slot layouts.
  */
 export function orderedSegments(v: SummaryView): SummarySegment[] {
-  const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number }> = []
+  const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
   for (const p of v.parts) {
     const part = p.part ?? p.key
     const last = groups[groups.length - 1]
     if (last && last.part === part) { last.texts.push(p.value); continue }
     groups.push({
       part, texts: [p.value], bold: !!p.bold, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end',
-      col: p.col ?? 0,
+      col: p.col ?? 0, ...(p.list?.length ? { list: p.list } : {}),
     })
   }
   const segs = groups
@@ -239,6 +277,7 @@ export function orderedSegments(v: SummaryView): SummarySegment[] {
     anchor: g.anchor,
     joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
     ...(g.col ? { col: g.col } : {}),
+    ...(g.list ? { list: g.list } : {}),
   }))
 }
 

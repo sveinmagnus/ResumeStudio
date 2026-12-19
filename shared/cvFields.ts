@@ -47,12 +47,12 @@ export interface CvField {
  */
 export const CV_FIELDS: Readonly<Record<string, readonly CvField[]>> = {
   key_qualifications: [
-    { key: 'tag_line', label: 'Tag line', prose: false },
-    { key: 'summary', label: 'Full profile', prose: true, rich: true },
-    { key: 'summary_short', label: 'Short summary', prose: true, rich: true },
+    { key: 'tag_line', label: 'Title', prose: false },
+    { key: 'summary_short', label: 'Introduction', prose: true, rich: true },
+    { key: 'summary', label: 'Profile description', prose: true, rich: true },
   ],
   key_competencies: [
-    { key: 'title', label: 'Title', prose: false },
+    { key: 'title', label: 'Competency', prose: false },
     { key: 'description', label: 'Description', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
   ],
@@ -65,12 +65,12 @@ export const CV_FIELDS: Readonly<Record<string, readonly CvField[]>> = {
   ],
   work_experiences: [
     { key: 'employer', label: 'Employer', prose: false },
-    { key: 'role_title', label: 'Role', prose: false },
+    { key: 'role_title', label: 'Position title', prose: false },
     { key: 'long_description', label: 'Description', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
   ],
   positions: [
-    { key: 'name', label: 'Position', prose: false },
+    { key: 'name', label: 'Role', prose: false },
     { key: 'organisation', label: 'Organisation', prose: false },
     { key: 'description', label: 'Description', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
@@ -82,8 +82,8 @@ export const CV_FIELDS: Readonly<Record<string, readonly CvField[]>> = {
     { key: 'short_description', label: 'Short description', prose: true },
   ],
   courses: [
-    { key: 'name', label: 'Course', prose: false },
-    { key: 'program', label: 'Programme', prose: false },
+    { key: 'name', label: 'Course name', prose: false },
+    { key: 'program', label: 'Provider', prose: false },
     { key: 'description', label: 'Description', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
   ],
@@ -96,7 +96,7 @@ export const CV_FIELDS: Readonly<Record<string, readonly CvField[]>> = {
   presentations: [
     { key: 'title', label: 'Title', prose: false },
     { key: 'event', label: 'Event', prose: false },
-    { key: 'description', label: 'Description', prose: true, rich: true },
+    { key: 'description', label: 'Abstract', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
   ],
   publications: [
@@ -108,15 +108,15 @@ export const CV_FIELDS: Readonly<Record<string, readonly CvField[]>> = {
   honor_awards: [
     { key: 'name', label: 'Award', prose: false },
     { key: 'issuer', label: 'Issuer', prose: false },
-    { key: 'for_work', label: 'For', prose: false },
+    { key: 'for_work', label: 'Awarded for', prose: false },
     { key: 'description', label: 'Description', prose: true, rich: true },
     { key: 'short_description', label: 'Short description', prose: true },
   ],
   recommendations: [
-    { key: 'recommender_title', label: 'Recommender', prose: false },
+    { key: 'recommender_title', label: 'Their title', prose: false },
     { key: 'relationship', label: 'Relationship', prose: false },
-    { key: 'text', label: 'Recommendation', prose: true, rich: true },
-    { key: 'short_description', label: 'Short description', prose: true },
+    { key: 'text', label: 'Testimonial', prose: true, rich: true },
+    { key: 'short_description', label: 'Key extract', prose: true },
   ],
 }
 

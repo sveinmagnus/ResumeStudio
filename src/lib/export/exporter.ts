@@ -38,10 +38,10 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
-  segmentColumns, tabStopsEm,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
   type SummarySegment, type Slot,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from '../views/skillMatrix'
+import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
@@ -235,6 +235,19 @@ function topSpacer(beforeTwips: number): Paragraph {
   })
 }
 
+/** A tag list as chips: shaded runs, the full item's look (see the tag block). */
+function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number): TextRun[] {
+  const chip = tagChipHex(tokens.accentHex)
+  const font = tokens.bodyFontDocx
+  return list.flatMap((t, i) => [
+    ...(i ? [new TextRun({ text: ' ', font, size })] : []),
+    new TextRun({
+      text: ` ${t} `, color: tokens.accentHex, font, size,
+      shading: { type: ShadingType.SOLID, fill: chip, color: 'auto' },
+    }),
+  ])
+}
+
 /**
  * Emit a single-line summary paragraph: bold title plus an inline meta tail.
  */
@@ -255,6 +268,7 @@ function summaryLine(
   const pushSegs = (segs: readonly SummarySegment[]) => {
     for (const g of segs) {
       if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
+      if (g.list && ctx.tokens.tagStyle === 'chips') { children.push(...chipRunsDocx(g.list, ctx.tokens, size)); continue }
       children.push(new TextRun({
         text: g.text, size, font,
         bold: g.bold || undefined,
@@ -493,13 +507,13 @@ export async function exportDocx(
     // Synthetic skill matrix: a real Word table over the registry.
     if (def.key === 'skill_matrix') {
       const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary' })
+      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary', sort: def.sort })
       if (!rows.length) continue
       const tokens = deriveTokens(resolved)
       if (resolved.page_break_before) children.push(pageBreakParagraph())
       if (!resolved.hide_heading) children.push(sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null))
       else children.push(topSpacer(tokens.itemGapTwips * 2))
-      children.push(skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format))
+      children.push(skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format, matrixRowStyle(resolved, tokens)))
       continue
     }
     // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
@@ -716,6 +730,7 @@ function tabulatedSummary(
   }
   const rows = summaries.map((sum, ri) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
+    const lists = new Map(sum.parts.filter((pt) => pt.list?.length).map((pt) => [pt.key, pt.list!]))
     const last = ri === summaries.length - 1
     return new TableRow({
       children: cols.map((c, ci) => {
@@ -726,7 +741,9 @@ function tabulatedSummary(
           width: { size: pct[ci], type: WidthType.PERCENTAGE },
           borders: last || !border ? TableBorders.NONE : { ...TableBorders.NONE, bottom: border },
           margins: { top: 20, bottom: 40, left: 0, right: 120 },
-          children: text.split(NEWLINE).map((line) => new Paragraph({
+          children: c !== 'sep' && tokens.tagStyle === 'chips' && lists.get(c)
+            ? [new Paragraph({ spacing: { after: 0 }, children: chipRunsDocx(lists.get(c)!, tokens, size) })]
+            : text.split(NEWLINE).map((line) => new Paragraph({
             spacing: { after: 0 },
             children: [new TextRun({
               text: line, size, font: tokens.bodyFontDocx,
@@ -771,7 +788,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
     target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    kq: kqVisibility(ctx.resolved),
     itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
@@ -884,25 +901,35 @@ function renderItemDocx(
         ...(v.meta.length ? [new TextRun({ text: `${headingSep(v)}${v.meta.join(' · ')}`, font, size: sz })] : []),
       ],
     }))
+    // A split Europass passport drops below the line, one level per line.
+    for (const l of v.extraLines.filter(Boolean)) {
+      out.push(new Paragraph({
+        spacing: { after: 20 }, indent: { left: 240 },
+        children: [new TextRun({ text: l, font, size: ctx.tokens.metaFontSizePt * 2, color: '666666' })],
+      }))
+    }
     return out
   }
 
   if (v.layout === 'quote') {
     const quoted = quoteRich(v)
-    const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
+    const name = attributionRuns(v)
     // Signed with a dash after the quote; a leading attribution has none.
     const dash = v.quoteFirst ? '— ' : ''
     const attrib = (after: number) => new Paragraph({
       spacing: { after },
       children: [
-        ...(tail ? [new TextRun({ text: `${dash}${tail}`, color: SUBTLE_HEX, font, size: sz })] : []),
+        ...(name.length
+          ? mergeRuns([{ text: dash, bold: false }, ...name])
+            .map((r) => new TextRun({ text: r.text, bold: r.bold || undefined, color: SUBTLE_HEX, font, size: sz }))
+          : []),
         ...v.links.flatMap((l, i) => [
-          new TextRun({ text: tail || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
+          new TextRun({ text: name.length || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
           linkRun(l, ctx, sz),
         ]),
       ],
     })
-    const hasAttrib = !!tail || v.links.length > 0
+    const hasAttrib = name.length > 0 || v.links.length > 0
     if (v.quoteFirst) {
       if (quoted) out.push(...richParagraphs(quoted, ctx, { italic: true, after: hasAttrib ? 40 : 120 }))
       if (hasAttrib) out.push(attrib(120))
@@ -1021,15 +1048,8 @@ function tagParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | un
   // Chips carry the affordance visually, so they drop the label the inline
   // list needs — the same trade the preview makes. Word shades a RUN rather
   // than drawing a box, so a chip is a shaded run padded with spaces.
-  const chip = tagChipHex(ctx.tokens.accentHex)
   const children = ctx.tokens.tagStyle === 'chips'
-    ? v.tags.flatMap((t, i) => [
-      ...(i ? [new TextRun({ text: ' ', font, size: szm })] : []),
-      new TextRun({
-        text: ` ${t} `, color: ctx.tokens.accentHex, font, size: szm,
-        shading: { type: ShadingType.SOLID, fill: chip, color: 'auto' },
-      }),
-    ])
+    ? chipRunsDocx(v.tags, ctx.tokens, szm)
     : [
       ...(v.tagsLabel ? [new TextRun({ text: v.tagsLabel, italics: true, color: SUBTLE_HEX, font, size: szm })] : []),
       new TextRun({ text: v.tags.join(', '), color: SUBTLE_HEX, font, size: szm }),
@@ -1058,10 +1078,19 @@ function wrap(label: string, body: DocBlock[], ctx: ExportCtx): DocBlock[] {
 
 // ─── Skill matrix table (F9) ──────────────────────────────────────────────────
 
-function matrixCell(text: string, tokens: StyleTokens, opts: { bold?: boolean; width: number }): TableCell {
+function matrixCell(
+  text: string, tokens: StyleTokens,
+  opts: { bold?: boolean; width: number; padPt?: number; rule?: DividerSpec | null },
+): TableCell {
+  const pad = Math.round((opts.padPt ?? 2) * 20)
+  const rule = opts.rule && opts.rule.kind !== 'none' ? opts.rule : null
   return new TableCell({
     width: { size: opts.width, type: WidthType.PERCENTAGE },
-    margins: { top: 40, bottom: 40, right: 120 },
+    margins: { top: pad, bottom: pad, right: 120 },
+    ...(rule ? { borders: { bottom: {
+      style: rule.kind === 'dashed' ? BorderStyle.DASHED : rule.kind === 'dotted' ? BorderStyle.DOTTED : rule.kind === 'double' ? BorderStyle.DOUBLE : BorderStyle.SINGLE,
+      size: Math.max(2, Math.round(rule.weightPt * 4)), color: rule.colorHex,
+    } } } : {}),
     children: [new Paragraph({
       children: [new TextRun({
         text,
@@ -1077,7 +1106,7 @@ function matrixCell(text: string, tokens: StyleTokens, opts: { bold?: boolean; w
 /** The competency-matrix table: skill × [category] × experience × proficiency × last used. */
 function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
-  locale: string, dateFormat: DateFormat,
+  locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): Table {
   const showCategory = rows.some((r) => r.category)
   // Column widths, dropping the columns that aren't shown and re-normalising.
@@ -1102,8 +1131,11 @@ function skillMatrixTable(
     tableHeader: true,
     children: cols.map((c) => matrixCell(c.label, tokens, { bold: true, width })),
   })
-  const body = rows.map((r) => new TableRow({
-    children: cols.map((c) => matrixCell(cell(c.key, r), tokens, { width })),
+  // Between body rows, the section's divider; never under the last row.
+  const body = rows.map((r, i) => new TableRow({
+    children: cols.map((c) => matrixCell(cell(c.key, r), tokens, {
+      width, padPt: rowStyle.padPt, rule: i < rows.length - 1 ? rowStyle.rule : null,
+    })),
   }))
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },

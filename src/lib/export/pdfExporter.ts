@@ -37,10 +37,10 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
-  segmentColumns, tabStopsEm,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
   type SummarySegment, type Slot,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, type SkillMatrixRow } from '../views/skillMatrix'
+import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import {
@@ -190,13 +190,23 @@ function linkNode(l: ItemLink): PdfNode {
   return { text: l.text, link: l.href, color: SUBTLE, decoration: 'underline' }
 }
 
+/** A tag list as chips: filled runs, the full item's look (see tagNodes). */
+function chipRuns(list: readonly string[], tokens: StyleTokens): PdfNode[] {
+  return list.flatMap((t, i) => [
+    ...(i ? [{ text: ' ' }] : []),
+    { text: ` ${t} `, background: `#${tagChipHex(tokens.accentHex)}`, color: `#${tokens.accentHex}` },
+  ])
+}
+
 function summaryLine(
   segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, tokens: StyleTokens,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
 ): PdfNode {
+  const chips = tokens.tagStyle === 'chips'
   const runsOf = (segs: readonly SummarySegment[]): PdfNode[] => segs.flatMap((g): PdfNode[] => [
     ...(g.joiner ? [{ text: g.joiner }] : []),
-    { text: g.text, ...(g.bold ? { bold: true } : {}), ...(g.anchor ? {} : { color: SUBTLE }) },
+    ...(chips && g.list ? chipRuns(g.list, tokens)
+      : [{ text: g.text, ...(g.bold ? { bold: true } : {}), ...(g.anchor ? {} : { color: SUBTLE }) }]),
   ])
   // One run for a plain trail, as it always was; split only to draw a bold part.
   const withTrail = (runs: PdfNode[]): PdfNode[] => {
@@ -239,20 +249,26 @@ function renderItemPdf(
   if (v.layout === 'inline') {
     const runs: PdfNode[] = [{ text: v.title, bold: true }]
     if (v.meta.length) runs.push({ text: `${headingSep(v)}${v.meta.join(' · ')}` })
-    out.push({ text: runs, fontSize: fs, color: INK, margin: [0, 0, 0, 3] as Margin })
+    const extra = v.extraLines.filter(Boolean)
+    out.push({ text: runs, fontSize: fs, color: INK, margin: [0, 0, 0, extra.length ? 1 : 3] as Margin })
+    // A split Europass passport drops below the line, one level per line.
+    extra.forEach((l, i) => out.push({
+      text: l, fontSize: tokens.metaFontSizePt, color: SUBTLE,
+      margin: [12, 0, 0, i === extra.length - 1 ? 3 : 0] as Margin,
+    }))
     return out
   }
 
   if (v.layout === 'quote') {
     const quoted = quoteRich(v)
-    const tail = [v.attribution, ...v.attributionMeta].filter(Boolean).join(' · ')
+    const name = attributionRuns(v)
     // Signed with a dash after the quote; a leading attribution has none.
     const dash = v.quoteFirst ? '— ' : ''
-    const hasAttrib = !!tail || v.links.length > 0
+    const hasAttrib = name.length > 0 || v.links.length > 0
     const attrib = (bottom: number): PdfNode => ({
       text: [
-        ...(tail ? [{ text: `${dash}${tail}` }] : []),
-        ...v.links.flatMap((l, i) => [{ text: tail || i ? ' · ' : dash }, linkNode(l)]),
+        ...(name.length ? mergeRuns([{ text: dash, bold: false }, ...name]).map((r) => ({ text: r.text, ...(r.bold ? { bold: true } : {}) })) : []),
+        ...v.links.flatMap((l, i) => [{ text: name.length || i ? ' · ' : dash }, linkNode(l)]),
       ],
       color: SUBTLE, fontSize: fs, margin: [0, 0, 0, bottom] as Margin,
     })
@@ -351,10 +367,7 @@ function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
     // list needs — the same trade the preview makes. pdfmake has no box around
     // a run, so a chip is a filled run with hair spaces for padding.
     const runs: PdfNode[] = tokens.tagStyle === 'chips'
-      ? v.tags.flatMap((t, i) => [
-        ...(i ? [{ text: ' ' }] : []),
-        { text: ` ${t} `, background: `#${tagChipHex(tokens.accentHex)}`, color: `#${tokens.accentHex}` },
-      ])
+      ? chipRuns(v.tags, tokens)
       : [
         ...(v.tagsLabel ? [{ text: v.tagsLabel, italics: true }] : []),
         { text: v.tags.join(', ') },
@@ -446,8 +459,11 @@ function tabulatedSummary(
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
   const body = summaries.map((sum) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
+    const lists = new Map(sum.parts.filter((pt) => pt.list?.length).map((pt) => [pt.key, pt.list!]))
     return cols.map((c): PdfNode => {
       if (c === 'sep') return { text: map.get('start') && map.get('end') ? '·' : '', fontSize: tokens.smallFontSizePt }
+      const list = tokens.tagStyle === 'chips' ? lists.get(c) : undefined
+      if (list) return { text: chipRuns(list, tokens), fontSize: tokens.smallFontSizePt }
       // pdfmake honours a real newline inside a cell, so the multi-line part
       // (Languages' Europass column) needs no splitting here.
       const text = map.get(c) ?? ''
@@ -487,7 +503,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
   const cctx: CatalogCtx = {
     locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
     target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved, ctx.detail === 'summary' ? 'summary' : 'full'),
+    kq: kqVisibility(ctx.resolved),
     itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.resolved.full_parts ?? undefined,
     summaryParts: ctx.resolved.summary_parts ?? undefined,
@@ -574,7 +590,7 @@ function withTopMargin(node: PdfNode, topPt: number): PdfNode {
 
 function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
-  locale: string, dateFormat: DateFormat,
+  locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): PdfNode {
   const showCategory = rows.some((r) => r.category)
   const cols: Array<{ key: 'skill' | 'category' | 'exp' | 'prof' | 'date'; label: string }> = [
@@ -598,13 +614,19 @@ function skillMatrixTable(
   const bodyRows: PdfNode[][] = rows.map((r) =>
     cols.map((c) => ({ text: cellText(c.key, r), color: '#374151', fontSize: tokens.smallFontSizePt } as PdfNode)),
   )
+  // The header keeps its own rule; between body rows, the section's divider.
+  const { padPt, rule } = rowStyle
+  const isBodyRule = (i: number, n: number | undefined) => i > 1 && n !== undefined && i < n
   return {
     table: { headerRows: 1, widths: cols.map(() => '*'), body: [headerRow, ...bodyRows] },
     layout: {
-      hLineWidth: (i: number, node: { table: { body: unknown[] } }) => (i === 0 || i === 1 || i === node.table.body.length ? 0.5 : 0),
+      hLineWidth: (i: number, node?: { table: { body: unknown[] } }) => (i === 0 || i === 1 || i === node?.table.body.length ? 0.5
+        : isBodyRule(i, node?.table.body.length) && rule.kind !== 'none' ? rule.weightPt * 0.5 : 0),
       vLineWidth: () => 0,
-      hLineColor: () => '#d1d5db',
-      paddingLeft: () => 0, paddingRight: (i: number) => (i === cols.length - 1 ? 0 : 8), paddingTop: () => 3, paddingBottom: () => 3,
+      hLineColor: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) ? `#${rule.colorHex}` : '#d1d5db'),
+      hLineStyle: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) && (rule.kind === 'dashed' || rule.kind === 'dotted')
+        ? { dash: { length: rule.kind === 'dotted' ? 1 : 3, space: 2 } } : null),
+      paddingLeft: () => 0, paddingRight: (i: number) => (i === cols.length - 1 ? 0 : 8), paddingTop: () => padPt, paddingBottom: () => padPt,
     },
     margin: [0, 0, 0, 6] as Margin,
   }
@@ -622,7 +644,7 @@ function scaleImage(info: ImageInfo, maxW: number, maxH: number): { width: numbe
 function buildIdentity(
   r: Resume, header: ViewHeaderConfig, store: ResumeStore, view: ResumeView, locale: string,
   tokens: StyleTokens,
-): PdfNode[] {
+): { lead: PdfNode[]; contact: PdfNode[] } {
   const accent = `#${tokens.headingHex}`
   const out: PdfNode[] = [{
     text: r.full_name, bold: true, color: accent, font: resolveFontPdf(header.name_style.font, tokens.bodyFontId),
@@ -635,6 +657,7 @@ function buildIdentity(
       fontSize: header.title_style.size_pt ?? tokens.smallFontSizePt + 1, margin: [0, 0, 0, 6] as Margin,
     })
   }
+  const contact: PdfNode[] = []
   const lines = buildHeaderLines(header, r, store, locale)
   lines.forEach((line, li) => {
     const runs: PdfNode[] = []
@@ -643,9 +666,9 @@ function buildIdentity(
       if (seg.label) runs.push({ text: seg.label, color: FAINT })
       runs.push({ text: seg.value, color: SUBTLE })
     })
-    out.push({ text: runs, fontSize: tokens.metaFontSizePt, margin: [0, 0, 0, li === lines.length - 1 ? 10 : 1.5] as Margin })
+    contact.push({ text: runs, fontSize: tokens.metaFontSizePt, margin: [0, 0, 0, li === lines.length - 1 ? 10 : 1.5] as Margin })
   })
-  return out
+  return { lead: out, contact }
 }
 
 const FOOTER_LINE_WIDTH: Record<Exclude<FooterSeparator, 'none'>, number> = {
@@ -703,16 +726,21 @@ async function buildPdfDoc(
       content.push({ image: logoUrl, width, height, alignment: header.logo_placement, margin: [0, 0, 0, 10] as Margin })
     }
 
-    const identity = buildIdentity(r, header, store, view, locale, baseTokens)
+    const { lead, contact } = buildIdentity(r, header, store, view, locale, baseTokens)
+    const identity = [...lead, ...contact]
     const p = header.photo_placement
 
     if (p !== 'none' && photoInfo && photoUrl) {
       const { width, height } = scaleImage(photoInfo, 100, 120)
       const photoNode: PdfNode = { image: photoUrl, width, height }
+      // "…of name & title": the photo sits beside the name and title only, and
+      // the contact details run the full width under both — as in the preview.
+      const beside = p === 'left_of_name' || p === 'right_of_name' ? lead : identity
+      const after = beside === lead ? contact : []
       if (p === 'left' || p === 'left_of_name') {
-        content.push({ columns: [{ width, stack: [photoNode] }, { width: '*', stack: identity }], columnGap: 14, margin: [0, 0, 0, 6] as Margin })
+        content.push({ columns: [{ width, stack: [photoNode] }, { width: '*', stack: beside }], columnGap: 14, margin: [0, 0, 0, 6] as Margin }, ...after)
       } else if (p === 'right' || p === 'right_of_name') {
-        content.push({ columns: [{ width: '*', stack: identity }, { width, stack: [photoNode] }], columnGap: 14, margin: [0, 0, 0, 6] as Margin })
+        content.push({ columns: [{ width: '*', stack: beside }, { width, stack: [photoNode] }], columnGap: 14, margin: [0, 0, 0, 6] as Margin }, ...after)
       } else if (p === 'above') {
         content.push({ ...photoNode, margin: [0, 0, 0, 8] as Margin }, ...identity)
       } else {
@@ -755,10 +783,10 @@ async function buildPdfDoc(
     if (!def.storeKey) continue
     if (def.key === 'skill_matrix') {
       const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary' })
+      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary', sort: def.sort })
       if (!rows.length) continue
       const tokens = deriveTokens(resolved)
-      const matrix = skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format)
+      const matrix = skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format, matrixRowStyle(resolved, tokens))
       pushSection(def.key, resolved, resolved.hide_heading
         ? [withTopMargin(matrix, twip(tokens.itemGapTwips))]
         : [sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null), matrix])

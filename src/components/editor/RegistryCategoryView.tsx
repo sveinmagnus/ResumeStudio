@@ -15,6 +15,7 @@ import {
   pointerWithin, MeasuringStrategy, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import { useDialog } from '../ui/useDialog'
+import { confirmDialog } from '../ui/ConfirmDialog'
 import { X, Trash2, ChevronUp, ChevronDown, Pencil } from 'lucide-react'
 import { resolve } from '../../lib/core/locales'
 import { TranslationPopover } from '../ui/TranslationPopover'
@@ -73,10 +74,12 @@ export function categoriesOf(items: CatItem[]): string[] {
 }
 
 export function RegistryCategoryView({
-  items, categories, unnamed, onOpen, onRecategorize, onRemove, onDeleteCategory,
+  items, categories, unnamed, noun, onOpen, onRecategorize, onRemove, onDeleteCategory,
   onRenameCategory, onRenameCategoryText, onMoveCategory,
 }: {
   items: CatItem[]
+  /** The registry's own word for its entries — the board serves skills and roles alike. */
+  noun: { one: string; many: string }
   /** Known category headers to always render, even with zero items (so an
    *  emptied category persists until it's explicitly deleted). Omit for a
    *  registry with no persisted category list (roles) — groups are then
@@ -190,7 +193,7 @@ export function RegistryCategoryView({
           const orderIdx = orderableKeys.indexOf(key)
           return (
             <CatGroup key={key} catKey={key} label={g.label} name={nameByKey.get(key)}
-              items={g.items} locale={locale} unnamed={unnamed} onOpen={onOpen} onRemove={onRemove}
+              items={g.items} locale={locale} unnamed={unnamed} noun={noun} onOpen={onOpen} onRemove={onRemove}
               onDeleteCategory={onDeleteCategory}
               onRenameCategory={onRenameCategory}
               onRenameCategoryText={onRenameCategoryText}
@@ -244,10 +247,11 @@ function DropRow({ catKey, label, count }: { catKey: string; label: string; coun
 }
 
 function CatGroup({
-  catKey, label, name, items, locale, unnamed, onOpen, onRemove, onDeleteCategory,
+  catKey, label, name, items, locale, unnamed, noun, onOpen, onRemove, onDeleteCategory,
   onRenameCategory, onRenameCategoryText, onMoveCategory, isFirst, isLast,
 }: {
   catKey: string; label: string; name?: LocalizedString; items: CatItem[]; locale: string; unnamed: string
+  noun: { one: string; many: string }
   onOpen: (id: string) => void; onRemove?: (id: string) => void
   onDeleteCategory?: (category: string) => void
   onRenameCategory?: (category: string, name: LocalizedString) => void
@@ -352,9 +356,19 @@ function CatGroup({
             <button
               type="button"
               className="rcv-head-x"
-              onClick={() => onDeleteCategory!(catKey)}
-              aria-label={`Delete category "${label}" and all skill assignments`}
-              title="Delete this category (its skills become Uncategorized)"
+              onClick={() => {
+                // An empty category goes at once; one holding entries asks
+                // first, as deleting anything else in the editor does.
+                if (!items.length) { onDeleteCategory!(catKey); return }
+                const n = items.length
+                void confirmDialog({
+                  title: `Delete category “${label}”?`,
+                  message: `Its ${n} ${n === 1 ? noun.one : noun.many} become${n === 1 ? 's' : ''} Uncategorized; ${n === 1 ? 'it is' : 'they are'} not deleted.`,
+                  confirmLabel: 'Delete category', danger: true, undoHint: true,
+                }).then((ok) => { if (ok) onDeleteCategory!(catKey) })
+              }}
+              aria-label={`Delete category "${label}" and all ${noun.one} assignments`}
+              title={`Delete this category (its ${noun.many} become Uncategorized)`}
             >
               <Trash2 size={14} />
             </button>
@@ -362,7 +376,7 @@ function CatGroup({
         </span>
       </div>
       <div className="rcv-chips">
-        {items.length === 0 && <span className="rcv-empty-note">No skills — drag one here, or delete the category.</span>}
+        {items.length === 0 && <span className="rcv-empty-note">No {noun.many} — drag one here, or delete the category.</span>}
         {items.map((it) => (
           <CatChip key={it.id} item={it} locale={locale} unnamed={unnamed} onOpen={onOpen} onRemove={onRemove} />
         ))}

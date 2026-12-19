@@ -32,7 +32,7 @@ export function PositionsEditor() {
           subtitle={[resolve(p.name, primaryLocale), positionTypeLabel(p.position_type)].filter(Boolean).join(' · ')}
           meta={fmtRange(p.start, p.end)} preview={resolve(p.description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
-          <DualField label="Position / role" value={p.name} onChange={(v) => updateItem('positions', p.id, { name: v })} />
+          <DualField label="Role" value={p.name} onChange={(v) => updateItem('positions', p.id, { name: v })} />
           <DualField label="Organisation" value={p.organisation} onChange={(v) => updateItem('positions', p.id, { organisation: v })} />
           <FieldRow>
             <label className="pf-wrap">

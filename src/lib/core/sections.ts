@@ -95,14 +95,43 @@ export const GROUP_ORDER: Array<SectionDef['group']> = [
  * sidebar, the view-config section list, and the export headings, so a rename
  * happens in one place and can't drift between them. Falls back to the key.
  */
+/**
+ * Sections whose items cannot be starred: a language is a fact about you, not
+ * a highlight, and a reference is someone you list rather than feature. A
+ * view's "starred only" passes over them — applied, it emptied them.
+ */
+const UNSTARRABLE = new Set(['spoken_languages', 'references'])
+
+export function canStarSection(key: string): boolean {
+  return !UNSTARRABLE.has(key)
+}
+
 export function sectionLabel(key: string): string {
   return SECTIONS.find((s) => s.key === key)?.label ?? key
 }
 
 /**
+ * A section's name in the Resume View editor. The profile's two sections are
+ * PARTS of the one profile package a view presents, so there they take the
+ * names the package gives them — the names the profile editor and the view's
+ * own package fields use — rather than the names of the pages that hold every
+ * profile and the whole competency library.
+ */
+const VIEW_LABELS: Readonly<Record<string, string>> = {
+  key_qualifications: 'Profile description',
+  key_competencies: 'Competencies',
+}
+
+export function viewSectionLabel(key: string): string {
+  return Object.prototype.hasOwnProperty.call(VIEW_LABELS, key) ? VIEW_LABELS[key] : sectionLabel(key)
+}
+
+/**
  * Localized DEFAULT export heading per section, so a Norwegian resume gets
- * Norwegian section headings without the user hand-typing each one. `en` matches
- * the English `SECTIONS.label` so English output is unchanged. A view's custom
+ * Norwegian section headings without the user hand-typing each one. `en` is the
+ * English heading, which for most sections is the `SECTIONS.label`; the profile
+ * section's is "Professional summary", the heading a client document carries,
+ * where the app names its page "Profiles". A view's custom
  * per-section `heading_text` still overrides these.
  *
  * Every LOCALE_LABELS code is translated here — tests pin that, so adding a

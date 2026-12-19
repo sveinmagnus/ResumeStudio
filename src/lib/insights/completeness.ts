@@ -142,21 +142,21 @@ export function collectTrackedFields(data: ResumeStore): TrackedField[] {
   data.key_qualifications.forEach((k) => {
     if (k.disabled) return
     const label = getItemTitle('key_qualifications', k, LABEL_LOCALE)
-    track(k.summary,  'key_qualifications', k.id, label, 'Summary', true)
-    track(k.tag_line, 'key_qualifications', k.id, label, 'Tagline')
+    track(k.tag_line, 'key_qualifications', k.id, label, 'Title')
+    track(k.summary,  'key_qualifications', k.id, label, 'Profile description', true)
   })
   data.projects.forEach((p) => {
     if (p.disabled) return
     const label = getItemTitle('projects', p, LABEL_LOCALE)
     track(p.customer,         'projects', p.id, label, 'Customer')
-    track(p.description,      'projects', p.id, label, 'Description')
-    track(p.long_description, 'projects', p.id, label, 'Long description', true)
+    track(p.description,      'projects', p.id, label, 'Project name')
+    track(p.long_description, 'projects', p.id, label, 'Description', true)
   })
   data.work_experiences.forEach((w) => {
     if (w.disabled) return
     const label = getItemTitle('work_experiences', w, LABEL_LOCALE)
     track(w.employer,         'work_experiences', w.id, label, 'Employer')
-    track(w.long_description, 'work_experiences', w.id, label, 'Long description', true)
+    track(w.long_description, 'work_experiences', w.id, label, 'Description', true)
   })
   data.educations.forEach((e) => {
     if (e.disabled) return
@@ -167,12 +167,12 @@ export function collectTrackedFields(data: ResumeStore): TrackedField[] {
   data.courses.forEach((c) => {
     if (c.disabled) return
     const label = getItemTitle('courses', c, LABEL_LOCALE)
-    track(c.name, 'courses', c.id, label, 'Name')
+    track(c.name, 'courses', c.id, label, 'Course name')
   })
   data.certifications.forEach((c) => {
     if (c.disabled) return
     const label = getItemTitle('certifications', c, LABEL_LOCALE)
-    track(c.name, 'certifications', c.id, label, 'Name')
+    track(c.name, 'certifications', c.id, label, 'Certification')
   })
 
   // Registry names (skills / roles / industries / skill categories) that are

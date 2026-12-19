@@ -66,11 +66,14 @@ export interface PartDef {
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
+  /** Shown by default in a tabulated summary only — a column of its own there,
+   *  too long for a plain summary line until the view turns it on. */
+  gridOnly?: boolean
 }
 
 /** The heading anchor: which parts can stand in for an empty first one, and
- *  the placeholder when none has a value. */
-export interface Anchor { chain: string[]; placeholder?: string }
+ *  whether a localized "Untitled" stands in when none has a value. */
+export interface Anchor { chain: string[]; untitled?: boolean }
 
 export interface SectionParts {
   parts: PartDef[]
@@ -80,6 +83,14 @@ export interface SectionParts {
   summaryAnchor?: Anchor
   /** Summary title separator: ' — ' (default) or ': ' (skill showcase). */
   sep?: '—' | ':'
+  /**
+   * A section whose Summary detail is drawn in the full shape (the profile, a
+   * recommendation) takes its default summary list FROM the full one — same
+   * order, fold and weight — with these parts' visibility changed. Two
+   * defaults derived separately drifted: the same name line read differently
+   * in the two details.
+   */
+  summaryFromFull?: Record<string, boolean>
 }
 
 const short = (summary = true): PartDef =>
@@ -99,14 +110,14 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
   projects: {
     parts: [
       { key: 'name', label: 'Project name', kind: 'inline', head: true, slot: 'title', summary: true },
-      { key: 'customer', label: 'Client', kind: 'inline', slot: 'org', summary: true },
+      { key: 'customer', label: 'Customer', kind: 'inline', slot: 'org', summary: true },
       { key: 'roles', label: 'Roles', kind: 'inline', slot: 'role', summary: true, option: 'role_separator' },
       { key: 'industries', label: 'Industries', kind: 'inline', summary: true },
       { key: 'location', label: 'Country', kind: 'inline', group: 'location', summary: true, option: 'country_display' },
       { key: 'team', label: 'Team size', kind: 'inline', group: 'metrics', summary: true, option: 'team_format' },
       { key: 'allocation', label: 'Allocation', kind: 'inline', group: 'metrics', summary: true },
       dates,
-      { key: 'short', label: 'Lead-in (short description)', kind: 'lead', group: 'lead', summary: true },
+      { key: 'short', label: 'Short description', kind: 'lead', group: 'lead', summary: true },
       description(),
       { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights' },
       { key: 'skills', label: 'Skills', kind: 'tags', option: 'tag_style' },
@@ -114,8 +125,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'contact', label: 'Primary contact person', kind: 'lines', group: 'contacts' },
       { key: 'other_contacts', label: 'Other contact persons', kind: 'lines', group: 'contacts' },
     ],
-    fullAnchor: { chain: ['name', 'customer'], placeholder: 'Untitled project' },
-    summaryAnchor: { chain: ['name', 'roles', 'customer'], placeholder: 'Project' },
+    fullAnchor: { chain: ['name', 'customer'], untitled: true },
+    summaryAnchor: { chain: ['name', 'roles', 'customer'], untitled: true },
   },
   work_experiences: {
     parts: [
@@ -129,8 +140,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'company_size', label: 'Company size', kind: 'lines', group: 'company_size' },
       { key: 'link', label: 'Company website', kind: 'links', group: 'links' },
     ],
-    fullAnchor: { chain: ['employer'], placeholder: 'Employer' },
-    summaryAnchor: { chain: ['title', 'employer'], placeholder: 'Role' },
+    fullAnchor: { chain: ['employer', 'title'], untitled: true },
+    summaryAnchor: { chain: ['title', 'employer'], untitled: true },
   },
   educations: {
     parts: [
@@ -143,32 +154,32 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       description(),
       { key: 'grade', label: 'Grade', kind: 'lines', group: 'grade' },
     ],
-    fullAnchor: { chain: ['school'] },
-    summaryAnchor: { chain: ['degree', 'school'], placeholder: 'Education' },
+    fullAnchor: { chain: ['school', 'degree'], untitled: true },
+    summaryAnchor: { chain: ['degree', 'school'], untitled: true },
   },
   courses: {
     parts: [
-      { key: 'name', label: 'Course', kind: 'inline', head: true, slot: 'title', summary: true },
-      { key: 'program', label: 'Programme', kind: 'inline', slot: 'org', summary: true },
+      { key: 'name', label: 'Course name', kind: 'inline', head: true, slot: 'title', summary: true },
+      { key: 'program', label: 'Provider', kind: 'inline', slot: 'org', summary: true },
       dates,
       short(),
       description(),
     ],
-    fullAnchor: { chain: ['name'] },
-    summaryAnchor: { chain: ['name'], placeholder: 'Course' },
+    fullAnchor: { chain: ['name', 'program'], untitled: true },
+    summaryAnchor: { chain: ['name', 'program'], untitled: true },
   },
   certifications: {
     parts: [
       { key: 'name', label: 'Certification', kind: 'inline', head: true, slot: 'title', summary: true },
       { key: 'organiser', label: 'Issuer', kind: 'inline', slot: 'org', summary: true },
       { ...date, label: 'Issued' },
-      { key: 'expiry', label: 'Expiry', kind: 'inline', group: 'expiry', glue: ' ', glueTo: 'date', summary: true },
+      { key: 'expiry', label: 'Expires', kind: 'inline', group: 'expiry', glue: ' ', glueTo: 'date', summary: true },
       short(),
       description(),
       { key: 'link', label: 'Credential link', kind: 'links', group: 'links' },
     ],
-    fullAnchor: { chain: ['name'] },
-    summaryAnchor: { chain: ['name'], placeholder: 'Certification' },
+    fullAnchor: { chain: ['name', 'organiser'], untitled: true },
+    summaryAnchor: { chain: ['name', 'organiser'], untitled: true },
   },
   positions: {
     parts: [
@@ -178,8 +189,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       short(),
       description(),
     ],
-    fullAnchor: { chain: ['organisation', 'name'] },
-    summaryAnchor: { chain: ['name'], placeholder: 'Role' },
+    fullAnchor: { chain: ['organisation', 'name'], untitled: true },
+    summaryAnchor: { chain: ['name', 'organisation'], untitled: true },
   },
   presentations: {
     parts: [
@@ -187,11 +198,11 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'event', label: 'Event', kind: 'inline', slot: 'org', summary: true },
       dates,
       short(),
-      description(),
+      description('Abstract'),
       { key: 'link', label: 'Talk or slides link', kind: 'links', group: 'links' },
     ],
-    fullAnchor: { chain: ['title'] },
-    summaryAnchor: { chain: ['title'], placeholder: 'Presentation' },
+    fullAnchor: { chain: ['title', 'event'], untitled: true },
+    summaryAnchor: { chain: ['title', 'event'], untitled: true },
   },
   honor_awards: {
     parts: [
@@ -202,8 +213,8 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       short(),
       description(),
     ],
-    fullAnchor: { chain: ['name'] },
-    summaryAnchor: { chain: ['name'], placeholder: 'Award' },
+    fullAnchor: { chain: ['name', 'issuer'], untitled: true },
+    summaryAnchor: { chain: ['name', 'issuer'], untitled: true },
   },
   publications: {
     parts: [
@@ -215,44 +226,47 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       description('Abstract'),
       { key: 'link', label: 'Publication link', kind: 'links', group: 'links' },
     ],
-    fullAnchor: { chain: ['title'] },
-    summaryAnchor: { chain: ['title'], placeholder: 'Publication' },
+    fullAnchor: { chain: ['title', 'publisher'], untitled: true },
+    summaryAnchor: { chain: ['title', 'publisher'], untitled: true },
   },
   references: {
     parts: [
       { key: 'name', label: 'Name', kind: 'inline', head: true, slot: 'title', summary: true },
       { key: 'person_title', label: 'Their title', kind: 'inline', slot: 'org', summary: true },
-      { key: 'company', label: 'Company', kind: 'inline', slot: 'org', summary: true, summaryGlue: ', ', glueTo: 'person_title' },
-      { key: 'relationship', label: 'Relationship', kind: 'lines', group: 'contact' },
+      { key: 'company', label: 'Their company', kind: 'inline', slot: 'org', summary: true, glue: ', ', glueTo: 'person_title' },
+      // Who they are to you, beside their title — the same fact a
+      // recommendation prints there. Still gated with the contact details.
+      { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'role', group: 'contact', summary: true },
       { key: 'email', label: 'Email', kind: 'lines', group: 'contact' },
       { key: 'phone', label: 'Phone', kind: 'lines', group: 'contact' },
       { key: 'link', label: 'LinkedIn', kind: 'links', group: 'links' },
     ],
-    fullAnchor: { chain: ['name'] },
-    summaryAnchor: { chain: ['name'], placeholder: 'Reference' },
+    fullAnchor: { chain: ['name'], untitled: true },
+    summaryAnchor: { chain: ['name'], untitled: true },
   },
   recommendations: {
     shape: 'quote',
     parts: [
       { key: 'recommender', label: 'Recommender', kind: 'inline', head: true, slot: 'title', summary: true },
       { key: 'title_company', label: 'Their title and company', kind: 'inline', head: true, slot: 'org', summary: true },
-      { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'org', summary: true, summaryGlue: ' ', glueTo: 'title_company' },
-      date,
+      { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'org', summary: true, glue: ' ', glueTo: 'title_company' },
+      { ...date, label: 'Date received' },
       { key: 'short', label: 'Key extract', kind: 'lead', summary: true, fullOff: true },
       description('Testimonial'),
       { key: 'link', label: 'Link', kind: 'links', group: 'links' },
     ],
-    summaryAnchor: { chain: ['recommender'], placeholder: 'Recommendation' },
+    // No stand-in: a quote without a name prints without an attribution.
+    summaryFromFull: { short: true },
   },
   spoken_languages: {
     shape: 'inline',
     parts: [
       { key: 'name', label: 'Language', kind: 'inline', head: true, slot: 'title', summary: true },
       { key: 'level', label: 'Level', kind: 'inline', slot: 'role', summary: true },
-      { key: 'cefr', label: 'Europass levels', kind: 'inline', slot: 'org', summary: true },
+      { key: 'cefr', label: 'Europass levels', kind: 'inline', slot: 'org', summary: true, gridOnly: true },
     ],
-    fullAnchor: { chain: ['name'], placeholder: 'Language' },
-    summaryAnchor: { chain: ['name'], placeholder: 'Language' },
+    fullAnchor: { chain: ['name'], untitled: true },
+    summaryAnchor: { chain: ['name'], untitled: true },
   },
   technology_categories: {
     sep: ':',
@@ -260,7 +274,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'name', label: 'Category', kind: 'inline', head: true, slot: 'title', summary: true },
       { key: 'skills', label: 'Skills', kind: 'tags', slot: 'org', summary: true, option: 'tag_style' },
     ],
-    summaryAnchor: { chain: ['name'], placeholder: 'Category' },
+    summaryAnchor: { chain: ['name'], untitled: true },
   },
   key_competencies: {
     parts: [
@@ -268,14 +282,18 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       short(),
       description(),
     ],
-    summaryAnchor: { chain: ['title'], placeholder: 'Competency' },
+    fullAnchor: { chain: ['title'], untitled: true },
+    summaryAnchor: { chain: ['title'], untitled: true },
   },
+  // Summary is drawn in the full shape: the description, and — when the view
+  // turns them on — the key points by name only.
   key_qualifications: {
     parts: [
-      { key: 'tagline', label: 'Title', kind: 'inline', head: true, fullOff: true },
-      { key: 'text', label: 'Profile description', kind: 'body' },
-      { key: 'points', label: 'Key points', kind: 'points' },
+      { key: 'tagline', label: 'Title', kind: 'inline', head: true, fullOff: true, summary: true },
+      { key: 'text', label: 'Profile description', kind: 'body', summary: true },
+      { key: 'points', label: 'Key points', kind: 'points', summary: true },
     ],
+    summaryFromFull: { points: false },
   },
 }
 
@@ -341,8 +359,9 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
       show: o.show !== false,
       // A heading part is bold unless the view un-bolded it: a list stored
       // before a heading part COULD be un-bolded carries no bold flag on its
-      // heading parts, and they rendered bold.
-      bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
+      // heading parts, and they rendered bold. A quote's attribution printed
+      // plain, so there bold is only what the view set.
+      bold: head && mode === 'full' && sp.shape !== 'quote' ? o.bold !== false : o.bold === true,
       head,
       ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
     })
@@ -369,6 +388,8 @@ export interface LegacyInputs {
   datePosition?: string
   /** Profile: show the tag line. */
   kqTagline?: boolean
+  /** The summary prints as a grid (the section's or the view's setting). */
+  tabulate?: boolean
 }
 
 const groupOn = (d: PartDef, legacy: LegacyInputs): boolean =>
@@ -390,7 +411,8 @@ export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): 
     if (d.key === 'tagline') show = !!legacy.kqTagline
     // A quote has always been printed above its attribution: say so in the list.
     const head = !!d.head || quoteBlock(sp, d)
-    return { key: d.key, show, bold: !!d.head, head }
+    // A quote's attribution has always printed plain.
+    return { key: d.key, show, bold: !!d.head && sp.shape !== 'quote', head }
   })
   // …and first in the list, where it prints.
   if (sp.shape === 'quote') {
@@ -415,6 +437,14 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
   const sp = sectionParts(renderKey)
   if (!sp) return null
   const defs = offered(sp, 'summary')
+  if (sp.summaryFromFull) {
+    const override = sp.summaryFromFull
+    const keys = new Set(defs.map((d) => d.key))
+    const full = defaultFullParts(renderKey, legacy)!
+    const parts = full.parts.filter((p) => keys.has(p.key))
+      .map((p) => (hasPart(override, p.key) ? { ...p, show: override[p.key] } : p))
+    return { parts, detailsFirst: false }
+  }
   const bold = legacy.boldSlots ?? new Set(['title'])
   const hidden = legacy.hiddenSlots ?? new Set<string>()
   const head: Array<ResolvedPart> = []
@@ -422,6 +452,7 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
     for (const d of defs.filter((x) => x.slot === slot)) {
       let show = groupOn(d, legacy) && !hidden.has(slot)
       if (slot === 'date' && legacy.hideDates) show = false
+      if (d.gridOnly && !legacy.tabulate) show = false
       head.push({ key: d.key, show, bold: bold.has(slot), head: true })
     }
   }
@@ -460,6 +491,9 @@ export function quoteBlock(sp: SectionParts, d: PartDef): boolean {
 // The short description always showed in summary mode whatever the full-mode
 // lead-in group said — the group only promoted it in FULL items.
 const groupOnForSummary = (d: PartDef): boolean => d.kind === 'lead' || !d.group
+
+const hasPart = (o: Record<string, boolean>, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(o, key)
 
 function lookupDef(sp: SectionParts, key: string): PartDef | undefined {
   return sp.parts.find((d) => d.key === key)
@@ -669,7 +703,7 @@ const hasValue = (v: PartValue | undefined): boolean =>
  * the view HID is never promoted — hiding the name means no name.
  */
 function anchored(
-  order: Array<ResolvedPart>, values: PartValues, anchor: Anchor | undefined,
+  order: Array<ResolvedPart>, values: PartValues, anchor: Anchor | undefined, untitled: string,
 ): { order: Array<ResolvedPart>; values: PartValues; anchorKey: string | null } {
   if (!anchor?.chain.length) return { order, values, anchorKey: null }
   const first = order.find((p) => p.key === anchor.chain[0])
@@ -683,8 +717,8 @@ function anchored(
       .map((p) => (p.key === first.key ? { ...p, key: k } : p))
     return { order: moved, values, anchorKey: k }
   }
-  if (anchor.placeholder) {
-    return { order, values: { ...values, [first.key]: anchor.placeholder }, anchorKey: first.key }
+  if (anchor.untitled && untitled) {
+    return { order, values: { ...values, [first.key]: untitled }, anchorKey: first.key }
   }
   return { order, values, anchorKey: first.key }
 }
@@ -724,11 +758,31 @@ export function quoteRich(v: Pick<ItemView, 'plainBody' | 'body'>): string {
   return plainParagraphs(v.plainBody).map((p) => `<p>${esc(p)}</p>`).join('') + v.body
 }
 
+/**
+ * A full item's description when it has none: the short description stands
+ * in, unless the view prints that as well. Without it, an item written only in
+ * short form printed a bare heading in Full while its Summary said something.
+ */
+function withBodyFallback(sp: SectionParts, layout: PartLayout, values: PartValues, shape: string): PartValues {
+  if (shape !== 'default') return values
+  const body = sp.parts.find((d) => d.kind === 'body')
+  const lead = sp.parts.find((d) => d.kind === 'lead')
+  if (!body || !lead) return values
+  const isShown = (key: string) => layout.parts.some((p) => p.key === key && p.show)
+  if (!isShown(body.key) || isShown(lead.key) || hasValue(values[body.key])) return values
+  const short = textOf(values[lead.key]).trim()
+  if (!short) return values
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return { ...values, [body.key]: plainParagraphs(short).map((p) => `<p>${esc(p)}</p>`).join('') }
+}
+
 /** The layout of a full item, independent of the content descriptor. */
 export interface FullBase {
   titleStyle?: ItemView['titleStyle']
   spacingBefore?: number
   tagsLabel?: string
+  /** The localized stand-in for a heading with nothing to say ('' = none). */
+  untitled?: string
 }
 
 /**
@@ -746,7 +800,7 @@ export function buildFull(
 ): ItemView {
   const sp = sectionParts(renderKey)!
   const shape = sp.shape ?? 'default'
-  const a = anchored(layout.parts, values, sp.fullAnchor)
+  const a = anchored(layout.parts, withBodyFallback(sp, layout, values, shape), sp.fullAnchor, base.untitled ?? '')
   // A heading row with nothing to say (its parts empty or hidden) takes the
   // first anchor candidate that has a value — with the client as the heading
   // and no client recorded, the project name leads rather than nothing.
@@ -797,6 +851,8 @@ export function buildFull(
     view.quoteFirst = quoteFirst
     view.attribution = head.map((h) => h.text).join(', ')
     view.attributionMeta = below.map((b) => b.text)
+    view.attributionSegs = head.map((h) => ({ text: h.text, bold: h.bold }))
+    view.attributionMetaBold = below.map((b) => b.bold)
     return view
   }
 
@@ -871,9 +927,11 @@ export function buildFull(
 export function buildSummary(
   renderKey: string, values: PartValues, layout: PartLayout, tabulated: boolean,
   headSep: string = DEFAULT_HEADING_SEPARATOR,
+  /** The localized stand-in for a line with nothing to say ('' = none). */
+  untitled = '',
 ): SummaryView {
   const sp = sectionParts(renderKey)!
-  const a = anchored(layout.parts, values, sp.summaryAnchor)
+  const a = anchored(layout.parts, values, sp.summaryAnchor, untitled)
   const parts: SummaryPart[] = []
   // A stand-in for an empty anchor takes the anchor's slot, so a grid still
   // columns it under the title and a reader of the parts finds the title.
@@ -899,6 +957,8 @@ export function buildSummary(
     parts.push({
       key: slotKey ?? x.key, value: x.text, part: x.key, bold: x.bold,
       anchor: x.key === a.anchorKey,
+      // A tag list keeps its members, so a target can draw them as chips.
+      ...(d?.kind === 'tags' && Array.isArray(x.value) ? { list: x.value as string[] } : {}),
       ...inCol,
     })
   }

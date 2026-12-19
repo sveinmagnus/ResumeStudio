@@ -182,6 +182,12 @@ export interface Skill {
    * authoritative. Additive/optional: pre-Stage-3 data simply has no link.
    */
   canonical_id?: string | null
+  /**
+   * Retired: offered by no skill picker and printed in no skill section (the
+   * matrix, the showcase). Links already made keep their snapshot names, as a
+   * hidden role's do. Additive/optional — absent reads as shown.
+   */
+  disabled?: boolean
   created_at: string
 }
 
@@ -258,6 +264,8 @@ export interface Industry {
   resume_id: string
   name: LocalizedString
   sort_order: number
+  /** Featured in the registry, as a role can be. Additive/optional. */
+  starred?: boolean
   disabled: boolean
   /** Cross-resume shared-registry link — see the note on `Skill.canonical_id`. */
   canonical_id?: string | null
@@ -621,6 +629,8 @@ export interface HonorAward {
   short_description?: LocalizedString
   date: YearMonth | null
   sort_order: number
+  /** Featured, like every other dated section's items. Additive/optional. */
+  starred?: boolean
   disabled: boolean
 }
 

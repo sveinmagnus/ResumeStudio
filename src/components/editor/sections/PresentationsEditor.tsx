@@ -26,7 +26,7 @@ export function PresentationsEditor() {
   }
   return (
     <ListSection section="presentations" items={items} addLabel="Add presentation" onAdd={add} intro={
-      <>Talks, conference sessions and workshops you have delivered — internal or public. Give a single date under "To", or a From/To range for a talk held regularly over a period.</>
+      <>Talks, conference sessions and workshops you have delivered — internal or public. Give a single date under "End", or a Start/End range for a talk held regularly over a period.</>
     }>
       {(p) => (
         <EditorCard key={p.id} section="presentations" id={p.id}
@@ -34,19 +34,20 @@ export function PresentationsEditor() {
           meta={fmtRange(p.start, p.end)} preview={resolve(p.description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
           <DualField label="Title" value={p.title} onChange={(v) => updateItem('presentations', p.id, { title: v })} />
-          <DualField label="Event / venue" value={p.event} onChange={(v) => updateItem('presentations', p.id, { event: v })} />
+          <DualField label="Event" value={p.event} onChange={(v) => updateItem('presentations', p.id, { event: v })} placeholder="The conference, meetup or venue" />
+          {/* Dates before the prose, as every section prints them. */}
+          <FieldRow>
+            <DateField label="Start" value={p.start} onChange={(v) => updateItem('presentations', p.id, { start: v })} />
+            <DateField label="End" value={p.end} onChange={(v) => updateItem('presentations', p.id, { end: v })} allowOngoing />
+            <CategorySelect value={p.category} onChange={(v) => updateItem('presentations', p.id, { category: v })} />
+          </FieldRow>
           <RichField label="Abstract" value={p.description} onChange={(v) => updateItem('presentations', p.id, { description: v })} />
           <WritingAssist
             section="presentations" item={p} source={p.description ?? {}} locale={primaryLocale} noun="abstract"
             onApply={(html) => updateItem('presentations', p.id, { description: { ...p.description, [primaryLocale]: html } })}
           />
           <ShortDescriptionField section="presentations" id={p.id} item={p} value={p.short_description} from={p.description} />
-          <FieldRow>
-            <DateField label="From" value={p.start} onChange={(v) => updateItem('presentations', p.id, { start: v })} />
-            <DateField label="To" value={p.end} onChange={(v) => updateItem('presentations', p.id, { end: v })} allowOngoing />
-            <CategorySelect value={p.category} onChange={(v) => updateItem('presentations', p.id, { category: v })} />
-          </FieldRow>
-          <TextField label="URL" value={p.url || ''} onChange={(v) => updateItem('presentations', p.id, { url: v })} />
+          <TextField label="Talk or slides link" value={p.url || ''} onChange={(v) => updateItem('presentations', p.id, { url: v })} />
         </EditorCard>
       )}
     </ListSection>

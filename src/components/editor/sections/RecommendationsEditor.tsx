@@ -37,22 +37,24 @@ export function RecommendationsEditor() {
           ].filter(Boolean).join(' ')}
           meta={fmtDate(r.date)} preview={resolve(r.text, primaryLocale)}
           starred={r.starred} disabled={r.disabled}>
+          {/* Who, then what they said, then when and where — the name line's
+              parts first, as the item part list names them. */}
           <FieldRow>
-            <DateField label="Date received" value={r.date} onChange={(v) => updateItem('recommendations', r.id, { date: v })} />
-            <TextField label="Source" value={r.source || ''} onChange={(v) => updateItem('recommendations', r.id, { source: v || null })} placeholder="e.g. LinkedIn" />
-            <TextField label="Link" value={r.contact_url || ''} onChange={(v) => updateItem('recommendations', r.id, { contact_url: v || null })} />
+            <TextField label="Recommender" value={r.recommender_name} onChange={(v) => updateItem('recommendations', r.id, { recommender_name: v })} />
+            <TextField label="Their company" value={r.recommender_company || ''} onChange={(v) => updateItem('recommendations', r.id, { recommender_company: v || null })} />
           </FieldRow>
+          <DualField label="Their title" value={r.recommender_title} onChange={(v) => updateItem('recommendations', r.id, { recommender_title: v })} placeholder="e.g. Chief Technology Officer" />
+          <RelationshipField label="Relationship" value={r.relationship} primaryLocale={primaryLocale}
+            onChange={(v) => updateItem('recommendations', r.id, { relationship: v })} />
           {/* No writing assist: a received testimonial is the recommender's
               words, and the recipient should not rewrite it. */}
           <RichField label="Testimonial" value={r.text} onChange={(v) => updateItem('recommendations', r.id, { text: v })} />
           <ShortDescriptionField section="recommendations" id={r.id} item={r} value={r.short_description} from={r.text} />
           <FieldRow>
-            <TextField label="Recommender" value={r.recommender_name} onChange={(v) => updateItem('recommendations', r.id, { recommender_name: v })} />
-            <TextField label="Company" value={r.recommender_company || ''} onChange={(v) => updateItem('recommendations', r.id, { recommender_company: v || null })} />
+            <DateField label="Date received" value={r.date} onChange={(v) => updateItem('recommendations', r.id, { date: v })} />
+            <TextField label="Source" value={r.source || ''} onChange={(v) => updateItem('recommendations', r.id, { source: v || null })} placeholder="e.g. LinkedIn" />
+            <TextField label="Link" value={r.contact_url || ''} onChange={(v) => updateItem('recommendations', r.id, { contact_url: v || null })} />
           </FieldRow>
-          <DualField label="Title / role" value={r.recommender_title} onChange={(v) => updateItem('recommendations', r.id, { recommender_title: v })} placeholder="e.g. Chief Technology Officer" />
-          <RelationshipField label="Relationship" value={r.relationship} primaryLocale={primaryLocale}
-            onChange={(v) => updateItem('recommendations', r.id, { relationship: v })} />
         </EditorCard>
       )}
     </ListSection>

@@ -71,6 +71,25 @@ attribution leads (`ItemView.quoteFirst`, honoured by the preview, PDF, Word,
 ATS text and read-through alike, pinned in `previewParity`). The derived
 default puts it above — how a quote always printed — and the view-wide role
 list does not move it, so what the list shows is what every target prints.
+**A section whose Summary is drawn in the full shape takes its Summary
+defaults FROM its Full ones** (`SectionParts.summaryFromFull`): the profile and
+the recommendation. Two separately derived defaults drifted — the same name
+line read "Acme (Manager)" in one detail and "Acme · (Manager)" in the other.
+The quote's name line is one reading everywhere (`itemLayout.attributionRuns`:
+the name's parts joined with ", ", the rest after " · ", each part with its own
+B), and the parts editor offers B on it, since every target now draws it.
+**A control is listed only where it changes the document.** The parts editor's
+options reach every detail they are shown in: a showcase's chips print on a
+Summary line and in a grid cell (`SummaryPart.list`), a language's Europass
+levels can join a plain Summary line (`PartDef.gridOnly` keeps them off it by
+default), and the skill matrix — a table in every detail, Summary being the
+highlighted skills — reads the section's sort, density (cell padding) and
+divider (the rule between rows: `skillMatrix.matrixRowStyle`). A section
+inheriting the view's "Tabulated" shows as Tabulated (`lib/views/sectionMode`).
+An item with nothing to name it by takes the next fact of its anchor chain,
+the same chain in both details, and only then a localized "Untitled"
+(`xs('untitled')`); a missing description is filled by the short description
+unless the view prints that too (`itemParts.withBodyFallback`).
 A summary's line-one part can also carry a **tab stop** (`tab`, off by
 default): what follows starts in a column that lines up across the section's
 items. Columns come from the LIST, not the item, so an item missing a part

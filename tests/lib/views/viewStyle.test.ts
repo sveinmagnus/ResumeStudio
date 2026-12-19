@@ -48,36 +48,35 @@ describe('item bullets', () => {
 describe('kqVisibility()', () => {
   const style = resolveSectionStyle(DEFAULT_VIEW_STYLE, undefined)
 
-  // The short summary is the view's introduction now, printed above the
-  // sections; the block itself always prints the description.
-  it('Summary mode leaves the key points out', () => {
-    expect(kqVisibility(style, 'summary').points).toBe(false)
-  })
+  // Key points are a PART now, in both details: the lists decide, and the
+  // defaults keep what each detail always printed.
+  const shown = (layout: { parts: Array<{ key: string; show: boolean }> } | null, key: string) =>
+    !!layout?.parts.some((p) => p.key === key && p.show)
+  const kqStyle = (s?: Parameters<typeof resolveSectionStyle>[1]) =>
+    resolveSectionStyle(DEFAULT_VIEW_STYLE, s, 'key_qualifications')
 
-  it('Full mode prints the key points', () => {
-    expect(kqVisibility(style, 'full').points).toBe(true)
-  })
-
-  it('defaults to Full when no mode is passed (legacy behaviour)', () => {
-    expect(kqVisibility(style)).toMatchObject({ points: true })
+  it('Summary leaves the key points out by default; Full prints them', () => {
+    expect(shown(kqStyle().summary_parts, 'points')).toBe(false)
+    expect(shown(kqStyle().full_parts, 'points')).toBe(true)
   })
 
   it('hides the tag line by default (it doubles as the resume title)', () => {
-    expect(kqVisibility(style, 'full').tagline).toBe(false)
-    expect(kqVisibility(style, 'summary').tagline).toBe(false)
+    expect(kqVisibility(style).tagline).toBe(false)
+    expect(shown(kqStyle().full_parts, 'tagline')).toBe(false)
+    expect(shown(kqStyle().summary_parts, 'tagline')).toBe(false)
   })
 
-  it('shows the tag line only when kq_show_tagline is opted in', () => {
-    const s = resolveSectionStyle(DEFAULT_VIEW_STYLE, { kq_show_tagline: true })
-    expect(kqVisibility(s, 'full').tagline).toBe(true)
-    expect(kqVisibility(s, 'summary').tagline).toBe(true)
+  it('kq_show_tagline seeds the Title part in both details', () => {
+    const s = kqStyle({ kq_show_tagline: true })
+    expect(kqVisibility(s).tagline).toBe(true)
+    expect(shown(s.full_parts, 'tagline')).toBe(true)
+    expect(shown(s.summary_parts, 'tagline')).toBe(true)
   })
 
-  it('ignores the deprecated kq_show_short/kq_show_long fields (mode owns it)', () => {
-    const s = resolveSectionStyle(DEFAULT_VIEW_STYLE, { kq_show_short: true, kq_show_long: true })
-    // Even with both legacy flags set, the mode alone decides.
-    expect(kqVisibility(s, 'summary')).toMatchObject({ points: false })
-    expect(kqVisibility(s, 'full')).toMatchObject({ points: true })
+  it('ignores the deprecated kq_show_short/kq_show_long fields', () => {
+    const s = kqStyle({ kq_show_short: true, kq_show_long: true })
+    expect(shown(s.summary_parts, 'points')).toBe(false)
+    expect(shown(s.full_parts, 'points')).toBe(true)
   })
 })
 

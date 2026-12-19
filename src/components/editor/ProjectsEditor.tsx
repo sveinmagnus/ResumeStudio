@@ -520,7 +520,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
         <div className="sub-add-grow">
           <Autocomplete
             options={data.skills
-              .filter((reg) => !project.skills.some((ps) => ps.skill_id === reg.id))
+              .filter((reg) => !reg.disabled && !project.skills.some((ps) => ps.skill_id === reg.id))
               .map((reg) => ({
                 id: reg.id,
                 label: resolve(reg.name, primaryLocale) || '(unnamed skill)',

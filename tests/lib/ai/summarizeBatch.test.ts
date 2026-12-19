@@ -152,7 +152,7 @@ describe('summaryContext()', () => {
       long_description: { en: 'Led the platform team.' },
     })
     expect(summaryContext('work_experiences', w, 'en'))
-      .toEqual(['Employer: Cartavio', 'Role: Consultant'])
+      .toEqual(['Employer: Cartavio', 'Position title: Consultant'])
   })
 })
 
@@ -166,8 +166,8 @@ describe('emptySummaryTargets()', () => {
     expect(emptySummaryTargets(s, 'courses', ['no', 'en'])).toEqual([
       // Each job carries the item's heading, so the batch and the per-field
       // button send the model the same "don't restate this" context.
-      { id: 'c1', locale: 'no', source: 'Lang norsk tekst', context: ['Course: A Course'] },
-      { id: 'c1', locale: 'en', source: 'Long English text', context: ['Course: A Course'] },
+      { id: 'c1', locale: 'no', source: 'Lang norsk tekst', context: ['Course name: A Course'] },
+      { id: 'c1', locale: 'en', source: 'Long English text', context: ['Course name: A Course'] },
     ])
   })
 

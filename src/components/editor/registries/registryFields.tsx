@@ -14,6 +14,9 @@ import { Plus, Combine, Filter as FilterIcon, Check, Search, X } from 'lucide-re
  * 300-skill registry navigable without scrolling. Display-only, like the
  * chips: it hides cards, never data, and is not remembered across visits.
  */
+/** What a star means on a role or industry: a marker of its own, read by nothing else. */
+export const REGISTRY_STAR_HINT = 'A starred entry is marked as featured in this registry.'
+
 export function RegistrySearch({ query, onChange, noun, matched, total }: {
   query: string
   onChange: (q: string) => void

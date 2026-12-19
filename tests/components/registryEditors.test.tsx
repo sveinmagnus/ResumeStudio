@@ -14,7 +14,7 @@ import {
 } from '../../src/lib/skills/skillTaxonomy'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
-import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork, makeProjectIndustry } from '../fixtures'
+import { emptyStore, makeSkill, makeSkillCategory, makeProject, makeIndustry, makeRole, makeWork, makeProjectIndustry, makePosition, makeCourse, makeKeyCompetency, makeKQ } from '../fixtures'
 import type { ResumeStore } from '../../shared/types'
 
 function seed(data: ResumeStore = emptyStore()) {
@@ -159,6 +159,9 @@ describe('<SkillsEditor> — add + merge', () => {
     // Filter to Frontend, then delete the category outright.
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'frontend')
     await userEvent.click(screen.getByRole('button', { name: /delete category and all skill assignments/i }))
+    // It holds skills, so it asks first — and says what becomes of them.
+    await waitFor(() => expect(document.querySelector('.confirm-modal')).toHaveTextContent('become Uncategorized'))
+    await resolveConfirm('confirm')
 
     const skills = useStore.getState().data.skills
     expect(skills.find((s) => s.id === 's1')!.category_id).toBeNull()
@@ -567,6 +570,8 @@ describe('<SkillsEditor> — category view', () => {
 
     // Frontend has one skill (React); deleting the category unassigns it.
     await userEvent.click(screen.getByRole('button', { name: /Delete category "Frontend"/i }))
+    await waitFor(() => expect(document.querySelector('.confirm-modal')).toHaveTextContent('skill'))
+    await resolveConfirm('confirm')
     expect(useStore.getState().data.skills.find((s) => s.id === 's1')!.category_id).toBeNull()
     // The Uncategorized group has no delete button.
     expect(screen.queryByRole('button', { name: /Delete category "Uncategorized"/i })).not.toBeInTheDocument()
@@ -729,5 +734,110 @@ describe('deleting a registry entry from its card', () => {
     const data = useStore.getState().data
     expect(data.industries).toEqual([])
     expect(data.projects[0].industries).toEqual([])
+  })
+})
+
+describe('the registries offer the same controls, saying what each one does there', () => {
+  beforeEach(() => resetStore())
+
+  it('stars a skill by highlighting it — one control, the one every section has', async () => {
+    seed({ ...emptyStore(), skills: [makeSkill({ id: 'k', name: { en: 'Go' }, is_highlighted: false })] })
+    render(<SkillsEditor />)
+    const star = screen.getByRole('button', { name: 'Star this item' })
+    expect(star.getAttribute('title')).toMatch(/Skills Showcase/)
+    await userEvent.click(star)
+    expect(useStore.getState().data.skills[0].is_highlighted).toBe(true)
+    expect(useStore.getState().data.skills[0]).not.toHaveProperty('starred')
+  })
+
+  it('hides (retires) a skill', async () => {
+    seed({ ...emptyStore(), skills: [makeSkill({ id: 'k', name: { en: 'Go' } })] })
+    render(<SkillsEditor />)
+    const hide = screen.getByRole('button', { name: 'Hide from all views' })
+    expect(hide.getAttribute('title')).toMatch(/no skill picker offers it/)
+    await userEvent.click(hide)
+    expect(useStore.getState().data.skills[0].disabled).toBe(true)
+  })
+
+  it('stars an industry, as a role can be starred', async () => {
+    seed({ ...emptyStore(), industries: [makeIndustry({ id: 'i', name: { en: 'Banking' } })] })
+    useStore.setState({ activeSection: 'industries' })
+    render(<IndustriesEditor />)
+    await userEvent.click(screen.getByRole('button', { name: 'Star this item' }))
+    expect(useStore.getState().data.industries[0].starred).toBe(true)
+  })
+
+  it('counts a role\u2019s other roles on its card, as its usage panel and its delete do', () => {
+    seed({
+      ...emptyStore(),
+      roles: [makeRole({ id: 'r', name: { en: 'Board member' } })],
+      positions: [makePosition({ id: 'p', role_ids: ['r'] })],
+    })
+    useStore.setState({ activeSection: 'roles' })
+    render(<RolesEditor />)
+    expect(screen.getByText(/0 projects \| 0 employments \| 1 other role$/)).toBeInTheDocument()
+  })
+
+  it('lists courses and certifications in a skill\u2019s usage panel', async () => {
+    seed({
+      ...emptyStore(),
+      skills: [makeSkill({ id: 'k', name: { en: 'Kubernetes' } })],
+      courses: [makeCourse({ id: 'c', name: { en: 'CKA prep' }, skill_ids: ['k'] })],
+    })
+    render(<SkillsEditor />)
+    expect(screen.getByText(/used in 1 item/)).toBeInTheDocument()
+    await userEvent.click(screen.getByText('Kubernetes'))
+    expect(await screen.findByText(/CKA prep/)).toBeInTheDocument()
+    expect(screen.getByText('1 course')).toBeInTheDocument()
+  })
+
+  it('calls its entries by the registry\u2019s own word on the category board', async () => {
+    seed({ ...emptyStore(), roles: [makeRole({ id: 'r', name: { en: 'Architect' }, category: 'Tech' })] })
+    useStore.setState({ activeSection: 'roles' })
+    render(<RolesEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /by category/i }))
+    expect(screen.getByRole('button', { name: 'Delete category "Tech" and all role assignments' })).toBeInTheDocument()
+  })
+})
+
+describe('a course links the skills it taught', () => {
+  beforeEach(() => resetStore())
+
+  it('picks a registry skill, and the skill\u2019s usage then lists the course', async () => {
+    const { CoursesEditor } = await import('../../src/components/editor/sections/CoursesEditor')
+    seed({
+      ...emptyStore(),
+      skills: [makeSkill({ id: 'k', name: { en: 'Kubernetes' } }), makeSkill({ id: 'old', name: { en: 'Kubeold' }, disabled: true })],
+      courses: [makeCourse({ id: 'c', name: { en: 'CKA prep' }, skill_ids: [] })],
+    })
+    useStore.setState({ activeSection: 'courses', expandedItemId: 'c' })
+    render(<CoursesEditor />)
+    await userEvent.type(screen.getByPlaceholderText('Add a skill…'), 'Kube')
+    // A hidden (retired) skill is not offered.
+    expect(screen.queryByRole('option', { name: 'Kubeold' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('option', { name: 'Kubernetes' }))
+    expect(useStore.getState().data.courses[0].skill_ids).toEqual(['k'])
+  })
+})
+
+describe('deleting a competency from its card', () => {
+  beforeEach(() => resetStore())
+
+  it('warns about the profiles that use it and takes it out of them, as the open editor does', async () => {
+    const { KeyCompetenciesEditor } = await import('../../src/components/editor/sections/KeyCompetenciesEditor')
+    seed({
+      ...emptyStore(),
+      key_competencies: [makeKeyCompetency({ id: 'kc', title: { en: 'Architecture' } })],
+      key_qualifications: [makeKQ({ id: 'p1', competency_ids: ['kc'] })],
+    })
+    useStore.setState({ activeSection: 'key_competencies' })
+    render(<KeyCompetenciesEditor />)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete this item' })[0])
+    await waitFor(() => expect(document.querySelector('.confirm-modal'))
+      .toHaveTextContent('from the 1 profile that uses it'))
+    await resolveConfirm('confirm')
+    const data = useStore.getState().data
+    expect(data.key_competencies).toEqual([])
+    expect(data.key_qualifications[0].competency_ids).toEqual([])
   })
 })

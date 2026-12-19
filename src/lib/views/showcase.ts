@@ -38,7 +38,7 @@ export function showcaseGroups(store: ResumeStore, view: ResumeView, locale: str
 
   const bySkillCategory = new Map<string, Skill[]>()
   for (const s of store.skills) {
-    if (!s.is_highlighted || !s.category_id) continue
+    if (s.disabled || !s.is_highlighted || !s.category_id) continue
     const list = bySkillCategory.get(s.category_id)
     if (list) list.push(s)
     else bySkillCategory.set(s.category_id, [s])

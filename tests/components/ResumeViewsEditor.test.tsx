@@ -12,6 +12,7 @@ import { resolveConfirm } from '../helpers/confirm'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
 import { emptyStore, makeView, makeCourse, makeProject } from '../fixtures'
 import { buildViewHtml, buildViewSections } from '../../src/lib/views/viewFilter'
+import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 
 /**
  * Stub the lazily-imported PDF module.
@@ -396,12 +397,13 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
   })
 
   it('the professional summary offers Off, Summary and Full modes (no Tabulated)', async () => {
-    // Summary mode (short summary) vs Full mode (the long "Full profile") — the
-    // prose block has no tabulated column layout, so that mode is excluded.
+    // The prose block has no tabulated column layout, so that mode is excluded.
+    // In the view editor the row goes by its profile-package name.
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
-    const row = screen.getByText('Profiles').closest('.rv-sec-row') as HTMLElement
+    const row = screen.getAllByText('Profile description')
+      .map((el) => el.closest('.rv-sec-row')).find(Boolean) as HTMLElement
     const names = within(row).getAllByRole('radio').map((r) => r.textContent)
     expect(names).toEqual(['Off', 'Summary', 'Full'])
   })
@@ -429,7 +431,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
     const row = screen.getByText('Projects').closest('.rv-sec-row') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^expand .* settings$/i }))
-    await userEvent.click(within(row).getByRole('button', { name: 'Hide Client' }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Hide Customer' }))
     const view = useStore.getState().data.views[0]
     const parts = view.sections.find((x) => x.key === 'projects')!.style!.full_parts!
     expect(parts.find((p) => p.key === 'customer')!.show).toBe(false)
@@ -857,5 +859,62 @@ describe('<ResumeViewsEditor> — layout', () => {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')
     }
     expect(screen.queryByLabelText('Accent colour')).toBeNull()
+  })
+})
+
+describe('<ResumeViewsEditor> — the editor says what the document does', () => {
+  beforeEach(() => resetStore())
+
+  const rowOf = (label: string) => screen.getAllByText(label)
+    .map((el) => el.closest('.rv-sec-row')).find(Boolean) as HTMLElement
+
+  // A new view, opened, then given the settings under test.
+  const openView = async (patch: Record<string, unknown> = {}) => {
+    useStore.setState({
+      data: { ...emptyStore(), courses: [makeCourse({ id: 'c1' })] },
+      hasData: true, primaryLocale: 'en', secondaryLocale: null,
+      activeSection: 'views', expandedItemId: null, mutationCount: 0,
+    })
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    const v = useStore.getState().data.views[0]
+    const sections = (patch.sections as Array<{ key: string }> | undefined)
+    useStore.getState().updateItem('views', v.id, {
+      ...patch,
+      ...(sections ? { sections: v.sections.map((s) => sections.find((x) => x.key === s.key) ?? s) } : {}),
+    } as never)
+    await waitFor(() => expect(screen.getAllByText('Profile description').length).toBeGreaterThan(0))
+  }
+
+  it('shows a section inheriting the view\u2019s Tabulated as Tabulated, and Summary really leaves it', async () => {
+    await openView({
+      style: { ...DEFAULT_VIEW_STYLE, tabulate: true },
+      sections: [{ key: 'courses', detail: 'summary', sort_order: 0 }],
+    })
+    const row = rowOf('Courses')
+    expect(within(row).getByRole('radio', { name: 'Tabulated' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(within(row).getByRole('radio', { name: 'Summary' }))
+    const sec = useStore.getState().data.views[0].sections.find((s) => s.key === 'courses')!
+    expect(sec.style?.tabulate).toBe(false)
+    expect(within(rowOf('Courses')).getByRole('radio', { name: 'Summary' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('tells the profile blocks at the top where, or whether, they print', async () => {
+    await openView({
+      sections: [
+        { key: 'courses', detail: 'full', sort_order: 0 },
+        { key: 'key_qualifications', detail: 'full', sort_order: 1 },
+        { key: 'key_competencies', detail: 'off', sort_order: 2 },
+      ],
+    })
+    expect(screen.getByText(/^Printed as section 2 of /)).toBeInTheDocument()
+    expect(screen.getByText(/^Off in this view/)).toBeInTheDocument()
+  })
+
+  it('offers no "starred only" choice on a section whose items cannot be starred', async () => {
+    await openView({ sections: [{ key: 'spoken_languages', detail: 'full', sort_order: 0 }] })
+    const row = rowOf('Languages')
+    await userEvent.click(within(row).getByRole('button', { name: /^expand .* (settings|items)$/i }))
+    expect(within(row.parentElement!).queryByRole('combobox', { name: 'Section item selection' })).not.toBeInTheDocument()
   })
 })

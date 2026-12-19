@@ -1090,7 +1090,7 @@ describe('validateProfileDraft — the bundle rules', () => {
       expect(only({ summary: 'Long summary.' }).profiles).toHaveLength(1)
       const neither = only({ rationale: 'because' })
       expect(neither.profiles).toHaveLength(0)
-      expect(neither.dropped.join(' ')).toMatch(/no tag line or summary/i)
+      expect(neither.dropped.join(' ')).toMatch(/no title or profile description/i)
     })
 
     it('keeps the evidence quotes, capped, and drops the empty ones', () => {
@@ -1323,12 +1323,13 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
    */
   const EXPECTED: Record<string, Array<[string, string, boolean, boolean?]>> = {
     key_qualifications: [
-      ['tag_line', 'Tag line', false],
-      ['summary', 'Full profile', true],
-      ['summary_short', 'Short summary', true],
+      // The profile editor's names and order: Title, Introduction, Profile description.
+      ['tag_line', 'Title', false],
+      ['summary_short', 'Introduction', true],
+      ['summary', 'Profile description', true],
     ],
     key_competencies: [
-      ['title', 'Title', false],
+      ['title', 'Competency', false],
       ['description', 'Description', true],
       ['short_description', 'Short description', true],
     ],
@@ -1341,12 +1342,12 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
     ],
     work_experiences: [
       ['employer', 'Employer', false],
-      ['role_title', 'Role', false],
+      ['role_title', 'Position title', false],
       ['long_description', 'Description', true],
       ['short_description', 'Short description', true],
     ],
     positions: [
-      ['name', 'Position', false],
+      ['name', 'Role', false],
       ['organisation', 'Organisation', false],
       ['description', 'Description', true],
       ['short_description', 'Short description', true],
@@ -1358,8 +1359,8 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
       ['short_description', 'Short description', true],
     ],
     courses: [
-      ['name', 'Course', false],
-      ['program', 'Programme', false],
+      ['name', 'Course name', false],
+      ['program', 'Provider', false],
       ['description', 'Description', true],
       ['short_description', 'Short description', true],
     ],
@@ -1372,7 +1373,7 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
     presentations: [
       ['title', 'Title', false],
       ['event', 'Event', false],
-      ['description', 'Description', true],
+      ['description', 'Abstract', true],
       ['short_description', 'Short description', true],
     ],
     publications: [
@@ -1384,15 +1385,15 @@ describe('CV_FIELDS is the advisors\u2019 contract, field by field', () => {
     honor_awards: [
       ['name', 'Award', false],
       ['issuer', 'Issuer', false],
-      ['for_work', 'For', false],
+      ['for_work', 'Awarded for', false],
       ['description', 'Description', true],
       ['short_description', 'Short description', true],
     ],
     recommendations: [
-      ['recommender_title', 'Recommender', false],
+      ['recommender_title', 'Their title', false],
       ['relationship', 'Relationship', false],
-      ['text', 'Recommendation', true],
-      ['short_description', 'Short description', true],
+      ['text', 'Testimonial', true],
+      ['short_description', 'Key extract', true],
     ],
   }
 
@@ -1868,7 +1869,7 @@ describe('the profile prompt and its validator, in detail', () => {
     }, withLibrary(), 'en')
     expect(dropped).toEqual([
       'Profile 2 was not an object.',
-      'Profile 3 had no tag line or summary.',
+      'Profile 3 had no title or profile description.',
     ])
   })
 })

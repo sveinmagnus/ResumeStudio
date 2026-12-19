@@ -36,26 +36,26 @@ export interface ExtraGroup {
  */
 export const SECTION_EXTRAS: Record<string, ExtraGroup[]> = {
   projects: [
-    { key: 'lead', label: 'Lead-in line', hint: 'The one-line short description above the full description' },
+    { key: 'lead', label: 'Short description', hint: 'The one-line short description, printed above the description' },
     { key: 'metrics', label: 'Team & allocation', hint: 'Team size and percentage allocated' },
     { key: 'highlights', label: 'Highlights', hint: 'The project’s highlight bullets' },
     { key: 'links', label: 'Links', hint: 'The further-reading link (case study, article), clickable' },
-    { key: 'location', label: 'Location', hint: 'The project’s country' },
+    { key: 'location', label: 'Country', hint: 'The project’s country' },
     { key: 'contacts', label: 'Contact persons', hint: 'The client’s contact persons for a bid reference — primary first; hide “Other contact persons” in the item parts to list only the primary. Never on an anonymized project' },
   ],
   work_experiences: [
     { key: 'employment_type', label: 'Employment type', hint: 'Permanent, contract, freelance…' },
     { key: 'company_size', label: 'Company size', hint: 'Local, national and global headcount' },
     { key: 'links', label: 'Links', hint: 'Company website' },
-    { key: 'location', label: 'Location', hint: 'The employer’s country' },
+    { key: 'location', label: 'Country', hint: 'The employer’s country' },
   ],
   educations: [
     { key: 'grade', label: 'Grade', hint: 'The grade or classification achieved' },
     { key: 'exchange', label: 'Study abroad', hint: 'Marks an exchange programme' },
-    { key: 'location', label: 'Location', hint: 'The school’s country' },
+    { key: 'location', label: 'Country', hint: 'The school’s country' },
   ],
   certifications: [
-    { key: 'expiry', label: 'Expiry date', hint: 'When the certification lapses' },
+    { key: 'expiry', label: 'Expires', hint: 'When the certification lapses' },
     { key: 'links', label: 'Links', hint: 'Credential verification URL' },
   ],
   presentations: [

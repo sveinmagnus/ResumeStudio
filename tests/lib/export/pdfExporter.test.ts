@@ -20,7 +20,7 @@ import { viewPackage,
   makeSkill, makeSkillCategory, makeKQ, makeWork, makeSpokenLanguage, makeRecommendation,
   makeCertification, makePosition, makeReference,
 } from '../../fixtures'
-import type { ResumeStore } from '../../../shared/types'
+import type { ResumeStore, SortMode } from '../../../shared/types'
 
 /** Recursively gather every `text` string in a pdfmake content tree. */
 function collectText(node: unknown, out: string[] = []): string[] {
@@ -981,17 +981,18 @@ describe('buildPdfDocDefinition — the skill-matrix table layout', () => {
     return out
   }
 
-  const build = async () => {
+  const build = async (style?: Record<string, unknown>) => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Jane Doe' })
     s.skill_categories = [makeSkillCategory({ id: 'c1', name: { en: 'Languages' } })]
     s.skills = [
       makeSkill({ id: 's1', name: { en: 'Go' }, category_id: 'c1', total_duration_in_years: 8, proficiency: 4 }),
       makeSkill({ id: 's2', name: { en: 'Rust' }, category_id: 'c1', total_duration_in_years: 3, proficiency: 2 }),
+      makeSkill({ id: 's3', name: { en: 'Zig' }, category_id: 'c1', total_duration_in_years: 1, proficiency: 1 }),
     ]
     const view = makeView({
       sections: buildViewSections().map((sec) =>
-        sec.key === 'skill_matrix' ? { ...sec, detail: 'full' as const } : sec),
+        sec.key === 'skill_matrix' ? { ...sec, detail: 'full' as const, ...(style ? { style } : {}) } : sec),
     })
     return buildPdfDocDefinition(s, view, 'en')
   }
@@ -1013,17 +1014,68 @@ describe('buildPdfDocDefinition — the skill-matrix table layout', () => {
     expect((t.body as unknown[][]).length).toBeGreaterThan(1)
   })
 
-  it('rules only the top, the header underline and the bottom — never between rows', async () => {
+  // Between body rows, the section's item divider — the control every other
+  // section has. The default line is the faint 10% accent the preview always
+  // drew, so the table stays light; "None" or "Space only" draws no rule.
+  it('rules the top, the header underline and the bottom, and between rows the section divider', async () => {
     const table = matrixTable(await build())
-    const layout = table.layout as Record<string, (i: number, node?: unknown) => number>
+    const layout = table.layout as Record<string, (i: number, node?: unknown) => unknown>
     const node = { table: { body: (table.table as Record<string, unknown>).body } }
     const rows = (node.table.body as unknown[]).length
     expect(layout.hLineWidth(0, node)).toBeGreaterThan(0)
     expect(layout.hLineWidth(1, node)).toBeGreaterThan(0)
     expect(layout.hLineWidth(rows, node)).toBeGreaterThan(0)
-    // A rule between body rows would turn a light table into a grid.
-    expect(layout.hLineWidth(2, node)).toBe(0)
+    expect(layout.hLineWidth(2, node)).toBeGreaterThan(0)
+    expect(layout.hLineColor(2, node)).not.toBe('#d1d5db')
     expect(layout.vLineWidth(0)).toBe(0)
+  })
+
+  it.each([
+    [{ item_divider: false }], [{ item_divider: true, divider_style: 'space' }],
+  ])('draws no rule between rows when the divider says none (%o)', async (style) => {
+    const table = matrixTable(await build(style))
+    const layout = table.layout as Record<string, (i: number, node?: unknown) => number>
+    const node = { table: { body: (table.table as Record<string, unknown>).body } }
+    expect(layout.hLineWidth(2, node)).toBe(0)
+  })
+
+  it('dashes the row rule when the divider is dashed', async () => {
+    const table = matrixTable(await build({ item_divider: true, divider_style: 'dashed' }))
+    const layout = table.layout as Record<string, (i: number, node?: unknown) => unknown>
+    const node = { table: { body: (table.table as Record<string, unknown>).body } }
+    expect(layout.hLineStyle(2, node)).toEqual({ dash: { length: 3, space: 2 } })
+    expect(layout.hLineStyle(1, node)).toBeNull()
+  })
+
+  it('pads the rows by the section density', async () => {
+    const pad = async (density: string) => {
+      const layout = matrixTable(await build({ density })).layout as Record<string, (i: number) => number>
+      return layout.paddingTop(1)
+    }
+    const [compact, normal, spacious] = [await pad('compact'), await pad('normal'), await pad('spacious')]
+    expect(compact).toBeLessThan(normal)
+    expect(normal).toBeLessThan(spacious)
+  })
+
+  it('orders the rows by the section sort', async () => {
+    const names = async (sort?: SortMode) => {
+      const s = emptyStore()
+      s.resume = makeResume({ full_name: 'Jane Doe' })
+      s.skills = [
+        makeSkill({ id: 'a', name: { en: 'Go' }, total_duration_in_years: 8 }),
+        makeSkill({ id: 'b', name: { en: 'Ada' }, total_duration_in_years: 3 }),
+        makeSkill({ id: 'c', name: { en: 'Zig' }, total_duration_in_years: 5, is_highlighted: true }),
+      ]
+      const view = makeView({
+        sections: buildViewSections().map((sec) =>
+          sec.key === 'skill_matrix' ? { ...sec, detail: 'full' as const, ...(sort ? { sort } : {}) } : sec),
+      })
+      const body = (matrixTable(await buildPdfDocDefinition(s, view, 'en')).table as { body: Array<Array<{ text: string }>> }).body
+      return body.slice(1).map((r) => r[0].text)
+    }
+    expect(await names()).toEqual(['Zig', 'Go', 'Ada'])
+    expect(await names('alpha')).toEqual(['Ada', 'Go', 'Zig'])
+    expect(await names('alpha_desc')).toEqual(['Zig', 'Go', 'Ada'])
   })
 
   it('pads every column on the right except the last one', async () => {
@@ -1921,6 +1973,27 @@ describe('pdfExporter - where the photo sits relative to the identity', () => {
     // header instead of beside the name.
     expect(columnRoles(await build('left_of_name'))).toEqual(['photo', 'identity'])
     expect(columnRoles(await build('right_of_name'))).toEqual(['identity', 'photo'])
+  })
+
+  // "…of name & title": beside the photo only the name and the title; the
+  // contact details run the full width under both, as the preview draws them.
+  // Plain left/right keeps every detail beside the photo.
+  const contactInColumns = async (placement: string) => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Jane Doe', profile_photo: pngHeader(100, 120), email: 'jane@x.io' })
+    const dd = await buildPdfDocDefinition(s, makeView({
+      sections: [], header: withHeaderDefaults({ photo_placement: placement as never }),
+    }), 'en')
+    const cols = (dd.content as Record<string, unknown>[]).find((n) => 'columns' in n)!
+    if (!JSON.stringify(dd.content).includes('jane@x.io')) return 'missing'
+    return JSON.stringify(cols).includes('jane@x.io') ? 'beside' : 'under'
+  }
+
+  it('puts the contact details under a photo beside the name and title, and beside a plain left/right one', async () => {
+    expect(await contactInColumns('left_of_name')).toBe('under')
+    expect(await contactInColumns('right_of_name')).toBe('under')
+    expect(await contactInColumns('left')).toBe('beside')
+    expect(await contactInColumns('right')).toBe('beside')
   })
 
   it('gives the identity column the flexible width in both column layouts', async () => {

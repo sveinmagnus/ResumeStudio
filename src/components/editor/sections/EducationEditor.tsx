@@ -36,22 +36,23 @@ export function EducationEditor() {
           starred={e.starred} disabled={e.disabled}>
           <DualField label="School" value={e.school} onChange={(v) => updateItem('educations', e.id, { school: v })} />
           <DualField label="Degree" value={e.degree} onChange={(v) => updateItem('educations', e.id, { degree: v })} />
+          {/* Dates before the prose, as every section prints them. */}
+          <FieldRow>
+            <DateField label="Start" value={e.start} onChange={(v) => updateItem('educations', e.id, { start: v })} />
+            <DateField label="End" value={e.end} onChange={(v) => updateItem('educations', e.id, { end: v })} allowOngoing />
+            <CountryField value={e.location_country_code} onChange={(v) => updateItem('educations', e.id, { location_country_code: v })} />
+          </FieldRow>
+          <label className="check-row">
+            <input type="checkbox" checked={e.exchange} onChange={(ev) => updateItem('educations', e.id, { exchange: ev.target.checked })} />
+            Study abroad
+          </label>
           <RichField label="Description" value={e.description} onChange={(v) => updateItem('educations', e.id, { description: v })} />
           <WritingAssist
             section="educations" item={e} source={e.description ?? {}} locale={primaryLocale} noun="description"
             onApply={(html) => updateItem('educations', e.id, { description: { ...e.description, [primaryLocale]: html } })}
           />
           <ShortDescriptionField section="educations" id={e.id} item={e} value={e.short_description} from={e.description} />
-          <FieldRow>
-            <DateField label="Start" value={e.start} onChange={(v) => updateItem('educations', e.id, { start: v })} />
-            <DateField label="End" value={e.end} onChange={(v) => updateItem('educations', e.id, { end: v })} allowOngoing />
-            <TextField label="Grade / result" value={e.grade || ''} onChange={(v) => updateItem('educations', e.id, { grade: v })} />
-            <CountryField value={e.location_country_code} onChange={(v) => updateItem('educations', e.id, { location_country_code: v })} />
-          </FieldRow>
-          <label className="check-row">
-            <input type="checkbox" checked={e.exchange} onChange={(ev) => updateItem('educations', e.id, { exchange: ev.target.checked })} />
-            Study abroad / exchange programme
-          </label>
+          <TextField label="Grade" value={e.grade || ''} onChange={(v) => updateItem('educations', e.id, { grade: v })} placeholder="Grade or result" />
         </EditorCard>
       )}
     </ListSection>

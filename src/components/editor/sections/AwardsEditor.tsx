@@ -17,7 +17,7 @@ export function AwardsEditor() {
   const add = () => {
     const a: HonorAward = {
       id: newId(), resume_id: data.resume!.id, name: {}, issuer: {}, for_work: {}, description: {},
-      date: null, sort_order: items.length, disabled: false,
+      date: null, sort_order: items.length, starred: false, disabled: false,
     }
     addItem('honor_awards', a)
   }
@@ -29,17 +29,18 @@ export function AwardsEditor() {
         <EditorCard key={a.id} section="honor_awards" id={a.id}
           title={resolve(a.name, primaryLocale)} subtitle={resolve(a.issuer, primaryLocale)}
           meta={fmtDate(a.date)} preview={resolve(a.description, primaryLocale)}
-          disabled={a.disabled} canStar={false}>
+          starred={a.starred} disabled={a.disabled}>
           <DualField label="Award" value={a.name} onChange={(v) => updateItem('honor_awards', a.id, { name: v })} />
           <DualField label="Issuer" value={a.issuer} onChange={(v) => updateItem('honor_awards', a.id, { issuer: v })} />
-          <DualField label="For work" value={a.for_work} onChange={(v) => updateItem('honor_awards', a.id, { for_work: v })} />
+          <DualField label="Awarded for" value={a.for_work} onChange={(v) => updateItem('honor_awards', a.id, { for_work: v })} />
+          {/* The date before the prose, as every section prints it. */}
+          <DateField label="Date" value={a.date} onChange={(v) => updateItem('honor_awards', a.id, { date: v })} />
           <RichField label="Description" value={a.description} onChange={(v) => updateItem('honor_awards', a.id, { description: v })} />
           <WritingAssist
             section="honor_awards" item={a} source={a.description ?? {}} locale={primaryLocale} noun="description"
             onApply={(html) => updateItem('honor_awards', a.id, { description: { ...a.description, [primaryLocale]: html } })}
           />
           <ShortDescriptionField section="honor_awards" id={a.id} item={a} value={a.short_description} from={a.description} />
-          <DateField label="Date" value={a.date} onChange={(v) => updateItem('honor_awards', a.id, { date: v })} />
         </EditorCard>
       )}
     </ListSection>

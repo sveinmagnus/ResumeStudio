@@ -145,7 +145,9 @@ describe('buildFull', () => {
     expect(v.title).toBe('Acme')
     expect(v.meta).toEqual(['Architect'])
     const hiddenClient = layout([['name', { head: true }], ['customer', { show: false }], ['roles'], ['dates']])
-    expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient).title).toBe('Untitled project')
+    // Nothing left to name it by: the localized stand-in the descriptor passes.
+    expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient, { untitled: 'Uten tittel' }).title).toBe('Uten tittel')
+    expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient).title).toBe('')
     // With the name hidden the heading would be empty; the next shown anchor
     // candidate leads instead (and leaves the details line).
     const hiddenName = layout([['name', { head: true, show: false }], ['customer'], ['dates']])
@@ -216,11 +218,42 @@ describe('buildFull — the heading’s weight and facts between blocks', () => 
   })
 
   it('does not split the details line on a hidden or empty block', () => {
-    const v = buildFull('projects', { ...projectValues, description: '' }, layout([
+    const v = buildFull('projects', { ...projectValues, description: '', short: '' }, layout([
       ['name', { head: true }], ['customer'], ['description'], ['highlights', { show: false }], ['roles'],
     ]))
     expect(v.meta).toEqual(['Acme', 'Architect'])
     expect(v.factLines).toBeUndefined()
+  })
+})
+
+describe('buildFull — a missing description', () => {
+  it('prints the short description in its place when the view does not print that too', () => {
+    const v = buildFull('courses', { name: 'K8s', short: 'Two days of cluster ops' }, layout([
+      ['name', { head: true }], ['description'],
+    ]))
+    expect(v.body).toBe('<p>Two days of cluster ops</p>')
+  })
+
+  it('leaves the body empty when the short description prints on its own', () => {
+    const v = buildFull('courses', { name: 'K8s', short: 'Two days' }, layout([
+      ['name', { head: true }], ['short'], ['description'],
+    ]))
+    expect(v.body).toBe('')
+    expect(v.plainBody).toBe('Two days')
+  })
+
+  it('never fills a description the view hid', () => {
+    const v = buildFull('courses', { name: 'K8s', short: 'Two days' }, layout([
+      ['name', { head: true }], ['description', { show: false }],
+    ]))
+    expect(v.body).toBe('')
+  })
+
+  it('escapes the short text it promotes', () => {
+    const v = buildFull('courses', { name: 'K8s', short: '<b>x</b> & y' }, layout([
+      ['name', { head: true }], ['description'],
+    ]))
+    expect(v.body).toBe('<p>&lt;b&gt;x&lt;/b&gt; &amp; y</p>')
   })
 })
 

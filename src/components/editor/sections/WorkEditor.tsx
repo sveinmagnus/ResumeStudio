@@ -64,7 +64,7 @@ export function WorkEditor() {
           <RoleTypeLinks roleIds={w.role_ids} hint="— the general role held, for summarising experience across positions (independent of the title above)"
             onChange={(ids) => updateItem('work_experiences', w.id, { role_ids: ids })} />
           <FieldRow>
-            <TextField label="Company URL" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} placeholder="https://…" />
+            <TextField label="Company website" value={w.company_url || ''} onChange={(v) => updateItem('work_experiences', w.id, { company_url: v })} placeholder="https://…" />
             <CountryField value={w.location_country_code} onChange={(v) => updateItem('work_experiences', w.id, { location_country_code: v })} />
           </FieldRow>
           <FieldRow>

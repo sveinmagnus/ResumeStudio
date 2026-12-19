@@ -34,14 +34,14 @@ export function ReferencesEditor() {
           sortable={false}>
           <FieldRow>
             <TextField label="Name" value={ref.name} onChange={(v) => updateItem('references', ref.id, { name: v })} />
-            <TextField label="Title" value={ref.title || ''} onChange={(v) => updateItem('references', ref.id, { title: v })} />
-            <TextField label="Company" value={ref.company || ''} onChange={(v) => updateItem('references', ref.id, { company: v })} />
+            <TextField label="Their title" value={ref.title || ''} onChange={(v) => updateItem('references', ref.id, { title: v })} />
+            <TextField label="Their company" value={ref.company || ''} onChange={(v) => updateItem('references', ref.id, { company: v })} />
           </FieldRow>
           <DualField label="Relationship" value={ref.relationship} onChange={(v) => updateItem('references', ref.id, { relationship: v })} />
           <FieldRow>
             <TextField label="Email" value={ref.email || ''} onChange={(v) => updateItem('references', ref.id, { email: v })} />
             <TextField label="Phone" value={ref.phone || ''} onChange={(v) => updateItem('references', ref.id, { phone: v })} />
-            <TextField label="LinkedIn URL" value={ref.linkedin_url || ''} onChange={(v) => updateItem('references', ref.id, { linkedin_url: v })} />
+            <TextField label="LinkedIn" value={ref.linkedin_url || ''} onChange={(v) => updateItem('references', ref.id, { linkedin_url: v })} />
           </FieldRow>
           <ReferenceContextLink reference={ref} />
           <label className="check-row">

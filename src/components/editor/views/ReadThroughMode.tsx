@@ -7,7 +7,7 @@ import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/vi
 import { quoteRich } from '../../../lib/views/itemParts'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/views/sectionCatalog'
-import { headingSep, lineSegments, fullItemLayout, blockOrderOf, type DrawBlock } from '../../../lib/views/itemLayout'
+import { headingSep, lineSegments, fullItemLayout, blockOrderOf, attributionRuns, type DrawBlock } from '../../../lib/views/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/core/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/views/viewStyle'
@@ -125,7 +125,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
               const cctx: CatalogCtx = {
                 locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
                 target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
-                kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+                kq: kqVisibility(resolved),
                 itemMode: s.detail === 'summary' ? 'summary' : 'full',
                 fullParts: resolved.full_parts ?? undefined,
                 summaryParts: resolved.summary_parts ?? undefined,
@@ -370,10 +370,9 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
     )
   }
   if (v.layout === 'quote') {
-    const tail = v.attributionMeta.filter(Boolean).join(' · ')
     const quoted = quoteRich(v)
     const quote = quoted && <div className="rt-quote"><RichBody html={quoted} /></div>
-    const who = `${v.attribution}${tail ? ` · ${tail}` : ''}`
+    const who = attributionRuns(v).map((r, i) => (r.bold ? <strong key={i}>{r.text}</strong> : <span key={i}>{r.text}</span>))
     return v.quoteFirst
       ? <>{quote}<p className="rt-attrib">— {who}</p></>
       : <><p className="rt-attrib">{who}</p>{quote}</>

@@ -6,7 +6,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SectionStylePanel, ShowItemsSelect } from '../../src/components/editor/views/SectionStylePanel'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
-import type { SectionStyle } from '../../shared/types'
+import type { SectionStyle, SectionDetail, ViewStyle } from '../../shared/types'
 
 function setup(style: SectionStyle | undefined) {
   const onChange = vi.fn()
@@ -118,5 +118,40 @@ describe('<ShowItemsSelect>', () => {
     expect(onChange).toHaveBeenLastCalledWith({ starred_only: false })
     await userEvent.selectOptions(select, '')
     expect(onChange).toHaveBeenLastCalledWith({ starred_only: undefined })
+  })
+})
+
+describe('<SectionStylePanel> — controls that do something', () => {
+  const panel = (sectionKey: string, detail: SectionDetail, viewStyle: ViewStyle = DEFAULT_VIEW_STYLE, style: SectionStyle = {}) => render(
+    <SectionStylePanel sectionKey={sectionKey} detail={detail} style={style} onChange={vi.fn()} onReset={vi.fn()}
+      hasStyle={false} sort="custom" onSortChange={vi.fn()} viewStyle={viewStyle} />,
+  )
+
+  it('gives the skill matrix its own row sorts, a row divider, and no bullets or summary columns', () => {
+    panel('skill_matrix', 'full')
+    const sort = screen.getByRole('combobox', { name: 'Section item sort' })
+    expect(within(sort).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Highlighted, then most experience', 'Alphabetical (A–Z)', 'Alphabetical (Z–A)', 'Last used (most recent)', 'Last used (oldest)',
+    ])
+    expect(screen.getByText('Row divider')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Section density override' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Section item-bullet override' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Section summary columns' })).not.toBeInTheDocument()
+  })
+
+  it('offers no sort for competencies — they print in the profile bundle\u2019s order', () => {
+    panel('key_competencies', 'full')
+    expect(screen.queryByRole('combobox', { name: 'Section item sort' })).not.toBeInTheDocument()
+  })
+
+  it('greys the grid-only controls when the VIEW says Tabulated and the section has no say of its own', () => {
+    panel('courses', 'summary', { ...DEFAULT_VIEW_STYLE, tabulate: true })
+    expect(screen.getByRole('combobox', { name: 'Section item-bullet override' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Section summary columns' })).toBeDisabled()
+  })
+
+  it('names the heading a blank custom heading keeps', () => {
+    panel('key_qualifications', 'full')
+    expect(screen.getAllByPlaceholderText(/Professional summary/).length).toBeGreaterThan(0)
   })
 })

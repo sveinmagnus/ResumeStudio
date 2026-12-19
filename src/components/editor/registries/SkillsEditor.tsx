@@ -10,10 +10,10 @@ import { confirmDialog } from '../../ui/ConfirmDialog'
 import { RegistryCategoryView, RegistryLightbox } from '../RegistryCategoryView'
 import { RegistryHygienePanel } from '../../ui/RegistryHygienePanel'
 import { useRegistryFilter, type RegistryFilter } from '../useRegistryFilter'
-import { UsagePanel, projectGroup } from '../UsagePanel'
+import { UsagePanel, projectGroup, courseGroup, certificationGroup } from '../UsagePanel'
 import { resolve } from '../../../lib/core/locales'
 import { mergeSkills, countSkillReferences, registryDeleteNote } from '../../../lib/core/merge'
-import { usageOfSkill } from '../../../lib/core/usage'
+import { usageOfSkill, skillUsageCount } from '../../../lib/core/usage'
 import { skillExperience } from '../../../lib/core/experience'
 import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Skill, LocalizedString } from '../../../../shared/types'
@@ -180,12 +180,13 @@ function SkillEditBody({ skill, allSkills, categories, catNamesById, onMerge }: 
         summary={skillExperience(data, skill)}
         onChangeOffsetYears={(y) => updateItem('skills', skill.id, { experience_offset_years: y })}
       />
-      <label className="check-row">
-        <input type="checkbox" checked={skill.is_highlighted} onChange={(e) => updateItem('skills', skill.id, { is_highlighted: e.target.checked })} />
-        Highlight in the Skills Showcase &amp; compact skill summaries
-      </label>
-      <UsagePanel groups={[projectGroup(u.projects, primaryLocale)]}
-        emptyNote="no projects reference this skill yet." />
+      <UsagePanel
+        groups={[
+          projectGroup(u.projects, primaryLocale),
+          courseGroup(u.courses, primaryLocale),
+          certificationGroup(u.certifications, primaryLocale),
+        ]}
+        emptyNote="no project, course or certification references this skill yet." />
       <MergeRow
         kind="skill"
         sourceId={skill.id}
@@ -259,9 +260,19 @@ export function SkillsEditor() {
 
   // A real (non-Uncategorized) category is selected → offer to DELETE it.
   const canDeleteFilteredCat = categoryFilter !== 'all' && categoryFilter !== UNCATEGORIZED_FILTER
+  // Asks first when the category holds skills, as the board's trash does.
   const deleteFilteredCategory = () => {
-    replaceData(deleteSkillCategory(data, categoryFilter))
-    setCategoryFilter('all')
+    const n = data.skills.filter((sk) => sk.category_id === categoryFilter).length
+    const go = () => {
+      replaceData(deleteSkillCategory(data, categoryFilter))
+      setCategoryFilter('all')
+    }
+    if (!n) { go(); return }
+    void confirmDialog({
+      title: `Delete category “${catNamesById.get(categoryFilter) ?? ''}”?`,
+      message: `Its ${n} skill${n === 1 ? '' : 's'} become${n === 1 ? 's' : ''} Uncategorized; ${n === 1 ? 'it is' : 'they are'} not deleted.`,
+      confirmLabel: 'Delete category', danger: true, undoHint: true,
+    }).then((ok) => { if (ok) go() })
   }
   const deleteCategory = (categoryId: string) => replaceData(deleteSkillCategory(data, categoryId))
   const setSkillCategory = (id: string, categoryId: string | null) =>
@@ -375,14 +386,16 @@ export function SkillsEditor() {
             </div>
           )}
           {displayItems.map((s) => {
-            const u = usageOfSkill(data, s.id)
-            const projectCount = u.projects.length
+            const n = skillUsageCount(usageOfSkill(data, s.id))
             return (
               <EditorCard key={s.id} section="skills" id={s.id}
                 title={resolve(s.name, primaryLocale)}
                 subtitle={effectiveSkillCategory(s, catNamesById)}
-                meta={`${projectCount} project${projectCount === 1 ? '' : 's'}${s.is_highlighted ? ' | showcased' : ''}`}
-                canStar={false} canDisable={false}
+                meta={`used in ${n} item${n === 1 ? '' : 's'}${s.is_highlighted ? ' | showcased' : ''}`}
+                starred={s.is_highlighted} starField="is_highlighted"
+                starHint="A starred skill is highlighted: the Skills Showcase and compact skill summaries print it."
+                disabled={s.disabled}
+                hideHint="A hidden skill is retired: no skill picker offers it, and the skill matrix and showcase leave it out."
                 sortable={false}>
                 <SkillEditBody skill={s} allSkills={allItems} categories={categories} catNamesById={catNamesById} onMerge={onMerge} />
               </EditorCard>
@@ -405,6 +418,7 @@ export function SkillsEditor() {
             }))}
             categories={boardCats.map((c) => ({ key: c.id, label: catNamesById.get(c.id) ?? '', name: c.name }))}
             unnamed="(unnamed skill)"
+            noun={{ one: 'skill', many: 'skills' }}
             onOpen={setEditingId}
             onRecategorize={setSkillCategory}
             onRemove={(id) => updateItem('skills', id, { category_id: null })}

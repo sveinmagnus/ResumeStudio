@@ -41,12 +41,12 @@ describe('<PartsEditor>', () => {
     expect(screen.getByText('Heading')).toBeInTheDocument()
     // Optional groups start hidden, exactly as the export renders them.
     expect(screen.getByRole('button', { name: 'Hide Team size' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Hide Client' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Hide Customer' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('stores the whole list when a part is hidden', async () => {
     const { onChange } = setup('projects', 'full')
-    await userEvent.click(screen.getByRole('button', { name: 'Hide Client' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Hide Customer' }))
     const patch = onChange.mock.calls[0][0] as SectionStyle
     expect(patch.full_parts!.find((p) => p.key === 'customer')!.show).toBe(false)
     expect(patch.full_parts!.find((p) => p.key === 'name')).toMatchObject({ show: true, head: true })
@@ -58,7 +58,7 @@ describe('<PartsEditor>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Bold Project name' }))
     // A heading part's bold is stored either way, so "plain" survives a reload.
     expect((onChange.mock.calls[0][0] as SectionStyle).full_parts!.find((p) => p.key === 'name')!.bold).toBe(false)
-    await userEvent.click(screen.getByRole('button', { name: 'Bold Client' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Bold Customer' }))
     expect((onChange.mock.calls[1][0] as SectionStyle).full_parts!.find((p) => p.key === 'customer')!.bold).toBe(true)
   })
 
@@ -232,7 +232,7 @@ describe('<PartsEditor> — tab stops', () => {
     const { onChange } = setup('courses', 'summary', { summary_parts: lineOne })
     const btn = screen.getByRole('button', { name: 'Tab stop after Dates' })
     expect(btn).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Tab stop after Course' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tab stop after Course name' })).toBeInTheDocument()
     // Line two is not a line of columns.
     expect(screen.queryByRole('button', { name: 'Tab stop after Programme' })).toBeNull()
     await userEvent.click(btn)
@@ -274,5 +274,34 @@ describe('<PartsEditor> — duration after dates', () => {
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
     await pick('Dates duration', 'compact')
     expect(onChange).toHaveBeenLastCalledWith({ duration: 'compact' })
+  })
+})
+
+describe('<PartsEditor> — Summary drawn in the full shape', () => {
+  // B on a quote's name line now bolds that part, in both details.
+  it.each(['full', 'summary'] as const)('offers bold on a recommendation\u2019s name parts in %s, plain by default', async (mode) => {
+    const { onChange } = setup('recommendations', mode)
+    const b = screen.getByRole('button', { name: 'Bold Recommender' })
+    expect(b).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(b)
+    const field = mode === 'full' ? 'full_parts' : 'summary_parts'
+    const list = (onChange.mock.calls[0][0] as SectionStyle)[field]!
+    expect(list.find((p) => p.key === 'recommender')!.bold).toBe(true)
+  })
+
+  it('lists the profile\u2019s key points in Summary too — off, and a real switch', async () => {
+    const { onChange } = setup('key_qualifications', 'summary')
+    const hide = screen.getByRole('button', { name: 'Hide Key points' })
+    expect(hide).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(hide)
+    const list = (onChange.mock.calls[0][0] as SectionStyle).summary_parts!
+    expect(list.find((p) => p.key === 'points')!.show).toBe(true)
+    // A heading and blocks, as the profile prints: no tab stops on its parts.
+    expect(screen.queryByRole('button', { name: /^Tab stop after/ })).not.toBeInTheDocument()
+  })
+
+  it('hides a language\u2019s Europass levels on a plain summary line until asked, and shows them in the grid', () => {
+    setup('spoken_languages', 'summary')
+    expect(screen.getByRole('button', { name: 'Hide Europass levels' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

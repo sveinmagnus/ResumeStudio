@@ -40,12 +40,7 @@ export function PublicationsEditor() {
             onChange={(v) => updateItem('publications', p.id, { co_authors: v.split(',').map((s) => s.trim()).filter(Boolean) })}
             placeholder="Comma-separated, e.g. Jane Doe, John Roe"
           />
-          <RichField label="Abstract" value={p.abstract} onChange={(v) => updateItem('publications', p.id, { abstract: v })} />
-          <WritingAssist
-            section="publications" item={p} source={p.abstract ?? {}} locale={primaryLocale} noun="abstract"
-            onApply={(html) => updateItem('publications', p.id, { abstract: { ...p.abstract, [primaryLocale]: html } })}
-          />
-          <ShortDescriptionField section="publications" id={p.id} item={p} value={p.short_description} from={p.abstract} />
+          {/* The date before the prose, as every section prints it. */}
           <FieldRow>
             <label className="pf-wrap">
               <span className="pf-label">Type</span>
@@ -59,7 +54,13 @@ export function PublicationsEditor() {
             <DateField label="Date" value={p.date} onChange={(v) => updateItem('publications', p.id, { date: v })} />
             <CategorySelect value={p.category} onChange={(v) => updateItem('publications', p.id, { category: v })} />
           </FieldRow>
-          <TextField label="URL" value={p.url || ''} onChange={(v) => updateItem('publications', p.id, { url: v })} />
+          <RichField label="Abstract" value={p.abstract} onChange={(v) => updateItem('publications', p.id, { abstract: v })} />
+          <WritingAssist
+            section="publications" item={p} source={p.abstract ?? {}} locale={primaryLocale} noun="abstract"
+            onApply={(html) => updateItem('publications', p.id, { abstract: { ...p.abstract, [primaryLocale]: html } })}
+          />
+          <ShortDescriptionField section="publications" id={p.id} item={p} value={p.short_description} from={p.abstract} />
+          <TextField label="Publication link" value={p.url || ''} onChange={(v) => updateItem('publications', p.id, { url: v })} />
         </EditorCard>
       )}
     </ListSection>

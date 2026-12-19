@@ -2,18 +2,18 @@ import type {
   ResumeStore, ResumeView, LocalizedString, SectionDetail,
   KeyQualification, KeyCompetency,
 } from '../../../shared/types'
-import { SECTIONS, localizedSectionHeading } from '../core/sections'
+import { SECTIONS, localizedSectionHeading, canStarSection } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
 import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
 import type { SummaryLayout } from '../../../shared/types'
 import {
   headingSep,
   tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
-  segmentColumns, TAB_GAP_EM,
+  segmentColumns, TAB_GAP_EM, attributionRuns,
   type Slot, type DrawBlock, type SummarySegment,
 } from './itemLayout'
 
-import { skillMatrixRows, fmtLastUsed, fmtProficiency } from './skillMatrix'
+import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle } from './skillMatrix'
 import { xs, fmtYears } from '../export/exportStrings'
 import { renderRichHtml, renderRichInlineHtml, parseRichBlocks } from '../core/richText'
 import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
@@ -151,6 +151,7 @@ export function viewIntroParagraphs(store: ResumeStore, view: ResumeView, locale
  * view default — hence `??` and not `||`.
  */
 export function sectionStarredOnly(view: ResumeView, key: string): boolean {
+  if (!canStarSection(key)) return false
   return view.sections.find((s) => s.key === key)?.style?.starred_only ?? !!view.starred_only
 }
 
@@ -338,8 +339,14 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
+/** A tag list as chips — the full item's `.ve-tag` look, inline in a line or a cell. */
+function chipsHtml(list: readonly string[]): string {
+  return `<span class="ve-tags ve-tags-run">${list.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</span>`
+}
+
 function renderSummaryInline(
   s: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>, bullet: string | null = null,
+  chips = false,
 ): string {
   const segments = lineSegments(s, layout, hidden)
   const trail = (s.trail ?? '').trim()
@@ -347,6 +354,7 @@ function renderSummaryInline(
   if (!segments.length && !trail && !below) return ''
   const segsHtml = (segs: readonly SummarySegment[]) => segs
     .map((g) => {
+      if (chips && g.list) return `${escapeHtml(g.joiner)}${chipsHtml(g.list)}`
       const cls = g.anchor ? '' : ' class="ve-meta-inline"'
       const tag = g.bold ? 'strong' : 'span'
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
@@ -401,7 +409,7 @@ function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
     locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
     target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label, duration: ctx.style.duration,
     ...(detail ? { detail } : {}),
-    kq: kqVisibility(ctx.style, detail || ctx.detail === 'summary' ? 'summary' : 'full'),
+    kq: kqVisibility(ctx.style),
     itemMode: detail || ctx.detail === 'summary' ? 'summary' : 'full',
     fullParts: ctx.style.full_parts ?? undefined,
     summaryParts: ctx.style.summary_parts ?? undefined,
@@ -435,6 +443,7 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
   const rows = summaries
     .map((s) => {
       const map = new Map(s.parts.map((p) => [p.key, p.value]))
+      const lists = new Map(s.parts.filter((p) => p.list?.length).map((p) => [p.key, p.list!]))
       const cells = cols
         .map((c) => {
           if (c === 'sep') {
@@ -445,7 +454,8 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
           const cls = boldCol.has(c) ? `${base} ve-tab-bold` : base
           // A part may carry '\n' line breaks (Languages' Europass column).
           // Escape each line, THEN join with our own <br> — never the reverse.
-          const cell = escapeHtml(map.get(c) ?? '').split('\n').join('<br>')
+          const list = ctx.style.tag_style === 'chips' ? lists.get(c) : undefined
+          const cell = list ? chipsHtml(list) : escapeHtml(map.get(c) ?? '').split('\n').join('<br>')
           return `<span class="${cls}">${cell}</span>`
         })
         .join('')
@@ -473,6 +483,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
     return renderSummaryInline(
       s, ctx.style.summary_layout, ctx.style.hidden_slots,
       ctx.style.item_bullets ? bulletGlyph(ctx.style) : null,
+      ctx.style.tag_style === 'chips',
     )
   }
 
@@ -493,13 +504,14 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   }
 
   if (v.layout === 'quote') {
-    const tail = v.attributionMeta.filter(Boolean).join(' · ')
-    const linkTail = v.links.length ? ` <span class="ve-meta-inline">${linksInlineHtml(v.links)}</span>` : ''
+    const name = attributionRuns(v)
+    const linkTail = v.links.length
+      ? `${name.length ? ' · ' : ''}<span class="ve-meta-inline">${linksInlineHtml(v.links)}</span>` : ''
     const quoted = quoteRich(v)
     const quoteHtml = quoted ? `<div class="ve-rec-quote">${renderRichHtml(quoted, escapeHtml)}</div>` : ''
     // An attribution after the quote is signed with a dash; one that leads
     // the item stands as its heading line, without one.
-    const attrib = `${escapeHtml(v.attribution)}${tail ? ` <span class="ve-meta-inline">${escapeHtml(tail)}</span>` : ''}${linkTail}`
+    const attrib = `${name.map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text))).join('')}${linkTail}`
     return v.quoteFirst
       ? `<div class="ve-item ve-rec">${quoteHtml}<div class="ve-rec-attrib">— ${attrib}</div></div>`
       : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
@@ -600,6 +612,13 @@ function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTok
  * only the way CSS expresses it lives here. A width-limited rule can't be a
  * border, so the short one is drawn as a bottom-left background line.
  */
+/** The matrix's row padding and row rule (lib/views/skillMatrix → matrixRowStyle). */
+function matrixCss(resolved: ResolvedSectionStyle, tokens: StyleTokens): string {
+  const { padPt, rule } = matrixRowStyle(resolved, tokens)
+  const border = rule.kind === 'none' ? 'none' : `${rule.weightPt}px ${rule.kind} ${rule.colorCss}`
+  return `.ve-sec-skill_matrix .ve-matrix td { padding-top: ${padPt}pt; padding-bottom: ${padPt}pt; border-bottom: ${border}; }`
+}
+
 function dividerRule(spec: DividerSpec): { border: string; extra: string } {
   if (spec.kind === 'none') return { border: 'none', extra: '' }
   if (spec.widthPt !== null) {
@@ -635,8 +654,9 @@ export function buildViewHtml(
       // All cell values are escaped right here — keep it that way.
       if (s.key === 'skill_matrix') {
         const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle), fit, s.key)
-        const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary' })
+        const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary', sort: s.sort })
         if (!rows.length) return ''
+        perSectionCss.push(matrixCss(resolved, deriveTokens(resolved)))
         const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale)
         const showDates = !resolved.hide_dates
         // Show the Category column only if at least one row has a category.
@@ -952,6 +972,7 @@ export function buildViewHtml(
     .ve-points { margin: 8px 0 0 18px; font-size: ${tokens.smallFontSizePt}pt; color: #374151; }
     .ve-points li { margin-bottom: 3px; }
     .ve-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+    .ve-tags.ve-tags-run { display: inline-flex; margin-top: 0; vertical-align: baseline; }
     .ve-tag { background: ${tokens.accentCss}14; color: ${tokens.accentCss}; font-size: ${tokens.metaFontSizePt}pt;
               padding: 2px 8px; border-radius: 10px; }
     .ve-tags-inline { font-style: italic; color: #6B7280; font-size: ${tokens.metaFontSizePt}pt; margin-top: 6px; }

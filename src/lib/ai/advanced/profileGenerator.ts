@@ -178,7 +178,7 @@ export function validateProfileDraft(
 
     const tagLine = str(p.tag_line, 200)
     const summary = str(p.summary, 3000)
-    if (!tagLine && !summary) { dropped.push(`Profile ${i + 1} had no tag line or summary.`); continue }
+    if (!tagLine && !summary) { dropped.push(`Profile ${i + 1} had no title or profile description.`); continue }
 
     const bundle: BundleEntry[] = []
     const seen = new Set<string>()

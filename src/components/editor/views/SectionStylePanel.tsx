@@ -4,6 +4,10 @@ import { availableSortModes, SORT_LABELS } from '../../../lib/editor/sectionSort
 import { supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
 import { renderKeyFor } from '../../../lib/views/viewSectionPlan'
 import { sectionParts } from '../../../lib/views/itemParts'
+import { tabulatesNow, type SectionMode } from '../../../lib/views/sectionMode'
+import { MATRIX_SORT_MODES, MATRIX_SORT_LABELS } from '../../../lib/views/skillMatrix'
+import { lookup } from '../../../../shared/lookup'
+import { localizedSectionHeading } from '../../../lib/core/sections'
 import { DualField } from '../../ui/DualField'
 import { PartsEditor } from './PartsEditor'
 import { BULLET_STYLE_OPTIONS } from './styleOptions'
@@ -15,26 +19,13 @@ const anyLocale = (v: LocalizedString): boolean => Object.values(v).some((x) => 
 // ─── Detail toggle ──────────────────────────────────────────────────────────
 
 /**
- * The section render mode as one 4-way control. 'tabulated' and 'summary' both
- * map to `detail:'summary'` — 'tabulated' additionally sets `style.tabulate`.
- * (The store keeps detail + tabulate separate; this is the UI presentation.)
+ * The section render mode as one 4-way control over the stored detail +
+ * tabulate pair (lib/views/sectionMode, which also says which modes a section
+ * offers).
  */
-export type SectionMode = 'off' | 'tabulated' | 'summary' | 'full'
 const MODE_OPTIONS: Array<[SectionMode, string]> = [
   ['off', 'Off'], ['tabulated', 'Tabulated'], ['summary', 'Summary'], ['full', 'Full'],
 ]
-
-/**
- * Which render modes a section offers. The professional summary is a single
- * prose block, and a recommendation is a quote in either detail — neither has
- * a grid to tabulate into; the Skill Matrix is always a table (Off / Tabulated
- * only). Everything else offers all four.
- */
-export function sectionModes(key: string): SectionMode[] {
-  if (key === 'key_qualifications' || key === 'recommendations') return ['off', 'summary', 'full']
-  if (key === 'skill_matrix') return ['off', 'tabulated']
-  return ['off', 'tabulated', 'summary', 'full']
-}
 
 export function DetailToggle({ value, onChange, modes }: { value: SectionMode; onChange: (m: SectionMode) => void; modes?: SectionMode[] }) {
   const shown = modes ? MODE_OPTIONS.filter(([m]) => modes.includes(m)) : MODE_OPTIONS
@@ -70,9 +61,6 @@ interface SectionStylePanelProps {
   onSortChange: (mode: SortMode) => void
   /** The view's own style: the parts list derives its defaults from it. */
   viewStyle: ViewStyle
-  /** Whether the section renders as summaries (true) — profile sections always
-   *  render full and say so here. */
-  alwaysFull?: boolean
 }
 
 /**
@@ -89,16 +77,24 @@ interface SectionStylePanelProps {
  * Skills — so no setting elsewhere has to be matched to a part by name.
  */
 export function SectionStylePanel({
-  sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange, viewStyle, alwaysFull,
+  sectionKey, detail, style, onChange, onReset, hasStyle, sort, onSortChange, viewStyle,
 }: SectionStylePanelProps) {
   const s: SectionStyle = style ?? {}
   const renderKey = renderKeyFor(sectionKey)
-  // "Custom (this view)" only where a view can arrange the items by hand.
-  const sortModes = [...availableSortModes(sectionKey), ...(supportsViewOrder(sectionKey) ? [VIEW_ORDER] : [])]
+  const matrix = sectionKey === 'skill_matrix'
+  // "Custom (this view)" only where a view can arrange the items by hand. The
+  // matrix's rows are computed, so it has its own orders; a profile's
+  // competencies print in the bundle's order, which the profile decides.
+  const sortModes = matrix ? [...MATRIX_SORT_MODES]
+    : [...availableSortModes(sectionKey), ...(supportsViewOrder(sectionKey) ? [VIEW_ORDER] : [])]
+  const sortLabel = (m: SortMode) => (matrix ? lookup(MATRIX_SORT_LABELS, m, SORT_LABELS[m]) ?? SORT_LABELS[m] : SORT_LABELS[m])
+  const showSort = sectionKey !== 'key_competencies'
   const hasParts = !!sectionParts(renderKey)
-  const mode = detail === 'summary' && !alwaysFull ? 'summary' : 'full'
+  const mode = detail === 'summary' ? 'summary' : 'full'
   // The grid draws no bullets and has no columns; Summary and Full lines do.
-  const tabulatedNow = mode === 'summary' && !!s.tabulate
+  // The view's "Aligned columns" counts too: a section without its own
+  // setting follows it.
+  const tabulatedNow = mode === 'summary' && tabulatesNow({ key: sectionKey, style }, viewStyle.tabulate)
   const gridNote = 'No effect in Tabulated mode — the items are rows of a grid'
   return (
     <div className="rv-secstyle">
@@ -153,7 +149,7 @@ export function SectionStylePanel({
               <option value="off">Hide</option>
             </select>
           </div>
-          {mode === 'summary' && (
+          {mode === 'summary' && !matrix && (
             <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`}
               title={tabulatedNow ? gridNote : 'Flow the items into side-by-side columns, reading down then across'}>
               <span>Summary columns</span>
@@ -190,7 +186,7 @@ export function SectionStylePanel({
               label="Custom heading (replaces the section title)"
               value={s.heading_text ?? {}}
               onChange={(v) => onChange({ heading_text: anyLocale(v) ? v : undefined })}
-              placeholder="Leave blank to keep the default title"
+              placeholder={`Leave blank for the default heading — “${localizedSectionHeading(sectionKey, 'en')}” in English`}
             />
           </div>
         )}
@@ -211,18 +207,20 @@ export function SectionStylePanel({
         )}
         <div className="rv-secstyle-selects" role="group" aria-label="Items">
           <span className="rv-group-head">Items</span>
-          <div className="rv-sel">
-            <span>Sort items</span>
-            <select
-              aria-label="Section item sort"
-              value={sort}
-              onChange={(e) => onSortChange(e.target.value as SortMode)}
-            >
-              {sortModes.map((m) => (
-                <option key={m} value={m}>{SORT_LABELS[m]}</option>
-              ))}
-            </select>
-          </div>
+          {showSort && (
+            <div className="rv-sel">
+              <span>{matrix ? 'Sort rows' : 'Sort items'}</span>
+              <select
+                aria-label="Section item sort"
+                value={sortModes.includes(sort) ? sort : 'custom'}
+                onChange={(e) => onSortChange(e.target.value as SortMode)}
+              >
+                {sortModes.map((m) => (
+                  <option key={m} value={m}>{sortLabel(m)}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="rv-sel">
             <span>Density</span>
             <select
@@ -237,7 +235,7 @@ export function SectionStylePanel({
             </select>
           </div>
           <div className="rv-sel">
-            <span>Item divider</span>
+            <span>{matrix ? 'Row divider' : 'Item divider'}</span>
             <select
               aria-label="Section item-divider override"
               value={s.item_divider === false ? 'off' : (s.divider_style ?? '')}
@@ -259,6 +257,7 @@ export function SectionStylePanel({
               <option value="space">Space only</option>
             </select>
           </div>
+          {!matrix && (
           <div className={`rv-sel${tabulatedNow ? ' is-off' : ''}`} title={tabulatedNow ? gridNote : undefined}>
             <span>Item bullets</span>
             <select
@@ -279,6 +278,7 @@ export function SectionStylePanel({
               ))}
             </select>
           </div>
+          )}
         </div>
       </div>
     </div>

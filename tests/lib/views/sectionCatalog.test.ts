@@ -5,6 +5,7 @@ import {
 } from '../../../src/lib/views/sectionCatalog'
 import { extrasFor } from '../../../src/lib/views/sectionExtras'
 import { quoteRich } from '../../../src/lib/views/itemParts'
+import { attributionRuns } from '../../../src/lib/views/itemLayout'
 import {
   makeProject, makeWork, makeEducation, makeKQ, makeReference,
   makeSpokenLanguage, makeKeyCompetency, makeRecommendation,
@@ -284,8 +285,8 @@ describe('key_qualifications — Summary vs Full mode', () => {
     summary: { en: 'The long profile.' }, summary_short: { en: 'The short summary.' },
     key_points: [{ id: 'p', name: { en: 'A point' }, long_description: { en: 'detail' }, sort_order: 0, disabled: false }],
   }) as unknown as Record<string, unknown>
-  const summaryMode: CatalogCtx = { ...html, kq: { tagline: true, points: false } }
-  const fullMode: CatalogCtx = { ...html, kq: { tagline: true, points: true } }
+  const summaryMode: CatalogCtx = { ...html, kq: { tagline: true }, itemMode: 'summary' }
+  const fullMode: CatalogCtx = { ...html, kq: { tagline: true }, itemMode: 'full' }
 
   it('is alwaysFull so Summary mode still routes through full()', () => {
     expect(SECTION_CATALOG.key_qualifications.alwaysFull).toBe(true)
@@ -305,6 +306,23 @@ describe('key_qualifications — Summary vs Full mode', () => {
     expect(v.body).toContain('The long profile.')
     expect(v.body).not.toContain('The short summary.')
     expect(v.points.map((p) => p.label)).toEqual(['A point'])
+    expect(v.points[0].body).toBe('detail')
+  })
+
+  // The key points row is offered in Summary too — off by default, and when a
+  // view turns it on, the points print by name only.
+  it('Summary prints the key points by name when the view turns them on', () => {
+    const summaryParts = {
+      parts: [
+        { key: 'tagline', show: false, bold: true, head: true },
+        { key: 'text', show: true, bold: false, head: false },
+        { key: 'points', show: true, bold: false, head: false },
+      ],
+      detailsFirst: false,
+    }
+    const v = SECTION_CATALOG.key_qualifications.full!(kq, { ...summaryMode, summaryParts })!
+    expect(v.points.map((p) => p.label)).toEqual(['A point'])
+    expect(v.points[0].body).toBe('')
   })
 })
 
@@ -449,12 +467,16 @@ describe('layout kinds', () => {
     expect(full.quoteFirst).toBe(true)
   })
 
-  it('recommendation summary trails the relationship after the company in parens', () => {
+  // The same name line in both details: the relationship and date after the
+  // title and company, below the separator, in parentheses.
+  it('recommendation summary trails the relationship after the company in parens, as Full does', () => {
     const r = makeRecommendation({
       recommender_name: 'Jane Boss', recommender_title: { en: 'CTO' },
       recommender_company: 'BigCo', relationship: { en: 'Was my manager' },
     }) as unknown as Record<string, unknown>
-    expect(recSummary(r).attribution).toBe('Jane Boss, CTO, BigCo (Was my manager)')
+    const runs = (v: ItemView) => attributionRuns(v).map((x) => x.text).join('')
+    expect(runs(recSummary(r))).toBe('Jane Boss, CTO, BigCo · (Was my manager)')
+    expect(runs(SECTION_CATALOG.recommendations.full!(r, html)!)).toBe('Jane Boss, CTO, BigCo · (Was my manager)')
   })
 
   it('recommendation summary omits the parens when no relationship is set', () => {
@@ -507,13 +529,13 @@ describe('layout kinds', () => {
 
     // Tag line opted in + Full → it shows as the heading.
     const withTag = SECTION_CATALOG.key_qualifications.full!(kq, {
-      ...html, kq: { tagline: true, points: true },
+      ...html, kq: { tagline: true },
     })!
     expect(withTag.title).toBe('Builds teams')
 
     // Summary mode: the description, still no tag line, never the short one.
     const summary = SECTION_CATALOG.key_qualifications.full!(kq, {
-      ...html, kq: { tagline: false, points: false },
+      ...html, kq: { tagline: false }, itemMode: 'summary',
     })!
     expect(summary.title).toBe('')
     expect(summary.body).toContain('The long version.')
@@ -602,7 +624,7 @@ describe('the simple sections', () => {
 
     it('falls back to a generic label rather than an empty summary title', () => {
       const s = SECTION_CATALOG.certifications.summary!(item({}), docx)!
-      expect(s.parts.find((p) => p.key === 'title')?.value).toBe('Certification')
+      expect(s.parts.find((p) => p.key === 'title')?.value).toBe('Untitled')
     })
   })
 
@@ -885,7 +907,10 @@ describe('SECTION_CATALOG — the extra render details', () => {
       expect(v.meta).toEqual(['Architect'])
     }
     expect(SECTION_CATALOG.work_experiences.full!(item({ employer: {}, role_title: {} }), docx)!.title)
-      .toBe('Employer')
+      .toBe('Untitled')
+    // No employer: the position title leads, as it does in Summary.
+    expect(SECTION_CATALOG.work_experiences.full!(item({ employer: {}, role_title: { en: 'Architect' } }), docx)!.title)
+      .toBe('Architect')
   })
 
   it('shows a project’s allocation when set', () => {
@@ -951,24 +976,32 @@ describe('SECTION_CATALOG — the extra render details', () => {
       expect(SECTION_CATALOG.references.full!(ref(), docx)).not.toBeNull()
     })
 
-    it('lists title and company as meta, and contact details as extra lines', () => {
+    // "Their title, Their company" in both details, and the relationship beside
+    // them — the line a recommendation prints — while email and phone stay lines.
+    it('lists title, company and relationship as the details line, and contact routes as extra lines', () => {
       const v = SECTION_CATALOG.references.full!(ref(), on(html, 'contact'))!
-      expect(v.meta).toEqual(['CTO', 'BigCo'])
-      expect(v.extraLines).toEqual(['Worked together', 'jane@x.io', '+47 900'])
+      expect(v.meta).toEqual(['CTO, BigCo', 'Worked together'])
+      expect(v.extraLines).toEqual(['jane@x.io', '+47 900'])
     })
 
-    it('withholds the contact details until the view asks, on every target', () => {
+    it('withholds the relationship and contact details until the view asks, on every target', () => {
       // Someone else's inbox and phone number: the default is to leave them out.
       for (const target of [html, docx]) {
         const v = SECTION_CATALOG.references.full!(ref(), target)!
-        expect(v.meta).toEqual(['CTO', 'BigCo'])
+        expect(v.meta).toEqual(['CTO, BigCo'])
         expect(v.extraLines).toEqual([])
       }
     })
 
     it('drops an absent contact route rather than leaving a blank line', () => {
       const v = SECTION_CATALOG.references.full!(ref({ email: '', phone: '' }), on(html, 'contact'))!
-      expect(v.extraLines).toEqual(['Worked together'])
+      expect(v.extraLines).toEqual([])
+      expect(v.meta).toEqual(['CTO, BigCo', 'Worked together'])
+    })
+
+    it('joins title and company the same way in Summary', () => {
+      const s = SECTION_CATALOG.references.summary!(ref(), html)!
+      expect(s.parts.find((p) => p.part === 'person_title')?.value).toBe('CTO, BigCo')
     })
   })
 
@@ -1049,7 +1082,7 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
 
   const ctxFor = (target: 'html' | 'docx', key: string): CatalogCtx => ({
     locale: 'en', hideDates: false, dateFormat: 'month-year', target,
-    extras: allExtras(key), kq: { tagline: true, points: true },
+    extras: allExtras(key), kq: { tagline: true },
   })
 
   /** The item view minus the two properties that are legitimately per-target. */
@@ -1103,12 +1136,12 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
     for (const [key, item] of POPULATED) {
       const off = SECTION_CATALOG[key].full!(item as never, {
         locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
-        kq: { tagline: true, points: true },
+        kq: { tagline: true },
       })!
       for (const g of extrasFor(key)) {
         const on = SECTION_CATALOG[key].full!(item as never, {
           locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
-          extras: new Set([g.key]), kq: { tagline: true, points: true },
+          extras: new Set([g.key]), kq: { tagline: true },
         })!
         expect(on, `${key}/${g.key}`).not.toEqual(off)
       }
@@ -1172,7 +1205,9 @@ describe('SECTION_CATALOG — optional content groups', () => {
     }
     expect(full('references', ref).extraLines).toEqual([])
     expect(full('references', ref, ['contact']).extraLines)
-      .toEqual(['Former manager', 'ada@acme.no', '+47 1'])
+      .toEqual(['ada@acme.no', '+47 1'])
+    expect(full('references', ref, ['contact']).meta).toContain('Former manager')
+    expect(full('references', ref).meta).not.toContain('Former manager')
     expect(full('references', ref, ['links']).extraLines).toEqual([])
     expect(full('references', ref, ['links']).links).toEqual([{ href: 'https://linkedin/ada', text: 'linkedin/ada' }])
   })
@@ -1220,11 +1255,11 @@ describe('SECTION_CATALOG — the title a nameless item falls back to', () => {
   it('names an untitled item in the SUMMARY line too, with its own wording', () => {
     const summaryTitle = (key: string, item: Record<string, unknown> = {}) =>
       summaryTitleMeta(SECTION_CATALOG[key].summary!(item as never, ctx)!).title
-    expect(summaryTitle('key_competencies')).toBe('Competency')
-    expect(summaryTitle('courses')).toBe('Course')
-    expect(summaryTitle('technology_categories')).toBe('Category')
-    expect(summaryTitle('honor_awards')).toBe('Award')
-    expect(summaryTitle('references', { include_in_exports: true })).toBe('Reference')
+    expect(summaryTitle('key_competencies')).toBe('Untitled')
+    expect(summaryTitle('courses')).toBe('Untitled')
+    expect(summaryTitle('technology_categories')).toBe('Untitled')
+    expect(summaryTitle('honor_awards')).toBe('Untitled')
+    expect(summaryTitle('references', { include_in_exports: true })).toBe('Untitled')
   })
 
   it('prefers the item\u2019s own name over the fallback', () => {
@@ -1333,25 +1368,38 @@ describe('SECTION_CATALOG — every summary line', () => {
     if (org) expect(vals.join(' | ')).toContain(org)
   })
 
-  const FALLBACKS: Array<[string, Record<string, unknown>, string]> = [
-    ['projects', {}, 'Project'],
-    ['work_experiences', {}, 'Role'],
-    ['educations', {}, 'Education'],
-    ['courses', {}, 'Course'],
-    ['certifications', {}, 'Certification'],
-    ['positions', {}, 'Role'],
-    ['presentations', {}, 'Presentation'],
-    ['publications', {}, 'Publication'],
-    ['honor_awards', {}, 'Award'],
-    ['spoken_languages', {}, 'Language'],
-    ['key_competencies', {}, 'Competency'],
-    ['references', { include_in_exports: true }, 'Reference'],
+  // One stand-in for every section, in the export's language: the per-section
+  // English words ("Project", "Role") printed in English into a Norwegian CV.
+  const FALLBACKS: Array<[string, Record<string, unknown>]> = [
+    ['projects', {}], ['work_experiences', {}], ['educations', {}], ['courses', {}],
+    ['certifications', {}], ['positions', {}], ['presentations', {}], ['publications', {}],
+    ['honor_awards', {}], ['spoken_languages', {}], ['key_competencies', {}],
+    ['references', { include_in_exports: true }],
   ]
 
-  it.each(FALLBACKS)('%s names an empty item rather than showing a blank line', (key, it, fallback) => {
+  it.each(FALLBACKS)('%s names an empty item rather than showing a blank line', (key, it) => {
     // A blank title slot renders as a bare dash or an empty bullet, which reads
     // as a rendering fault rather than as an item nobody filled in.
-    expect(titleOf(key, it)).toBe(fallback)
+    expect(titleOf(key, it)).toBe('Untitled')
+  })
+
+  it.each(FALLBACKS)('%s says Untitled in the export language', (key, it) => {
+    const s = SECTION_CATALOG[key].summary!(it as never, { ...ctx, locale: 'no' })!
+    expect(summaryTitleMeta(s).title).toBe('Uten tittel')
+  })
+
+  // Before the stand-in, the next fact that can name the item leads — the same
+  // chain in Summary as in Full, so an item is called the same thing in both.
+  it.each([
+    ['positions', { organisation: { en: 'Forum' } }, 'Forum'],
+    ['courses', { program: { en: 'CNCF' } }, 'CNCF'],
+    ['certifications', { organiser: { en: 'Amazon' } }, 'Amazon'],
+    ['presentations', { event: { en: 'Testfest' } }, 'Testfest'],
+    ['honor_awards', { issuer: { en: 'ACM' } }, 'ACM'],
+    ['publications', { publisher: { en: 'IEEE' } }, 'IEEE'],
+  ] as const)('%s without a name is headed by what it has, in both details', (key, it, heading) => {
+    expect(titleOf(key, it)).toBe(heading)
+    expect(SECTION_CATALOG[key].full!(it as never, ctx)!.title).toBe(heading)
   })
 
   it('carries the date range into the summary where the section has one', () => {
@@ -1373,8 +1421,8 @@ describe('SECTION_CATALOG — every summary line', () => {
     expect(s.parts.find((p) => p.key === 'org')!.value).toBe('Kubernetes, Terraform')
   })
 
-  it('names an empty showcase group Category', () => {
-    expect(titleOf('technology_categories', {})).toBe('Category')
+  it('names an empty showcase group like any other item', () => {
+    expect(titleOf('technology_categories', {})).toBe('Untitled')
   })
 })
 
@@ -1428,7 +1476,7 @@ describe.each(['html', 'docx'] as const)(
     expect(view('presentations', { title: { en: 'T' }, event: { en: 'JavaZone' } }).meta).toContain('JavaZone')
     expect(view('positions', { organisation: { en: 'Club' }, name: { en: 'Member' } }).meta).toContain('Member')
     expect(view('references', { name: 'O', title: 'CTO', company: 'BigCo', include_in_exports: true }).meta)
-      .toEqual(['CTO', 'BigCo'])
+      .toEqual(['CTO, BigCo'])
   })
 })
 
@@ -1536,7 +1584,7 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
 })
 
 describe('SECTION_CATALOG — a profile’s key points', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html', kq: { tagline: false, points: true } }
+  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html', kq: { tagline: false } }
   const full = (it: Record<string, unknown>) => SECTION_CATALOG.key_qualifications.full!(it as never, ctx)!
 
   it('keeps a point with only a label or only a body, and drops an empty one', () => {
@@ -1709,7 +1757,7 @@ describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
 
     const hidden = SECTION_CATALOG.key_qualifications.full!(
       item({ tag_line: { en: 'Cloud architect' }, summary: { en: 'Builds things.' } }) as never,
-      { ...html, kq: { tagline: false, points: true } })!
+      { ...html, kq: { tagline: false } })!
     expect(hidden.title).toBe('')
     expect(hidden.meta).toEqual([])
   })

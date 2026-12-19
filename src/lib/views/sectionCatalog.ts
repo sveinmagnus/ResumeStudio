@@ -80,7 +80,7 @@ export interface CatalogCtx {
   duration?: DurationStyle
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
    *  descriptor reads this; absent → its documented defaults. */
-  kq?: { tagline: boolean; points: boolean }
+  kq?: { tagline: boolean }
   /**
    * The detail the section is set to. Only an always-full descriptor needs it
    * (its summary detail still renders through `full()`); absent → 'full'.
@@ -137,6 +137,10 @@ export interface ItemView {
   attribution: string
   /** quote layout: plain trailing segments ("(relationship)", date). */
   attributionMeta: string[]
+  /** quote layout: the attribution's parts with their own weight (see attributionRuns). */
+  attributionSegs?: TextRun[]
+  /** quote layout: each trailing segment's weight, index-aligned with attributionMeta. */
+  attributionMetaBold?: boolean[]
   /**
    * quote layout: the quote comes before the attribution. Set where the
    * quoted text sits above the fold in the view's part list, so the order the
@@ -197,6 +201,8 @@ export interface SummaryPart {
   anchor?: boolean
   /** Which tab column of line one this part sits in (0 when absent). */
   col?: number
+  /** A tag list's members ('value' is them joined), for targets that draw chips. */
+  list?: string[]
 }
 /**
  * `sep` only affects the HTML adapter ('—' vs ':'). `ordered` views carry
@@ -413,7 +419,7 @@ type Mode = 'full' | 'summary'
 function layoutFor(key: string, mode: Mode, ctx: CatalogCtx): PartLayout {
   const given = mode === 'full' ? ctx.fullParts : ctx.summaryParts
   if (given) return given
-  const legacy = { extras: ctx.extras, kqTagline: ctx.kq?.tagline }
+  const legacy = { extras: ctx.extras, kqTagline: ctx.kq?.tagline, tabulate: ctx.detail === 'tabulated' }
   return (mode === 'full' ? defaultFullParts(key, legacy) : defaultSummaryParts(key, legacy))!
 }
 
@@ -451,14 +457,14 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
       const layout = layoutFor(key, 'summary', ctx)
       const values = s.values(it, ctx, 'summary', layout)
       if (s.skip?.(it, values, 'summary')) return null
-      return buildSummary(key, values, layout, ctx.detail === 'tabulated', ctx.headSep)
+      return buildSummary(key, values, layout, ctx.detail === 'tabulated', ctx.headSep, xs('untitled', ctx.locale))
     },
     full(it, ctx) {
       const mode: Mode = s.summaryAsFull && ctx.itemMode === 'summary' ? 'summary' : 'full'
       const layout = layoutFor(key, mode, ctx)
       const values = s.values(it, ctx, mode, layout)
       if (s.skip?.(it, values, mode)) return null
-      return buildFull(key, values, layout, s.base?.(ctx), ctx.headSep, mode)
+      return buildFull(key, values, layout, { untitled: xs('untitled', ctx.locale), ...s.base?.(ctx) }, ctx.headSep, mode)
     },
   }
 }
@@ -517,26 +523,26 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   key_qualifications: partsDescriptor('key_qualifications', {
-    // Profile blocks are prose, not a one-line summary, so BOTH modes render
-    // through `full()` (alwaysFull). Both print the description; Full adds the
-    // key points (kq.points, see kqVisibility). The short summary is not part
-    // of the block: it is the view's introduction, printed above the sections.
+    // Profile blocks are prose, not a one-line summary, so BOTH details draw
+    // the full shape, each from its own part list (summaryAsFull). Summary's
+    // key points, when the view turns them on, are their names only. The
+    // introduction is not part of the block: it is the view's, printed above
+    // the sections.
     //
     // The tag line is the profile's identity. In an export it is HIDDEN by
     // default (it doubles as the resume title, set from the header); a view
     // shows it by turning its part on.
-    alwaysFull: true,
+    summaryAsFull: true,
     title: (it, locale) => ls(it, 'tag_line', locale) || 'Untitled profile',
-    values(it, ctx) {
+    values(it, ctx, mode) {
       const { locale } = ctx
-      const kq = ctx.kq ?? { tagline: false, points: true }
-      // Key points are the profile's detail bullets — Full only.
-      const points = kq.points
-        ? ((it.key_points as Array<AnyItem & { disabled?: boolean }> | undefined) ?? [])
-            .filter((kp) => !kp.disabled)
-            .map((kp) => ({ label: ls(kp, 'name', locale), body: ls(kp, 'long_description', locale) }))
-            .filter((p) => p.label || p.body)
-        : []
+      const points = ((it.key_points as Array<AnyItem & { disabled?: boolean }> | undefined) ?? [])
+        .filter((kp) => !kp.disabled)
+        .map((kp) => ({
+          label: ls(kp, 'name', locale),
+          body: mode === 'summary' ? '' : ls(kp, 'long_description', locale),
+        }))
+        .filter((p) => p.label || p.body)
       return {
         tagline: ls(it, 'tag_line', locale),
         text: ls(it, 'summary', locale),
@@ -703,11 +709,11 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     values(it, ctx, mode) {
       const lines = cefrLines((it as AnyItem).cefr as CefrMap | undefined, ctx.locale)
       // Full: one value stays on the line, a split passport drops below it.
-      // Summary: only the grid gets the passport, one level per line in its
-      // cell ('\n' — see SummaryPart).
+      // A grid cell takes one level per line ('\n' — see SummaryPart); a
+      // plain summary line, when the view shows them, all of them in a row.
       const cefr: PartValue = mode === 'full'
         ? (lines.length === 1 ? lines[0] : lines)
-        : (ctx.detail === 'tabulated' ? lines.join('\n') : '')
+        : lines.join(ctx.detail === 'tabulated' ? '\n' : ' · ')
       return { name: ls(it, 'name', ctx.locale), level: ls(it, 'level', ctx.locale), cefr }
     },
   }),

@@ -12,7 +12,7 @@ import { resolve } from '../../../lib/core/locales'
 import { mergeIndustries, countIndustryReferences } from '../../../lib/core/merge'
 import { usageOfIndustry } from '../../../lib/core/usage'
 import type { Industry } from '../../../../shared/types'
-import { FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
+import { FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, REGISTRY_STAR_HINT, confirmMerge } from './registryFields'
 
 export function IndustriesEditor() {
   const { data, primaryLocale, addItem, updateItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, replaceData: s.replaceData })))
@@ -87,7 +87,8 @@ export function IndustriesEditor() {
           <EditorCard key={ind.id} section="industries" id={ind.id}
             title={resolve(ind.name, primaryLocale)}
             meta={`${projectCount} project${projectCount === 1 ? '' : 's'}`}
-            disabled={ind.disabled} canStar={false}>
+            starred={ind.starred} starHint={REGISTRY_STAR_HINT}
+            disabled={ind.disabled} hideHint="A hidden industry is retired: no industry picker offers it. Links already made keep their names.">
             <DualField label="Industry name" value={ind.name} onChange={(v) => updateItem('industries', ind.id, { name: v })} />
             <UsagePanel groups={[projectGroup(u.projects, primaryLocale)]}
               emptyNote="no projects reference this industry yet." />

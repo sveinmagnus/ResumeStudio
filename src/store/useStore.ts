@@ -7,7 +7,7 @@ import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/core/fr
 import { sortItems, type SortMode } from '../lib/editor/sectionSort'
 import { loadSortPrefs, saveSortPref } from '../lib/editor/sortPrefs'
 import { overlayCanonicalNames } from '../lib/skills/registrySync'
-import { isRegistryKind, removeRegistryEntry } from '../lib/core/merge'
+import { isRegistryKind, removeRegistryEntry, removeCompetency } from '../lib/core/merge'
 
 interface AppState {
   data: ResumeStore
@@ -428,6 +428,7 @@ export const useStore = create<AppState>((set, get) => {
       // A skill, role or industry takes its references with it, in the same
       // step: links left behind kept printing in exports with nothing to edit.
       if (isRegistryKind(section)) return { data: removeRegistryEntry(st.data, section, id) }
+      if (section === 'key_competencies') return { data: removeCompetency(st.data, id) }
       return { data: { ...st.data, [section]: arr.filter((it) => it.id !== id) } }
     }),
 

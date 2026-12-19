@@ -28,7 +28,7 @@ describe('usageOfSkill()', () => {
   it('returns empty arrays for an unreferenced skill', () => {
     const store = emptyStore()
     store.skills.push(makeSkill({ id: 'k' }))
-    expect(usageOfSkill(store, 'k')).toEqual({ projects: [] })
+    expect(usageOfSkill(store, 'k')).toEqual({ projects: [], courses: [], certifications: [] })
   })
 
   it('includes a project where only ONE of several skills matches', () => {

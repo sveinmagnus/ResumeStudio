@@ -209,7 +209,7 @@ describe('computeDrift()', () => {
   it('carries navigation metadata from the tracked field', () => {
     const rep = computeDrift(storeWith('Led 5 people', 'Ledet 3'), 'en', 'no')
     expect(rep.findings[0].meta.section).toBe('projects')
-    expect(rep.findings[0].meta.fieldLabel).toBe('Description')
+    expect(rep.findings[0].meta.fieldLabel).toBe('Project name')
     expect(rep.findings[0].meta.itemId).toBeTruthy()
   })
 

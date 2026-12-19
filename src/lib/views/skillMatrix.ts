@@ -13,7 +13,8 @@
  * category toggles for this section, shared with the Skills Showcase).
  */
 
-import type { ResumeStore, ResumeView, YearMonth } from '../../../shared/types'
+import type { ResumeStore, ResumeView, YearMonth, SortMode, DividerStyle } from '../../../shared/types'
+import { dividerSpec, type DividerSpec } from './viewStyle'
 import { resolve, fmtDate, type DateFormat } from '../core/locales'
 import { xs } from '../export/exportStrings'
 import { skillExperience } from '../core/experience'
@@ -44,6 +45,8 @@ const monthsOf = (ym: YearMonth): number => ym.year * 12 + (ym.month ?? 1)
 export interface SkillMatrixOptions {
   /** 'summary' detail: highlighted skills only. */
   highlightedOnly?: boolean
+  /** The view's sort for the section (see MATRIX_SORT_MODES); default 'custom'. */
+  sort?: SortMode
 }
 
 /** Build the matrix rows for a view: registry + project usage, view exclusions applied. */
@@ -81,7 +84,7 @@ export function skillMatrixRows(
   return store.skills
     // Drop a skill when its own id OR its linked category id is excluded — the
     // matrix is toggled by category, but honour any legacy per-skill exclusions.
-    .filter((s) => !excluded.has(s.id) && !(s.category_id && excluded.has(s.category_id)))
+    .filter((s) => !s.disabled && !excluded.has(s.id) && !(s.category_id && excluded.has(s.category_id)))
     .filter((s) => !opts.highlightedOnly || s.is_highlighted)
     .map((s): SkillMatrixRow => {
       const u = usage.get(s.id)
@@ -98,10 +101,63 @@ export function skillMatrixRows(
       }
     })
     .filter((r) => r.name !== '')
-    .sort((a, b) =>
-      Number(b.highlighted) - Number(a.highlighted)
-      || b.years - a.years
-      || a.name.localeCompare(b.name))
+    .sort(matrixComparator(opts.sort ?? 'custom', locale))
+}
+
+/** The sort modes the matrix offers, in menu order. */
+export const MATRIX_SORT_MODES: readonly SortMode[] = ['custom', 'alpha', 'alpha_desc', 'date', 'date_asc']
+
+/**
+ * The matrix's own names for those modes. Its rows are computed, not
+ * arranged, so "custom" here is the order a tender reader expects —
+ * highlighted skills first, then the most experience — and "date" is when the
+ * skill was last used.
+ */
+export const MATRIX_SORT_LABELS: Partial<Record<SortMode, string>> = {
+  custom: 'Highlighted, then most experience',
+  alpha: 'Alphabetical (A–Z)',
+  alpha_desc: 'Alphabetical (Z–A)',
+  date: 'Last used (most recent)',
+  date_asc: 'Last used (oldest)',
+}
+
+/** A last-used position: a running project is the most recent; unknown is the oldest. */
+const lastUsedKey = (r: SkillMatrixRow): number =>
+  r.ongoing ? Number.MAX_SAFE_INTEGER : r.lastUsed ? monthsOf(r.lastUsed) : -1
+
+function matrixComparator(sort: SortMode, locale: string): (a: SkillMatrixRow, b: SkillMatrixRow) => number {
+  const byName = (a: SkillMatrixRow, b: SkillMatrixRow) => a.name.localeCompare(b.name, locale)
+  switch (sort) {
+    case 'alpha': return byName
+    case 'alpha_desc': return (a, b) => byName(b, a)
+    case 'date': return (a, b) => lastUsedKey(b) - lastUsedKey(a) || byName(a, b)
+    case 'date_asc': return (a, b) => lastUsedKey(a) - lastUsedKey(b) || byName(a, b)
+    default:
+      return (a, b) => Number(b.highlighted) - Number(a.highlighted) || b.years - a.years || byName(a, b)
+  }
+}
+
+/**
+ * How the matrix's rows are set, from the section's density and divider — the
+ * same two controls every other section has, read as a table would: density is
+ * the cell padding, the divider is the rule between rows. A short rule cannot
+ * be short across a table row, so it draws full width; "space only" draws none.
+ */
+export interface MatrixRowStyle {
+  /** Vertical cell padding, in points. */
+  padPt: number
+  /** The rule between body rows. */
+  rule: DividerSpec
+}
+
+export function matrixRowStyle(
+  resolved: { item_divider: boolean; divider_style: DividerStyle },
+  tokens: { itemGapPx: number; accentHex: string },
+): MatrixRowStyle {
+  return {
+    padPt: Math.round(tokens.itemGapPx * 0.22 * 10) / 10,
+    rule: { ...dividerSpec(resolved, tokens.accentHex), widthPt: null },
+  }
 }
 
 /**

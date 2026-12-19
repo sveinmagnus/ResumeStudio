@@ -123,7 +123,7 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
         <span className="rv-group-head">Sections</span>
         <div className="rv-vs-grid">
           <Select<string>
-            label="Section icons"
+            label="Section icon"
             value={style.section_icons ? 'on' : 'off'}
             options={[
               ['off', 'Hidden'],
@@ -132,11 +132,11 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
             onChange={(v) => onChange({ section_icons: v === 'on' })}
           />
           <Select<string>
-            label="Summaries"
+            label="Summary sections"
             value={style.tabulate ? 'on' : 'off'}
             options={[
-              ['off', 'Free-flowing lines'],
-              ['on',  'Aligned columns'],
+              ['off', 'Summary (lines)'],
+              ['on',  'Tabulated (columns)'],
             ]}
             onChange={(v) => onChange({ tabulate: v === 'on' })}
           />
@@ -168,7 +168,7 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
             onChange={(density) => onChange({ density })}
           />
           <Select<string>
-            label="Item dividers"
+            label="Item divider"
             value={style.item_divider === false ? 'off' : (style.divider_style ?? 'line')}
             options={[
               ['line',   'Full line'],

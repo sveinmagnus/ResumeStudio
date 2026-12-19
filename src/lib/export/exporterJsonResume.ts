@@ -191,7 +191,8 @@ export function buildJsonResume(
   }
   const matrixDetail = detailOf('skill_matrix')
   if (matrixDetail !== 'off') {
-    for (const row of skillMatrixRows(store, view, locale, { highlightedOnly: matrixDetail === 'summary' })) {
+    const matrixSort = view.sections.find((s) => s.key === 'skill_matrix')?.sort ?? view.style?.sort ?? 'custom'
+    for (const row of skillMatrixRows(store, view, locale, { highlightedOnly: matrixDetail === 'summary', sort: matrixSort })) {
       const key = skillKey(row.name)
       if (!key || seenSkill.has(key)) continue
       seenSkill.add(key)

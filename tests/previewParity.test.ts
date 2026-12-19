@@ -263,3 +263,96 @@ describe('a recommendation is a quote in both details, in the order its part lis
       }
     })
 })
+
+describe('the fixes the UI-consistency pass made reach every adapter', () => {
+  beforeEach(() => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  // Understanding, speaking and writing at different levels drop below the
+  // language line. The preview and the text exports printed them; PDF and
+  // Word returned after the line and silently left them out.
+  it('prints a split Europass passport everywhere', async () => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Test Person' })
+    s.spoken_languages = [makeSpokenLanguage({
+      name: { en: 'Norwegian' }, level: { en: 'Native' },
+      cefr: { listening: 'C2', reading: 'C2', spoken_interaction: 'B1', spoken_production: 'B1', writing: 'A2' },
+    })]
+    const out = await renderAll(s, makeView({ sections: [{ key: 'spoken_languages', detail: 'full', sort_order: 0 }] }) as ResumeView)
+    for (const [adapter, text] of Object.entries(out)) {
+      expect(text, `${adapter} prints the writing level`).toMatch(/A2/)
+      expect(text, `${adapter} prints the speaking level`).toMatch(/B1/)
+    }
+  })
+
+  // B on a quote's name line, in both details, now bolds that part in every target.
+  it.each(['summary', 'full'] as const)('bolds the part of a %s quote\u2019s name line the list says', async (detail) => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Test Person' })
+    s.recommendations = [makeRecommendation({
+      recommender_name: 'Jane Boss', recommender_company: 'BigCo',
+      short_description: { en: 'Short.' }, text: { en: 'Long.' },
+    })]
+    const quote = detail === 'full' ? 'description' : 'short'
+    const parts = [
+      { key: quote, show: true, head: true },
+      { key: 'recommender', show: true, bold: true, head: true },
+      { key: 'title_company', show: true, head: true },
+    ]
+    const view = makeView({
+      sections: [{
+        key: 'recommendations', detail, sort_order: 0,
+        style: detail === 'full' ? { full_parts: parts } : { summary_parts: parts },
+      }],
+    }) as ResumeView
+    expect(buildViewHtml(s, view, 'en')).toContain('<strong>Jane Boss</strong>')
+    expect(buildViewMarkdown(s, view, 'en')).toContain('**Jane Boss**')
+    const dd = await buildPdfDocDefinition(s, view, 'en')
+    const bold = JSON.stringify(dd.content)
+    expect(bold).toMatch(/"text":"Jane Boss","bold":true/)
+    lastBlob = null
+    await exportDocx(s, view, 'en')
+    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    // The bold flag sits in the SAME run as the name.
+    const runOf = (t: string) => xml.split('</w:r>').find((r) => r.includes(t)) ?? ''
+    expect(runOf('Jane Boss')).toContain('<w:b/>')
+    expect(runOf('BigCo')).not.toContain('<w:b/>')
+    // The company stays plain: the B was on the name only.
+    expect(buildViewHtml(s, view, 'en')).not.toContain('<strong>BigCo</strong>')
+  })
+
+  // A recommendation's name line reads the same in the preview as in the
+  // paged and text exports: " · " before the relationship, not a bare space.
+  it('joins a quote\u2019s name line the same way everywhere', async () => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Test Person' })
+    s.recommendations = [makeRecommendation({
+      recommender_name: 'Jane Boss', recommender_company: 'BigCo', relationship: { en: 'Manager' }, text: { en: 'Long.' },
+    })]
+    const out = await renderAll(s, makeView({ sections: [{ key: 'recommendations', detail: 'full', sort_order: 0 }] }) as ResumeView)
+    for (const [adapter, text] of Object.entries(out)) {
+      expect(text.replace(/\s+/g, ' '), adapter).toMatch(/BigCo · \(Manager\)/)
+    }
+  })
+
+  // The skills showcase's Style option reaches Summary lines and grid cells.
+  it.each([[false], [true]])('draws showcase chips in Summary (tabulated: %s) when the style says chips', async (tabulate) => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Test Person' })
+    s.skill_categories = [makeSkillCategory({ id: 'c', name: { en: 'Cloud' } })]
+    s.skills = [makeSkill({ id: 'k', name: { en: 'Kotlin' }, category_id: 'c', is_highlighted: true })]
+    const view = (tag_style: 'chips' | 'inline') => makeView({
+      sections: [{ key: 'technology_categories', detail: 'summary', sort_order: 0, style: { tag_style, ...(tabulate ? { tabulate: true } : {}) } }],
+    }) as ResumeView
+    expect(buildViewHtml(s, view('chips'), 'en')).toMatch(/class="ve-tag">Kotlin</)
+    expect(buildViewHtml(s, view('inline'), 'en')).not.toMatch(/class="ve-tag">Kotlin</)
+    expect(JSON.stringify((await buildPdfDocDefinition(s, view('chips'), 'en')).content)).toMatch(/" Kotlin ","background"/)
+    lastBlob = null
+    await exportDocx(s, view('chips'), 'en')
+    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    expect(xml).toMatch(/<w:shd[^>]*>[\s\S]{0,300}? Kotlin /)
+  })
+})

@@ -86,8 +86,8 @@ describe('<WritingAssist>', () => {
     await userEvent.click(await screen.findByRole('button', { name: /strengthen this description/i }))
     await screen.findByText('Led the migration of 12 services to Kubernetes.')
     const prompt = complete.mock.calls[0][0]
-    expect(prompt).toContain('Course: Project management')
-    expect(prompt).toContain('Programme: Metier Academy')
+    expect(prompt).toContain('Course name: Project management')
+    expect(prompt).toContain('Provider: Metier Academy')
     expect(prompt).toMatch(/NEVER ask for dates/i)
   })
 

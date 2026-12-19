@@ -47,6 +47,7 @@ export type ExportStringKey =
   | 'allocation'
   | 'list_and'
   | 'multinational'
+  | 'untitled'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -206,6 +207,13 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'Multinational', fr: 'Multinational', es: 'Multinacional', it: 'Multinazionale',
     nl: 'Multinationaal', pt: 'Multinacional', pl: 'Międzynarodowy',
     fi: 'Monikansallinen', is: 'Fjölþjóðlegt', ru: 'Международный', uk: 'Міжнародний',
+  },
+  /** The heading of an item with nothing to name it by (lib/views/itemParts → Anchor). */
+  untitled: {
+    en: 'Untitled', no: 'Uten tittel', se: 'Utan titel', dk: 'Uden titel',
+    de: 'Ohne Titel', fr: 'Sans titre', es: 'Sin título', it: 'Senza titolo',
+    nl: 'Zonder titel', pt: 'Sem título', pl: 'Bez tytułu',
+    fi: 'Nimetön', is: 'Án titils', ru: 'Без названия', uk: 'Без назви',
   },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {

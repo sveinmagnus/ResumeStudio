@@ -11,7 +11,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { confirmDialog } from './ConfirmDialog'
 import { sanitizeRich } from '../../lib/core/richText'
-import { isRegistryKind, registryDeleteNote } from '../../lib/core/merge'
+import { deleteItemNote } from '../../lib/core/merge'
 
 type ArraySection = SectionKey
 
@@ -39,6 +39,15 @@ interface EditorCardProps {
   canStar?: boolean
   canDisable?: boolean
   /**
+   * The field the star toggles. A skill's star IS its highlight — the flag the
+   * Skills Showcase reads — so the registry shares one control with every
+   * other section instead of a second checkbox meaning the same thing.
+   */
+  starField?: 'starred' | 'is_highlighted'
+  /** What starring and hiding mean here, where it is not a view's "starred only". */
+  starHint?: string
+  hideHint?: string
+  /**
    * Whether to render the drag handle and wire up dnd-kit's sortable for
    * this card. Default true. Pass `false` from editors that intentionally
    * don't reorder (e.g. alphabetically-sorted Skills, References without a
@@ -50,7 +59,7 @@ interface EditorCardProps {
 
 export function EditorCard({
   section, id, title, subtitle, meta, facts, preview, starred, disabled,
-  canStar = true, canDisable = true, sortable = true, children,
+  canStar = true, canDisable = true, starField = 'starred', starHint, hideHint, sortable = true, children,
 }: EditorCardProps) {
   const { open, setExpandedItem, updateItem, removeItem, reorderItem } = useStore(useShallow((s) => ({ open: s.expandedItemId === id, setExpandedItem: s.setExpandedItem, updateItem: s.updateItem, removeItem: s.removeItem, reorderItem: s.reorderItem })))
   const secondaryLocale = useStore((s) => s.secondaryLocale)
@@ -154,19 +163,23 @@ export function EditorCard({
         <div className="ec-actions" onClick={(e) => e.stopPropagation()}>
           {canStar && (
             <button className={`ec-act ${starred ? 'on' : ''}`}
-              title={starred
-                ? 'Starred — click to unstar. A view set to “Starred items only” shows just the starred items.'
-                : 'Star this item — a view set to “Starred items only” shows just the starred items.'}
+              title={starHint
+                ? `${starred ? 'Starred — click to unstar' : 'Star this item'}. ${starHint}`
+                : starred
+                  ? 'Starred — click to unstar. A view set to “Starred items only” shows just the starred items.'
+                  : 'Star this item — a view set to “Starred items only” shows just the starred items.'}
               aria-label={starred ? 'Unstar this item' : 'Star this item'} aria-pressed={!!starred}
-              onClick={() => updateItem(section, id, { starred: !starred } as never)}>
+              onClick={() => updateItem(section, id, { [starField]: !starred } as never)}>
               <Star size={15} fill={starred ? 'currentColor' : 'none'} />
             </button>
           )}
           {canDisable && (
             <button className={`ec-act ${disabled ? 'on-off' : ''}`}
-              title={disabled
-                ? 'Hidden from every view and export — click to show again'
-                : 'Shown in views — click to hide from every view and export'}
+              title={hideHint
+                ? `${disabled ? 'Hidden — click to show again' : 'Shown — click to hide'}. ${hideHint}`
+                : disabled
+                  ? 'Hidden from every view and export — click to show again'
+                  : 'Shown in views — click to hide from every view and export'}
               aria-label={disabled ? 'Show in all views' : 'Hide from all views'} aria-pressed={!!disabled}
               onClick={() => updateItem(section, id, { disabled: !disabled } as never)}>
               {disabled ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -189,9 +202,7 @@ export function EditorCard({
               title: 'Delete item?',
               // Read at click time: counting references for every card on
               // every store change would tax a 200-skill registry.
-              message: isRegistryKind(section)
-                ? `This removes it from the resume. ${registryDeleteNote(useStore.getState().data, section, id)}`
-                : 'This removes it from the resume.',
+              message: deleteItemNote(useStore.getState().data, section, id),
               confirmLabel: 'Delete', danger: true, undoHint: true,
             }).then((ok) => { if (ok) removeItem(section, id) })}>
             <Trash2 size={15} />

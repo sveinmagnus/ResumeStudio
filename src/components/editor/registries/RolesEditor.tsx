@@ -17,7 +17,7 @@ import { roleExperience } from '../../../lib/core/experience'
 import { registryQueryMatches } from '../../../lib/editor/registryQuery'
 import type { Role } from '../../../../shared/types'
 import { List, LayoutGrid } from 'lucide-react'
-import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
+import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, REGISTRY_STAR_HINT, confirmMerge } from './registryFields'
 
 /**
  * The role's edit fields — shared by the list-view card and the category-view
@@ -178,14 +178,17 @@ export function RolesEditor() {
           )}
           {displayItems.map((r) => {
             const u = usageOfRole(data, r.id)
-            const projectCount = u.projects.length
-            const empCount = u.work_experiences.length
+            // Every kind that links a role, as the usage panel and a delete count them.
+            const counts = ([
+              [u.projects.length, 'project'], [u.work_experiences.length, 'employment'], [u.positions.length, 'other role'],
+            ] as const).map(([n, noun]) => `${n} ${noun}${n === 1 ? '' : 's'}`)
             return (
               <EditorCard key={r.id} section="roles" id={r.id}
                 title={resolve(r.name, primaryLocale)}
                 subtitle={r.category ?? undefined}
-                meta={`${projectCount} project${projectCount === 1 ? '' : 's'} | ${empCount} employment${empCount === 1 ? '' : 's'}`}
-                starred={r.starred} disabled={r.disabled}>
+                meta={counts.join(' | ')}
+                starred={r.starred} starHint={REGISTRY_STAR_HINT}
+                disabled={r.disabled} hideHint="A hidden role is retired: no role picker offers it. Links already made keep their names.">
                 <RoleEditBody role={r} allRoles={sortedItems} categories={categories} onMerge={onMerge} />
               </EditorCard>
             )
@@ -198,6 +201,7 @@ export function RolesEditor() {
           <RegistryCategoryView
             items={categoryItems.map((r) => ({ ...r, removable: !!(r.category && r.category.trim()) }))}
             unnamed="(unnamed role)"
+            noun={{ one: 'role', many: 'roles' }}
             onOpen={setEditingId}
             onRecategorize={(id, cat) => updateItem('roles', id, { category: cat })}
             onRemove={(id) => updateItem('roles', id, { category: null })}

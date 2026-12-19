@@ -254,7 +254,8 @@ describe('mapBulkItems()', () => {
     }]), 'projects') as BulkFileV1
     const { items } = mapBulkItems(f, spec, storeWithResume(), 'en')
     expect(items[0]['customer']).toEqual({ en: 'AcmeCo', no: 'AcmeCo AS' })
-    expect(items[0]['description']).toEqual({ en: 'Led the migration', no: 'Ledet migrering' })
+    expect(items[0]['long_description']).toEqual({ en: 'Led the migration', no: 'Ledet migrering' })
+    expect(items[0]['description']).toEqual({})
     expect(items[0]['start']).toEqual({ year: 2022, month: 3 })
     expect(items[0]['end']).toBeNull()
   })
@@ -481,6 +482,7 @@ describe('end-to-end: paste → validate → map → append', () => {
       section: 'projects',
       items: [{
         customer: 'Sparebank 1',
+        name: 'Skyløftet',
         description: { no: 'Ledet migrering til skyen', en: 'Led the cloud migration' },
         skills: ['TypeScript', 'Terraform'],
         roles: ['Tech lead'],
@@ -494,9 +496,12 @@ describe('end-to-end: paste → validate → map → append', () => {
 
     expect(out.projects).toHaveLength(2)
     expect(out.projects[1].customer).toEqual({ no: 'Sparebank 1' })
-    expect(out.projects[1].description).toEqual({
+    // The prose is the editor's Description (long_description); `description`
+    // is the field the editor calls Project name.
+    expect(out.projects[1].long_description).toEqual({
       no: 'Ledet migrering til skyen', en: 'Led the cloud migration',
     })
+    expect(out.projects[1].description).toEqual({ no: 'Skyløftet' })
     expect(out.projects[1].sort_order).toBe(1)
     // TypeScript reused, Terraform added.
     expect(out.skills).toHaveLength(2)

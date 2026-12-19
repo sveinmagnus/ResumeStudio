@@ -40,7 +40,7 @@ describe('collectTrackedFields()', () => {
     const fields = collectTrackedFields(store as ResumeStore)
     // Only the name, exactly as for courses — the description is deliberately
     // out of scope for both reports.
-    expect(fields.map((f) => f.meta.fieldLabel)).toEqual(['Name'])
+    expect(fields.map((f) => f.meta.fieldLabel)).toEqual(['Certification'])
     expect(fields[0].meta.section).toBe('certifications')
     expect(fields[0].prose).toBe(false)
   })
@@ -61,10 +61,10 @@ describe('collectTrackedFields()', () => {
     const byLabel = Object.fromEntries(
       collectTrackedFields(store as ResumeStore).map((f) => [`${f.meta.section}.${f.meta.fieldLabel}`, f.prose]),
     )
-    expect(byLabel['projects.Long description']).toBe(true)
-    expect(byLabel['work_experiences.Long description']).toBe(true)
-    expect(byLabel['key_qualifications.Summary']).toBe(true)
-    expect(byLabel['key_qualifications.Tagline']).toBe(false)
+    expect(byLabel['projects.Description']).toBe(true)
+    expect(byLabel['work_experiences.Description']).toBe(true)
+    expect(byLabel['key_qualifications.Profile description']).toBe(true)
+    expect(byLabel['key_qualifications.Title']).toBe(false)
     expect(byLabel['header.Title']).toBe(false)
   })
 
@@ -173,7 +173,7 @@ describe('computeCompleteness()', () => {
     expect(missing.every((m) => m.itemId === project.id)).toBe(true)
     expect(missing.every((m) => m.itemLabel === 'Acme Corp')).toBe(true)
     const fieldLabels = missing.map((m) => m.fieldLabel).sort()
-    expect(fieldLabels).toEqual(['Customer', 'Long description'])
+    expect(fieldLabels).toEqual(['Customer', 'Description'])
   })
 
   it('labels resume-level missing fields under the header section', () => {

@@ -93,6 +93,8 @@ src/
 │   │   viewSectionPlan (planViewSections + sectionItems + renderKeyFor — the
 │   │     section PLAN all four render adapters share; owns isExportableSection/
 │   │     defaultViewDetail/promotedProjectItems, re-exported by viewFilter),
+│   │   sectionMode (the Off/Tabulated/Summary/Full control over detail + tabulate,
+│   │     reading the view's inherited "Tabulated" as the exports do),
 │   │   itemLayout (summary slot order + full-item date placement — the LAYOUT all
 │   │     four adapters share, as viewSectionPlan is the plan they share),
 │   │   itemParts (every section's PARTS + a view's per-mode part list — order,

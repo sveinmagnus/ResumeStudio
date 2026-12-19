@@ -375,6 +375,19 @@ export function resolveHeaderFieldValue(
  * buildHeaderLines so every render target agrees; the resume-only
  * resolveHeaderFieldValue stays pure.
  */
+/**
+ * The two contact rows a view can override, in the order its header prints
+ * them, and whether each row is shown at all. The view editor lists the
+ * overrides this way, so they read in the document's order.
+ */
+export function contactOrder(header: ViewHeaderConfig): Array<{ key: 'phone' | 'email'; shown: boolean }> {
+  const rows = (['phone', 'email'] as const).map((key, i) => {
+    const f = header.fields.find((x) => x.key === key)
+    return { key, shown: f ? f.show : true, at: f ? f.sort_order : 1000 + i }
+  })
+  return rows.sort((a, b) => a.at - b.at).map(({ key, shown }) => ({ key, shown }))
+}
+
 export function headerFieldOverride(header: ViewHeaderConfig, key: HeaderFieldKey): string {
   const raw = key === 'email' ? header.email_override : key === 'phone' ? header.phone_override : null
   return typeof raw === 'string' ? raw.trim() : ''

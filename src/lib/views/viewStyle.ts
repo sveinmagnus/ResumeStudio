@@ -451,28 +451,21 @@ export function normalizeFullLayout(v: string | null | undefined): FullLayout {
 }
 
 /**
- * Which parts of a profile block render. The section MODE decides the key
- * points: Summary → the description alone, Full → the description and its key
- * points. The short summary is never printed here: it is the view's
- * introduction, which opens the document (`viewIntroParagraphs`).
+ * The profile block's older tag-line setting, which seeds the default of its
+ * Title part. Everything else a profile block prints — its description and its
+ * key points, in either detail — is decided by the part lists. The
+ * introduction is never printed here: it is the view's, which opens the
+ * document (`viewIntroParagraphs`).
  *
- * The tag line is the profile's identity and doubles as the resume title, so it
- * is HIDDEN in the profile body by default (`kq_show_tagline` absent/false); a
- * view sets it true to show the tag line alongside the description (e.g. when
- * the resume title is overridden). The old per-item "label" is gone entirely.
+ * The tag line doubles as the resume title, so it is HIDDEN in the profile body
+ * by default (`kq_show_tagline` absent/false).
  *
  * The deprecated `kq_show_label`/`kq_show_short`/`kq_show_long` style fields
  * stay on the type so pre-existing serialized views still parse; they're
- * simply ignored. Default mode is 'full' so legacy callers behave as before.
+ * simply ignored.
  */
-export function kqVisibility(
-  r: ResolvedSectionStyle,
-  mode: 'summary' | 'full' = 'full',
-): { tagline: boolean; points: boolean } {
-  return {
-    tagline: r.kq_show_tagline ?? false,
-    points: mode === 'full',
-  }
+export function kqVisibility(r: ResolvedSectionStyle): { tagline: boolean } {
+  return { tagline: r.kq_show_tagline ?? false }
 }
 
 /**
@@ -664,6 +657,7 @@ export function resolveSectionStyle(
       shortDescLine: resolved.short_desc_line,
       datePosition: resolved.date_position,
       kqTagline: resolved.kq_show_tagline,
+      tabulate: resolved.tabulate,
     }
     resolved.full_parts = resolveParts(sectionKey, 'full', section, view, legacy)
     resolved.summary_parts = resolveParts(sectionKey, 'summary', section, view, legacy)

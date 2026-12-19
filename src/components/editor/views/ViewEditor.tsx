@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { SECTIONS } from '../../../lib/core/sections'
+import { SECTIONS, canStarSection, viewSectionLabel } from '../../../lib/core/sections'
 import { sortItems } from '../../../lib/editor/sectionSort'
 import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
@@ -17,9 +17,9 @@ import {
 import { activeVariant, overrideField, rebaseVariant, viewVariant } from '../../../lib/views/viewProfile'
 import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
-  promotedStarredOnly,
+  promotedStarredOnly, sectionPlacement,
 } from '../../../lib/views/viewSectionPlan'
-import { DEFAULT_VIEW_STYLE, normalizeFullLayout } from '../../../lib/views/viewStyle'
+import { DEFAULT_VIEW_STYLE, normalizeFullLayout, resolveSectionStyle } from '../../../lib/views/viewStyle'
 import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
 import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/core/appPrefs'
 import { skillCategoryList } from '../../../lib/skills/skillCategorize'
@@ -44,7 +44,7 @@ import {
 import { ReadThroughMode } from './ReadThroughMode'
 import { countFlags } from '../../../lib/views/readThrough'
 import {
-  DetailToggle, SectionStylePanel, ShowItemsSelect, sectionModes, type SectionMode,
+  DetailToggle, SectionStylePanel, ShowItemsSelect,
   SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS,
 } from './SectionStylePanel'
 import { Select } from './Select'
@@ -57,6 +57,7 @@ import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
 import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
 import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
+import { sectionModes, sectionModeOf, withSectionMode, type SectionMode } from '../../../lib/views/sectionMode'
 import { unreviewedInView } from '../../../lib/agents/agentInbox'
 
 // Loaded with the first open view rather than with the app shell.
@@ -82,11 +83,26 @@ const DATE_FORMAT_LABEL: Record<string, string> = {
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
+ * Where a profile part edited up here actually prints: its section can be
+ * moved anywhere in the list below, or switched off.
+ */
+function PlacementNote({ view, sectionKey }: { view: ResumeView; sectionKey: string }) {
+  const at = sectionPlacement(view, sectionKey)
+  return (
+    <p className="rv-block-desc" role="note">
+      {at.off
+        ? 'Off in this view — kept, but not printed. Turn it on under Sections below.'
+        : `Printed as section ${at.position} of ${at.of} — move it under Sections below.`}
+    </p>
+  )
+}
+
+/**
  * Short chips summarising a section's chosen options, shown on the collapsed
  * row so the whole section list reads as an overview. Only non-default choices
  * appear; an untouched section shows nothing (caller renders "Default styling").
  */
-function sectionConfigChips(vs: ViewSection): string[] {
+function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): string[] {
   const s = vs.style ?? {}
   const chips: string[] = []
   if (vs.detail === 'summary') {
@@ -111,8 +127,12 @@ function sectionConfigChips(vs: ViewSection): string[] {
   if (s.item_divider === false) chips.push('No divider')
   else if (s.divider_style) chips.push(`${cap(s.divider_style)} rule`)
   if (s.tag_style) chips.push(s.tag_style === 'chips' ? 'Chip tags' : 'Inline tags')
-  if (vs.key === 'key_qualifications' && s.kq_show_tagline) {
-    chips.push('Title shown')
+  // Read from the part list this detail prints with — the Title part's own
+  // switch, which the older tag-line setting only seeds.
+  if (vs.key === 'key_qualifications') {
+    const r = resolveSectionStyle(viewStyle, s, 'key_qualifications')
+    const parts = vs.detail === 'summary' ? r.summary_parts : r.full_parts
+    if (parts?.parts.some((p) => p.key === 'tagline' && p.show)) chips.push('Title shown')
   }
   return chips
 }
@@ -198,34 +218,13 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // configurable. Section edits write the full normalized list back.
   const sections = normalizeViewSections(view.sections)
 
-  // The 4-way mode (Off / Tabulated / Summary / Full) maps onto the stored
-  // detail + style.tabulate pair.
-  const modeOf = (vs: ViewSection): SectionMode => {
-    if (vs.detail === 'off') return 'off'
-    // The Skill Matrix is always a table.
-    if (vs.key === 'skill_matrix') return 'tabulated'
-    // The professional summary offers Off/Summary/Full (no tabulated), so its
-    // mode still follows `detail` — don't hard-pin it to 'full', or the toggle
-    // would show Full active even after switching to Summary.
-    if (vs.detail === 'full') return 'full'
-    return vs.style?.tabulate ? 'tabulated' : 'summary'
-  }
+  // The 4-way mode (Off / Tabulated / Summary / Full) over the stored
+  // detail + tabulate pair, the view's own "Aligned columns" included.
+  const modeOf = (vs: ViewSection): SectionMode => sectionModeOf(vs, view.style?.tabulate)
 
   const setSectionMode = (key: string, mode: SectionMode) => {
     onUpdate({
-      sections: sections.map((s) => {
-        if (s.key !== key) return s
-        if (mode === 'off') return { ...s, detail: 'off' as const }
-        // The Skill Matrix renders its full table for any non-off mode.
-        if (key === 'skill_matrix') return { ...s, detail: 'full' as const }
-        if (mode === 'full') return { ...s, detail: 'full' as const }
-        // Summary variants: 'tabulated' turns tabulate on, 'summary' off.
-        const nextStyle = { ...(s.style ?? {}) }
-        if (mode === 'tabulated') nextStyle.tabulate = true
-        else delete nextStyle.tabulate
-        const style = Object.keys(nextStyle).length ? nextStyle : undefined
-        return { ...s, detail: 'summary' as const, style }
-      }),
+      sections: sections.map((s) => (s.key === key ? withSectionMode(s, mode, view.style?.tabulate) : s)),
     })
   }
 
@@ -599,6 +598,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
       {/* ── Profile description ── */}
       <div className="rv-section-block">
         <div className="rv-block-heading">Profile description</div>
+        <PlacementNote view={view} sectionKey="key_qualifications" />
         <Suspense fallback={null}>
           <ViewPackageField view={view} part="summary" onUpdate={onUpdate} />
           <ViewPackageDraft view={view} />
@@ -608,6 +608,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
       {/* ── Competencies ── */}
       <div className="rv-section-block">
         <div className="rv-block-heading">Competencies</div>
+        <PlacementNote view={view} sectionKey="key_competencies" />
         <Suspense fallback={null}>
           <ViewPackageField view={view} part="competency_ids" onUpdate={onUpdate} />
         </Suspense>
@@ -739,6 +740,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           <SortableContext items={sections.map((s) => s.key)} strategy={verticalListSortingStrategy}>
           {sections.map((vs, idx) => {
             const def = CONTENT_SECTIONS.find((s) => s.key === vs.key)
+            const label = viewSectionLabel(vs.key)
             if (!def || !def.storeKey) return null
             // Virtual technology_categories (Skills Showcase) excludes whole
             // CATEGORIES, not individual skills — its storeKey ('skills') would
@@ -778,7 +780,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             const off = vs.detail === 'off'
             const hasStyle = !!vs.style && Object.keys(vs.style).length > 0
             const isOpen = openSections.has(vs.key)
-            const chips = off ? [] : sectionConfigChips(vs)
+            const chips = off ? [] : sectionConfigChips(vs, viewStyle)
             const searchable = !ordering && !isSingleSelectSection(vs.key) && storeItems.length > 5
             const query = searchable ? (itemQuery[vs.key] ?? '') : ''
 
@@ -788,10 +790,10 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                 <>
                 <div className="rv-sec-controls">
                   {handle}
-                  <button className="rv-ord-btn" aria-label={`Move ${def.label} up`} onClick={() => moveSection(vs.key, 'up')} disabled={idx === 0}>
+                  <button className="rv-ord-btn" aria-label={`Move ${label} up`} onClick={() => moveSection(vs.key, 'up')} disabled={idx === 0}>
                     <ChevronUp size={14} />
                   </button>
-                  <button className="rv-ord-btn" aria-label={`Move ${def.label} down`} onClick={() => moveSection(vs.key, 'down')} disabled={idx === sections.length - 1}>
+                  <button className="rv-ord-btn" aria-label={`Move ${label} down`} onClick={() => moveSection(vs.key, 'down')} disabled={idx === sections.length - 1}>
                     <ChevronDown size={14} />
                   </button>
                 </div>
@@ -810,7 +812,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                 >
                   <div className="rv-sec-top">
                     <div className="rv-sec-title-line">
-                      <span className="rv-sec-title">{def.label}</span>
+                      <span className="rv-sec-title">{label}</span>
                       <span className="rv-sec-count">
                         {off
                           ? 'omitted'
@@ -837,7 +839,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                         type="button"
                         className="rv-sec-expand"
                         aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${def.label}${off ? ' items' : ' settings'}`}
+                        aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${label}${off ? ' items' : ' settings'}`}
                         onClick={(e) => { e.stopPropagation(); toggleSection(vs.key) }}
                       >
                         <ChevronRight size={16} className={isOpen ? 'rv-chev-open' : ''} />
@@ -873,17 +875,16 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                                 vs.sort ?? view.style?.sort ?? 'custom', primaryLocale).map((it) => it.id)
                             : undefined)}
                           viewStyle={viewStyle}
-                          alwaysFull={vs.key === 'key_qualifications'}
                         />
                       )}
 
-                      <div className="rv-item-frame" role="group" aria-label={`${def.label} items`}>
+                      <div className="rv-item-frame" role="group" aria-label={`${label} items`}>
                       {storeItems.length > 0 ? (
                         <>
                         {/* Which items can show (starred or all), then the
                             bulk selection — both decide what the list holds. */}
                         <div className="rv-item-frame-head">
-                          {!off && !isSingleSelectSection(vs.key) && (
+                          {!off && !isSingleSelectSection(vs.key) && canStarSection(vs.key) && (
                             <ShowItemsSelect
                               style={vs.style}
                               onChange={(patch) => setSectionStyle(vs.key, patch)}
@@ -896,7 +897,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             excludedIds={view.excluded_item_ids}
                             locale={primaryLocale}
                             roles={data.roles}
-                            sectionLabel={def.label}
+                            sectionLabel={label}
                             onChange={(excluded_item_ids) => onUpdate({ excluded_item_ids })}
                           />
                           {/* Quick find hides rows only; it is off while dragging
@@ -906,7 +907,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                               type="search"
                               className="rv-item-search"
                               placeholder="Find…"
-                              aria-label={`Find ${def.label} items`}
+                              aria-label={`Find ${label} items`}
                               value={query}
                               onChange={(e) => setItemQuery((q) => ({ ...q, [vs.key]: e.target.value }))}
                             />

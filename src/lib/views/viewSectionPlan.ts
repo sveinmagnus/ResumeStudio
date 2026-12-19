@@ -187,6 +187,17 @@ export function planViewSections(view: ResumeView): PlannedSection[] {
 }
 
 /**
+ * Where a section prints in a view: off, or its place among the sections that
+ * print. The view editor's profile blocks are edited at a fixed place near the
+ * top, but print wherever their sections are — this is what says so.
+ */
+export function sectionPlacement(view: ResumeView, key: string): { off: true } | { off: false; position: number; of: number } {
+  const plan = planViewSections(view)
+  const i = plan.findIndex((s) => s.key === key)
+  return i < 0 ? { off: true } : { off: false, position: i + 1, of: plan.length }
+}
+
+/**
  * The items a planned section renders, already in the view's chosen order.
  *
  * `filtered` is the `applyView` result (disabled/excluded already dropped).
@@ -217,6 +228,10 @@ export function sectionItems(
   }
   if (!section.storeKey) return []
   const items = filtered[section.storeKey] as unknown as Array<{ id: string; sort_order: number }>
+  // `applyView` hands the competencies over in the presented profile's bundle
+  // order, which is the order the person arranged. Re-sorting by the library's
+  // sort_order would throw that away.
+  if (section.key === 'key_competencies') return items
   // The view's own order applies only where a section can be hand-arranged;
   // anywhere else (a crafted import) it reads as the master order.
   if (section.sort === VIEW_ORDER) {

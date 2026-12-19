@@ -332,10 +332,11 @@ and the paragraph gap is ONE number: `PARA_GAP_LINES` (0.5 of a line box →
   selectedViewProfile`, enforced in `applyView`). Title and introduction reach
   every export through `viewFilter.viewTitle` / `viewIntroParagraphs` (title falls
   back to the legacy master title). The profile SECTION never prints the
-  introduction — that would print it twice; Summary detail prints the
-  description without key points, Full adds them. A per-view "Hide tag line"
-  toggle (default on, since it doubles as the title) controls whether it also
-  shows in the profile body.
+  introduction — that would print it twice. Both details draw the full shape,
+  each from its own part list: Summary prints the description and, only when
+  the view turns the part on, the key points by name; Full adds them with their
+  text. The Title part (off by default, since it doubles as the document's
+  title) controls whether the tag line also shows in the profile body.
 - **`KeyCompetency`** (`data.key_competencies`) is a **shared library** of
   headline strengths (title + description + optional `short_description`).
 - **A profile OWNS an ordered bundle** of competencies:

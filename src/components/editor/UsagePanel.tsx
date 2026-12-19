@@ -9,18 +9,18 @@
  *
  * Clicking a row navigates the editor to that section and expands the item.
  */
-import { Briefcase, FolderKanban, Users } from 'lucide-react'
+import { Briefcase, FolderKanban, Users, BookOpen, BadgeCheck } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { resolve, fmtRange } from '../../lib/core/locales'
-import type { Project, WorkExperience, Position, YearMonth, LocalizedString } from '../../../shared/types'
+import type { Project, WorkExperience, Position, Course, Certification, YearMonth, LocalizedString } from '../../../shared/types'
 
 /** One navigable group of usage rows. */
 export interface UsageGroup {
   /** Plural noun for the count line, e.g. "project". */
   noun: string
   section: string
-  icon: 'project' | 'employment' | 'position'
+  icon: 'project' | 'employment' | 'position' | 'course' | 'certification'
   rows: Array<{ id: string; label: string }>
 }
 
@@ -28,6 +28,8 @@ const ICONS = {
   project: FolderKanban,
   employment: Briefcase,
   position: Users,
+  course: BookOpen,
+  certification: BadgeCheck,
 } as const
 
 /**
@@ -72,6 +74,26 @@ export function positionGroup(items: Position[], locale: string): UsageGroup {
     rows: items.map((pos) => ({
       id: pos.id,
       label: usageLabel(locale, [pos.name, pos.organisation], 'Untitled role', pos.start, pos.end),
+    })),
+  }
+}
+
+export function courseGroup(items: Course[], locale: string): UsageGroup {
+  return {
+    noun: 'course', section: 'courses', icon: 'course',
+    rows: items.map((c) => ({
+      id: c.id,
+      label: usageLabel(locale, [c.name, c.program], 'Untitled course', c.start, c.end),
+    })),
+  }
+}
+
+export function certificationGroup(items: Certification[], locale: string): UsageGroup {
+  return {
+    noun: 'certification', section: 'certifications', icon: 'certification',
+    rows: items.map((c) => ({
+      id: c.id,
+      label: usageLabel(locale, [c.name, c.organiser], 'Untitled certification', c.issued, null),
     })),
   }
 }

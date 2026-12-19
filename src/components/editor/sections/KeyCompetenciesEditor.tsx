@@ -7,6 +7,7 @@ import { SortableList } from '../../ui/SortableList'
 import { SortBar } from '../../ui/SortBar'
 import { SectionIntro } from '../../ui/SectionIntro'
 import { resolve } from '../../../lib/core/locales'
+import { deleteItemNote } from '../../../lib/core/merge'
 import type { KeyQualification, KeyCompetency } from '../../../../shared/types'
 import { Plus, Pencil } from 'lucide-react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core'
@@ -208,7 +209,7 @@ function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 export function KeyCompetenciesEditor() {
-  const { data, primaryLocale, addItem, updateItem, removeItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, removeItem: s.removeItem })))
+  const { data, primaryLocale, addItem, removeItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, removeItem: s.removeItem })))
   const items = useSortedItems('key_competencies')
   const [byProfile, setByProfile] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -230,23 +231,16 @@ export function KeyCompetenciesEditor() {
     setEditingId(k.id)
   }
   const editing = editingId ? data.key_competencies.find((c) => c.id === editingId) ?? null : null
-  // Delete the open competency from the library AND detach it from every
-  // profile bundle it sits in (dangling ids would otherwise linger, harmless
-  // but untidy). Mirrors the list-view card's delete affordance.
+  // The same delete as the list card's: the library and every bundle, in one
+  // undo step (removeItem → removeCompetency), saying the same thing.
   const deleteEditing = () => {
     if (!editing) return
     void confirmDialog({
       title: 'Delete competency?',
-      message: `Delete "${resolve(editing.title, primaryLocale) || 'Untitled competency'}"? This removes it from the library and every profile that uses it.`,
+      message: `Delete "${resolve(editing.title, primaryLocale) || 'Untitled competency'}"? ${deleteItemNote(data, 'key_competencies', editing.id)}`,
       confirmLabel: 'Delete', danger: true, undoHint: true,
     }).then((ok) => {
       if (!ok) return
-      for (const q of data.key_qualifications) {
-        const ids = q.competency_ids ?? []
-        if (ids.includes(editing.id)) {
-          updateItem('key_qualifications', q.id, { competency_ids: ids.filter((x) => x !== editing.id) })
-        }
-      }
       removeItem('key_competencies', editing.id)
       setEditingId(null)
     })

@@ -17,7 +17,7 @@ import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, lineSegments, blockOrderOf, type SummarySegment } from '../views/itemLayout'
+import { fullItemLayout, headingSep, lineSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
 import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
@@ -109,8 +109,8 @@ function renderItemLines(
 
   if (v.layout === 'quote') {
     const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
-    const tail = [v.attribution, ...v.attributionMeta, ...v.links.map((l) => linkText(l, fmt))]
-      .filter(Boolean).join(' · ')
+    const name = attributionRuns(v).map((r) => (md && r.bold && r.text.trim() ? `**${r.text}**` : r.text)).join('')
+    const tail = [name, ...v.links.map((l) => linkText(l, fmt))].filter(Boolean).join(' · ')
     if (v.quoteFirst) {
       lines.push(...quote)
       if (tail) lines.push(`— ${tail}`)
@@ -196,7 +196,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     // plain text gets dash lines (ATS parsers dislike column art).
     if (s.key === 'skill_matrix') {
       const resolved = resolveSectionStyle(viewStyle, s.sectionStyle)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary' })
+      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary', sort: s.sort })
       if (!rows.length) continue
       const showCategory = rows.some((r) => r.category)
       const showDates = !resolved.hide_dates
@@ -236,7 +236,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const cctx: CatalogCtx = {
       locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
       extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
-      kq: kqVisibility(resolved, s.detail === 'summary' ? 'summary' : 'full'),
+      kq: kqVisibility(resolved),
       itemMode: s.detail === 'summary' ? 'summary' : 'full',
       fullParts: resolved.full_parts ?? undefined,
       summaryParts: resolved.summary_parts ?? undefined,

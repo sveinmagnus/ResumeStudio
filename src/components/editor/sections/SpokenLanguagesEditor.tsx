@@ -63,7 +63,7 @@ export function SpokenLanguagesEditor() {
           subtitle={[resolve(l.level, primaryLocale), cefrSummary(l.cefr)].filter(Boolean).join(' · ')}
           disabled={l.disabled} canStar={false}>
           <DualField label="Language" value={l.name} onChange={(v) => updateItem('spoken_languages', l.id, { name: v })} />
-          <DualField label="Proficiency level" value={l.level} onChange={(v) => updateItem('spoken_languages', l.id, { level: v })} />
+          <DualField label="Level" value={l.level} onChange={(v) => updateItem('spoken_languages', l.id, { level: v })} />
           <LanguageCefrEditor lang={l} />
         </EditorCard>
       )}

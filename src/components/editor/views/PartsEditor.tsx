@@ -216,15 +216,19 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   const layout: PartLayout | null = mode === 'full' ? resolved.full_parts : resolved.summary_parts
   if (!layout) return null
 
+  // A section whose Summary detail is drawn in the full shape (the profile, a
+  // recommendation) edits its summary list as a full item: a heading, then
+  // blocks — never a summary line with tab stops.
+  const drawnFull = mode === 'full' || !!sp.summaryFromFull
   // B is offered only where it changes the export: every inline part of a
   // summary line (and the skills a showcase line lists), and every inline part
-  // of a full item in the standard shape — heading parts included, so a less
-  // important part of the heading can drop to plain weight. A quote's
-  // attribution and a language line have no bold.
+  // of a full item — heading parts included, so a less important part of the
+  // heading can drop to plain weight; in a quote, each part of the name line.
+  // A language line has no bold.
   const shape = sp.shape ?? 'default'
-  const canBold = (d: PartDef): boolean => mode === 'summary'
-    ? d.kind === 'inline' || d.kind === 'tags'
-    : shape === 'default' && d.kind === 'inline'
+  const canBold = (d: PartDef): boolean => drawnFull
+    ? shape !== 'inline' && d.kind === 'inline'
+    : d.kind === 'inline' || d.kind === 'tags'
   // The switch only means something where there is a details line to move.
   const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
 
@@ -236,11 +240,12 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   }))
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
   // A full item's heading part is bold unless it says otherwise, so its bold
-  // is stored either way; elsewhere bold is stored only when on.
+  // is stored either way; elsewhere (a quote's name line included) bold is
+  // stored only when on.
   const write = (next: ListSetting[]) => onChange({
     [field]: next.map((p) => ({
       key: p.key, show: p.show,
-      bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
+      bold: mode === 'full' && p.head && shape !== 'quote' ? p.bold : (p.bold || undefined),
       head: p.head || undefined,
       tab: (mode === 'summary' && p.head && p.tab) || undefined,
     })),
@@ -252,13 +257,13 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         title="Item parts"
         items={items}
         settings={layout.parts}
-        mode={mode}
+        mode={drawnFull ? 'full' : mode}
         tabulated={tabulated}
         opts={style}
         defaultLabel="View default"
         onWrite={write}
         onOption={onChange}
-        tabStops={mode === 'summary' && shape !== 'quote'}
+        tabStops={!drawnFull}
         quote={shape === 'quote' && !tabulated}
         headSep={shape !== 'quote' && sp.sep !== ':'
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }

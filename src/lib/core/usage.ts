@@ -12,11 +12,18 @@
  */
 
 import type {
-  ResumeStore, Project, WorkExperience, Position,
+  ResumeStore, Project, WorkExperience, Position, Course, Certification,
 } from '../../../shared/types'
 
 export interface SkillUsage {
   projects: Project[]
+  courses: Course[]
+  certifications: Certification[]
+}
+
+/** How many items reference a skill, every kind counted — the number a delete removes. */
+export function skillUsageCount(u: SkillUsage): number {
+  return u.projects.length + u.courses.length + u.certifications.length
 }
 
 export interface RoleUsage {
@@ -38,7 +45,9 @@ export function usageOfSkill(store: ResumeStore, skillId: string): SkillUsage {
   const projects = store.projects.filter((p) =>
     p.skills.some((ps) => ps.skill_id === skillId),
   )
-  return { projects }
+  const courses = store.courses.filter((c) => (c.skill_ids ?? []).includes(skillId))
+  const certifications = store.certifications.filter((c) => (c.skill_ids ?? []).includes(skillId))
+  return { projects, courses, certifications }
 }
 
 /**

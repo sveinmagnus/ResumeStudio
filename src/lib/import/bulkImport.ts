@@ -39,6 +39,7 @@ import type {
   Recommendation, Reference, KeyQualification, KeyCompetency,
 } from '../../../shared/types'
 import { localeName } from '../core/locales'
+import { POSITION_TYPES } from '../editor/positionTypes'
 import {
   isPlainObject, str, strOrNull, norm, toNames, toYearMonth, checkDate,
   type ImportIssue,
@@ -175,6 +176,8 @@ const SHORT_DESC: BulkField = {
 }
 
 const EMPLOYMENT_TYPES = ['permanent', 'contract', 'freelance', 'part_time', 'internship'] as const
+/** The stored position-type values — the same list the editor and MCP accept. */
+const POSITION_TYPE_VALUES: readonly string[] = POSITION_TYPES.map((t) => t.value)
 const PUBLICATION_TYPES = ['article', 'research', 'whitepaper', 'book', 'book_chapter', 'blog_post', 'report', 'thesis'] as const
 
 // ─── The specs ───────────────────────────────────────────────────────────────
@@ -185,7 +188,8 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     label: 'Projects',
     blurb: 'Client or internal projects/assignments — one entry per engagement.',
     fields: [
-      { name: 'customer', kind: 'text', doc: 'Client or project name.' },
+      { name: 'customer', kind: 'text', doc: 'The client (customer) the work was for.' },
+      { name: 'name', kind: 'text', doc: 'The project name, e.g. Payments platform rebuild.' },
       { name: 'description', kind: 'rich', doc: 'What the project was and what you did. Plain prose; no markup.' },
       SHORT_DESC,
       { name: 'industry', kind: 'text', doc: "The client's industry, e.g. Banking. Interned into the shared Industry registry." },
@@ -205,8 +209,10 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         customer_anonymized: {},
         use_anonymized: false,
         industries: [],
-        description: toLocalized(raw['description'], ctx.defaultLocale),
-        long_description: {},
+        // `description` is the field the editor calls Project name; the prose
+        // is `long_description`, the editor's Description.
+        description: toLocalized(raw['name'], ctx.defaultLocale),
+        long_description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         highlights: [],
         roles: toNames(raw['roles']).map((name, j): ProjectRole => ({
@@ -241,7 +247,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       return project as unknown as Record<string, unknown>
     },
     title: (i, l) => pick(i['customer'], l),
-    subtitle: (i, l) => pick(i['description'], l),
+    subtitle: (i, l) => pick(i['name'], l),
     dupKeys: (i) => keysOf(i['customer'], i['start']),
   },
   {
@@ -265,8 +271,10 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         resume_id: ctx.resumeId,
         employer: toLocalized(raw['employer'], ctx.defaultLocale),
         role_title: toLocalized(raw['role_title'], ctx.defaultLocale),
-        description: toLocalized(raw['description'], ctx.defaultLocale),
-        long_description: {},
+        // The editor's Description is `long_description`; `description` is
+        // the legacy field nothing edits.
+        description: {},
+        long_description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         employment_type: (EMPLOYMENT_TYPES as readonly string[]).includes(type)
           ? (type as WorkExperience['employment_type']) : null,
@@ -293,7 +301,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     fields: [
       { name: 'organisation', kind: 'text', doc: 'The organisation.' },
       { name: 'name', kind: 'text', doc: 'The role held, e.g. Board member.' },
-      { name: 'position_type', kind: 'plain', doc: 'Kind of role, e.g. Board, Volunteer, Committee.' },
+      { name: 'position_type', kind: 'enum', values: POSITION_TYPE_VALUES, doc: 'Kind of role.' },
       { name: 'description', kind: 'rich', doc: 'What the role involved.' },
       SHORT_DESC,
       { name: 'start', kind: 'date', doc: 'Start date.' },
@@ -307,7 +315,8 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         organisation: toLocalized(raw['organisation'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
-        position_type: strOrNull(raw['position_type']),
+        position_type: (POSITION_TYPE_VALUES as readonly string[]).includes(str(raw['position_type']).toLowerCase())
+          ? str(raw['position_type']).toLowerCase() : null,
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
         role_ids: [],

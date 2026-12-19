@@ -285,7 +285,7 @@ describe('<ItemSelectTools>', { timeout: FILE_TIMEOUT_MS }, () => {
     })
 
     it('renders radios and shows no bulk tools', async () => {
-      const row = await openSection(/^expand profiles settings$/i)
+      const row = await openSection(/^expand profile description settings$/i)
       expect(row.querySelector('input[type="radio"]')).toBeInTheDocument()
       expect(row.querySelector('input[type="checkbox"].rv-item-check')).toBeNull()
       // No All/None for a single-select section.
@@ -293,7 +293,7 @@ describe('<ItemSelectTools>', { timeout: FILE_TIMEOUT_MS }, () => {
     })
 
     it('picking one block excludes every other', async () => {
-      const row = await openSection(/^expand profiles settings$/i)
+      const row = await openSection(/^expand profile description settings$/i)
       const radios = row.querySelectorAll('input[type="radio"]')
       await userEvent.click(radios[1] as HTMLElement)
       // k2 kept, k1 excluded.

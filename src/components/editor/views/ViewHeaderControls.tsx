@@ -8,6 +8,7 @@ import { ChevronUp, ChevronDown, Loader2, Link2 } from 'lucide-react'
 import { Select } from './Select'
 import { fontOptions } from '../../../lib/views/fonts'
 import { imageUrlToResizedDataUrl } from '../../../lib/core/image'
+import { contactOrder } from '../../../lib/views/viewHeader'
 
 // ─── Header field display labels ──────────────────────────────────────────────
 const HEADER_FIELD_LABELS: Record<HeaderField['key'], string> = {
@@ -70,26 +71,33 @@ export function ViewHeaderPersonal({
       {/* Per-view communication channel: a role that wants its own address or
           number (a board seat, an agency submission) overrides the master
           contact here. Blank = the Personal Details value. */}
+      {/* In the order the header prints the two rows, with a word when a row
+          is switched off — an override on a hidden row prints nothing. */}
       <div className="rv-hdr-contact-overrides">
-        <label className="rv-hdr-ov">
-          <span className="rv-hdr-ov-label">Email override (this view)</span>
-          <input
-            className="rv-hdr-ov-input"
-            type="email"
-            value={header.email_override ?? ''}
-            onChange={(e) => onChange({ email_override: e.target.value || null })}
-            placeholder="Leave blank to use the Personal Details email"
-          />
-        </label>
-        <label className="rv-hdr-ov">
-          <span className="rv-hdr-ov-label">Phone override (this view)</span>
-          <input
-            className="rv-hdr-ov-input"
-            value={header.phone_override ?? ''}
-            onChange={(e) => onChange({ phone_override: e.target.value || null })}
-            placeholder="Leave blank to use the Personal Details phone"
-          />
-        </label>
+        {contactOrder(header).map(({ key, shown }) => (key === 'email' ? (
+          <label key={key} className="rv-hdr-ov">
+            <span className="rv-hdr-ov-label">Email override (this view)</span>
+            <input
+              className="rv-hdr-ov-input"
+              type="email"
+              value={header.email_override ?? ''}
+              onChange={(e) => onChange({ email_override: e.target.value || null })}
+              placeholder="Leave blank to use the Personal Details email"
+            />
+            {!shown && <span className="rv-hdr-url-hint">The Email row is hidden in this view’s header layout, so nothing prints.</span>}
+          </label>
+        ) : (
+          <label key={key} className="rv-hdr-ov">
+            <span className="rv-hdr-ov-label">Phone override (this view)</span>
+            <input
+              className="rv-hdr-ov-input"
+              value={header.phone_override ?? ''}
+              onChange={(e) => onChange({ phone_override: e.target.value || null })}
+              placeholder="Leave blank to use the Personal Details phone"
+            />
+            {!shown && <span className="rv-hdr-url-hint">The Phone row is hidden in this view’s header layout, so nothing prints.</span>}
+          </label>
+        )))}
       </div>
       </div>
     )
@@ -98,8 +106,38 @@ export function ViewHeaderPersonal({
   return (
     <div className="rv-hdr">
 
-      {/* Photo and logo side by side, each its upload above its placement. */}
+      {/* Logo and photo side by side, in the order they print (the logo
+          banner tops the page), each its upload above its placement. */}
       <div className="rv-hdr-images">
+      <div className="rv-hdr-image">
+      <div className="rv-hdr-sub">Company logo</div>
+      <div className="rv-hdr-img-grid">
+        <div className="rv-hdr-override">
+          <ImageField
+            label="Logo override (this view)"
+            value={header.logo_override}
+            onChange={(logo_override) => onChange({ logo_override })}
+            format="png"
+            maxDim={600}
+            shape="wide"
+            hint={masterLogo ? 'Leave empty to use the master logo.' : 'No master logo set — upload one here or in Personal Details.'}
+          />
+        </div>
+        <div className="rv-hdr-img-settings">
+          <Select<LogoPlacement>
+            label="Placement"
+            value={header.logo_placement}
+            options={[
+              ['none', 'Hidden'],
+              ['left', 'Top left'],
+              ['center', 'Top center'],
+              ['right', 'Top right'],
+            ]}
+            onChange={(logo_placement) => onChange({ logo_placement })}
+          />
+        </div>
+      </div>
+      </div>
       <div className="rv-hdr-image">
       <div className="rv-hdr-sub">Profile photo</div>
       <div className="rv-hdr-img-grid">
@@ -140,6 +178,11 @@ export function ViewHeaderPersonal({
             ]}
             onChange={(photo_placement) => onChange({ photo_placement })}
           />
+          {(header.photo_placement === 'left_of_name' || header.photo_placement === 'right_of_name') && (
+            <span className="rv-hdr-url-hint">
+              The preview and PDF put the contact details under the photo. Word sets the photo beside all the details.
+            </span>
+          )}
           <Select<ProfileImageShape>
             label="Shape"
             value={header.photo_shape}
@@ -149,36 +192,6 @@ export function ViewHeaderPersonal({
               ['circle',  'Circular'],
             ]}
             onChange={(photo_shape) => onChange({ photo_shape })}
-          />
-        </div>
-      </div>
-
-      </div>
-      <div className="rv-hdr-image">
-      <div className="rv-hdr-sub">Company logo</div>
-      <div className="rv-hdr-img-grid">
-        <div className="rv-hdr-override">
-          <ImageField
-            label="Logo override (this view)"
-            value={header.logo_override}
-            onChange={(logo_override) => onChange({ logo_override })}
-            format="png"
-            maxDim={600}
-            shape="wide"
-            hint={masterLogo ? 'Leave empty to use the master logo.' : 'No master logo set — upload one here or in Personal Details.'}
-          />
-        </div>
-        <div className="rv-hdr-img-settings">
-          <Select<LogoPlacement>
-            label="Placement"
-            value={header.logo_placement}
-            options={[
-              ['none', 'Hidden'],
-              ['left', 'Top left'],
-              ['center', 'Top center'],
-              ['right', 'Top right'],
-            ]}
-            onChange={(logo_placement) => onChange({ logo_placement })}
           />
         </div>
       </div>
