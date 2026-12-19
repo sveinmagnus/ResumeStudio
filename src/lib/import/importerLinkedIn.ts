@@ -16,6 +16,7 @@
  */
 
 import { uuidv4 } from '../core/uuid'
+import { blankResume, unstampedStore } from '../core/freshStore'
 import type {
   ResumeStore, Resume, Skill, Certification,
   SpokenLanguage, Project, Recommendation, LocalizedString, YearMonth,
@@ -132,37 +133,16 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   const fullName = [profile['First Name'], profile['Last Name']].filter(Boolean).join(' ')
 
   const resume: Resume = {
-    id: resumeId,
+    ...blankResume(resumeId, loc, now),
     full_name: fullName,
     email: primaryEmail,
     phone: phones[0]?.['Number'] || null,
     title: L(profile['Headline']),
-    nationality: {},
     place_of_residence: L(profile['Geo Location']),
-    date_of_birth: null,
-    twitter: null,
-    linkedin_url: null,
-    website_url: null,
-    profile_image_url: null,
-    profile_photo: null,
-    company_logo: null,
-    company_name: null,
-    default_locale: loc,
-    supported_locales: [loc],
-    created_at: now,
-    updated_at: now,
   }
 
   // ── Key qualification from the profile summary ─────────────────────────────
-  const store: ResumeStore = {
-    resume,
-    skills: [], roles: [], industries: [],
-    key_qualifications: [], key_competencies: [], recommendations: [],
-    projects: [], work_experiences: [], educations: [], courses: [],
-    certifications: [], spoken_languages: [], skill_categories: [],
-    positions: [], presentations: [], honor_awards: [], publications: [],
-    references: [], views: [], cover_letters: [],
-  }
+  const store = unstampedStore(resume)
   if (profile['Summary']) {
     store.key_qualifications.push({
       id: uuidv4(), resume_id: resumeId,

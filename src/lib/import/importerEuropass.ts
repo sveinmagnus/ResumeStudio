@@ -17,37 +17,11 @@
 
 import { uuidv4 } from '../core/uuid'
 import type {
-  ResumeStore, Resume, WorkExperience, Education, SpokenLanguage,
+  ResumeStore, WorkExperience, Education, SpokenLanguage,
   LocalizedString, YearMonth,
 } from '../../../shared/types'
 import { normalizeImportLocale } from './aiImport'
-
-// ─── Shared store scaffolding ─────────────────────────────────────────────────
-
-function freshImportStore(resumeId: string, resume: Resume): ResumeStore {
-  return {
-    resume,
-    skills: [], roles: [], industries: [],
-    key_qualifications: [], key_competencies: [], recommendations: [],
-    projects: [], work_experiences: [], educations: [], courses: [],
-    certifications: [], spoken_languages: [], skill_categories: [], cover_letters: [],
-    positions: [], presentations: [], honor_awards: [], publications: [],
-    references: [], views: [],
-  }
-}
-
-function emptyResume(resumeId: string, loc: string, now: string): Resume {
-  return {
-    id: resumeId,
-    full_name: '', email: '', phone: null,
-    title: {}, nationality: {}, place_of_residence: {},
-    date_of_birth: null, twitter: null, linkedin_url: null, website_url: null,
-    profile_image_url: null, profile_photo: null, company_logo: null,
-    company_name: null,
-    default_locale: loc, supported_locales: [loc],
-    created_at: now, updated_at: now,
-  }
-}
+import { blankResume, unstampedStore } from '../core/freshStore'
 
 // ─── Detection ────────────────────────────────────────────────────────────────
 
@@ -110,7 +84,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
     return s ? { [loc]: s } : {}
   }
 
-  const resume = emptyResume(resumeId, loc, now)
+  const resume = blankResume(resumeId, loc, now)
   resume.full_name = [asStr(pi['firstName']), asStr(pi['lastName'])].filter(Boolean).join(' ')
   resume.email = asStr(asArr(pi['emails'])[0]) || asStr(asObj(asArr(pi['emails'])[0])['email'])
   const phone0 = asArr(pi['phones'])[0]
@@ -119,7 +93,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
   const addr = asObj(asArr(pi['addresses'])[0])
   resume.place_of_residence = L([asStr(addr['city']), asStr(addr['country'])].filter(Boolean).join(', '))
 
-  const store = freshImportStore(resumeId, resume)
+  const store = unstampedStore(resume)
 
   // Headline / about → title + a leading key qualification.
   const about = asStr(profile['aboutMe']) || asStr(asObj(profile['aboutMe'])['description'])
@@ -224,7 +198,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
   const loc = normalizeImportLocale(localeAttr)
   const L = (s: string): LocalizedString => (s ? { [loc]: s } : {})
 
-  const resume = emptyResume(resumeId, loc, now)
+  const resume = blankResume(resumeId, loc, now)
   const ident = learner?.querySelector('Identification') ?? null
   resume.full_name = [
     text(ident, 'PersonName > FirstName'),
@@ -237,7 +211,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
   resume.place_of_residence = L(text(ident, 'ContactInfo Address Contact Municipality'))
   resume.title = L(text(learner, 'Headline Description Label'))
 
-  const store = freshImportStore(resumeId, resume)
+  const store = unstampedStore(resume)
 
   doc.querySelectorAll('WorkExperienceList > WorkExperience').forEach((w, i) => {
     const employer = text(w, 'Employer > Name')

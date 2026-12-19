@@ -32,6 +32,7 @@
  */
 
 import { uuidv4 } from '../core/uuid'
+import { itemTemplate } from '../../../shared/itemTemplates'
 import type {
   ResumeStore, LocalizedString, YearMonth, Skill, Role,
   Project, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
@@ -196,20 +197,17 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx) => {
       const project: Project = {
+        ...itemTemplate('projects'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
     // The caller resolves this against the employer list.
     work_experience_id: null,
         customer: toLocalized(raw['customer'], ctx.defaultLocale),
-        customer_anonymized: {},
-        use_anonymized: false,
-        industries: [],
         // `description` is the field the editor calls Project name; the prose
         // is `long_description`, the editor's Description.
         description: toLocalized(raw['name'], ctx.defaultLocale),
         long_description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
-        highlights: [],
         roles: toNames(raw['roles']).map((name, j): ProjectRole => ({
           id: uuidv4(), role_id: ctx.internRole(name),
           name: { [ctx.defaultLocale]: name }, sort_order: j, disabled: false,
@@ -221,14 +219,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         })),
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
-        percent_allocated: null,
-        team_size: null,
-        location_country_code: null,
-        external_url: null,
-        sort_order: 0,
-        starred: false,
-        disabled: false,
-        internal_notes: null,
       }
       // Free-text industry rides along as the legacy field; migrateStore interns
       // it into the registry + industries[] on load (shape v4), exactly as the
@@ -262,6 +252,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     make: (raw, ctx): Record<string, unknown> => {
       const type = str(raw['employment_type']).toLowerCase()
       const work: WorkExperience = {
+        ...itemTemplate('work_experiences'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         employer: toLocalized(raw['employer'], ctx.defaultLocale),
@@ -273,15 +264,9 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         employment_type: (EMPLOYMENT_TYPES as readonly string[]).includes(type)
           ? (type as WorkExperience['employment_type']) : null,
-        company_size: null,
         company_url: strOrNull(raw['company_url']),
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
-        role_ids: [],
-        sort_order: 0,
-        starred: false,
-        disabled: false,
-        internal_notes: null,
       }
       return work as unknown as Record<string, unknown>
     },
@@ -304,6 +289,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const position: Position = {
+        ...itemTemplate('positions'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
@@ -314,10 +300,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
           ? str(raw['position_type']).toLowerCase() : null,
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
-        role_ids: [],
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return position as unknown as Record<string, unknown>
     },
@@ -341,6 +323,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const education: Education = {
+        ...itemTemplate('educations'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         school: toLocalized(raw['school'], ctx.defaultLocale),
@@ -351,9 +334,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         exchange: raw['exchange'] === true,
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return education as unknown as Record<string, unknown>
     },
@@ -374,6 +354,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const course: Course = {
+        ...itemTemplate('courses'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
@@ -384,10 +365,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         // range's end (start left blank) — see the Course from/to change (v11).
         start: null,
         end: toYearMonth(raw['completed']),
-        skill_ids: [],
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return course as unknown as Record<string, unknown>
     },
@@ -411,6 +388,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const certification: Certification = {
+        ...itemTemplate('certifications'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
@@ -420,10 +398,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         issued: toYearMonth(raw['issued']),
         expires: toYearMonth(raw['expires']),
         credential_url: strOrNull(raw['credential_url']),
-        skill_ids: [],
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return certification as unknown as Record<string, unknown>
     },
@@ -448,6 +422,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       // end (start left blank), mirroring Courses — see the from/to change (v13).
       const when = toYearMonth(raw['date'])
       const presentation: Presentation = {
+        ...itemTemplate('presentations'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
@@ -456,11 +431,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         url: strOrNull(raw['url']),
         date: when,
-        start: null,
         end: when,
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return presentation as unknown as Record<string, unknown>
     },
@@ -485,6 +456,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     make: (raw, ctx): Record<string, unknown> => {
       const type = str(raw['publication_type']).toLowerCase()
       const publication: Publication = {
+        ...itemTemplate('publications'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
@@ -496,10 +468,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         date: toYearMonth(raw['date']),
         publication_type: (PUBLICATION_TYPES as readonly string[]).includes(type)
           ? (type as Publication['publication_type']) : 'article',
-        sort_order: 0,
-        starred: false,
-        disabled: false,
-        internal_notes: null,
       }
       return publication as unknown as Record<string, unknown>
     },
@@ -521,6 +489,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const award: HonorAward = {
+        ...itemTemplate('honor_awards'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
@@ -529,8 +498,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         date: toYearMonth(raw['date']),
-        sort_order: 0,
-        disabled: false,
       }
       return award as unknown as Record<string, unknown>
     },
@@ -554,6 +521,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const recommendation: Recommendation = {
+        ...itemTemplate('recommendations'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         recommender_name: str(raw['recommender_name']),
@@ -564,10 +532,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
         date: toYearMonth(raw['date']),
         source: strOrNull(raw['source']),
-        contact_url: null,
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return recommendation as unknown as Record<string, unknown>
     },
@@ -624,18 +588,13 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const kq: KeyQualification = {
+        ...itemTemplate('key_qualifications'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         label: toLocalized(raw['label'], ctx.defaultLocale),
         tag_line: toLocalized(raw['tag_line'], ctx.defaultLocale),
         summary: toLocalized(raw['summary'], ctx.defaultLocale),
         summary_short: toLocalized(raw['summary_short'], ctx.defaultLocale),
-        key_points: [],
-        competency_ids: [],
-        sort_order: 0,
-        starred: false,
-        disabled: false,
-        internal_notes: null,
       }
       return kq as unknown as Record<string, unknown>
     },
@@ -654,14 +613,12 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const kc: KeyCompetency = {
+        ...itemTemplate('key_competencies'),
         id: uuidv4(),
         resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
-        sort_order: 0,
-        starred: false,
-        disabled: false,
       }
       return kc as unknown as Record<string, unknown>
     },

@@ -9,7 +9,7 @@
  * called from anywhere — the store action, the picker create flow, tests.
  */
 import { uuidv4 } from './uuid'
-import type { ResumeStore } from '../../../shared/types'
+import type { Resume, ResumeStore } from '../../../shared/types'
 import { CURRENT_SHAPE_VERSION } from './migrate'
 
 export function emptyStore(): ResumeStore {
@@ -27,20 +27,34 @@ export function emptyStore(): ResumeStore {
   }
 }
 
+/** A resume header with nothing filled in. */
+export function blankResume(id: string, locale: string, now: string): Resume {
+  return {
+    id,
+    full_name: '', email: '', phone: null,
+    title: {}, nationality: {}, place_of_residence: {},
+    date_of_birth: null, twitter: null, linkedin_url: null,
+    website_url: null, profile_image_url: null,
+    profile_photo: null, company_logo: null, company_name: null,
+    default_locale: locale, supported_locales: [locale],
+    created_at: now, updated_at: now,
+  }
+}
+
+/**
+ * The empty store around `resume`, WITHOUT a shape stamp: what an importer
+ * builds on. An import can carry legacy fields (a project's free-text
+ * `industry`), and only an unstamped store runs every migration on load.
+ */
+export function unstampedStore(resume: Resume): ResumeStore {
+  const { shape_version: _stamp, ...empty } = emptyStore()
+  return { ...empty, resume }
+}
+
 export function freshStore(): ResumeStore {
   const now = new Date().toISOString()
   return {
     ...emptyStore(),
-    resume: {
-      id: uuidv4(),
-      full_name: '', email: '', phone: null,
-      title: {}, nationality: {}, place_of_residence: {},
-      date_of_birth: null, twitter: null, linkedin_url: null,
-      website_url: null, profile_image_url: null,
-      profile_photo: null, company_logo: null, company_name: null,
-      default_locale: 'en', supported_locales: ['en'],
-      attention_dismissals: {},
-      created_at: now, updated_at: now,
-    },
+    resume: { ...blankResume(uuidv4(), 'en', now), attention_dismissals: {} },
   }
 }
