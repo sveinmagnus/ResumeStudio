@@ -1,11 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Sparkles, X, Download, Copy, Check, Upload, AlertTriangle, FileCheck2 } from 'lucide-react'
+import { Sparkles, Download, Copy, Check, Upload, AlertTriangle, FileCheck2 } from 'lucide-react'
 import {
   validateAIImport, importFromAIDraft, summarizeImportedStore,
   InvalidAIImportError, type AIImportIssue, type ImportSummary,
 } from '../lib/import/aiImport'
 import type { ResumeStore } from '../../shared/types'
-import { useDialog } from './ui/useDialog'
+import { ModalShell } from './ui/ModalShell'
 import { useCopyFlash } from './ui/useCopyFlash'
 import { AssistRun } from './ui/AssistRun'
 import { readPastedJson } from '../lib/ai/pastedJson'
@@ -40,7 +40,6 @@ function deriveName(summary: ImportSummary): string {
  * resume on confirm. No server, no API keys — the user's LLM does the work.
  */
 export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
-  const dialogRef = useDialog(onClose)
   const [jsonText, setJsonText] = useState('')
   const [issues, setIssues] = useState<AIImportIssue[]>([])
   const [parseError, setParseError] = useState<string | null>(null)
@@ -118,171 +117,154 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
   }, [parsed, onImported])
 
   return (
-    <div className="aim-overlay" role="dialog" aria-modal="true" aria-label="AI-assisted import" onClick={onClose}>
-      <div className="aim-modal" ref={dialogRef} onClick={(e) => e.stopPropagation()}>
-        <div className="aim-head">
-          <span className="aim-title"><Sparkles size={16} /> AI-assisted import</span>
-          <button className="aim-close" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </div>
+    <ModalShell
+      className="aim-modal" label="AI-assisted import" onClose={onClose}
+      title={<><Sparkles size={16} /> AI-assisted import</>}
+    >
 
-        {parsed ? (
-          // ── Preview phase ──────────────────────────────────────────────
-          <div className="aim-body">
-            <div className="aim-preview-head">
-              <FileCheck2 size={18} /> Ready to import
-            </div>
-            <div className="aim-summary">
-              <div className="aim-sum-name">{parsed.summary.full_name || 'Unnamed resume'}</div>
-              <div className="aim-sum-locale">Primary language: {parsed.summary.primary_locale.toUpperCase()}</div>
-              {parsed.summary.total === 0 ? (
-                <div className="aim-warn">
-                  <AlertTriangle size={14} />
-                  The file parsed, but no resume content was found. You can still create
-                  an (almost empty) resume, or go back and check the JSON.
-                </div>
-              ) : (
-                <ul className="aim-sum-list">
-                  {parsed.summary.lines.map((l) => (
-                    <li key={l.label}><strong>{l.count}</strong> {l.label}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div className="aim-actions">
-              <button className="aim-secondary" onClick={reset} disabled={creating}>Back</button>
-              <button className="aim-primary" onClick={() => void confirm()} disabled={creating}>
-                {creating ? 'Creating…' : 'Create resume'}
-              </button>
-            </div>
+      {parsed ? (
+        // ── Preview phase ──────────────────────────────────────────────
+        <div className="aim-body">
+          <div className="aim-preview-head">
+            <FileCheck2 size={18} /> Ready to import
           </div>
-        ) : (
-          // ── Input phase ────────────────────────────────────────────────
-          <div className="aim-body">
-            <p className="aim-lede">
-              Turn an existing CV into a Resume Studio draft. Paste its text below to let a
-              configured model do it, or attach the original PDF/Word file to your own AI
-              using the template — whichever you prefer.
-            </p>
+          <div className="aim-summary">
+            <div className="aim-sum-name">{parsed.summary.full_name || 'Unnamed resume'}</div>
+            <div className="aim-sum-locale">Primary language: {parsed.summary.primary_locale.toUpperCase()}</div>
+            {parsed.summary.total === 0 ? (
+              <div className="aim-warn">
+                <AlertTriangle size={14} />
+                The file parsed, but no resume content was found. You can still create
+                an (almost empty) resume, or go back and check the JSON.
+              </div>
+            ) : (
+              <ul className="aim-sum-list">
+                {parsed.summary.lines.map((l) => (
+                  <li key={l.label}><strong>{l.count}</strong> {l.label}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="aim-actions">
+            <button className="aim-secondary" onClick={reset} disabled={creating}>Back</button>
+            <button className="aim-primary" onClick={() => void confirm()} disabled={creating}>
+              {creating ? 'Creating…' : 'Create resume'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        // ── Input phase ────────────────────────────────────────────────
+        <div className="aim-body">
+          <p className="aim-lede">
+            Turn an existing CV into a Resume Studio draft. Paste its text below to let a
+            configured model do it, or attach the original PDF/Word file to your own AI
+            using the template — whichever you prefer.
+          </p>
 
-            {/* Run needs text: the app can't read a PDF, so the attach-the-file
-                route below stays a manual, bring-your-own-AI path by nature. */}
-            <div className="aim-source">
-              <div className="aim-step-title">Paste your CV text</div>
-              <textarea
-                className="aim-textarea"
-                placeholder="Paste the text of your existing CV here…"
-                value={source}
-                aria-label="CV text"
-                onChange={(e) => setSource(e.target.value)}
-              />
-              <AssistRun
-                buildPrompt={() => `${template}\n\n---\n\nCV TEXT:\n\n${source}`}
-                onResult={(text) => { setJsonText(text); validate(text) }}
-                wholeCv
-                disabled={!source.trim() || !template}
-                label="Build the draft"
-                maxTokens={4096}
-                // The download-template / paste-JSON steps are this modal's own
-                // numbered stages, not AssistRun children.
-                hasManualPath
-              />
-              {!template && (
-                <p className="aim-step-note">Loading the template…</p>
-              )}
-            </div>
+          {/* Run needs text: the app can't read a PDF, so the attach-the-file
+              route below stays a manual, bring-your-own-AI path by nature. */}
+          <div className="aim-source">
+            <div className="aim-step-title">Paste your CV text</div>
+            <textarea
+              className="aim-textarea"
+              placeholder="Paste the text of your existing CV here…"
+              value={source}
+              aria-label="CV text"
+              onChange={(e) => setSource(e.target.value)}
+            />
+            <AssistRun
+              buildPrompt={() => `${template}\n\n---\n\nCV TEXT:\n\n${source}`}
+              onResult={(text) => { setJsonText(text); validate(text) }}
+              wholeCv
+              disabled={!source.trim() || !template}
+              label="Build the draft"
+              maxTokens={4096}
+              // The download-template / paste-JSON steps are this modal's own
+              // numbered stages, not AssistRun children.
+              hasManualPath
+            />
+            {!template && (
+              <p className="aim-step-note">Loading the template…</p>
+            )}
+          </div>
 
-            <div className="aim-or">or attach the original file to your own AI:</div>
+          <div className="aim-or">or attach the original file to your own AI:</div>
 
-            <ol className="aim-steps">
-              <li>
-                <div className="aim-step-title">Get the template</div>
-                <div className="aim-step-body">
-                  <button className="aim-chip" onClick={downloadTemplate}>
-                    <Download size={14} /> Download template
+          <ol className="aim-steps">
+            <li>
+              <div className="aim-step-title">Get the template</div>
+              <div className="aim-step-body">
+                <button className="aim-chip" onClick={downloadTemplate}>
+                  <Download size={14} /> Download template
+                </button>
+                <button className="aim-chip" onClick={() => void copy(window.location.origin + TEMPLATE_PATH)}>
+                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied!' : 'Copy link'}
+                </button>
+              </div>
+            </li>
+            <li>
+              <div className="aim-step-title">Run it in your LLM</div>
+              <div className="aim-step-body aim-step-text">
+                Open your AI assistant and attach <em>both</em> the template and your
+                PDF/Word CV. Ask it to follow the template. It returns a block of JSON.
+              </div>
+            </li>
+            <li>
+              <div className="aim-step-title">Paste the result back</div>
+              <div className="aim-step-body">
+                <textarea
+                  className="aim-textarea"
+                  placeholder='Paste the JSON here (starts with { "$schema": "resumestudio-ai/v1", … )'
+                  value={jsonText}
+                  aria-label="Import JSON"
+                  onChange={(e) => { setJsonText(e.target.value); if (issues.length || parseError) reset() }}
+                />
+                <div className="aim-textarea-actions">
+                  <button className="aim-link" onClick={() => fileRef.current?.click()}>
+                    <Upload size={13} /> or choose a .json file
                   </button>
-                  <button className="aim-chip" onClick={() => void copy(window.location.origin + TEMPLATE_PATH)}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied!' : 'Copy link'}
-                  </button>
-                </div>
-              </li>
-              <li>
-                <div className="aim-step-title">Run it in your LLM</div>
-                <div className="aim-step-body aim-step-text">
-                  Open your AI assistant and attach <em>both</em> the template and your
-                  PDF/Word CV. Ask it to follow the template. It returns a block of JSON.
-                </div>
-              </li>
-              <li>
-                <div className="aim-step-title">Paste the result back</div>
-                <div className="aim-step-body">
-                  <textarea
-                    className="aim-textarea"
-                    placeholder='Paste the JSON here (starts with { "$schema": "resumestudio-ai/v1", … )'
-                    value={jsonText}
-                    aria-label="Import JSON"
-                    onChange={(e) => { setJsonText(e.target.value); if (issues.length || parseError) reset() }}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }}
                   />
-                  <div className="aim-textarea-actions">
-                    <button className="aim-link" onClick={() => fileRef.current?.click()}>
-                      <Upload size={13} /> or choose a .json file
-                    </button>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept=".json,application/json"
-                      hidden
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }}
-                    />
-                  </div>
-                </div>
-              </li>
-            </ol>
-
-            {parseError && <div className="aim-error" role="alert">{parseError}</div>}
-            {issues.length > 0 && (
-              <div className="aim-issues">
-                <div className="aim-issues-title">
-                  <AlertTriangle size={14} /> The JSON doesn't match the template:
-                </div>
-                <ul>
-                  {issues.slice(0, 12).map((iss, i) => (
-                    <li key={`${iss.path}-${i}`}>
-                      <code>{iss.path}</code> — {iss.reason}
-                    </li>
-                  ))}
-                  {issues.length > 12 && <li className="aim-issues-more">+{issues.length - 12} more…</li>}
-                </ul>
-                <div className="aim-issues-hint">
-                  Fix the JSON above (or paste the list back to your LLM and ask it to correct them).
                 </div>
               </div>
-            )}
+            </li>
+          </ol>
 
-            <div className="aim-actions">
-              <button className="aim-secondary" onClick={onClose}>Cancel</button>
-              <button className="aim-primary" onClick={() => validate(jsonText)}>Preview import</button>
+          {parseError && <div className="aim-error" role="alert">{parseError}</div>}
+          {issues.length > 0 && (
+            <div className="aim-issues">
+              <div className="aim-issues-title">
+                <AlertTriangle size={14} /> The JSON doesn't match the template:
+              </div>
+              <ul>
+                {issues.slice(0, 12).map((iss, i) => (
+                  <li key={`${iss.path}-${i}`}>
+                    <code>{iss.path}</code> — {iss.reason}
+                  </li>
+                ))}
+                {issues.length > 12 && <li className="aim-issues-more">+{issues.length - 12} more…</li>}
+              </ul>
+              <div className="aim-issues-hint">
+                Fix the JSON above (or paste the list back to your LLM and ask it to correct them).
+              </div>
             </div>
+          )}
+
+          <div className="aim-actions">
+            <button className="aim-secondary" onClick={onClose}>Cancel</button>
+            <button className="aim-primary" onClick={() => validate(jsonText)}>Preview import</button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <style>{`
-        .aim-overlay {
-          position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
-          display: flex; align-items: center; justify-content: center;
-          z-index: 100; padding: 24px; animation: fadeIn .15s ease;
-        }
-        .aim-modal {
-          background: var(--paper); border-radius: var(--r-lg);
-          box-shadow: var(--shadow-lg); width: 100%; max-width: 560px;
-          max-height: 86vh; display: flex; flex-direction: column;
-          padding: 22px 24px; animation: fadeUp .2s ease;
-        }
-        .aim-head { display: flex; align-items: center; justify-content: space-between; }
-        .aim-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; }
-        .aim-title svg { color: var(--accent); }
-        .aim-close { color: var(--ink-faint); padding: 4px; border-radius: var(--r-sm); transition: color .12s, background .12s, border-color .12s, box-shadow .12s; }
-        .aim-close:hover { background: var(--paper-sunken); color: var(--ink); }
+        .aim-modal { max-width: 560px; max-height: 86vh; }
+        .aim-modal .modal-title svg { color: var(--accent); }
         .aim-body { overflow-y: auto; margin-top: 8px; }
         .aim-lede { font-size: 13px; color: var(--ink-soft); line-height: 1.55; margin-bottom: 16px; }
 
@@ -384,6 +366,6 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
         .aim-primary:hover:not(:disabled) { background: var(--accent-bright); }
         .aim-primary:disabled { opacity: .6; cursor: default; }
       `}</style>
-    </div>
+    </ModalShell>
   )
 }

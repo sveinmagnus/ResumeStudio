@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import { Copy, Languages, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { Loader2, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import type { LocalizedString } from '../../../shared/types'
 import { LOCALE_LABELS, bcp47 } from '../../lib/core/locales'
 import { summarizableSource, summaryContext } from '../../lib/ai/summarizeBatch'
 import { useTranslationAssist } from './useTranslationAssist'
+import { CopyDraftButtons, UpdateTranslationButton, AssistNotes } from './AssistControls'
 import { canDraftBetween } from '../../lib/ai/translateClient'
 import { useTranslationAvailable, useSummarizeAvailable } from '../../store/useTranslation'
 
@@ -132,10 +133,8 @@ export function DualField({
   const textOf = (locale: string) => (value[locale] || '').trim()
 
   // The Copy/Draft/Summarize state machine — shared with RichField.
-  const {
-    busyLocale, draftedLocale, summarizedLocale, error, isStale, unchangedLocale,
-    copyBetween, draftBetween, summarizeInto, clearAnnotations,
-  } = useTranslationAssist(value, set, textOf)
+  const assist = useTranslationAssist(value, set, textOf)
+  const { busyLocale, isStale, copyBetween, draftBetween, summarizeInto, clearAnnotations } = assist
 
   const handleChange = (locale: string, text: string) => {
     set(locale, text)
@@ -214,7 +213,6 @@ export function DualField({
           busy={busyLocale === target}
           available={translationAvailable && canDraftBetween(source, target)}
           onClick={() => void draftBetween(source, target)}
-          cls="df"
         />
       )
     }
@@ -225,40 +223,25 @@ export function DualField({
     if (!canCopyDraft && !canSummarize) return null
     const busy = busyLocale === target
     return (
-      <div className="df-actions">
+      <div className="ta-actions">
         {canCopyDraft && (
-          <button
-            type="button"
-            className="df-assist-btn"
-            onClick={() => copyBetween(source!, target)}
-            title={`Copy the ${sourceName} text here as a starting point`}
-          >
-            <Copy size={12} /> Copy
-          </button>
-        )}
-        {canDraft && (
-          <button
-            type="button"
-            className="df-assist-btn df-draft-btn"
-            onClick={() => void draftBetween(source!, target)}
-            disabled={busy}
-            title={`Draft a translation from ${sourceName} (review required)`}
-          >
-            {busy ? <Loader2 size={12} className="df-spin" /> : <Languages size={12} />}
-            {busy ? 'Drafting…' : 'Draft'}
-          </button>
+          <CopyDraftButtons
+            sourceName={sourceName} busy={busy} canDraft={canDraft}
+            onCopy={() => copyBetween(source!, target)}
+            onDraft={() => void draftBetween(source!, target)}
+          />
         )}
         {canSummarize && (
           <button
             type="button"
-            className="df-assist-btn df-summ-btn"
+            className="ta-btn ta-summ"
             onClick={() => void summarizeInto(target, summarizeSrc(target), summarizeCtx(target), summarizeMode)}
             disabled={busy}
             title={summarizeMode === 'extract'
               ? 'Pick out the key sentence, in the recommender\'s own words (review required)'
               : 'Draft a one-line summary from the description (review required)'}
           >
-            {busy ? <Loader2 size={12} className="df-spin" /> : <Sparkles size={12} />}
+            {busy ? <Loader2 size={12} className="ta-spin" /> : <Sparkles size={12} />}
             {busy ? (summarizeMode === 'extract' ? 'Extracting…' : 'Summarizing…') : (summarizeMode === 'extract' ? 'Extract' : 'Summarize')}
           </button>
         )}
@@ -266,20 +249,6 @@ export function DualField({
     )
   }
 
-  const renderNotes = (locale: string) => (
-    <>
-      {draftedLocale === locale && error?.locale !== locale && (
-        <span className="df-note df-note-draft" role="status">Machine draft — please review</span>
-      )}
-      {summarizedLocale === locale && error?.locale !== locale && (
-        <span className="df-note df-note-draft" role="status">AI summary — please review</span>
-      )}
-      {unchangedLocale === locale && error?.locale !== locale && (
-        <span className="df-note df-note-draft" role="status">Already up to date — the translation matches what is here</span>
-      )}
-      {error?.locale === locale && <span className="df-note df-note-error" role="alert">{error.msg}</span>}
-    </>
-  )
 
   return (
     <div className={`df-wrap${compact ? ' df-compact' : ''}`}>
@@ -288,13 +257,13 @@ export function DualField({
         <div className="df-col">
           <div className="df-col-head">{renderAssist(primary, secondary ?? null)}</div>
           {renderInput(primary, 'primary')}
-          {renderNotes(primary)}
+          <AssistNotes locale={primary} assist={assist} />
         </div>
         {secondary && (
           <div className="df-col">
             <div className="df-col-head">{renderAssist(secondary, primary)}</div>
             {renderInput(secondary, 'secondary')}
-            {renderNotes(secondary)}
+            <AssistNotes locale={secondary} assist={assist} />
           </div>
         )}
       </div>
@@ -346,21 +315,7 @@ export function DualField({
         }
         /* Room for the flag so long text doesn't run under it. */
         .df-has-flag { padding-right: 30px; }
-        .df-actions { display: flex; align-items: center; gap: 4px; }
-        .df-assist-btn {
-          display: inline-flex; align-items: center; gap: 4px;
-          padding: 2px 7px; border-radius: var(--r-sm);
-          font-size: 11px; font-weight: 600; color: var(--ink-soft);
-          background: var(--paper-sunken); border: 1px solid var(--line);
-          transition: color .12s, background .12s, border-color .12s, box-shadow .12s; cursor: pointer;
-        }
-        .df-assist-btn:hover:not(:disabled) { border-color: var(--secondary-ink); color: var(--secondary-ink-text); }
-        .df-assist-btn:disabled { opacity: .4; cursor: default; }
-        .df-draft-btn:hover:not(:disabled) { background: var(--secondary-tint); }
-        .df-update-btn.is-stale { color: var(--secondary-ink-text); border-color: var(--secondary-ink); background: var(--secondary-tint); }
-        .df-summ-btn:hover:not(:disabled) { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
-        .df-spin { animation: df-spin 1s linear infinite; }
-        @keyframes df-spin { to { transform: rotate(360deg); } }
+
         .df-input {
           width: 100%; padding: 9px 11px; background: var(--paper-raised);
           border: 1px solid var(--line); border-radius: var(--r-sm);
@@ -376,43 +331,8 @@ export function DualField({
           border-color: var(--secondary-ink);
           box-shadow: 0 0 0 3px rgba(58,71,80,0.10);
         }
-        .df-note { font-size: 11px; margin-top: 1px; }
-        .df-note-draft { color: var(--secondary-ink-text); }
-        .df-note-error { color: var(--err-ink); }
-      `}</style>
-    </div>
-  )
-}
 
-/**
- * "Update translation": re-draft a FILLED column from the other one, for when
- * the user rewrote one language and the other now says something older. It
- * replaces text, so it stays quiet ("From English") until the other column's
- * words changed and this one's did not — then it is tinted and says "Update
- * from English", the thing to do next. Always labelled: an icon alone did not
- * say what it would do. Undoable like any edit; the result carries the usual
- * review-required note, or says it changed nothing.
- */
-export function UpdateTranslationButton({ sourceName, stale, busy, available, onClick, cls }: {
-  sourceName: string; stale: boolean; busy: boolean; available: boolean
-  onClick: () => void
-  /** The owning field's class prefix ('df' / 'rf'), for its button styling. */
-  cls: string
-}) {
-  if (!available) return null
-  const title = `Re-translate from ${sourceName}, replacing this text (review required; Ctrl+Z undoes)`
-  return (
-    <div className={`${cls}-actions`}>
-      <button
-        type="button"
-        className={`${cls}-assist-btn ${cls}-update-btn${stale ? ' is-stale' : ''}`}
-        onClick={onClick}
-        disabled={busy}
-        title={title}
-      >
-        {busy ? <Loader2 size={12} className={`${cls}-spin`} /> : <RefreshCw size={12} />}
-        {busy ? 'Updating…' : stale ? `Update from ${sourceName}` : `From ${sourceName}`}
-      </button>
+      `}</style>
     </div>
   )
 }

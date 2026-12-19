@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { History, RotateCcw, X, Loader2, ChevronRight, ChevronDown } from 'lucide-react'
-import { useDialog } from './ui/useDialog'
+import { History, RotateCcw, Loader2, ChevronRight, ChevronDown } from 'lucide-react'
+import { ModalShell } from './ui/ModalShell'
 import { confirmDialog } from './ui/ConfirmDialog'
 import { useStore } from '../store/useStore'
 import { api, type SnapshotMeta, UnauthorizedError } from '../lib/sync/api'
@@ -38,7 +38,6 @@ interface SnapshotHistoryProps {
  * re-saved to the server. That makes "restore" itself reversible.
  */
 export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotHistoryProps) {
-  const dialogRef = useDialog(onClose)
   const replaceData = useStore((s) => s.replaceData)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const [snapshots, setSnapshots] = useState<SnapshotMeta[] | null>(null)
@@ -123,119 +122,102 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
   }
 
   return (
-    <div className="sh-overlay" role="dialog" aria-modal="true" aria-label="Version history" onClick={onClose}>
-      <div className="sh-modal" ref={dialogRef} onClick={(e) => e.stopPropagation()}>
-        <div className="sh-head">
-          <span className="sh-title"><History size={16} /> Version history</span>
-          <button className="sh-close" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </div>
-        <p className="sh-sub">
-          Snapshots are saved automatically on the server (newest first, last 50 kept).
-          Restoring replaces your current data and can be undone.
-        </p>
+    <ModalShell
+      className="sh-modal" label="Version history" onClose={onClose}
+      title={<><History size={16} /> Version history</>}
+    >
+      <p className="sh-sub">
+        Snapshots are saved automatically on the server (newest first, last 50 kept).
+        Restoring replaces your current data and can be undone.
+      </p>
 
-        <div className="sh-body">
-          {snapshots === null && (
-            <div className="sh-state"><Loader2 size={16} className="sh-spin" /> Loading…</div>
-          )}
-          {snapshots !== null && snapshots.length === 0 && !error && (
-            <div className="sh-state">No snapshots yet — they appear after your first save.</div>
-          )}
-          {error && <div className="sh-error" role="alert">{error}</div>}
+      <div className="sh-body">
+        {snapshots === null && (
+          <div className="sh-state"><Loader2 size={16} className="sh-spin" /> Loading…</div>
+        )}
+        {snapshots !== null && snapshots.length === 0 && !error && (
+          <div className="sh-state">No snapshots yet — they appear after your first save.</div>
+        )}
+        {error && <div className="sh-error" role="alert">{error}</div>}
 
-          {snapshots && snapshots.length > 0 && (
-            <ul className="sh-list">
-              {snapshots.map((s, i) => {
-                const open = expandedId === s.id
-                const d = diffs[s.id]
-                return (
-                <li key={s.id} className={`sh-row ${open ? 'is-open' : ''}`}>
-                  <div className="sh-row-main">
-                    <button
-                      className="sh-exp"
-                      onClick={() => void toggleDetail(s, i)}
-                      aria-expanded={open}
-                      aria-label={open ? 'Hide what changed' : 'Show what changed'}
-                      title="What changed in this save"
-                    >
-                      {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                    </button>
-                    <div className="sh-info">
-                      <span className="sh-when">
-                        {fmtRelativeTime(s.saved_at)}
-                        {s.saved_by && <span className="sh-by">by {s.saved_by}</span>}
-                        {i === 0 && <span className="sh-badge">latest</span>}
-                      </span>
-                      <span className="sh-abs">{new Date(s.saved_at).toLocaleString()}</span>
-                    </div>
-                    <button
-                      className="sh-restore"
-                      onClick={() => void restore(s)}
-                      disabled={restoringId !== null}
-                    >
-                      {restoringId === s.id
-                        ? <><Loader2 size={13} className="sh-spin" /> Restoring…</>
-                        : <><RotateCcw size={13} /> Restore</>}
-                    </button>
+        {snapshots && snapshots.length > 0 && (
+          <ul className="sh-list">
+            {snapshots.map((s, i) => {
+              const open = expandedId === s.id
+              const d = diffs[s.id]
+              return (
+              <li key={s.id} className={`sh-row ${open ? 'is-open' : ''}`}>
+                <div className="sh-row-main">
+                  <button
+                    className="sh-exp"
+                    onClick={() => void toggleDetail(s, i)}
+                    aria-expanded={open}
+                    aria-label={open ? 'Hide what changed' : 'Show what changed'}
+                    title="What changed in this save"
+                  >
+                    {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  </button>
+                  <div className="sh-info">
+                    <span className="sh-when">
+                      {fmtRelativeTime(s.saved_at)}
+                      {s.saved_by && <span className="sh-by">by {s.saved_by}</span>}
+                      {i === 0 && <span className="sh-badge">latest</span>}
+                    </span>
+                    <span className="sh-abs">{new Date(s.saved_at).toLocaleString()}</span>
                   </div>
-                  {open && (
-                    <div className="sh-detail">
-                      {d?.loading && (
-                        <div className="sh-detail-state"><Loader2 size={13} className="sh-spin" /> Comparing…</div>
-                      )}
-                      {d?.error && <div className="sh-detail-state sh-detail-err">{d.error}</div>}
-                      {d && !d.loading && !d.error && d.initial && (
-                        <div className="sh-detail-state">First recorded version — nothing to compare against.</div>
-                      )}
-                      {d && !d.loading && !d.error && !d.initial && (d.changes?.length === 0) && (
-                        <div className="sh-detail-state">No text changes (reordering or images only).</div>
-                      )}
-                      {d?.changes && d.changes.length > 0 && (
-                        <ul className="sh-changes">
-                          {d.changes.map((c, ci) => (
-                            <li key={ci} className="sh-change">
-                              <span className={`sh-chg-tag sh-chg-${c.kind}`}>{TAG_TEXT[c.kind]}</span>
-                              <span className="sh-chg-body">
-                                <span className="sh-chg-head">
-                                  <span className="sh-chg-section">{c.section}</span>
-                                  <span className="sh-chg-name">{c.label}</span>
-                                </span>
-                                {c.details && c.details.length > 0 && (
-                                  <span className="sh-chg-fields">
-                                    {c.details.map((dt, di) => <span key={di} className="sh-chg-field">{dt}</span>)}
-                                  </span>
-                                )}
+                  <button
+                    className="sh-restore"
+                    onClick={() => void restore(s)}
+                    disabled={restoringId !== null}
+                  >
+                    {restoringId === s.id
+                      ? <><Loader2 size={13} className="sh-spin" /> Restoring…</>
+                      : <><RotateCcw size={13} /> Restore</>}
+                  </button>
+                </div>
+                {open && (
+                  <div className="sh-detail">
+                    {d?.loading && (
+                      <div className="sh-detail-state"><Loader2 size={13} className="sh-spin" /> Comparing…</div>
+                    )}
+                    {d?.error && <div className="sh-detail-state sh-detail-err">{d.error}</div>}
+                    {d && !d.loading && !d.error && d.initial && (
+                      <div className="sh-detail-state">First recorded version — nothing to compare against.</div>
+                    )}
+                    {d && !d.loading && !d.error && !d.initial && (d.changes?.length === 0) && (
+                      <div className="sh-detail-state">No text changes (reordering or images only).</div>
+                    )}
+                    {d?.changes && d.changes.length > 0 && (
+                      <ul className="sh-changes">
+                        {d.changes.map((c, ci) => (
+                          <li key={ci} className="sh-change">
+                            <span className={`sh-chg-tag sh-chg-${c.kind}`}>{TAG_TEXT[c.kind]}</span>
+                            <span className="sh-chg-body">
+                              <span className="sh-chg-head">
+                                <span className="sh-chg-section">{c.section}</span>
+                                <span className="sh-chg-name">{c.label}</span>
                               </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
+                              {c.details && c.details.length > 0 && (
+                                <span className="sh-chg-fields">
+                                  {c.details.map((dt, di) => <span key={di} className="sh-chg-field">{dt}</span>)}
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
 
       <style>{`
-        .sh-overlay {
-          position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
-          display: flex; align-items: center; justify-content: center;
-          z-index: 100; padding: 24px; animation: fadeIn .15s ease;
-        }
-        .sh-modal {
-          background: var(--paper); border-radius: var(--r-lg);
-          box-shadow: var(--shadow-lg); width: 100%; max-width: 520px;
-          max-height: 80vh; display: flex; flex-direction: column;
-          padding: 22px 24px; animation: fadeUp .2s ease;
-        }
-        .sh-head { display: flex; align-items: center; justify-content: space-between; }
-        .sh-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; }
-        .sh-close { color: var(--ink-faint); padding: 4px; border-radius: var(--r-sm); transition: color .12s, background .12s, border-color .12s, box-shadow .12s; }
-        .sh-close:hover { background: var(--paper-sunken); color: var(--ink); }
+        .sh-modal { max-width: 520px; max-height: 80vh; }
         .sh-sub { font-size: 12.5px; color: var(--ink-soft); margin: 8px 0 16px; line-height: 1.5; }
         .sh-body { overflow-y: auto; overscroll-behavior: contain; }
         .sh-state { padding: 28px 8px; text-align: center; color: var(--ink-faint); font-size: 14px;
@@ -302,6 +284,6 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
         .sh-chg-fields { display: flex; flex-wrap: wrap; gap: 3px 10px; }
         .sh-chg-field { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
       `}</style>
-    </div>
+    </ModalShell>
   )
 }

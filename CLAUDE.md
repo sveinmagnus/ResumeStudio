@@ -179,7 +179,7 @@ Wishlist: §12.
   client ES2020) — `server/ai/translate.ts` takes its locale off the request body.
 - **No `any`** unless interfacing with truly unknown shapes (e.g. raw imported JSON). Use `unknown` then narrow.
 - **No default exports** for components — use named exports, now enforced by `import-x/no-default-export` in `components/`/`lib/`/`store/`. (`main.tsx` and `App.tsx` are the only existing default exports; they are entry points and sit outside those paths.)
-- **Inline styles via `<style>` tag inside the component.** Each component owns its CSS. Tokens come from `src/index.css` (see §6). The only utility classes in `index.css` are widely-shared widgets: `.check-row`, `.skip-link`, `.sr-only`, `.pf-*` (plain-field primitives — wrap/label/input/year-stepper/ongoing). **`.pf-*` must stay in `index.css`, not a component's own `<style>` tag** — a component-scoped style block only exists in the DOM while that component is mounted, so a page using a bare `.pf-input` without ever mounting `TextField`/`DateField` gets an unstyled browser-default textbox (this regressed the registry `CategoryField` once already — see git history).
+- **Inline styles via `<style>` tag inside the component.** Each component owns its CSS. Tokens come from `src/index.css` (see §6). The only utility classes in `index.css` are widely-shared widgets: `.check-row`, `.skip-link`, `.sr-only`, `.pf-*` (plain-field primitives — wrap/label/input/year-stepper/ongoing) and `.ta-*` (the translation-assist buttons and notes `DualField` and `RichField` both draw, `components/ui/AssistControls.tsx`). **`.pf-*` must stay in `index.css`, not a component's own `<style>` tag** — a component-scoped style block only exists in the DOM while that component is mounted, so a page using a bare `.pf-input` without ever mounting `TextField`/`DateField` gets an unstyled browser-default textbox (this regressed the registry `CategoryField` once already — see git history).
 - **Accessibility conventions (v0.3.1)** — hold these invariants when touching UI:
   - Every form control gets a programmatic name (`htmlFor`/`useId`, or
     `aria-label`). `DualField`/`RichField` name each column
@@ -187,7 +187,9 @@ Wishlist: §12.
   - Async status/errors are live regions: `role="status"` for ok/progress,
     `role="alert"` for failures. `SaveStatus` renders a *persistent* status
     wrapper — don't conditionally unmount a live region.
-  - Modals go through `components/ui/useDialog.ts` (initial focus, Tab trap,
+  - A titled dialog is a `components/ui/ModalShell` (overlay, card, title,
+    close button); it sets only its own size. Modals go through
+    `components/ui/useDialog.ts` (initial focus, Tab trap,
     Esc, focus restore) + `aria-modal` + `overscroll-behavior: contain`.
   - No `transition: all` — list properties. Reduced-motion is handled
     globally in `index.css`; never add a per-component override.
@@ -433,7 +435,7 @@ non-text threshold, fails the 4.5:1 text one). `e2e/a11y.spec.ts` is what
 actually enforces this: the jsdom axe suite cannot, because jsdom has no layout
 and its colour-contrast rule is inert.
 
-**Utility classes** (use instead of redefining inline): `.check-row`, `.skip-link`, `.sr-only`, `.pf-*`. `index.css` also owns the global `:focus-visible` ring, `forced-colors` outline fallback, and `prefers-reduced-motion` collapse — don't duplicate those per component.
+**Utility classes** (use instead of redefining inline): `.check-row`, `.skip-link`, `.sr-only`, `.pf-*`, `.ta-*`. `index.css` also owns the global `:focus-visible` ring, `forced-colors` outline fallback, and `prefers-reduced-motion` collapse — don't duplicate those per component.
 
 When adding a component, copy the inline `<style>` pattern from an existing one (e.g. `DualField.tsx`). Use the tokens; don't introduce new colors casually.
 

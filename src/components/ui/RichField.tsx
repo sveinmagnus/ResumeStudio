@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, useRef, useLayoutEffect } from 'react'
 import {
-  Copy, Languages, Loader2, Bold, Italic, Underline, List, ListOrdered,
+  Bold, Italic, Underline, List, ListOrdered,
   IndentIncrease, IndentDecrease, RemoveFormatting,
 } from 'lucide-react'
 import { useStore } from '../../store/useStore'
@@ -13,7 +13,7 @@ import {
   hasRichFormatting, stripRichFormatting,
 } from '../../lib/core/richText'
 import { useTranslationAssist } from './useTranslationAssist'
-import { UpdateTranslationButton } from './DualField'
+import { CopyDraftButtons, UpdateTranslationButton, AssistNotes } from './AssistControls'
 
 interface RichFieldProps {
   label: string
@@ -56,10 +56,8 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
   const textOf = (locale: string) => stripTags(value[locale] || '').trim()
 
   // The Copy/Draft state machine — shared with DualField.
-  const {
-    busyLocale, draftedLocale, error, isStale, unchangedLocale,
-    copyBetween, draftBetween, clearAnnotations,
-  } = useTranslationAssist(value, set, textOf, { rich: true })
+  const assist = useTranslationAssist(value, set, textOf, { rich: true })
+  const { busyLocale, isStale, copyBetween, draftBetween, clearAnnotations } = assist
 
   const commit = (locale: string, html: string) => {
     // A blur, or the sanitiser re-reading the editor, reports text that has
@@ -88,50 +86,21 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
           busy={busyLocale === target}
           available={translationAvailable && canDraftBetween(source, target)}
           onClick={() => void draftBetween(source, target)}
-          cls="rf"
         />
       )
     }
-    const sourceName = LOCALE_LABELS[source]?.name || source
-    const canDraft = translationAvailable && canDraftBetween(source, target)
-    const busy = busyLocale === target
     return (
-      <div className="rf-actions">
-        <button
-          type="button"
-          className="rf-assist-btn"
-          onClick={() => copyBetween(source, target)}
-          title={`Copy the ${sourceName} text here as a starting point`}
-        >
-          <Copy size={12} /> Copy
-        </button>
-        {canDraft && (
-          <button
-            type="button"
-            className="rf-assist-btn rf-draft-btn"
-            onClick={() => void draftBetween(source, target)}
-            disabled={busy}
-            title={`Draft a translation from ${sourceName} (review required)`}
-          >
-            {busy ? <Loader2 size={12} className="rf-spin" /> : <Languages size={12} />}
-            {busy ? 'Drafting…' : 'Draft'}
-          </button>
-        )}
+      <div className="ta-actions">
+        <CopyDraftButtons
+          sourceName={LOCALE_LABELS[source]?.name || source}
+          busy={busyLocale === target}
+          canDraft={translationAvailable && canDraftBetween(source, target)}
+          onCopy={() => copyBetween(source, target)}
+          onDraft={() => void draftBetween(source, target)}
+        />
       </div>
     )
   }
-
-  const renderNotes = (locale: string) => (
-    <>
-      {draftedLocale === locale && error?.locale !== locale && (
-        <span className="rf-note rf-note-draft" role="status">Machine draft — please review</span>
-      )}
-      {unchangedLocale === locale && error?.locale !== locale && (
-        <span className="rf-note rf-note-draft" role="status">Already up to date — the translation matches what is here</span>
-      )}
-      {error?.locale === locale && <span className="rf-note rf-note-error" role="alert">{error.msg}</span>}
-    </>
-  )
 
   return (
     <div className="rf-wrap">
@@ -149,7 +118,7 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
             placeholder={placeholder}
             header={secondary ? renderAssist(primary, secondary) : undefined}
           />
-          {secondary && renderNotes(primary)}
+          {secondary && <AssistNotes locale={primary} assist={assist} />}
         </div>
         {secondary && (
           <div className="rf-sec-col">
@@ -162,7 +131,7 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
               placeholder={placeholder}
               header={renderAssist(secondary, primary)}
             />
-            {renderNotes(secondary)}
+            <AssistNotes locale={secondary} assist={assist} />
           </div>
         )}
       </div>
@@ -189,23 +158,7 @@ export function RichField({ label, value, onChange, placeholder }: RichFieldProp
           .rf-dual .rf-col-head { position: static; margin: 0; }
         }
         .rf-sec-col { display: flex; flex-direction: column; gap: 4px; }
-        .rf-actions { display: flex; align-items: center; gap: 4px; }
-        .rf-assist-btn {
-          display: inline-flex; align-items: center; gap: 4px;
-          padding: 2px 7px; border-radius: var(--r-sm);
-          font-size: 11px; font-weight: 600; color: var(--ink-soft);
-          background: var(--paper-sunken); border: 1px solid var(--line);
-          transition: color .12s, background .12s, border-color .12s, box-shadow .12s; cursor: pointer;
-        }
-        .rf-assist-btn:hover:not(:disabled) { border-color: var(--secondary-ink); color: var(--secondary-ink-text); }
-        .rf-assist-btn:disabled { opacity: .4; cursor: default; }
-        .rf-draft-btn:hover:not(:disabled) { background: var(--secondary-tint); }
-        .rf-update-btn.is-stale { color: var(--secondary-ink-text); border-color: var(--secondary-ink); background: var(--secondary-tint); }
-        .rf-spin { animation: rf-spin 1s linear infinite; }
-        @keyframes rf-spin { to { transform: rotate(360deg); } }
-        .rf-note { font-size: 11px; margin-top: 1px; }
-        .rf-note-draft { color: var(--secondary-ink-text); }
-        .rf-note-error { color: var(--err-ink); }
+
       `}</style>
     </div>
   )

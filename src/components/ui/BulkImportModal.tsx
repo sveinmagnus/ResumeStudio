@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useMemo } from 'react'
 import {
-  Upload, X, Copy, Check, Download, AlertTriangle, FileCheck2, ListPlus,
+  Upload, Copy, Check, Download, AlertTriangle, FileCheck2, ListPlus,
 } from 'lucide-react'
 import {
   validateBulkImport, mapBulkItems, appendBulkItems, findDuplicates,
@@ -8,7 +8,7 @@ import {
   type BulkSectionSpec, type BulkImportIssue, type BulkRegistryAdditions,
 } from '../../lib/import/bulkImport'
 import { useStore } from '../../store/useStore'
-import { useDialog } from './useDialog'
+import { ModalShell } from './ModalShell'
 import { useCopyFlash } from './useCopyFlash'
 import { AssistRun } from './AssistRun'
 import { useAdvancedAssist } from './AdvancedAssistCard'
@@ -39,7 +39,6 @@ interface Staged {
  * and auto-save picks it up (CLAUDE.md §7).
  */
 export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
-  const dialogRef = useDialog(onClose)
   const data = useStore((s) => s.data)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const replaceData = useStore((s) => s.replaceData)
@@ -140,228 +139,204 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
   const newRoleCount = staged?.additions.roles.length ?? 0
 
   return (
-    <div
-      className="bim-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Bulk add to ${spec.label}`}
-      onClick={onClose}
+    <ModalShell
+      className="bim-modal" label={`Bulk add to ${spec.label}`} onClose={onClose}
+      title={<><ListPlus size={16} /> Bulk add to {spec.label}</>}
     >
-      <div className="bim-modal" ref={dialogRef} onClick={(e) => e.stopPropagation()}>
-        <div className="bim-head">
-          <span className="bim-title"><ListPlus size={16} /> Bulk add to {spec.label}</span>
-          <button className="bim-close" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </div>
 
-        {staged ? (
-          // ── Preview phase ───────────────────────────────────────────────
-          <div className="bim-body">
-            <div className="bim-preview-head">
-              <FileCheck2 size={18} /> {staged.items.length} {staged.items.length === 1 ? 'item' : 'items'} found
+      {staged ? (
+        // ── Preview phase ───────────────────────────────────────────────
+        <div className="bim-body">
+          <div className="bim-preview-head">
+            <FileCheck2 size={18} /> {staged.items.length} {staged.items.length === 1 ? 'item' : 'items'} found
+          </div>
+          {staged.duplicates.size > 0 && (
+            <div className="bim-dup-note" role="status">
+              <AlertTriangle size={14} />
+              {staged.duplicates.size} {staged.duplicates.size === 1 ? 'item looks' : 'items look'} like
+              {' '}{staged.duplicates.size === 1 ? 'one' : 'ones'} already in {spec.label} — unticked below. Tick to add anyway.
             </div>
-            {staged.duplicates.size > 0 && (
-              <div className="bim-dup-note" role="status">
-                <AlertTriangle size={14} />
-                {staged.duplicates.size} {staged.duplicates.size === 1 ? 'item looks' : 'items look'} like
-                {' '}{staged.duplicates.size === 1 ? 'one' : 'ones'} already in {spec.label} — unticked below. Tick to add anyway.
-              </div>
-            )}
+          )}
 
-            <div className="bim-select-all">
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={allChecked}
-                  onChange={() => setChecked(allChecked ? new Set() : new Set(staged.items.map((_, i) => i)))}
-                />
-                <span>{allChecked ? 'Deselect all' : 'Select all'}</span>
-              </label>
-              <span className="bim-count">{checked.size} of {staged.items.length} selected</span>
-            </div>
+          <div className="bim-select-all">
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={allChecked}
+                onChange={() => setChecked(allChecked ? new Set() : new Set(staged.items.map((_, i) => i)))}
+              />
+              <span>{allChecked ? 'Deselect all' : 'Select all'}</span>
+            </label>
+            <span className="bim-count">{checked.size} of {staged.items.length} selected</span>
+          </div>
 
-            <ul className="bim-list">
-              {staged.items.map((item, i) => {
-                const title = spec.title(item, primaryLocale)
-                const subtitle = spec.subtitle(item, primaryLocale)
-                return (
-                  <li key={i} className={staged.duplicates.has(i) ? 'bim-item bim-item-dup' : 'bim-item'}>
-                    <label className="check-row">
-                      <input type="checkbox" checked={checked.has(i)} onChange={() => toggle(i)} />
-                      <span className="bim-item-text">
-                        <span className="bim-item-title">
-                          {title || <em>(untitled)</em>}
-                          {staged.duplicates.has(i) && <span className="bim-dup-tag">possible duplicate</span>}
-                        </span>
-                        {subtitle && <span className="bim-item-sub">{subtitle}</span>}
+          <ul className="bim-list">
+            {staged.items.map((item, i) => {
+              const title = spec.title(item, primaryLocale)
+              const subtitle = spec.subtitle(item, primaryLocale)
+              return (
+                <li key={i} className={staged.duplicates.has(i) ? 'bim-item bim-item-dup' : 'bim-item'}>
+                  <label className="check-row">
+                    <input type="checkbox" checked={checked.has(i)} onChange={() => toggle(i)} />
+                    <span className="bim-item-text">
+                      <span className="bim-item-title">
+                        {title || <em>(untitled)</em>}
+                        {staged.duplicates.has(i) && <span className="bim-dup-tag">possible duplicate</span>}
                       </span>
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
+                      {subtitle && <span className="bim-item-sub">{subtitle}</span>}
+                    </span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
 
-            {(newSkillCount > 0 || newRoleCount > 0) && (
-              <div className="bim-registry-note">
-                Adds{' '}
-                {newSkillCount > 0 && <><strong>{newSkillCount}</strong> new {newSkillCount === 1 ? 'skill' : 'skills'}</>}
-                {newSkillCount > 0 && newRoleCount > 0 && ' and '}
-                {newRoleCount > 0 && <><strong>{newRoleCount}</strong> new {newRoleCount === 1 ? 'role' : 'roles'}</>}
-                {' '}to the registries. Names already there are reused.
-              </div>
-            )}
-
-            <div className="bim-actions">
-              <button className="bim-secondary" onClick={reset}>Back</button>
-              <button className="bim-primary" onClick={confirm} disabled={checked.size === 0}>
-                Add {checked.size} to {spec.label}
-              </button>
+          {(newSkillCount > 0 || newRoleCount > 0) && (
+            <div className="bim-registry-note">
+              Adds{' '}
+              {newSkillCount > 0 && <><strong>{newSkillCount}</strong> new {newSkillCount === 1 ? 'skill' : 'skills'}</>}
+              {newSkillCount > 0 && newRoleCount > 0 && ' and '}
+              {newRoleCount > 0 && <><strong>{newRoleCount}</strong> new {newRoleCount === 1 ? 'role' : 'roles'}</>}
+              {' '}to the registries. Names already there are reused.
             </div>
+          )}
+
+          <div className="bim-actions">
+            <button className="bim-secondary" onClick={reset}>Back</button>
+            <button className="bim-primary" onClick={confirm} disabled={checked.size === 0}>
+              Add {checked.size} to {spec.label}
+            </button>
           </div>
-        ) : (
-          // ── Input phase ─────────────────────────────────────────────────
-          <div className="bim-body">
-            <p className="bim-lede">
-              Add many {spec.label.toLowerCase()} at once. Give the instructions below to your
-              own AI along with your source material — a CV, a project list, an export from
-              another system — or, if you've configured a model in Settings, let the app run it
-              for you.
-            </p>
+        </div>
+      ) : (
+        // ── Input phase ─────────────────────────────────────────────────
+        <div className="bim-body">
+          <p className="bim-lede">
+            Add many {spec.label.toLowerCase()} at once. Give the instructions below to your
+            own AI along with your source material — a CV, a project list, an export from
+            another system — or, if you've configured a model in Settings, let the app run it
+            for you.
+          </p>
 
-            {/* The app has no source material of its own, so Run needs it pasted
-                here. Empty → no Run (nothing to send); the manual steps below
-                never depend on it. */}
-            <div className="bim-source">
-              <div className="bim-step-title">Your source material</div>
-              <textarea
-                className="bim-textarea"
-                placeholder={advanced
-                  ? 'Paste anything — an email, meeting notes, a statement of work, a CV, a project list…'
-                  : 'Paste the CV text / project list / export to read items from…'}
-                value={source}
-                aria-label="Source material"
-                onChange={(e) => setSource(e.target.value)}
-              />
-              {advanced && (
-                <p className="bim-step-note">
-                  Your model is marked high-end, so this reads messy prose — an
-                  email or a set of notes, not just a tidy list. It extracts what
-                  the text actually says and leaves out what it doesn&rsquo;t.
-                </p>
-              )}
-              <AssistRun
-                // A high-end model gets the intake prompt (freeform-aware) and
-                // the larger budget; anything else keeps the original narrow
-                // prompt it can actually handle.
-                buildPrompt={() => (advanced
-                  ? intakeInstructions(spec, locales, source)
-                  : `${instructions}\n\n---\n\nSOURCE MATERIAL:\n\n${source}`)}
-                onResult={validate}
-                wholeCv
-                disabled={!source.trim()}
-                label={`Extract ${spec.label.toLowerCase()}`}
-                maxTokens={advanced ? 12_000 : 4096}
-                advanced={advanced}
-                // This modal lays its own copy-instructions / paste-JSON steps
-                // out as numbered stages rather than passing them as children.
-                hasManualPath
-              />
-            </div>
+          {/* The app has no source material of its own, so Run needs it pasted
+              here. Empty → no Run (nothing to send); the manual steps below
+              never depend on it. */}
+          <div className="bim-source">
+            <div className="bim-step-title">Your source material</div>
+            <textarea
+              className="bim-textarea"
+              placeholder={advanced
+                ? 'Paste anything — an email, meeting notes, a statement of work, a CV, a project list…'
+                : 'Paste the CV text / project list / export to read items from…'}
+              value={source}
+              aria-label="Source material"
+              onChange={(e) => setSource(e.target.value)}
+            />
+            {advanced && (
+              <p className="bim-step-note">
+                Your model is marked high-end, so this reads messy prose — an
+                email or a set of notes, not just a tidy list. It extracts what
+                the text actually says and leaves out what it doesn&rsquo;t.
+              </p>
+            )}
+            <AssistRun
+              // A high-end model gets the intake prompt (freeform-aware) and
+              // the larger budget; anything else keeps the original narrow
+              // prompt it can actually handle.
+              buildPrompt={() => (advanced
+                ? intakeInstructions(spec, locales, source)
+                : `${instructions}\n\n---\n\nSOURCE MATERIAL:\n\n${source}`)}
+              onResult={validate}
+              wholeCv
+              disabled={!source.trim()}
+              label={`Extract ${spec.label.toLowerCase()}`}
+              maxTokens={advanced ? 12_000 : 4096}
+              advanced={advanced}
+              // This modal lays its own copy-instructions / paste-JSON steps
+              // out as numbered stages rather than passing them as children.
+              hasManualPath
+            />
+          </div>
 
-            <ol className="bim-steps">
-              <li>
-                <div className="bim-step-title">Copy the instructions</div>
-                <div className="bim-step-body">
-                  <button className="bim-chip" onClick={() => void copy(instructions)}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                    {copied ? 'Copied!' : 'Copy instructions'}
+          <ol className="bim-steps">
+            <li>
+              <div className="bim-step-title">Copy the instructions</div>
+              <div className="bim-step-body">
+                <button className="bim-chip" onClick={() => void copy(instructions)}>
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? 'Copied!' : 'Copy instructions'}
+                </button>
+                <button className="bim-chip" onClick={downloadInstructions}>
+                  <Download size={14} /> Download .md
+                </button>
+              </div>
+              <div className="bim-step-note">
+                {locales.length > 1
+                  ? `Tailored to this resume: asks for ${locales.map((l) => l.toUpperCase()).join(' + ')} in one pass.`
+                  : `Tailored to this resume (${locales[0]?.toUpperCase()}).`}
+              </div>
+            </li>
+            <li>
+              <div className="bim-step-title">Run it with your source material</div>
+              <div className="bim-step-body bim-step-text">
+                Paste the instructions into your AI assistant, then your source below them.
+                It returns a block of JSON.
+              </div>
+            </li>
+            <li>
+              <div className="bim-step-title">Paste the result back</div>
+              <div className="bim-step-body">
+                <textarea
+                  className="bim-textarea"
+                  placeholder={`Paste the JSON here (starts with { "$schema": "resumestudio-bulk/v1", "section": "${spec.key}", … )`}
+                  value={jsonText}
+                  aria-label="Bulk import JSON"
+                  onChange={(e) => { setJsonText(e.target.value); if (issues.length || parseError) reset() }}
+                />
+                <div className="bim-textarea-actions">
+                  <button className="bim-link" onClick={() => fileRef.current?.click()}>
+                    <Upload size={13} /> or choose a .json file
                   </button>
-                  <button className="bim-chip" onClick={downloadInstructions}>
-                    <Download size={14} /> Download .md
-                  </button>
-                </div>
-                <div className="bim-step-note">
-                  {locales.length > 1
-                    ? `Tailored to this resume: asks for ${locales.map((l) => l.toUpperCase()).join(' + ')} in one pass.`
-                    : `Tailored to this resume (${locales[0]?.toUpperCase()}).`}
-                </div>
-              </li>
-              <li>
-                <div className="bim-step-title">Run it with your source material</div>
-                <div className="bim-step-body bim-step-text">
-                  Paste the instructions into your AI assistant, then your source below them.
-                  It returns a block of JSON.
-                </div>
-              </li>
-              <li>
-                <div className="bim-step-title">Paste the result back</div>
-                <div className="bim-step-body">
-                  <textarea
-                    className="bim-textarea"
-                    placeholder={`Paste the JSON here (starts with { "$schema": "resumestudio-bulk/v1", "section": "${spec.key}", … )`}
-                    value={jsonText}
-                    aria-label="Bulk import JSON"
-                    onChange={(e) => { setJsonText(e.target.value); if (issues.length || parseError) reset() }}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }}
                   />
-                  <div className="bim-textarea-actions">
-                    <button className="bim-link" onClick={() => fileRef.current?.click()}>
-                      <Upload size={13} /> or choose a .json file
-                    </button>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept=".json,application/json"
-                      hidden
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f) }}
-                    />
-                  </div>
-                </div>
-              </li>
-            </ol>
-
-            {parseError && <div className="bim-error" role="alert">{parseError}</div>}
-            {issues.length > 0 && (
-              <div className="bim-issues" role="alert">
-                <div className="bim-issues-title">
-                  <AlertTriangle size={14} /> The JSON doesn't match the format:
-                </div>
-                <ul>
-                  {issues.slice(0, 12).map((iss, i) => (
-                    <li key={`${iss.path}-${i}`}><code>{iss.path}</code> — {iss.reason}</li>
-                  ))}
-                  {issues.length > 12 && <li className="bim-issues-more">+{issues.length - 12} more…</li>}
-                </ul>
-                <div className="bim-issues-hint">
-                  Fix the JSON above, or paste this list back to your LLM and ask it to correct them.
                 </div>
               </div>
-            )}
+            </li>
+          </ol>
 
-            <div className="bim-actions">
-              <button className="bim-secondary" onClick={onClose}>Cancel</button>
-              <button className="bim-primary" onClick={() => validate(jsonText)}>Preview items</button>
+          {parseError && <div className="bim-error" role="alert">{parseError}</div>}
+          {issues.length > 0 && (
+            <div className="bim-issues" role="alert">
+              <div className="bim-issues-title">
+                <AlertTriangle size={14} /> The JSON doesn't match the format:
+              </div>
+              <ul>
+                {issues.slice(0, 12).map((iss, i) => (
+                  <li key={`${iss.path}-${i}`}><code>{iss.path}</code> — {iss.reason}</li>
+                ))}
+                {issues.length > 12 && <li className="bim-issues-more">+{issues.length - 12} more…</li>}
+              </ul>
+              <div className="bim-issues-hint">
+                Fix the JSON above, or paste this list back to your LLM and ask it to correct them.
+              </div>
             </div>
+          )}
+
+          <div className="bim-actions">
+            <button className="bim-secondary" onClick={onClose}>Cancel</button>
+            <button className="bim-primary" onClick={() => validate(jsonText)}>Preview items</button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <style>{`
-        .bim-overlay {
-          position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
-          display: flex; align-items: center; justify-content: center;
-          z-index: 100; padding: 24px; animation: fadeIn .15s ease;
-        }
-        .bim-modal {
-          background: var(--paper); border-radius: var(--r-lg);
-          box-shadow: var(--shadow-lg); width: 100%; max-width: 600px;
-          max-height: 86vh; display: flex; flex-direction: column;
-          padding: 22px 24px; animation: fadeUp .2s ease;
-          overscroll-behavior: contain;
-        }
-        .bim-head { display: flex; align-items: center; justify-content: space-between; }
-        .bim-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; }
-        .bim-title svg { color: var(--accent); }
-        .bim-close { color: var(--ink-faint); padding: 4px; border-radius: var(--r-sm); transition: color .12s, background .12s; }
-        .bim-close:hover { background: var(--paper-sunken); color: var(--ink); }
+        .bim-modal { max-width: 600px; max-height: 86vh; }
+        .bim-modal .modal-title svg { color: var(--accent); }
         .bim-body { overflow-y: auto; margin-top: 8px; }
         .bim-lede { font-size: 13px; color: var(--ink-soft); line-height: 1.55; margin-bottom: 16px; }
 
@@ -484,6 +459,6 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
         .bim-primary:hover:not(:disabled) { background: var(--accent-bright); }
         .bim-primary:disabled { opacity: .6; cursor: default; }
       `}</style>
-    </div>
+    </ModalShell>
   )
 }

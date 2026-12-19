@@ -245,6 +245,31 @@ input.pf-input { width: 100%; }
 .pf-error { display: block; font-size: 11px; color: var(--err-ink); }
 .pf-input[aria-invalid=true] { border-color: var(--err-ink); }
 
+/* ── Translation assist (components/ui/AssistControls) ─────────────────── */
+/*
+ * The Copy / Draft / Update buttons and their review notes, drawn by both
+ * DualField and RichField. Here for the reason .pf-* is: either field can be
+ * mounted without the other, so neither field's style block can own them.
+ */
+.ta-actions { display: flex; align-items: center; gap: 4px; }
+.ta-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: var(--r-sm);
+  font-size: 11px; font-weight: 600; color: var(--ink-soft);
+  background: var(--paper-sunken); border: 1px solid var(--line);
+  transition: color .12s, background .12s, border-color .12s, box-shadow .12s; cursor: pointer;
+}
+.ta-btn:hover:not(:disabled) { border-color: var(--secondary-ink); color: var(--secondary-ink-text); }
+.ta-btn:disabled { opacity: .4; cursor: default; }
+.ta-draft:hover:not(:disabled) { background: var(--secondary-tint); }
+.ta-update.is-stale { color: var(--secondary-ink-text); border-color: var(--secondary-ink); background: var(--secondary-tint); }
+.ta-summ:hover:not(:disabled) { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
+.ta-spin { animation: ta-spin 1s linear infinite; }
+@keyframes ta-spin { to { transform: rotate(360deg); } }
+.ta-note { font-size: 11px; margin-top: 1px; }
+.ta-note-draft { color: var(--secondary-ink-text); }
+.ta-note-error { color: var(--err-ink); }
+
 /* ── Shared editor chrome ─────────────────────────────────────────────── */
 /*
  * Layout classes used by SEVERAL editor pages. Same rule as .pf-* above: a

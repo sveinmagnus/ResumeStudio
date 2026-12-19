@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, X, Check, CheckCheck, RotateCcw, Loader2, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
-import { useDialog } from './useDialog'
+import { Bot, Check, CheckCheck, RotateCcw, Loader2, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
+import { ModalShell } from './ModalShell'
 import { confirmDialog } from './ConfirmDialog'
 import { useStore } from '../../store/useStore'
 import { useAgentInbox } from '../../store/useAgentInbox'
@@ -32,7 +32,6 @@ import { fmtRelativeTime } from '../../lib/core/locales'
  * is left alone and named.
  */
 export function AgentInbox({ onClose }: { onClose: () => void }) {
-  const dialogRef = useDialog(onClose)
   const inbox = useAgentInbox((s) => s.state)
   const refresh = useAgentInbox((s) => s.refresh)
   const resumeId = useAgentInbox((s) => s.resumeId)
@@ -154,117 +153,101 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <div className="ai-overlay" onClick={onClose}>
-      <div className="ai-modal" ref={dialogRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Agent inbox">
-        <div className="ai-head">
-          <span className="ai-title"><Bot size={17} /> Agent inbox</span>
-          <button className="ai-close" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </div>
-        <p className="ai-sub">
-          Changes from AI agents connected over MCP. Agents may only add on their own;
-          anything that changes or removes what is already there waits here for you,
-          and so does every link, type or other fact.
-        </p>
+    <ModalShell
+      className="ai-modal" label="Agent inbox" onClose={onClose}
+      title={<><Bot size={17} /> Agent inbox</>}
+    >
+      <p className="ai-sub">
+        Changes from AI agents connected over MCP. Agents may only add on their own;
+        anything that changes or removes what is already there waits here for you,
+        and so does every link, type or other fact.
+      </p>
 
-        {inbox && canAct && (
-          <div className="ai-access">
-            {inbox.agents === 'allowed'
-              ? <><ShieldCheck size={14} /> Agents with access may work on this resume.</>
-              : <><ShieldOff size={14} /> Agents are refused on this resume.</>}
-            <button className="ai-link" onClick={() => void toggleAccess()} disabled={busy !== null}>
-              {inbox.agents === 'allowed' ? 'Refuse agents here' : 'Allow agents again'}
-            </button>
-          </div>
+      {inbox && canAct && (
+        <div className="ai-access">
+          {inbox.agents === 'allowed'
+            ? <><ShieldCheck size={14} /> Agents with access may work on this resume.</>
+            : <><ShieldOff size={14} /> Agents are refused on this resume.</>}
+          <button className="ai-link" onClick={() => void toggleAccess()} disabled={busy !== null}>
+            {inbox.agents === 'allowed' ? 'Refuse agents here' : 'Allow agents again'}
+          </button>
+        </div>
+      )}
+
+      <div role="status" className="ai-note-wrap">
+        {note && <div className={`ai-note ${note.ok ? 'is-ok' : 'is-err'}`}>{note.text}</div>}
+      </div>
+
+      <div className="ai-body">
+        {!inbox && <div className="ai-state"><Loader2 size={15} className="ai-spin" /> Loading…</div>}
+        {inbox && !pending.length && !unreviewed.length && (
+          <div className="ai-state">Nothing waiting. Proposals from your AI tools appear here.</div>
         )}
 
-        <div role="status" className="ai-note-wrap">
-          {note && <div className={`ai-note ${note.ok ? 'is-ok' : 'is-err'}`}>{note.text}</div>}
-        </div>
+        {pending.length > 0 && groups.length > 0 && (
+          <div className="ai-bar">
+            <h3 className="ai-h">
+              Waiting for your decision — {allRefs.length} {allRefs.length === 1 ? 'change' : 'changes'} to {groups.length} {groups.length === 1 ? 'item' : 'items'}
+            </h3>
+            {canAct && (
+              <div className="ai-actions">
+                <button className="ai-btn" onClick={() => void acceptAll()} disabled={busy !== null}>
+                  {busy === 'all' ? <Loader2 size={13} className="ai-spin" /> : <CheckCheck size={13} />} Accept all
+                </button>
+                <button className="ai-btn ai-btn-quiet" onClick={() => void decide('none', [], allRefs)} disabled={busy !== null}>
+                  Reject all
+                </button>
+                <button className="ai-btn ai-btn-quiet" onClick={() => void decide('ticked', tickedRefs, [])}
+                  disabled={busy !== null || tickedRefs.length === 0}>
+                  <Check size={13} /> Apply {tickedRefs.length} selected
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {groups.map((g) => (
+          <ItemCard key={g.key} g={g} canAct={canAct} busy={busy} ticked={ticked} onToggle={toggle}
+            onAccept={() => void decide(g.key, groupRefs(g), [])}
+            onReject={() => void decide(g.key, [], groupRefs(g))} />
+        ))}
 
-        <div className="ai-body">
-          {!inbox && <div className="ai-state"><Loader2 size={15} className="ai-spin" /> Loading…</div>}
-          {inbox && !pending.length && !unreviewed.length && (
-            <div className="ai-state">Nothing waiting. Proposals from your AI tools appear here.</div>
-          )}
+        {unreviewed.length > 0 && <h3 className="ai-h">Added by agents — not yet reviewed</h3>}
+        {unreviewed.map((cs) => (
+          <section key={cs.id} className="ai-card is-applied">
+            <CardHead cs={cs} />
+            <ul className="ai-entries">
+              {cs.entries.filter((e) => e.state === 'applied').map((e, i) => <EntryRow key={i} e={e} />)}
+            </ul>
+            {canAct && (
+              <div className="ai-actions">
+                <button className="ai-btn" onClick={() => void reviewed(cs)} disabled={busy !== null}>
+                  <Check size={13} /> Looks right
+                </button>
+                <button className="ai-btn ai-btn-quiet" onClick={() => void revert(cs)} disabled={busy !== null}>
+                  {busy === cs.id ? <Loader2 size={13} className="ai-spin" /> : <RotateCcw size={13} />} Revert
+                </button>
+              </div>
+            )}
+          </section>
+        ))}
 
-          {pending.length > 0 && groups.length > 0 && (
-            <div className="ai-bar">
-              <h3 className="ai-h">
-                Waiting for your decision — {allRefs.length} {allRefs.length === 1 ? 'change' : 'changes'} to {groups.length} {groups.length === 1 ? 'item' : 'items'}
-              </h3>
-              {canAct && (
-                <div className="ai-actions">
-                  <button className="ai-btn" onClick={() => void acceptAll()} disabled={busy !== null}>
-                    {busy === 'all' ? <Loader2 size={13} className="ai-spin" /> : <CheckCheck size={13} />} Accept all
-                  </button>
-                  <button className="ai-btn ai-btn-quiet" onClick={() => void decide('none', [], allRefs)} disabled={busy !== null}>
-                    Reject all
-                  </button>
-                  <button className="ai-btn ai-btn-quiet" onClick={() => void decide('ticked', tickedRefs, [])}
-                    disabled={busy !== null || tickedRefs.length === 0}>
-                    <Check size={13} /> Apply {tickedRefs.length} selected
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {groups.map((g) => (
-            <ItemCard key={g.key} g={g} canAct={canAct} busy={busy} ticked={ticked} onToggle={toggle}
-              onAccept={() => void decide(g.key, groupRefs(g), [])}
-              onReject={() => void decide(g.key, [], groupRefs(g))} />
-          ))}
-
-          {unreviewed.length > 0 && <h3 className="ai-h">Added by agents — not yet reviewed</h3>}
-          {unreviewed.map((cs) => (
-            <section key={cs.id} className="ai-card is-applied">
-              <CardHead cs={cs} />
-              <ul className="ai-entries">
-                {cs.entries.filter((e) => e.state === 'applied').map((e, i) => <EntryRow key={i} e={e} />)}
-              </ul>
-              {canAct && (
-                <div className="ai-actions">
-                  <button className="ai-btn" onClick={() => void reviewed(cs)} disabled={busy !== null}>
-                    <Check size={13} /> Looks right
-                  </button>
-                  <button className="ai-btn ai-btn-quiet" onClick={() => void revert(cs)} disabled={busy !== null}>
-                    {busy === cs.id ? <Loader2 size={13} className="ai-spin" /> : <RotateCcw size={13} />} Revert
-                  </button>
-                </div>
-              )}
-            </section>
-          ))}
-
-          {history.length > 0 && (
-            <details className="ai-history">
-              <summary>Earlier ({history.length})</summary>
-              <ul>
-                {history.map((cs) => (
-                  <li key={cs.id}>
-                    <span className={`ai-pill is-${cs.status}`}>{cs.status}</span> {cs.summary}
-                    <span className="ai-meta"> — {cs.token_name}, {fmtRelativeTime(cs.created_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
+        {history.length > 0 && (
+          <details className="ai-history">
+            <summary>Earlier ({history.length})</summary>
+            <ul>
+              {history.map((cs) => (
+                <li key={cs.id}>
+                  <span className={`ai-pill is-${cs.status}`}>{cs.status}</span> {cs.summary}
+                  <span className="ai-meta"> — {cs.token_name}, {fmtRelativeTime(cs.created_at)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
       <style>{`
-        .ai-overlay {
-          position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
-          display: flex; align-items: center; justify-content: center;
-          z-index: 100; padding: 24px; animation: fadeIn .15s ease;
-        }
-        .ai-modal {
-          background: var(--paper); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
-          width: 100%; max-width: 680px; max-height: 85vh; display: flex; flex-direction: column;
-          padding: 22px 24px; animation: fadeUp .2s ease;
-        }
-        .ai-head { display: flex; align-items: center; justify-content: space-between; }
-        .ai-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; }
-        .ai-close { color: var(--ink-soft); padding: 4px; border-radius: var(--r-sm); transition: background .12s, color .12s; }
-        .ai-close:hover { background: var(--paper-sunken); color: var(--ink); }
+        .ai-modal { max-width: 680px; max-height: 85vh; }
         .ai-sub { font-size: 13px; color: var(--ink-soft); margin: 8px 0 10px; line-height: 1.5; }
         .ai-access {
           display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
@@ -336,7 +319,7 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
         .ai-spin { animation: ai-spin 1s linear infinite; }
         @keyframes ai-spin { to { transform: rotate(360deg); } }
       `}</style>
-    </div>
+    </ModalShell>
   )
 }
 
