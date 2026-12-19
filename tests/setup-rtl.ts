@@ -1,9 +1,14 @@
 /**
  * Vitest global setup — runs for every test file regardless of environment.
  *
- * 1. Registers the jest-dom matchers on Vitest's `expect`. Safe to load
- *    under both `node` and `jsdom` environments because matcher
- *    registration has no DOM-side effects at import time.
+ * Everything here concerns the DOM, so under the `node` environment it does
+ * nothing at all — including not importing Testing Library. Two thirds of the
+ * suite is node-only, and loading RTL and the jest-dom matchers into each of
+ * those files cost about half a second apiece for code they cannot use.
+ *
+ * Under jsdom it:
+ *
+ * 1. Registers the jest-dom matchers on Vitest's `expect`.
  *
  * 2. Cleans up React Testing Library renders between tests. RTL ships
  *    auto-cleanup that runs in `afterEach`, but only when `afterEach` is
@@ -14,37 +19,42 @@
  * 3. Aligns RTL's async timeout with the raised `testTimeout`.
  *
  * 4. Restores jsdom's Web Storage over Node's built-in one (Node 25+).
+ *
+ * 5. Keeps component `<style>` blocks out of jsdom's cascade unless the file
+ *    opted in (`tests/helpers/componentCss.ts` has the measurements).
  */
 import { afterEach } from 'vitest'
-// eslint-disable-next-line testing-library/no-manual-cleanup -- RTL auto-cleanup only runs when afterEach is a global, and Vitest does not register globals (see above)
-import { cleanup, configure } from '@testing-library/react'
-import '@testing-library/jest-dom/vitest'
+import { componentCssIsLive } from './helpers/componentCss'
 
-/**
- * `findBy*` and `waitFor` do NOT honour Vitest's `testTimeout` — they use RTL's
- * own `asyncUtilTimeout`, which is still at its 1s default. vite.config.ts
- * raises testTimeout to 15s precisely because these tests "can take several
- * seconds under full-suite parallelism", but that only governs the test as a
- * whole: a `findByRole` inside one still gave up after 1s.
- *
- * 3s keeps a real "element never appears" bug failing fast while leaving the
- * margin the raised testTimeout was meant to provide. (This is a correctness
- * fix, not the flakiness fix — that was capping maxWorkers. The failures seen
- * before that were whole-test timeouts, not query timeouts.)
- */
-configure({ asyncUtilTimeout: 3000 })
+type JsdomWindow = Pick<Window, 'localStorage' | 'sessionStorage'> & { Document: typeof Document }
 
-/**
- * Node 25+ ships its own `localStorage`/`sessionStorage` globals, and Vitest's
- * jsdom environment only copies a window key onto the global when the global
- * does not already have it. So under jsdom the tests got Node's storage, which
- * is `undefined` unless Node was started with `--localstorage-file` — 215
- * component tests failed on Node 26 while CI, on Node 24, stayed green. Point
- * both names back at jsdom's own storage. A no-op under the `node` environment
- * (no `jsdom` global) and on Node 24 (the values are already jsdom's).
- */
-const dom = (globalThis as { jsdom?: { window: Pick<Window, 'localStorage' | 'sessionStorage'> } }).jsdom
+const dom = (globalThis as { jsdom?: { window: JsdomWindow } }).jsdom
+
 if (dom) {
+  const { cleanup, configure } = await import('@testing-library/react')
+  await import('@testing-library/jest-dom/vitest')
+
+  /**
+   * `findBy*` and `waitFor` do NOT honour Vitest's `testTimeout` — they use RTL's
+   * own `asyncUtilTimeout`, which is still at its 1s default. vite.config.ts
+   * raises testTimeout to 15s precisely because these tests "can take several
+   * seconds under full-suite parallelism", but that only governs the test as a
+   * whole: a `findByRole` inside one still gave up after 1s.
+   *
+   * 3s keeps a real "element never appears" bug failing fast while leaving the
+   * margin the raised testTimeout was meant to provide.
+   */
+  configure({ asyncUtilTimeout: 3000 })
+
+  /**
+   * Node 25+ ships its own `localStorage`/`sessionStorage` globals, and Vitest's
+   * jsdom environment only copies a window key onto the global when the global
+   * does not already have it. So under jsdom the tests got Node's storage, which
+   * is `undefined` unless Node was started with `--localstorage-file` — 215
+   * component tests failed on Node 26 while CI, on Node 24, stayed green. Point
+   * both names back at jsdom's own storage. A no-op on Node 24 (the values are
+   * already jsdom's).
+   */
   for (const key of ['localStorage', 'sessionStorage'] as const) {
     Object.defineProperty(globalThis, key, {
       value: dom.window[key],
@@ -52,8 +62,30 @@ if (dom) {
       writable: true,
     })
   }
-}
 
-afterEach(() => {
-  cleanup()
-})
+  /**
+   * A `<style>` whose `type` is not CSS is, by the HTML spec, not a stylesheet:
+   * jsdom never parses it and the cascade never sees it, while its text stays
+   * in the DOM for any test that reads it. Marked at creation because the sheet
+   * is built the moment the element is connected.
+   *
+   * Only elements made through `createElement` — which is how React makes them
+   * — are touched. A document that was PARSED (an export's HTML, the preview
+   * iframe's srcdoc) keeps its styles, since those are the thing under test.
+   */
+  const INERT_STYLE_TYPE = 'text/x-inert-in-tests'
+  const documentProto = dom.window.Document.prototype
+  const createElement = documentProto.createElement
+  documentProto.createElement = function createElementWithInertStyles(
+    this: Document,
+    ...args: Parameters<Document['createElement']>
+  ) {
+    const el = createElement.apply(this, args)
+    if (el.localName === 'style' && !componentCssIsLive()) el.setAttribute('type', INERT_STYLE_TYPE)
+    return el
+  } as Document['createElement']
+
+  afterEach(() => {
+    cleanup()
+  })
+}

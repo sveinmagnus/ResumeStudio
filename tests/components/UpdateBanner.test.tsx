@@ -108,14 +108,19 @@ describe('<UpdateBanner> — following a download', () => {
 
   it('re-reads the progress every second while the download runs', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const reads = [0, 0.3, 0.75]
-    let i = 0
+    // The server's reading is what the TEST last set, not the n-th call's. The
+    // fake clock also runs with real time, so a slow runner fits extra polls
+    // into any await; a list consumed per call was then already past 30% when
+    // the assertion looked for it.
+    let progress = 0
     vi.spyOn(api, 'updateStatus').mockImplementation(() =>
-      Promise.resolve(status({ state: 'downloading', progress: reads[Math.min(i++, reads.length - 1)] })))
+      Promise.resolve(status({ state: 'downloading', progress })))
     render(<UpdateBanner onUnauthorized={() => {}} />)
     expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
+    progress = 0.3
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText('Downloading update… 30%')).toBeInTheDocument()
+    progress = 0.75
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText('Downloading update… 75%')).toBeInTheDocument()
   })

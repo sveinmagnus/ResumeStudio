@@ -6,6 +6,11 @@
  * can't slip back in. jsdom has no layout, so axe's colour-contrast rule is
  * inert here (contrast is held by the AA-verified design tokens in index.css
  * + the cyan --secondary-ink-text convention); everything else runs.
+ *
+ * Runs with the components' own CSS live (off by default, see
+ * tests/helpers/componentCss.ts): axe skips what is not rendered, and several
+ * controls are hidden by a class rule — the `display: none` file input behind
+ * an upload button would otherwise be reported as an unlabelled field.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -32,7 +37,9 @@ import { viewPackage,
   makeCertification, makeWork, makePublication, makeSkillCategory, makeView,
 } from '../fixtures'
 import type { ResumeStore } from '../../shared/types'
+import { enableComponentCss } from '../helpers/componentCss'
 
+enableComponentCss()
 expect.extend(toHaveNoViolations)
 
 function seed(over: Partial<ResumeStore> = {}, extra: Record<string, unknown> = {}) {

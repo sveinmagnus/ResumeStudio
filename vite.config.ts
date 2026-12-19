@@ -141,6 +141,11 @@ export default defineConfig({
      * a good trade for a suite you can believe. CI runners with fewer cores
      * were never over-subscribed and are unaffected (this is a ceiling, not a
      * floor).
+     *
+     * The cap treats the symptom. What made single tests that slow was jsdom
+     * resolving the CSS cascade on every role query, which is switched off in
+     * tests/setup-rtl.ts. Keep the cap anyway: each jsdom file still pays for
+     * loading jsdom itself (~3s on Windows), and that is pure CPU contention.
      */
     maxWorkers: 4,
     /**
@@ -190,11 +195,11 @@ export default defineConfig({
         branches: 70,
         functions: 70,
         lines: 81,
-        // Left where they were: `npm run test:coverage` prints no table on a
-        // failing run, and this suite's heaviest jsdom file exceeds the 15s
-        // per-test timeout under v8 instrumentation on a loaded machine, so
-        // the per-directory figure could not be re-measured honestly. Raise
-        // these from a green CI coverage run rather than from a guess.
+        // Left where they were when the global figures above were raised: the
+        // coverage run was not reliably green then, and `npm run test:coverage`
+        // prints no table on a failing run, so the per-directory figure could
+        // not be re-measured honestly. Raise these from a green CI coverage
+        // run rather than from a guess.
         'src/lib/**/*.ts': {
           statements: 86,
           branches: 75,

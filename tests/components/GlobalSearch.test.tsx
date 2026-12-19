@@ -9,7 +9,10 @@ import { GlobalSearch } from '../../src/components/GlobalSearch'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeProject, makeSkill } from '../fixtures'
+import { enableComponentCss } from '../helpers/componentCss'
 
+// The axe pass below skips what the component's own CSS hides.
+enableComponentCss()
 expect.extend(toHaveNoViolations)
 
 function seed() {

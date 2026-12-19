@@ -164,6 +164,30 @@ Before filing something as a bug, rule out the harness. Common false alarms:
 Conversely, **don't dismiss a real failure as "flaky."** If you can't explain
 *why* it's environmental, treat it as real until proven otherwise.
 
+### A test that times out only under load
+
+Raising the timeout is the last move, not the first. Two causes produced every
+intermittent red build this suite had, and neither was a slow machine:
+
+- **jsdom resolves the whole CSS cascade for `getComputedStyle`**, and a
+  `getByRole(…, { name })` asks it about nearly every element on the page. With
+  the components' inline `<style>` blocks in the document that was 74% of the
+  slowest file's CPU. So component CSS is **inert in jsdom by default**
+  (`tests/setup-rtl.ts`); a file whose assertions depend on what CSS hides — an
+  axe run, a `toBeVisible()` against a class rule — calls
+  `enableComponentCss()` from `tests/helpers/componentCss.ts` before its first
+  render. A hidden-by-class element IS visible to queries everywhere else.
+- **A fake clock with `shouldAdvanceTime` also runs on real time**, so a loaded
+  runner fits extra timer ticks into any `await`. A mock that answers by call
+  count (`reads[i++]`) is then already past the reading the test asserts on.
+  Make the mock answer with state the TEST sets, and change that state between
+  assertions.
+
+To find out which it is, profile instead of guessing: start
+`node:inspector`'s `Profiler` in a temporary `beforeAll` in the setup file and
+write the profile in `afterAll` (Vitest's `--cpu-prof` exec flag loses it when
+the worker is torn down).
+
 ---
 
 ## 7. When a test fails: triage, don't reflex-fix

@@ -299,10 +299,10 @@ units:
 
   - id: skill-software-testing
     path: .claude/skills/software-testing.md
-    intent: "How to write tests that find bugs here — the seven-step lint/check:text/check:arch/typecheck/test/build/check:bundle gate in ci.yml order, regression discipline, telling a real failure from harness noise, and live verification."
+    intent: "How to write tests that find bugs here — the seven-step lint/check:text/check:arch/typecheck/test/build/check:bundle gate in ci.yml order, regression discipline, telling a real failure from harness noise (including a test that times out only under load), and live verification."
     scope: project
     audience: [agent]
-    validated: "2026-08-19"
+    validated: "2026-12-19"
     depends_on: [claude-instructions]
     triggers: [testing, vitest, rtl, regression, qa, verification]
     hints:

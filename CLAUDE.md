@@ -722,7 +722,8 @@ npm run test:e2e          # build + Playwright smoke suite
 
 ### Conventions
 - Default test env is `node`; component tests opt in with `// @vitest-environment jsdom`.
-- `tests/setup-rtl.ts` registers jest-dom matchers + `afterEach(cleanup)`.
+- `tests/setup-rtl.ts` registers jest-dom matchers + `afterEach(cleanup)` — under jsdom only; a node-env file loads none of it.
+- **Component `<style>` blocks are inert under jsdom** unless the file calls `enableComponentCss()` (`tests/helpers/componentCss.ts`) before its first render. jsdom runs the full cascade for every element a role query touches, which was most of the suite's CPU and the cause of its load-dependent timeouts. Only assertions on what CSS hides need it (the two axe files do); everywhere else an element hidden by a class rule is visible to queries.
 - The store is a module-level singleton — call `resetStore()` (`tests/helpers/store-reset.ts`) in `beforeEach`; seed with `useStore.setState(...)`.
 - Adding a test: pure-logic → `tests/*.test.ts`; store action → `tests/store.test.ts` (include a no-op assertion); component → `tests/components/<Name>.test.tsx`; server → `tests/server/` (`createResumeDb(':memory:')`, `vi.stubEnv`, supertest over `createApp()`).
 

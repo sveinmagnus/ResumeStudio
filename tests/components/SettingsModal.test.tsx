@@ -578,21 +578,23 @@ describe('<SettingsModal> — following an install', () => {
   it('shows the download\u2019s progress as it comes in, then the install', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
-    vi.spyOn(api, 'installUpdate').mockResolvedValue(undefined as never)
-    const reads = [
-      upd({}),
-      upd({ state: 'downloading', progress: 0 }),
-      upd({ state: 'downloading', progress: 0.6 }),
-      upd({ state: 'applying', progress: 1 }),
-    ]
-    let i = 0
-    vi.spyOn(api, 'updateStatus').mockImplementation(() => Promise.resolve(reads[Math.min(i++, reads.length - 1)]))
+    // The server's state is what the TEST last set, not the n-th call's: the
+    // fake clock also runs with real time, so a slow runner fits extra polls
+    // into any await and a list consumed per call skips the reading asserted on.
+    let server = upd({})
+    vi.spyOn(api, 'updateStatus').mockImplementation(() => Promise.resolve(server))
+    vi.spyOn(api, 'installUpdate').mockImplementation(() => {
+      server = upd({ state: 'downloading', progress: 0 })
+      return Promise.resolve(undefined as never)
+    })
     render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: /install v1\.2\.4/i }))
     expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument()
+    server = upd({ state: 'downloading', progress: 0.6 })
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText('Downloading update… 60%')).toBeInTheDocument()
+    server = upd({ state: 'applying', progress: 1 })
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText(/Installing — the app will restart/)).toBeInTheDocument()
   })

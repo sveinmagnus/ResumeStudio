@@ -65,17 +65,22 @@ function seed() {
 /**
  * Per-test budget for this file, replacing the global 15s.
  *
- * Every test here mounts the whole view editor including the LIVE PREVIEW,
- * which is genuinely timer-driven work: a debounced rebuild of the view HTML, a
- * 400ms re-measure after each iframe load, and a debounced page count. That is
- * the thing under test, so it can't be mocked away — the cheap fat was already
- * removed (pdfExporter is stubbed above, see the note there).
+ * Every test here mounts the whole view editor including the LIVE PREVIEW —
+ * the largest tree in the app, and timer-driven on top: a debounced rebuild of
+ * the view HTML, a 400ms re-measure after each iframe load, and a debounced
+ * page count. That is the thing under test, so it can't be mocked away — the
+ * cheap fat was already removed (pdfExporter is stubbed above, see the note
+ * there).
  *
- * The result is the suite's slowest file by a wide margin: ~50s for 26 tests
- * normally, ~214s under v8 coverage instrumentation, which costs ~2.7x. The
- * `npm run test:coverage` job therefore failed on the export-dropdown test at
- * 16.1s while the same test takes 2.2s uncontended — a flake produced by
- * measuring, not a hang.
+ * It stays the suite's slowest file by a wide margin, and v8 coverage
+ * instrumentation multiplies it. Its slowest test measures ~1s alone, ~5s in
+ * a full parallel run and ~8s under coverage on a 12-core desktop; a 4-vCPU CI
+ * runner is slower again. 40s is headroom for that, not an estimate of it.
+ *
+ * The budget was never the fault when these tests timed out at it. Each role
+ * query was also paying for jsdom's CSS cascade over every style block the
+ * editor mounts (tests/helpers/componentCss.ts) — 74% of this file's CPU. If
+ * the numbers above drift back toward the budget, profile before raising it.
  *
  * Applied to the WHOLE FILE this time. It was previously scoped to the pop-out
  * block, whose note predicted exactly what then happened: raising it for the
