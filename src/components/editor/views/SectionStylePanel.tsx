@@ -1,4 +1,4 @@
-import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle } from '../../../../shared/types'
+import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle, SectionNotePosition } from '../../../../shared/types'
 import { Sliders, RotateCcw } from 'lucide-react'
 import { availableSortModes, SORT_LABELS } from '../../../lib/editor/sectionSort'
 import { supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
@@ -188,6 +188,28 @@ export function SectionStylePanel({
               onChange={(v) => onChange({ heading_text: anyLocale(v) ? v : undefined })}
               placeholder={`Leave blank for the default heading — “${localizedSectionHeading(sectionKey, 'en')}” in English`}
             />
+          </div>
+        )}
+        {sectionKey === 'promoted_projects' && (
+          <div className="rv-secstyle-heading rv-secstyle-note">
+            <DualField
+              label="Section note (e.g. that full descriptions follow)"
+              value={s.note_text ?? {}}
+              onChange={(v) => onChange({ note_text: anyLocale(v) ? v : undefined })}
+              placeholder="e.g. Full descriptions follow under Projects. Leave blank for no note."
+            />
+            <div className="rv-sel">
+              <span>Note placement</span>
+              <select
+                aria-label="Section note placement"
+                value={s.note_position ?? 'below'}
+                onChange={(e) => onChange({ note_position: e.target.value === 'below' ? undefined : e.target.value as SectionNotePosition })}
+              >
+                <option value="below">Under the heading</option>
+                <option value="beside">Next to the heading</option>
+                <option value="after">Under the project list</option>
+              </select>
+            </div>
           </div>
         )}
       </div>

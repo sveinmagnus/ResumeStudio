@@ -19,6 +19,7 @@ import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../export/exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
+  SectionNotePosition,
 } from '../../../shared/types'
 import {
   fontById, resolveFontId, CATALOG_DEFAULT_FONTS,
@@ -291,6 +292,10 @@ export interface ResolvedSectionStyle extends ViewStyle {
   bullet_style: BulletStyle
   /** Custom heading text (localized), or undefined to use the section label. */
   heading_text?: LocalizedString
+  /** The section note (localized), or undefined for none. Read through `sectionNote`. */
+  note_text?: LocalizedString
+  /** Where the note sits (normalised: section → 'below'). */
+  note_position: SectionNotePosition
   /** Summary-line slot order (resolved: section → view → 'date-title-org'). */
   summary_layout: SummaryLayout
   /** Full-item title/meta layout (resolved + legacy-normalised: section → view → 'title-org-date'). */
@@ -343,6 +348,13 @@ export interface ResolvedSectionStyle extends ViewStyle {
 const SHORT_DESC_LINES = new Set<string>(['inline', 'below', 'off'])
 
 /** A stored short-description placement, or 'below' for anything unknown. */
+const NOTE_POSITIONS: ReadonlySet<string> = new Set<SectionNotePosition>(['below', 'beside', 'after'])
+
+/** A stored note position, or 'below' for anything unknown. */
+export function normalizeNotePosition(v: unknown): SectionNotePosition {
+  return typeof v === 'string' && NOTE_POSITIONS.has(v) ? v as SectionNotePosition : 'below'
+}
+
 export function normalizeShortDescLine(v: unknown): 'inline' | 'below' | 'off' {
   return typeof v === 'string' && SHORT_DESC_LINES.has(v) ? v as 'inline' | 'below' | 'off' : 'below'
 }
@@ -583,6 +595,24 @@ export function sectionHeadingText(
   return resolveLocalized(resolved.heading_text, locale) || fallbackLabel
 }
 
+/** A section note ready to draw: one line of plain text and where it goes. */
+export interface SectionNote {
+  text: string
+  position: SectionNotePosition
+}
+
+/**
+ * The note a section renders, or null when it has none. Every render path goes
+ * through this. The note is one line — whitespace runs collapse — and a
+ * 'beside' note falls to 'below' when there is no heading to sit beside.
+ */
+export function sectionNote(resolved: ResolvedSectionStyle, locale: string): SectionNote | null {
+  const text = resolveLocalized(resolved.note_text, locale).replace(/\s+/g, ' ')
+  if (!text) return null
+  const position = resolved.note_position === 'beside' && resolved.hide_heading ? 'below' : resolved.note_position
+  return { text, position }
+}
+
 // Tiny inline localized resolver (requested-locale → any non-empty) to avoid a
 // dependency from this render-boundary module onto the locale UI helpers.
 function resolveLocalized(ls: LocalizedString | undefined, locale: string): string {
@@ -619,6 +649,8 @@ export function resolveSectionStyle(
     hide_heading: section?.hide_heading ?? false,
     hide_dates: section?.hide_dates ?? false,
     heading_text: section?.heading_text,
+    note_text: section?.note_text,
+    note_position: normalizeNotePosition(section?.note_position),
     // Item-layout controls resolve section override → view-wide default → base.
     summary_layout: section?.summary_layout ?? view.summary_layout ?? DEFAULT_SUMMARY_LAYOUT,
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),

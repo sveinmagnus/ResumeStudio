@@ -321,6 +321,7 @@ export function Styles() {
         border-radius: var(--r-sm); background: var(--paper);
       }
       .rv-secstyle-heading { margin-top: 12px; }
+      .rv-secstyle-note .rv-sel { margin-top: 6px; max-width: 16rem; }
       /* The whole-section settings: one row on top, set apart from the item settings below. */
       .rv-secstyle-whole { margin-top: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
       .rv-secstyle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 6px; }

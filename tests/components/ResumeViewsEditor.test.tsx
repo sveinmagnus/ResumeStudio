@@ -526,6 +526,30 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(within(list).queryByRole('checkbox', { name: /Acme/ })).not.toBeInTheDocument()
   })
 
+  it('sets a Promoted Projects note and where it sits', async () => {
+    seed()
+    useStore.setState({ data: { ...emptyStore(), projects: [
+      makeProject({ id: 'p1', sort_order: 0, customer: { en: 'Acme' }, starred: true }),
+    ] } })
+    render(<ResumeViewsEditor />)
+    await userEvent.click(screen.getByRole('button', { name: /new view/i }))
+    const v = useStore.getState().data.views[0]
+    useStore.getState().updateItem('views', v.id, {
+      sections: v.sections.map((s) => (s.key === 'promoted_projects' ? { ...s, detail: 'full' } : s)),
+    })
+    await userEvent.click(screen.getByRole('button', { name: /^Expand Promoted Projects/ }))
+    const promoted = () => useStore.getState().data.views[0].sections.find((s) => s.key === 'promoted_projects')!
+
+    await userEvent.type(screen.getByRole('textbox', { name: /^Section note/ }), 'See Projects')
+    expect(promoted().style?.note_text?.en).toBe('See Projects')
+    expect(promoted().style?.note_position).toBeUndefined()
+
+    await userEvent.selectOptions(screen.getByLabelText('Section note placement'), 'after')
+    expect(promoted().style?.note_position).toBe('after')
+    // Only Promoted Projects offers a note.
+    expect(screen.getAllByRole('textbox', { name: /^Section note/ })).toHaveLength(1)
+  })
+
   it('arranges a section in this view only, starting from the order on screen', async () => {
     seed()
     useStore.setState({ data: { ...emptyStore(), courses: [

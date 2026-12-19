@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_VIEW_STYLE, withDefaults, deriveTokens, sanitizeHexColor,
   resolveFontCss, resolveFontDocx, resolveFontPdf, withResolvedFonts,
-  resolveSectionStyle, sectionHeadingText,
+  resolveSectionStyle, sectionHeadingText, sectionNote, normalizeNotePosition,
   normalizeFullLayout, kqVisibility, bulletGlyph, DEFAULT_SUMMARY_LAYOUT,
   dividerSpec, flattenOnWhite, tagChipHex,
   normalizeBoldSlots, normalizeShortDescLine, normalizeRoleSeparator, normalizeHeadingSeparator, normalizeHiddenSlots,
@@ -669,5 +669,33 @@ describe('resolveSectionStyle — role separator', () => {
     expect(resolveSectionStyle(view, { role_separator: ' & ' }, 'projects').role_separator).toBe(' & ')
     expect(resolveSectionStyle(DEFAULT_VIEW_STYLE, undefined, 'projects').role_separator).toBe(', ')
     expect(resolveSectionStyle({ ...DEFAULT_VIEW_STYLE, role_separator: '\u0000' }, undefined, 'projects').role_separator).toBe(', ')
+  })
+})
+
+describe('sectionNote', () => {
+  const note = (style: Parameters<typeof resolveSectionStyle>[1], locale = 'en') =>
+    sectionNote(resolveSectionStyle(DEFAULT_VIEW_STYLE, style), locale)
+
+  it('is null without text, and below the heading by default', () => {
+    expect(note(undefined)).toBeNull()
+    expect(note({ note_text: { en: '   ' } })).toBeNull()
+    expect(note({ note_text: { en: 'See Projects' } })).toEqual({ text: 'See Projects', position: 'below' })
+  })
+
+  it('resolves the locale with a fallback and keeps the note to one line', () => {
+    expect(note({ note_text: { no: 'Se\n  Prosjekter' } }, 'en')?.text).toBe('Se Prosjekter')
+    expect(note({ note_text: { en: 'See', no: 'Se' } }, 'no')?.text).toBe('Se')
+  })
+
+  it('drops a beside note below the heading when there is no heading', () => {
+    expect(note({ note_text: { en: 'x' }, note_position: 'beside' })?.position).toBe('beside')
+    expect(note({ note_text: { en: 'x' }, note_position: 'beside', hide_heading: true })?.position).toBe('below')
+    expect(note({ note_text: { en: 'x' }, note_position: 'after', hide_heading: true })?.position).toBe('after')
+  })
+
+  it('reads an unknown stored placement as below', () => {
+    expect(normalizeNotePosition('after')).toBe('after')
+    expect(normalizeNotePosition('toString')).toBe('below')
+    expect(normalizeNotePosition(42)).toBe('below')
   })
 })

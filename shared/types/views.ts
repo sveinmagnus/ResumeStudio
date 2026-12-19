@@ -185,6 +185,9 @@ export interface ViewStyle {
   sort?: SortMode
 }
 
+/** Where a section's note sits — see `SectionStyle.note_position`. */
+export type SectionNotePosition = 'below' | 'beside' | 'after'
+
 /**
  * Per-section style overrides. All optional — anything left undefined falls
  * back to the parent ViewStyle. Keep this set small and high-value; the
@@ -201,6 +204,18 @@ export interface SectionStyle {
    * escaped at the render boundary like any other localized string.
    */
   heading_text?: LocalizedString
+  /**
+   * A short localized note printed with the section — on Promoted Projects,
+   * e.g. "Full descriptions follow under Projects". Empty/absent → no note.
+   * Untrusted-import surface, resolved and escaped at the render boundary.
+   */
+  note_text?: LocalizedString
+  /**
+   * Where the note sits: 'below' the heading (default), 'beside' it on the
+   * heading line, or 'after' the section's items. With the heading hidden a
+   * 'beside' note draws below. Normalised by `viewStyle.normalizeNotePosition`.
+   */
+  note_position?: SectionNotePosition
   /** Hide dates on items in this section. */
   hide_dates?: boolean
   /**

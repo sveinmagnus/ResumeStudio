@@ -17,7 +17,7 @@ import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle } from './
 import { xs, fmtYears } from '../export/exportStrings'
 import { renderRichHtml, renderRichInlineHtml, parseRichBlocks } from '../core/richText'
 import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
-import { deriveTokens, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
+import { deriveTokens, resolveSectionStyle, sectionHeadingText, sectionNote, type SectionNote, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
 import type { GlobalFonts } from './fonts'
 import { SECTION_ICON_INNER } from '../../generated/sectionIcons'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from './viewHeader'
@@ -32,14 +32,25 @@ import { quoteRich } from './itemParts'
  * icon (the same lucide glyph as the app sidebar). Icon markup comes from a
  * generated static map — never user data — so it's safe to inline unescaped.
  */
-function sectionHeadingHtml(resolved: ResolvedSectionStyle, key: string, iconName: string, locale: string): string {
+function sectionHeadingHtml(
+  resolved: ResolvedSectionStyle, key: string, iconName: string, locale: string, note: SectionNote | null = null,
+): string {
   if (resolved.hide_heading) return ''
   const text = escapeHtml(sectionHeadingText(resolved, localizedSectionHeading(key, locale), locale))
   const inner = resolved.show_icon ? lookup(SECTION_ICON_INNER, iconName, '') : ''
   const icon = inner
     ? `<svg class="ve-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
     : ''
-  return `<h2>${icon}${text}</h2>`
+  const aside = note?.position === 'beside'
+    ? `<span class="ve-sec-note ve-sec-note-beside">${escapeHtml(note.text)}</span>`
+    : ''
+  return `<h2>${icon}${text}${aside}</h2>`
+}
+
+/** A section note placed below the heading or after the items; '' elsewhere. */
+function sectionNoteHtml(note: SectionNote | null, position: 'below' | 'after'): string {
+  if (note?.position !== position) return ''
+  return `<p class="ve-sec-note${position === 'after' ? ' ve-sec-note-after' : ''}">${escapeHtml(note.text)}</p>`
 }
 
 // ─── Section helpers ──────────────────────────────────────────────────────────
@@ -710,15 +721,16 @@ export function buildViewHtml(
       if (!itemsHtml) return ''
       // s.label is a hardcoded constant from SECTIONS; the custom heading is
       // untrusted view config. Both go through escapeHtml here.
-      const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale)
+      const note = sectionNote(resolved, locale)
+      const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale, note)
       // The section's top spacing normally rides on the <h2>'s margin-top. With
       // the heading hidden there is no <h2>, so tag the section to carry that
       // top margin itself — otherwise it butts up against the previous section.
       const noHeading = heading ? '' : ' ve-section-noheading'
       const brk = resolved.page_break_before ? ' ve-break' : ''
       return `<section class="ve-section ve-sec-${s.key}${noHeading}${brk}">
-  ${heading}
-  ${itemsHtml}
+  ${heading}${sectionNoteHtml(note, 'below')}
+  ${itemsHtml}${sectionNoteHtml(note, 'after')}
 </section>`
     })
     .filter(Boolean)
@@ -899,6 +911,12 @@ export function buildViewHtml(
     /* Heading hidden → the section carries the top margin the <h2> would have,
        so it doesn't crowd the previous section (margin collapses like the h2). */
     .ve-section-noheading { margin-top: ${tokens.itemGapPx * 2}px; }
+    /* Section note: a quiet line of the section's own, below the heading or
+       after the items; beside the heading it rides on the <h2>'s line. */
+    .ve-sec-note { font-family: ${tokens.bodyFontCss}; font-size: ${tokens.metaFontSizePt}pt; font-weight: 400;
+                   font-style: italic; color: #6B7280; margin: 0 0 ${tokens.itemGapPx}px; }
+    .ve-sec-note-after { margin: ${tokens.itemGapPx}px 0 0; }
+    h2 .ve-sec-note-beside { margin: 0 0 0 0.75em; }
     .ve-item { margin-bottom: ${tokens.itemGapPx}px; padding-bottom: ${tokens.itemGapPx}px; border-bottom: 1px solid ${tokens.accentCss}1A; }
     /* Item bullets (opt-in): the glyph sits in its own column and the content
        column carries everything else, so every wrapped line aligns under the

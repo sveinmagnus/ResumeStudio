@@ -20,7 +20,7 @@ import { displayUrl } from '../views/safeUrl'
 import { fullItemLayout, headingSep, lineSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
 import { xs, fmtYears } from './exportStrings'
-import { resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
+import { resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -274,7 +274,12 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       out.push(heading.toUpperCase())
       out.push('-'.repeat(Math.max(4, heading.length)))
     }
+    // Text has no heading line to share, so a 'beside' note reads as 'below'.
+    const note = sectionNote(resolved, locale)
+    const noteLine = note ? (md ? `*${note.text}*` : note.text) : ''
+    if (note && note.position !== 'after') out.push(noteLine, '')
     out.push(...body)
+    if (note?.position === 'after') out.push('', noteLine)
     out.push('')
   }
 

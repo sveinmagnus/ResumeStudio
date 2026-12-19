@@ -49,7 +49,7 @@ import {
 } from '../views/pageBreaks'
 import { parseRichBlocks } from '../core/richText'
 import {
-  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph,
+  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
   type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
 } from '../views/viewStyle'
@@ -153,10 +153,16 @@ function richToPdf(html: string, tokens: StyleTokens, opts: PStyle = {}): PdfNod
 }
 
 function sectionHeading(
-  label: string, tokens: StyleTokens, icon: string | null = null,
+  label: string, tokens: StyleTokens, icon: string | null = null, aside: string | null = null,
 ): PdfNode {
   const accent = `#${tokens.accentHex}`
-  const text: PdfNode = { text: label.toUpperCase(), bold: true, color: `#${tokens.headingHex}`, fontSize: tokens.h2Pt, font: tokens.headingPdfFont, border: [false, false, false, true] }
+  const upper = label.toUpperCase()
+  const text: PdfNode = {
+    text: aside
+      ? [{ text: upper }, { text: `   ${aside}`, bold: false, italics: true, color: SUBTLE, fontSize: tokens.metaFontSizePt, font: tokens.bodyPdfFont }]
+      : upper,
+    bold: true, color: `#${tokens.headingHex}`, fontSize: tokens.h2Pt, font: tokens.headingPdfFont, border: [false, false, false, true],
+  }
   const svg = icon ? sectionIconSvg(icon, tokens.accentHex) : null
   // Sized to the heading text and nudged onto its baseline, so the icon reads
   // as part of the word rather than a picture beside it.
@@ -519,9 +525,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
         ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     if (!table) return []
-    return ctx.resolved.hide_heading
-      ? [withTopMargin(table, twip(ctx.tokens.itemGapTwips))]
-      : [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null), table]
+    return withHeading(label, [table], ctx)
   }
   // One item's nodes per entry, so a divider can go BETWEEN items rather
   // than after every paragraph.
@@ -569,13 +573,30 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
         columnGap: SUMMARY_COLUMN_GAP_EM * ctx.tokens.bodyFontSizePt,
       }]
     : joined(blocks)
+  return withHeading(label, body, ctx)
+}
+
+/** The section's heading and its note (lib/views/viewStyle → sectionNote) around `body`. */
+function withHeading(label: string, body: PdfNode[], ctx: ExportCtx): PdfNode[] {
+  const note = sectionNote(ctx.resolved, ctx.locale)
+  const noteNode = (text: string, top: number, bottom: number): PdfNode => ({
+    text, italics: true, color: SUBTLE, fontSize: ctx.tokens.metaFontSizePt,
+    margin: [0, top, 0, bottom] as Margin,
+  })
+  const gap = twip(ctx.tokens.itemGapTwips)
+  const nodes = [
+    ...(note?.position === 'below' ? [noteNode(note.text, 0, gap)] : []),
+    ...body,
+    ...(note?.position === 'after' ? [noteNode(note.text, gap / 2, 0)] : []),
+  ]
   if (ctx.resolved.hide_heading) {
     // No heading node to carry the section's top margin — put it on the first
     // node so the section keeps a sensible gap from the previous one (mirrors
     // the HTML `.ve-section-noheading` fix). Matches the heading's own top margin.
-    return [withTopMargin(body[0], twip(ctx.tokens.itemGapTwips)), ...body.slice(1)]
+    return [withTopMargin(nodes[0], gap), ...nodes.slice(1)]
   }
-  return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null), ...body]
+  const aside = note?.position === 'beside' ? note.text : null
+  return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null, aside), ...nodes]
 }
 
 /** Return a copy of `node` with `topPt` added to its top margin. */

@@ -382,3 +382,79 @@ describe('export parity — bold survives the fold in a summary', () => {
     expect(docxBold(await docxXml(store, view), 'Rebuilt settlement')).toBe(true)
   })
 })
+
+describe('export parity — a section note sits where the view places it', () => {
+  /*
+   * Promoted Projects can carry a line such as "Full descriptions follow under
+   * Projects", below the heading, beside it, or after the list. Every adapter
+   * has to print it, and on the right side of the items.
+   */
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  const NOTE = 'Full descriptions follow under Projects'
+
+  function noteStore(): ResumeStore {
+    const s = populatedStore()
+    s.projects = s.projects.map((p) => ({ ...p, starred: true }))
+    return s
+  }
+
+  function noteView(note_position?: 'below' | 'beside' | 'after'): ResumeView {
+    return makeView({
+      sections: [{
+        key: 'promoted_projects', detail: 'summary' as const, sort_order: 0,
+        style: { note_text: { en: NOTE }, note_position },
+      }],
+    }) as ResumeView
+  }
+
+  const body = (out: string) => out.replace(/<style[\s\S]*?<\/style>/g, '')
+
+  for (const position of ['below', 'beside', 'after'] as const) {
+    it(`prints the note ${position === 'after' ? 'after' : 'before'} the items when placed ${position}`, async () => {
+      const out = await renderAll(noteStore(), noteView(position))
+      for (const [adapter, text] of Object.entries(out)) {
+        const t = body(text)
+        expect(t, `${adapter} lost the note`).toContain(NOTE)
+        const noteAt = t.indexOf(NOTE)
+        const itemAt = t.indexOf('Acme')
+        expect(itemAt, `${adapter} lost the item`).toBeGreaterThan(-1)
+        if (position === 'after') expect(noteAt, adapter).toBeGreaterThan(itemAt)
+        else expect(noteAt, adapter).toBeLessThan(itemAt)
+      }
+    })
+  }
+
+  it('puts a beside note on the heading line in the preview, and below it once the heading is hidden', () => {
+    expect(buildViewHtml(noteStore(), noteView('beside'), 'en'))
+      .toMatch(/<h2>[^<]*<span class="ve-sec-note ve-sec-note-beside">Full descriptions/)
+    const hidden = makeView({
+      sections: [{
+        key: 'promoted_projects', detail: 'summary' as const, sort_order: 0,
+        style: { note_text: { en: NOTE }, note_position: 'beside', hide_heading: true },
+      }],
+    }) as ResumeView
+    expect(buildViewHtml(noteStore(), hidden, 'en')).toContain(`<p class="ve-sec-note">${NOTE}</p>`)
+  })
+
+  it('escapes the note and prints nothing for a blank one', () => {
+    const view = makeView({
+      sections: [{
+        key: 'promoted_projects', detail: 'summary' as const, sort_order: 0,
+        style: { note_text: { en: '<img src=x onerror=alert(1)>' } },
+      }],
+    }) as ResumeView
+    const html = buildViewHtml(noteStore(), view, 'en')
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;img src=x')
+    const blank = makeView({
+      sections: [{ key: 'promoted_projects', detail: 'summary' as const, sort_order: 0, style: { note_text: { en: '  ' } } }],
+    }) as ResumeView
+    expect(body(buildViewHtml(noteStore(), blank, 'en'))).not.toContain('ve-sec-note')
+  })
+})

@@ -48,7 +48,7 @@ import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSecti
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
@@ -175,7 +175,7 @@ function flattenBlocks(blocks: ReturnType<typeof parseRichBlocks>): RichRun[] {
 }
 
 function sectionHeading(
-  label: string, tokens: StyleTokens, icon: string | null = null,
+  label: string, tokens: StyleTokens, icon: string | null = null, aside: string | null = null,
 ): Paragraph {
   const svg = icon ? sectionIconDataUri(icon, tokens.accentHex) : null
   // Word draws the vector from Office 2016 on; the required raster fallback
@@ -204,7 +204,18 @@ function sectionHeading(
         size: tokens.h2Pt * 2,
         font: tokens.headingFontDocx,
       }),
+      ...(aside
+        ? [new TextRun({ text: `   ${aside}`, italics: true, color: SUBTLE_HEX, size: tokens.metaFontSizePt * 2, font: tokens.bodyFontDocx })]
+        : []),
     ],
+  })
+}
+
+/** A section note as its own paragraph — below the heading or after the items. */
+function sectionNotePara(text: string, tokens: StyleTokens, where: 'below' | 'after'): Paragraph {
+  return new Paragraph({
+    spacing: where === 'below' ? { after: tokens.itemGapTwips } : { before: tokens.itemGapTwips / 2 },
+    children: [new TextRun({ text, italics: true, color: SUBTLE_HEX, size: tokens.metaFontSizePt * 2, font: tokens.bodyFontDocx })],
   })
 }
 
@@ -1072,8 +1083,15 @@ function linkRun(l: ItemLink, ctx: ExportCtx, size: number): ExternalHyperlink {
 
 function wrap(label: string, body: DocBlock[], ctx: ExportCtx): DocBlock[] {
   if (!body.length) return []
-  if (ctx.resolved.hide_heading) return [topSpacer(ctx.tokens.itemGapTwips * 2), ...body]
-  return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null), ...body]
+  const note = sectionNote(ctx.resolved, ctx.locale)
+  const blocks: DocBlock[] = [
+    ...(note?.position === 'below' ? [sectionNotePara(note.text, ctx.tokens, 'below')] : []),
+    ...body,
+    ...(note?.position === 'after' ? [sectionNotePara(note.text, ctx.tokens, 'after')] : []),
+  ]
+  if (ctx.resolved.hide_heading) return [topSpacer(ctx.tokens.itemGapTwips * 2), ...blocks]
+  const aside = note?.position === 'beside' ? note.text : null
+  return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null, aside), ...blocks]
 }
 
 // ─── Skill matrix table (F9) ──────────────────────────────────────────────────
