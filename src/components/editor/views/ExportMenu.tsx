@@ -5,8 +5,9 @@
  * "Export all"), so the format set can never differ by surface — a format
  * added here is everywhere at once. Closes on outside-click / Escape.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, FileCode, FileDown, FileText, FileType } from 'lucide-react'
+import { useDismiss } from '../../ui/useDismiss'
 
 export function ExportMenu({
   label, onPdf, onDocx, onHtml, onText, onMarkdown, onEuropass, onJsonResume,
@@ -29,19 +30,7 @@ export function ExportMenu({
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false), { keepIfDetached: true, onEscape: () => setOpen(false) })
 
   // The heavy exporters run asynchronously and show a busy label — keep the
   // menu open for those so the progress is visible; the string exports complete

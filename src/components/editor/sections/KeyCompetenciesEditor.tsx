@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useRef, type ReactNode } from 'react'
 import { useStore, newId } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../../store/useSortedItems'
@@ -15,6 +15,7 @@ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { RegistryLightbox } from '../RegistryCategoryView'
 import { confirmDialog } from '../../ui/ConfirmDialog'
+import { useDismiss } from '../../ui/useDismiss'
 import { UNASSIGNED_GROUP, chipDragId, parseChipDragId, reassignCompetency } from '../../../lib/skills/competencyBundles'
 import { CompetencyFields, bundlesContaining } from './sectionFields'
 
@@ -32,14 +33,7 @@ function ProfileMembershipEditor({ competencyId }: { competencyId: string }) {
   const wrapRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  useDismiss(open, wrapRef, () => setOpen(false))
 
   const profiles = data.key_qualifications.filter((q) => !q.disabled)
   const memberLabels = profiles

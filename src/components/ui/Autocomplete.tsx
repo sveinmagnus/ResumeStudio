@@ -1,5 +1,6 @@
 import { useCallback, useId, useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react'
 import { Plus } from 'lucide-react'
+import { useDismiss } from './useDismiss'
 
 /**
  * One picker entry. `id` is the value passed back to `onPick`. `label` is the
@@ -111,16 +112,7 @@ export function Autocomplete({
     return () => { cancelled = true; window.clearTimeout(t) }
   }, [query, suggestExtra])
 
-  // Close on outside click. Mousedown (not click) so a chip-click outside
-  // doesn't bubble through this listener after the input lost focus.
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) { setOpen(false); restore() }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open, restore])
+  useDismiss(open, wrapRef, () => { setOpen(false); restore() })
 
   const results = useMemo(() => {
     const q = typed ? query.trim().toLowerCase() : ''

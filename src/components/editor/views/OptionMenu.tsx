@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useDismiss } from '../../ui/useDismiss'
 
 /**
  * A part row's option as a compact menu button: a short fixed label ("Format",
@@ -25,17 +26,7 @@ export function OptionMenu({ label, name, title, value, options, disabled, onCha
   const current = options.find(([v]) => v === value)?.[1] ?? options[0]?.[1] ?? ''
   const isSet = value !== (options[0]?.[0] ?? '')
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false), { onEscape: () => setOpen(false) })
 
   return (
     <div className="rv-optmenu" ref={ref}>

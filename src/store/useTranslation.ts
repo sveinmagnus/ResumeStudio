@@ -10,18 +10,22 @@ import { useEffect, useState } from 'react'
 import { getTranslationAvailability } from '../lib/ai/translateClient'
 import { getLlmAvailability } from '../lib/ai/llmClient'
 
-export function useTranslationAvailable(): boolean {
+function useProbe(probe: () => Promise<boolean>): boolean {
   const [available, setAvailable] = useState(false)
 
   useEffect(() => {
     let active = true
-    void getTranslationAvailability().then((ok) => {
+    void probe().then((ok) => {
       if (active) setAvailable(ok)
     })
     return () => { active = false }
-  }, [])
+  }, [probe])
 
   return available
+}
+
+export function useTranslationAvailable(): boolean {
+  return useProbe(getTranslationAvailability)
 }
 
 /**
@@ -29,15 +33,5 @@ export function useTranslationAvailable(): boolean {
  * memoized probe in lib/ai/llmClient, so many DualFields share one request.
  */
 export function useSummarizeAvailable(): boolean {
-  const [available, setAvailable] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    void getLlmAvailability().then((ok) => {
-      if (active) setAvailable(ok)
-    })
-    return () => { active = false }
-  }, [])
-
-  return available
+  return useProbe(getLlmAvailability)
 }

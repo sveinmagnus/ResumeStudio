@@ -195,6 +195,30 @@ type ArrayItem<K extends ArraySectionKey> = ResumeStore[K] extends Array<infer T
 // suitable for "reset to nothing" cases like `unloadStore`).
 const emptyStore: ResumeStore = makeEmpty()
 
+/**
+ * A section as the user sees it: `full` in the CURRENT display mode (which may
+ * be alpha/date, not sort_order), and `visible` — the rows actually on screen.
+ * A type filter hides some, and the expanded card is pinned at the index it had
+ * when opened, so `visible` can differ from `full` in both membership AND order,
+ * which is why the caller passes it. Stale ids are dropped rather than trusted:
+ * `visibleIds` is a prop from the previous render and an item may have been
+ * deleted since.
+ */
+function displayedOrder(st: AppState, section: ArraySectionKey, visibleIds: readonly string[] | undefined) {
+  const mode = st.sectionSort[section] ?? 'custom'
+  const full = sortItems(
+    section,
+    st.data[section] as unknown as Array<{ id: string; sort_order: number }>,
+    mode,
+    st.primaryLocale,
+  )
+  const present = new Set(full.map((it) => it.id))
+  const visible = visibleIds?.length
+    ? visibleIds.filter((vid) => present.has(vid))
+    : full.map((it) => it.id)
+  return { mode, full, visible }
+}
+
 export const useStore = create<AppState>((set, get) => {
   /**
    * Wrap a state-producing updater so it always bumps `mutationCount`.
@@ -433,26 +457,9 @@ export const useStore = create<AppState>((set, get) => {
     }),
 
     moveItem: (section, id, toIndex, visibleIds) => mutate((st) => {
-      // Order by the section's CURRENT display mode so drag/arrow indices line
-      // up with what the user sees (which may be alpha/date, not sort_order).
-      const mode = st.sectionSort[section] ?? 'custom'
-      const full = sortItems(
-        section,
-        st.data[section] as unknown as Array<{ id: string; sort_order: number }>,
-        mode,
-        st.primaryLocale,
-      )
-      const present = new Set(full.map((it) => it.id))
-
-      // The rows actually on screen. A type filter hides some, and the expanded
-      // card is pinned at the index it had when opened, so this can differ from
-      // `full` in both membership AND order — which is why the caller passes it.
-      // Stale ids are dropped rather than trusted: `visibleIds` is a prop from
-      // the previous render and an item may have been deleted since.
-      const visible = visibleIds?.length
-        ? visibleIds.filter((vid) => present.has(vid))
-        : full.map((it) => it.id)
-
+      // Indices are positions in the displayed order, so drag/arrow line up
+      // with what the user sees.
+      const { mode, full, visible } = displayedOrder(st, section, visibleIds)
       const from = visible.indexOf(id)
       if (from === -1) return null
       const to = Math.max(0, Math.min(toIndex, visible.length - 1))
@@ -499,18 +506,7 @@ export const useStore = create<AppState>((set, get) => {
     reorderItem: (section, id, direction, visibleIds) => {
       // Thin wrapper: keyboard up/down is "move by one neighbour" in the
       // currently-displayed order (mode- and filter-aware via moveItem).
-      const st = get()
-      const mode = st.sectionSort[section] ?? 'custom'
-      const full = sortItems(
-        section,
-        st.data[section] as unknown as Array<{ id: string; sort_order: number }>,
-        mode,
-        st.primaryLocale,
-      )
-      const present = new Set(full.map((it) => it.id))
-      const visible = visibleIds?.length
-        ? visibleIds.filter((vid) => present.has(vid))
-        : full.map((it) => it.id)
+      const { visible } = displayedOrder(get(), section, visibleIds)
       const idx = visible.indexOf(id)
       if (idx === -1) return
       const to = direction === 'up' ? idx - 1 : idx + 1
