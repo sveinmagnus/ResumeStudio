@@ -241,7 +241,7 @@ router.put('/desktop', (req: Request, res: Response): void => {
  * anywhere near the file — see server/platform/localHost.ts for why the suffixes are
  * constrained.
  */
-router.post('/hostname',(req: Request, res: Response): void => {
+router.post('/hostname', (req: Request, res: Response): void => {
   if (!isDesktop()) {
     res.status(403).json({ error: 'The local address is managed by the server environment on this deployment.' })
     return
