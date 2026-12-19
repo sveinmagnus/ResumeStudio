@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,6 +13,7 @@ import { CvAdvisors } from './CvAdvisors'
 import { DebriefModal } from './DebriefModal'
 import { EvidencePanels } from './EvidencePanels'
 import { useDialog } from '../ui/useDialog'
+import { useDismiss } from '../ui/useDismiss'
 
 interface CoreStat { label: string; count: number; key: string }
 interface CompactStat { label: string; count: number; key: string }
@@ -674,14 +675,7 @@ interface LocaleMenuProps {
 
 function LocaleMenu({ locale, open, setOpen, onWipe, onShowCoverage }: LocaleMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [open, setOpen])
+  useDismiss(open, ref, () => setOpen(false), { keepIfDetached: true })
 
   return (
     <div className="ov-menu-wrap" ref={ref}>

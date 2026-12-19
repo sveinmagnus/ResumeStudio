@@ -10,8 +10,9 @@
  * list. Kept out of ViewEditor.tsx purely for that file's size.
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useDismiss } from '../../ui/useDismiss'
 import {
   groupState, includeIds, excludeIds, toggleIds, typeGroups, isSingleSelectSection,
   type SelectableItem, type FacetGroupSet,
@@ -47,14 +48,7 @@ export function ItemSelectTools({
   const wrapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  useDismiss(open, wrapRef, () => setOpen(false))
 
   const ids = items.map((it) => it.id)
   // Radio single-select sections (Profile) have no "select many" semantics —

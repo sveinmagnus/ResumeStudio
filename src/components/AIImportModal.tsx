@@ -7,7 +7,7 @@ import {
 import type { ResumeStore } from '../../shared/types'
 import { useDialog } from './ui/useDialog'
 import { AssistRun } from './ui/AssistRun'
-import { extractJson } from '../lib/ai/llmAssist'
+import { readPastedJson } from '../lib/ai/pastedJson'
 import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skills/skillTaxonomy'
 import { normalizeImportedSkills } from '../lib/import/skillNormalize'
 
@@ -84,27 +84,13 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
   // ── Step 3: validate the pasted/dropped JSON ───────────────────────────────
   const validate = useCallback((text: string) => {
     reset()
-    // Tolerate ```json fences / a chatty preamble — models add them whatever the
-    // template says, and a pasted reply usually carries them too.
-    const trimmed = extractJson(text)
-    if (!trimmed) { setParseError('Paste the JSON your LLM produced, or choose a .json file.'); return }
-
-    let json: unknown
-    try {
-      json = JSON.parse(trimmed)
-    } catch (e) {
-      setParseError(`That isn't valid JSON: ${(e as Error).message}`)
-      return
-    }
-
-    try {
-      const validated = validateAIImport(json)
-      const store = importFromAIDraft(validated)
-      setParsed({ store, summary: summarizeImportedStore(store) })
-    } catch (e) {
-      if (e instanceof InvalidAIImportError) setIssues(e.issues)
-      else setParseError((e as Error).message)
-    }
+    const r = readPastedJson(text, 'Paste the JSON your LLM produced, or choose a .json file.', (json) => {
+      const store = importFromAIDraft(validateAIImport(json))
+      return { store, summary: summarizeImportedStore(store) }
+    }, (e) => (e instanceof InvalidAIImportError ? e.issues : null))
+    if (r.kind === 'ok') setParsed(r.value)
+    else if (r.kind === 'issues') setIssues(r.issues)
+    else setParseError(r.message)
   }, [])
 
   const onFile = useCallback(async (file: File) => {

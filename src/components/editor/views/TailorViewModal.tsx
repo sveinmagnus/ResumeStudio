@@ -8,7 +8,7 @@ import {
 } from '../../../lib/ai/viewTailor'
 import { useDialog } from '../../ui/useDialog'
 import { AssistRun } from '../../ui/AssistRun'
-import { extractJson } from '../../../lib/ai/llmAssist'
+import { readPastedJson } from '../../../lib/ai/pastedJson'
 import { downloadText } from '../../../lib/core/download'
 import { richToPlain } from '../../../lib/core/richText'
 
@@ -48,25 +48,13 @@ export function TailorViewModal({ onApply, onClose }: TailorViewModalProps) {
 
   const validate = useCallback((text: string) => {
     setIssues([]); setParseError(null); setResult(null)
-    // Tolerate ```json fences / "Here's the JSON:" preamble — models add them
-    // whatever the prompt says, and a pasted ChatGPT reply usually has them too.
-    const trimmed = extractJson(text)
-    if (!trimmed) { setParseError('Paste the JSON your LLM produced.'); return }
-    let json: unknown
-    try {
-      json = JSON.parse(trimmed)
-    } catch (e) {
-      setParseError(`That isn't valid JSON: ${(e as Error).message}`)
-      return
-    }
-    try {
-      const validated = validateTailorResponse(json)
-      // Pass the posting so the new view's purpose note fills itself in.
-      setResult(applyTailorResponse(data, validated, primaryLocale, posting))
-    } catch (e) {
-      if (e instanceof InvalidTailorResponseError) setIssues(e.issues)
-      else setParseError((e as Error).message)
-    }
+    // Pass the posting so the new view's purpose note fills itself in.
+    const r = readPastedJson(text, 'Paste the JSON your LLM produced.',
+      (json) => applyTailorResponse(data, validateTailorResponse(json), primaryLocale, posting),
+      (e) => (e instanceof InvalidTailorResponseError ? e.issues : null))
+    if (r.kind === 'ok') setResult(r.value)
+    else if (r.kind === 'issues') setIssues(r.issues)
+    else setParseError(r.message)
   }, [data, primaryLocale, posting])
 
   const sectionCounts = result

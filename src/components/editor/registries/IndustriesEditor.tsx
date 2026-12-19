@@ -14,6 +14,29 @@ import { usageOfIndustry } from '../../../lib/core/usage'
 import type { Industry } from '../../../../shared/types'
 import { FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, REGISTRY_STAR_HINT, confirmMerge } from './registryFields'
 
+/** The industry's edit fields — shared by the list card and the missing-translation list. */
+function IndustryEditBody({ industry, allIndustries, onMerge }: {
+  industry: Industry
+  allIndustries: Industry[]
+  onMerge: (sourceId: string, targetId: string) => void
+}) {
+  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const u = usageOfIndustry(data, industry.id)
+  return (
+    <>
+      <DualField label="Industry name" value={industry.name} onChange={(v) => updateItem('industries', industry.id, { name: v })} />
+      <UsagePanel groups={[projectGroup(u.projects, primaryLocale)]}
+        emptyNote="no projects reference this industry yet." />
+      <MergeRow
+        kind="industry"
+        sourceId={industry.id}
+        allItems={allIndustries.filter((x) => x.id !== industry.id).map((x) => ({ id: x.id, label: resolve(x.name, primaryLocale) }))}
+        onMerge={onMerge}
+      />
+    </>
+  )
+}
+
 export function IndustriesEditor() {
   const { data, primaryLocale, addItem, updateItem, replaceData } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem, replaceData: s.replaceData })))
   const [filter, setFilter] = useState<RegistryFilter>('all')
@@ -51,21 +74,7 @@ export function IndustriesEditor() {
           onSet={(id, name) => updateItem('industries', id, { name })}
           renderEditor={(id) => {
             const ind = sortedItems.find((x) => x.id === id)
-            if (!ind) return null
-            const u = usageOfIndustry(data, ind.id)
-            return (
-              <>
-                <DualField label="Industry name" value={ind.name} onChange={(v) => updateItem('industries', ind.id, { name: v })} />
-                <UsagePanel groups={[projectGroup(u.projects, primaryLocale)]}
-                  emptyNote="no projects reference this industry yet." />
-                <MergeRow
-                  kind="industry"
-                  sourceId={ind.id}
-                  allItems={sortedItems.filter((x) => x.id !== ind.id).map((x) => ({ id: x.id, label: resolve(x.name, primaryLocale) }))}
-                  onMerge={onMerge}
-                />
-              </>
-            )
+            return ind ? <IndustryEditBody industry={ind} allIndustries={sortedItems} onMerge={onMerge} /> : null
           }} />
       ) : (
       <>
@@ -81,23 +90,14 @@ export function IndustriesEditor() {
         </div>
       )}
       {displayItems.map((ind) => {
-        const u = usageOfIndustry(data, ind.id)
-        const projectCount = u.projects.length
+        const projectCount = usageOfIndustry(data, ind.id).projects.length
         return (
           <EditorCard key={ind.id} section="industries" id={ind.id}
             title={resolve(ind.name, primaryLocale)}
             meta={`${projectCount} project${projectCount === 1 ? '' : 's'}`}
             starred={ind.starred} starHint={REGISTRY_STAR_HINT}
             disabled={ind.disabled} hideHint="A hidden industry is retired: no industry picker offers it. Links already made keep their names.">
-            <DualField label="Industry name" value={ind.name} onChange={(v) => updateItem('industries', ind.id, { name: v })} />
-            <UsagePanel groups={[projectGroup(u.projects, primaryLocale)]}
-              emptyNote="no projects reference this industry yet." />
-            <MergeRow
-              kind="industry"
-              sourceId={ind.id}
-              allItems={sortedItems.filter((x) => x.id !== ind.id).map((x) => ({ id: x.id, label: resolve(x.name, primaryLocale) }))}
-              onMerge={onMerge}
-            />
+            <IndustryEditBody industry={ind} allIndustries={sortedItems} onMerge={onMerge} />
           </EditorCard>
         )
       })}

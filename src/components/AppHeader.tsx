@@ -16,6 +16,7 @@ import type { SectionDef } from '../lib/core/sections'
 import { HEADER_TOOLBAR_SLOT_ID } from './layout/headerSlot'
 import { AgentInbox } from './ui/AgentInbox'
 import { useAgentInbox, useAgentInboxPoll } from '../store/useAgentInbox'
+import { useDismiss } from './ui/useDismiss'
 
 interface AppHeaderProps {
   resumeId: string
@@ -341,25 +342,10 @@ function ResumeSwitcher({ resumeId, onUnauthorized }: ResumeSwitcherProps) {
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  // Close on outside click; Escape closes and returns focus to the trigger.
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false), {
+    keepIfDetached: true,
+    onEscape: () => { setOpen(false); triggerRef.current?.focus() },
+  })
 
   // Preload the list on mount so the trigger shows the current resume's name
   // immediately (rather than a dash until the menu is first opened).
