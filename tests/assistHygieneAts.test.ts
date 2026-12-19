@@ -84,14 +84,26 @@ describe('posting term extraction', () => {
   })
 
   /**
-   * …but a bullet list is exactly where requirements live, so a line start must
-   * NOT be treated the same way.
+   * A line start is a sentence start: the capital there is positional. This
+   * used to be the opposite rule ("a bullet list is where requirements live"),
+   * and on a real Norwegian tender it reported every bullet's opening verb and
+   * adjective as a keyword. What a bullet list of requirements does look like
+   * is a line holding nothing but the name, and that is still kept.
    */
-  it('keeps a term at the start of a bullet line', () => {
+  it('keeps a bullet that is only a name, not the word that merely opens one', () => {
     const s = emptyStore()
-    const terms = extractPostingTerms('Requirements:\n- Kubernetes in production\n- Terraform', s, 'en')
-    expect(terms).toContain('Kubernetes')
+    const terms = extractPostingTerms(
+      'Requirements:\n- Kubernetes in production\n- Terraform\n- Maintain the pipelines', s, 'en')
     expect(terms).toContain('Terraform')
+    expect(terms).not.toContain('Kubernetes')
+    expect(terms).not.toContain('Maintain')
+  })
+
+  it('finds the technology that opens a bullet once the skill library names it', () => {
+    const s = emptyStore()
+    const terms = extractPostingTerms(
+      'Requirements:\n- Kubernetes in production', s, 'en', ['kubernetes'])
+    expect(terms).toContain('Kubernetes')
   })
 
   it('splits a run that spans a full stop, and keeps reading the next sentence', () => {
@@ -723,7 +735,7 @@ describe('runLiteralAudit — the pass that needs no model', () => {
     // writing at all. It only works because the master text is rendered
     // through the same builder with the exclusions lifted.
     const excluded = view({ excluded_item_ids: ['p2'] })
-    const cov = runLiteralAudit(store(), excluded, 'en', 'Fortran maintenance required.')
+    const cov = runLiteralAudit(store(), excluded, 'en', 'We need Fortran maintenance.')
     expect(statusOf(cov, 'fortran')).toBe('elsewhere')
   })
 
@@ -739,7 +751,7 @@ describe('runLiteralAudit — the pass that needs no model', () => {
     // master text would be just as narrow and every gap would read as absent.
     const s = store()
     s.projects[0].starred = true
-    const cov = runLiteralAudit(s, view({ starred_only: true }), 'en', 'Fortran maintenance required.')
+    const cov = runLiteralAudit(s, view({ starred_only: true }), 'en', 'We need Fortran maintenance.')
     expect(statusOf(cov, 'fortran')).toBe('elsewhere')
   })
 
@@ -1303,13 +1315,14 @@ describe('extractPostingTerms — which words a posting offers', () => {
     expect(out).toContain('COBOL')
   })
 
-  it('KEEPS a capitalised word at the start of a bullet line', () => {
-    // A newline is deliberately not a sentence boundary: bullet lists are where
-    // requirements actually live, so treating line starts as sentence starts
-    // would throw all of them away.
+  it('does not take the word that opens a line for a name', () => {
+    // Every line opens with a capital, so the capital says nothing. With no
+    // bullet marker these could as well be headings or sentences.
     const posting = 'Requirements:\nKubernetes in production\nTerraform for infrastructure'
-    expect(terms(posting)).toContain('Kubernetes')
-    expect(terms(posting)).toContain('Terraform')
+    expect(terms(posting)).toEqual([])
+    // The same words are names as soon as the posting writes one where a
+    // capital is a choice.
+    expect(terms(`${posting}\nWe run Kubernetes daily.`)).toContain('Kubernetes')
   })
 
   it('keeps a registry term whatever its position or case in the posting', () => {
@@ -1334,7 +1347,7 @@ describe('extractPostingTerms — which words a posting offers', () => {
   it('strips the punctuation a sentence leaves on the END of a term', () => {
     expect(terms('Experience with Docker?!')).toContain('Docker')
     expect(terms('We use Kubernetes, daily.')).toContain('Kubernetes')
-    expect(terms('Tooling: (Terraform)')).toContain('Terraform')
+    expect(terms('Our tooling (Terraform)')).toContain('Terraform')
   })
 
   it('does not let one term span a sentence boundary', () => {
@@ -1367,10 +1380,11 @@ describe('extractPostingTerms — which words a posting offers', () => {
     expect(out).not.toContain('Azure')
   })
 
-  it('keeps a capitalised term that OPENS the posting', () => {
-    // There is no sentence before it, so the look-behind must not treat the
-    // start of the text as a full stop.
-    expect(terms('Kubernetes experience is required.')).toContain('Kubernetes')
+  it('treats the word that opens the posting like any other sentence opener', () => {
+    // The first word of the text is capitalised for the same reason as the
+    // first word of any sentence.
+    expect(terms('Kubernetes experience is required.')).not.toContain('Kubernetes')
+    expect(terms('Kubernetes, Terraform and more.')).toContain('Kubernetes')
   })
 
   it('needs whitespace after the full stop to call it a sentence start', () => {

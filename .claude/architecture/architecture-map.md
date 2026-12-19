@@ -166,7 +166,9 @@ src/
 │   │   build new advisors on these), assistFindings (A1/A3/D3) + assistProposals (A2),
 │   │   cvReview, voicePass, semanticDrift, achievementMining + achievementTranslate,
 │   │   profileGenerator, introDraft, sectionAdvice, jobFit, letterAdvice,
-│   │   atsAudit (pass 1 needs no model), registryHygiene (proposal-only) +
+│   │   atsAudit (pass 1 needs no model) + postingWords (the function / posting /
+│   │   compound-noise word lists and lightStem that let pass 1 tell a posting's terms
+│   │   from its prose; eight languages), registryHygiene (proposal-only) +
 │   │   hygieneLastRun (the ids its last run saw, per resume — folds the Tidy card)
 │   │ — external agents (MCP, §17): agentInbox (pending/unreviewed logic, accept/revert, the view-export
 │   │   warning), agentApi (the person's side: /api/agents + /api/oauth)

@@ -258,7 +258,11 @@ prescriptive.
   over `buildViewText`'s real output and needs NO model; three-way status where
   `elsewhere` means "in your CV but this view excluded it", fixable without
   writing a word; a `missing` term never gets a suggestion and an unquoted
-  `covered` is downgraded, so it can't become a keyword stuffer) and
+  `covered` is downgraded, so it can't become a keyword stuffer; pass 1 picks its
+  terms from the registries in every locale, names the posting marks — a capital
+  counts only where it is not positional — the bundled skill library and
+  repetition, using the word lists in `postingWords.ts`; pass 2 reports beside
+  its button and may call a term `noise`) and
   **registry hygiene** (`lib/ai/advanced/registryHygiene.ts` — semantic merge + category
   proposals; proposal-only by construction, nothing pre-ticked, no "select all"
   for merges, each row states what it deletes and how many references it
