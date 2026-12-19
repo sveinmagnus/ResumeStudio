@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Copy, Check } from 'lucide-react'
+import { useCopyFlash } from '../ui/useCopyFlash'
 
 interface RecoveryCodesPanelProps {
   codes: string[]
@@ -23,19 +24,9 @@ export function RecoveryCodesPanel({
   codes, onAcknowledge, acknowledgeLabel = 'I have saved these codes',
 }: RecoveryCodesPanelProps) {
   const [confirmed, setConfirmed] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(codes.join('\n'))
-      setCopied(true)
-    } catch {
-      // Clipboard access can be refused (permissions, an insecure origin). The
-      // codes are on screen and selectable, so this is a convenience failing,
-      // not the feature failing.
-      setCopied(false)
-    }
-  }
+  // A refused clipboard is a convenience failing, not the feature: the codes
+  // are on screen and selectable.
+  const [copied, copy] = useCopyFlash(0)
 
   return (
     <div className="rc-panel">
@@ -50,7 +41,7 @@ export function RecoveryCodesPanel({
         {codes.map((code) => <li key={code}><code>{code}</code></li>)}
       </ul>
 
-      <button type="button" className="rc-copy" onClick={() => void copy()}>
+      <button type="button" className="rc-copy" onClick={() => void copy(codes.join('\n'))}>
         {copied ? <Check size={14} /> : <Copy size={14} />}
         {copied ? 'Copied' : 'Copy all codes'}
       </button>

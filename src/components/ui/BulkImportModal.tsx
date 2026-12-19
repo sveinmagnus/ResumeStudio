@@ -9,6 +9,7 @@ import {
 } from '../../lib/import/bulkImport'
 import { useStore } from '../../store/useStore'
 import { useDialog } from './useDialog'
+import { useCopyFlash } from './useCopyFlash'
 import { AssistRun } from './AssistRun'
 import { useAdvancedAssist } from './AdvancedAssistCard'
 import { readPastedJson } from '../../lib/ai/pastedJson'
@@ -51,7 +52,7 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
   const [parseError, setParseError] = useState<string | null>(null)
   const [staged, setStaged] = useState<Staged | null>(null)
   const [checked, setChecked] = useState<Set<number>>(new Set())
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash()
   const fileRef = useRef<HTMLInputElement>(null)
 
   // Memoized because it feeds a useMemo below: a fresh array literal every
@@ -75,16 +76,6 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
   const reset = () => { setIssues([]); setParseError(null); setStaged(null) }
 
   // ── Step 1: hand the instructions to an LLM ───────────────────────────────
-  const copyInstructions = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(instructions)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      /* clipboard blocked — Download still works */
-    }
-  }, [instructions])
-
   const downloadInstructions = useCallback(() => {
     downloadText(instructions, `resume-studio-bulk-${spec.key}.md`, 'text/markdown')
   }, [instructions, spec.key])
@@ -280,7 +271,7 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
               <li>
                 <div className="bim-step-title">Copy the instructions</div>
                 <div className="bim-step-body">
-                  <button className="bim-chip" onClick={() => void copyInstructions()}>
+                  <button className="bim-chip" onClick={() => void copy(instructions)}>
                     {copied ? <Check size={14} /> : <Copy size={14} />}
                     {copied ? 'Copied!' : 'Copy instructions'}
                   </button>

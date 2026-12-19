@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bot, Copy, Check, KeyRound, Loader2, AlertCircle } from 'lucide-react'
 import { useSettingsForm } from './context'
+import { useCopyFlash } from '../ui/useCopyFlash'
 import { agentApi, type AgentStatus, type AgentToken, type AgentTier, type AuditEntry } from '../../lib/agents/agentApi'
 import { api, type ResumeMeta } from '../../lib/sync/api'
 import { fmtRelativeTime } from '../../lib/core/locales'
@@ -23,7 +24,7 @@ const TIERS: Array<{ id: AgentTier; label: string; help: string }> = [
 const TTLS = [7, 30, 90, 365]
 
 function CopyBox({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash(1500)
   return (
     <div className="ag-copy">
       <span className="ag-copy-label">{label}</span>
@@ -33,12 +34,7 @@ function CopyBox({ label, value }: { label: string; value: string }) {
           type="button"
           className="sm-btn"
           aria-label={`Copy ${label}`}
-          onClick={() => {
-            void navigator.clipboard?.writeText(value).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            })
-          }}
+          onClick={() => void copy(value)}
         >
           {copied ? <Check size={13} /> : <Copy size={13} />}
         </button>

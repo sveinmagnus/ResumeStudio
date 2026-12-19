@@ -13,6 +13,7 @@ import { ServerError, api, type Role, type TeamUser } from '../../lib/sync/api'
 import { fmtRelativeTime } from '../../lib/core/locales'
 import { AccountPage, AccountField } from './AccountPage'
 import { confirmDialog } from '../ui/ConfirmDialog'
+import { useCopyFlash } from '../ui/useCopyFlash'
 
 const messageOf = (err: unknown, fallback: string): string =>
   err instanceof ServerError ? err.message : (err as Error).message || fallback
@@ -267,26 +268,16 @@ function UserCard({ user, isMe, onChanged }: {
 // ─── A link the owner passes on by hand ─────────────────────────────────────
 
 function CopyableLink({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  const [copied, setCopied] = useState(false)
+  // A refused clipboard leaves the value in a selectable read-only input.
+  const [copied, copy] = useCopyFlash(0)
   const id = useId()
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-    } catch {
-      // Refused clipboard access (insecure origin, permissions). The value is
-      // in a selectable read-only input, so copying by hand still works.
-      setCopied(false)
-    }
-  }
 
   return (
     <div className="cl-wrap">
       <label className="acct-label" htmlFor={id}>{label}</label>
       <div className="cl-row">
         <input id={id} className="acct-input" readOnly value={value} />
-        <button type="button" className="acct-btn-quiet" onClick={() => void copy()}>
+        <button type="button" className="acct-btn-quiet" onClick={() => void copy(value)}>
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
           {copied ? 'Copied' : 'Copy'}
         </button>

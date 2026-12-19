@@ -5,6 +5,7 @@ import type { CoverLetter } from '../../../shared/types'
 import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType } from 'lucide-react'
 import { DualField } from '../ui/DualField'
 import { AssistRun } from '../ui/AssistRun'
+import { useCopyFlash } from '../ui/useCopyFlash'
 import { buildCoverLetterPrompt, buildCoverLetterText } from '../../lib/export/coverLetter'
 import { LetterAdvicePanel } from '../ui/LetterAdvicePanel'
 import { getDefaultFonts } from '../../lib/core/appPrefs'
@@ -259,16 +260,9 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
 }
 
 function CopyPromptButton({ getPrompt }: { getPrompt: () => string }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash(1500)
   return (
-    <button
-      className="cl-copy-btn"
-      onClick={() => {
-        void navigator.clipboard?.writeText(getPrompt())
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
-      }}
-    >
+    <button className="cl-copy-btn" onClick={() => void copy(getPrompt())}>
       {copied ? 'Copied' : 'Copy prompt for your LLM'}
     </button>
   )

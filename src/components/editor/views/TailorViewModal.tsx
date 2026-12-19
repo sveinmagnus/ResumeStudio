@@ -7,6 +7,7 @@ import {
   InvalidTailorResponseError, type TailorIssue, type TailorResult,
 } from '../../../lib/ai/viewTailor'
 import { useDialog } from '../../ui/useDialog'
+import { useCopyFlash } from '../../ui/useCopyFlash'
 import { AssistRun } from '../../ui/AssistRun'
 import { readPastedJson } from '../../../lib/ai/pastedJson'
 import { downloadText } from '../../../lib/core/download'
@@ -28,23 +29,16 @@ export function TailorViewModal({ onApply, onClose }: TailorViewModalProps) {
   const dialogRef = useDialog(onClose)
   const { data, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale })))
   const [posting, setPosting] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash()
   const [responseText, setResponseText] = useState('')
   const [issues, setIssues] = useState<TailorIssue[]>([])
   const [parseError, setParseError] = useState<string | null>(null)
   const [result, setResult] = useState<TailorResult | null>(null)
 
-  const copyPrompt = useCallback(async () => {
+  const copyPrompt = async () => {
     const prompt = buildTailorPrompt(data, posting, primaryLocale)
-    try {
-      await navigator.clipboard.writeText(prompt)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      // Clipboard blocked (e.g. no permission) — fall back to a download.
-      downloadText(prompt, 'tailor-prompt.txt', 'text/plain;charset=utf-8')
-    }
-  }, [data, posting, primaryLocale])
+    if (!await copy(prompt)) downloadText(prompt, 'tailor-prompt.txt', 'text/plain;charset=utf-8')
+  }
 
   const validate = useCallback((text: string) => {
     setIssues([]); setParseError(null); setResult(null)

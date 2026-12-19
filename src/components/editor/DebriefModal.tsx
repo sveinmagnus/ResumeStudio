@@ -3,6 +3,7 @@ import { X, Copy, Check, ClipboardPaste, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useDialog } from '../ui/useDialog'
+import { useCopyFlash } from '../ui/useCopyFlash'
 import { AssistRun } from '../ui/AssistRun'
 import { extractJson } from '../../lib/ai/llmAssist'
 import {
@@ -37,7 +38,7 @@ export function DebriefModal({ project, onClose }: { project: Project; onClose: 
   const [useShort, setUseShort] = useState(false)
 
   const [pasted, setPasted] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash(1600)
 
   const buildPrompt = () => buildDebriefPrompt(project, primaryLocale, questions, answers)
 
@@ -62,12 +63,6 @@ export function DebriefModal({ project, onClose }: { project: Project; onClose: 
     }
   }
 
-  const copyPrompt = () => {
-    void navigator.clipboard?.writeText(buildPrompt()).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    })
-  }
 
   const toggle = (set: Set<string>, update: (s: Set<string>) => void, key: string) => {
     const next = new Set(set)
@@ -140,7 +135,7 @@ export function DebriefModal({ project, onClose }: { project: Project; onClose: 
           hasManualPath
         >
           <div className="db-manual">
-            <button type="button" className="db-btn" onClick={copyPrompt} disabled={!answered}>
+            <button type="button" className="db-btn" onClick={() => void copy(buildPrompt())} disabled={!answered}>
               {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy prompt'}
             </button>
             <textarea

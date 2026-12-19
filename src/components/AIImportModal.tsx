@@ -6,6 +6,7 @@ import {
 } from '../lib/import/aiImport'
 import type { ResumeStore } from '../../shared/types'
 import { useDialog } from './ui/useDialog'
+import { useCopyFlash } from './ui/useCopyFlash'
 import { AssistRun } from './ui/AssistRun'
 import { readPastedJson } from '../lib/ai/pastedJson'
 import { loadSkillTaxonomy, loadSkillClassifications } from '../lib/skills/skillTaxonomy'
@@ -44,7 +45,7 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
   const [issues, setIssues] = useState<AIImportIssue[]>([])
   const [parseError, setParseError] = useState<string | null>(null)
   const [parsed, setParsed] = useState<Parsed | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopyFlash()
   const [creating, setCreating] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // CV text for the in-app run, and the template that instructs the model. The
@@ -71,15 +72,6 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
     a.click()
   }, [])
 
-  const copyUrl = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.origin + TEMPLATE_PATH)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      /* clipboard blocked — the Download button still works */
-    }
-  }, [])
 
   // ── Step 3: validate the pasted/dropped JSON ───────────────────────────────
   const validate = useCallback((text: string) => {
@@ -208,7 +200,7 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
                   <button className="aim-chip" onClick={downloadTemplate}>
                     <Download size={14} /> Download template
                   </button>
-                  <button className="aim-chip" onClick={() => void copyUrl()}>
+                  <button className="aim-chip" onClick={() => void copy(window.location.origin + TEMPLATE_PATH)}>
                     {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied!' : 'Copy link'}
                   </button>
                 </div>
