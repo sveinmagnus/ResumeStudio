@@ -150,8 +150,13 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
         .rv-parts-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
         .rv-parts-zone > span { flex: 1 1 auto; }
         .rv-parts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+        /* The buttons never wrap: they stay at the right of the first line, so
+           every row's eye, bold and tab stop line up down the list. What wraps
+           is the name and its options, inside .rv-part-main — a row with three
+           date dropdowns moves them under the name instead of pushing the
+           buttons onto a line of their own. */
         .rv-part {
-          display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 2px 4px; min-height: 28px;
+          display: flex; align-items: flex-start; gap: 6px; padding: 2px 4px; min-height: 28px;
           border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
         }
         .rv-part.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
@@ -160,9 +165,12 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
           display: grid; place-items: center; width: 20px; height: 22px; cursor: grab;
           color: var(--ink-faint); background: none; border: none; padding: 0; touch-action: none;
         }
-        /* A floor before the row wraps: in a narrow column the option drops
-           to a line of its own rather than squeezing the name to a letter. */
-        .rv-part-name { flex: 1 1 8rem; min-width: 0; color: var(--ink); }
+        .rv-part-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 22px; }
+        /* A floor before the options wrap: in a narrow column they drop to a
+           line of their own rather than squeezing the name to a letter. */
+        .rv-part-name { flex: 1 1 8rem; min-width: 0; color: var(--ink); line-height: 22px; }
+        .rv-part-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+        .rv-part-tools { flex: none; display: flex; align-items: center; gap: 6px; }
         .rv-part.is-hidden .rv-part-name { color: var(--ink-faint); text-decoration: line-through; }
         .rv-part-opt {
           max-width: 9.5rem; font-size: 11px; padding: 1px 4px;
@@ -438,75 +446,83 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
       <button type="button" className="rv-part-grip" aria-label={`Move ${name}`} {...attributes} {...listeners}>
         <GripVertical size={13} />
       </button>
-      <span className="rv-part-name">{name}</span>
-      {item.option === 'date_format' && (
-        <>
-          <OptionMenu label="Format" name={`${name} format`} value={opts.date_format ?? ''}
-            options={[['', defaultLabel], ...DATE_FORMAT_OPTIONS]}
-            onChange={(v) => onOption({ date_format: (v || undefined) as DateFormat | undefined })} />
-          <OptionMenu label="Duration" name={`${name} duration`} title="Write how long each item lasted after its dates"
-            value={opts.duration ?? ''} options={[['', defaultLabel], ...DURATION_OPTIONS]}
-            onChange={(v) => onOption({ duration: v || undefined })} />
-          <WordingOption
-            label="Ongoing" name={`${name} ongoing`} title="How an ongoing end date reads"
-            value={opts.ongoing_label} presets={ONGOING_OPTIONS} customSeed="d.d." defaultLabel={defaultLabel} maxLength={24}
-            onChange={(v) => onOption({ ongoing_label: v })}
-          />
-        </>
-      )}
-      {item.option === 'country_display' && (
-        <OptionMenu label="Shown" name={`${name} shown`}
-          title="Print every country, or only those that are not your home country (Place of residence)"
-          value={opts.country_display ?? ''} options={[['', 'Always'], ['foreign', 'Only if not home country']]}
-          onChange={(v) => onOption({ country_display: v === 'foreign' ? 'foreign' : undefined })} />
-      )}
-      {item.option === 'team_format' && (
-        <WordingOption
-          label="Wording" name={`${name} wording`} title="How the team size reads — your own text uses {n} for the number"
-          value={opts.team_format} presets={TEAM_OPTIONS} customSeed="{n} konsulenter" defaultLabel={defaultLabel} maxLength={40}
-          onChange={(v) => onOption({ team_format: v })}
-        />
-      )}
-      {item.option === 'role_separator' && (
-        <>
-          <OptionMenu label="Separator" name={`${name} separator`} value={sepPreset}
-            options={[['', defaultLabel], ...ROLE_SEPS, ['custom', 'Custom…']]}
-            onChange={(v) => onOption({ role_separator: v === 'custom' ? ' og ' : v === '' ? undefined : v })} />
-          {sepPreset === 'custom' && (
-            <input type="text" className="rv-part-sep" aria-label={`${name} custom separator`} maxLength={12}
-              value={opts.role_separator ?? ''} onChange={(e) => onOption({ role_separator: e.target.value })} />
-          )}
-        </>
-      )}
-      {item.option === 'tag_style' && (
-        <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}
-          options={[['', defaultLabel], ['chips', 'Chips'], ['inline', 'Inline list']]}
-          onChange={(v) => onOption({ tag_style: (v || undefined) as TagStyle | undefined })} />
-      )}
-      <button type="button" className="rv-part-btn" aria-pressed={!part.show}
-        aria-label={`Hide ${name}`} title={part.show ? `Hide ${name}` : `Show ${name}`}
-        onClick={() => onShow(!part.show)}>
-        {part.show ? <Eye size={13} /> : <EyeOff size={13} />}
-      </button>
-      {item.boldable
-        ? (
-          <button type="button" className="rv-part-btn" aria-pressed={part.bold}
-            aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}
-            onClick={() => onBold(!part.bold)}>
-            <Bold size={13} />
-          </button>
-        )
-        : <span className="rv-part-btn is-spacer" aria-hidden="true" />}
-      {onTab && (
-        <button type="button" className="rv-part-btn" aria-pressed={!!part.tab}
-          aria-label={`Tab stop after ${name}`}
-          title={part.tab
-            ? `Tab stop after ${name}: what follows starts in a column lined up across the items`
-            : `No tab stop after ${name} — click to line up what follows across the items`}
-          onClick={() => onTab(!part.tab)}>
-          <ArrowRightToLine size={13} />
+      <div className="rv-part-main">
+        <span className="rv-part-name">{name}</span>
+        {item.option && (
+          <div className="rv-part-opts">
+            {item.option === 'date_format' && (
+              <>
+                <OptionMenu label="Format" name={`${name} format`} value={opts.date_format ?? ''}
+                  options={[['', defaultLabel], ...DATE_FORMAT_OPTIONS]}
+                  onChange={(v) => onOption({ date_format: (v || undefined) as DateFormat | undefined })} />
+                <OptionMenu label="Duration" name={`${name} duration`} title="Write how long each item lasted after its dates"
+                  value={opts.duration ?? ''} options={[['', defaultLabel], ...DURATION_OPTIONS]}
+                  onChange={(v) => onOption({ duration: v || undefined })} />
+                <WordingOption
+                  label="Ongoing" name={`${name} ongoing`} title="How an ongoing end date reads"
+                  value={opts.ongoing_label} presets={ONGOING_OPTIONS} customSeed="d.d." defaultLabel={defaultLabel} maxLength={24}
+                  onChange={(v) => onOption({ ongoing_label: v })}
+                />
+              </>
+            )}
+            {item.option === 'country_display' && (
+              <OptionMenu label="Shown" name={`${name} shown`}
+                title="Print every country, or only those that are not your home country (Place of residence)"
+                value={opts.country_display ?? ''} options={[['', 'Always'], ['foreign', 'Only if not home country']]}
+                onChange={(v) => onOption({ country_display: v === 'foreign' ? 'foreign' : undefined })} />
+            )}
+            {item.option === 'team_format' && (
+              <WordingOption
+                label="Wording" name={`${name} wording`} title="How the team size reads — your own text uses {n} for the number"
+                value={opts.team_format} presets={TEAM_OPTIONS} customSeed="{n} konsulenter" defaultLabel={defaultLabel} maxLength={40}
+                onChange={(v) => onOption({ team_format: v })}
+              />
+            )}
+            {item.option === 'role_separator' && (
+              <>
+                <OptionMenu label="Separator" name={`${name} separator`} value={sepPreset}
+                  options={[['', defaultLabel], ...ROLE_SEPS, ['custom', 'Custom…']]}
+                  onChange={(v) => onOption({ role_separator: v === 'custom' ? ' og ' : v === '' ? undefined : v })} />
+                {sepPreset === 'custom' && (
+                  <input type="text" className="rv-part-sep" aria-label={`${name} custom separator`} maxLength={12}
+                    value={opts.role_separator ?? ''} onChange={(e) => onOption({ role_separator: e.target.value })} />
+                )}
+              </>
+            )}
+            {item.option === 'tag_style' && (
+              <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}
+                options={[['', defaultLabel], ['chips', 'Chips'], ['inline', 'Inline list']]}
+                onChange={(v) => onOption({ tag_style: (v || undefined) as TagStyle | undefined })} />
+            )}
+          </div>
+        )}
+      </div>
+      <div className="rv-part-tools">
+        <button type="button" className="rv-part-btn" aria-pressed={!part.show}
+          aria-label={`Hide ${name}`} title={part.show ? `Hide ${name}` : `Show ${name}`}
+          onClick={() => onShow(!part.show)}>
+          {part.show ? <Eye size={13} /> : <EyeOff size={13} />}
         </button>
-      )}
+        {item.boldable
+          ? (
+            <button type="button" className="rv-part-btn" aria-pressed={part.bold}
+              aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}
+              onClick={() => onBold(!part.bold)}>
+              <Bold size={13} />
+            </button>
+          )
+          : <span className="rv-part-btn is-spacer" aria-hidden="true" />}
+        {onTab && (
+          <button type="button" className="rv-part-btn" aria-pressed={!!part.tab}
+            aria-label={`Tab stop after ${name}`}
+            title={part.tab
+              ? `Tab stop after ${name}: what follows starts in a column lined up across the items`
+              : `No tab stop after ${name} — click to line up what follows across the items`}
+            onClick={() => onTab(!part.tab)}>
+            <ArrowRightToLine size={13} />
+          </button>
+        )}
+      </div>
     </li>
   )
 }
