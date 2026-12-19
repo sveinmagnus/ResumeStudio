@@ -19,9 +19,11 @@ import { CollapsibleSection } from './CollapsibleSection'
 import { selectRun, useAdvisors } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
-  buildAtsPrompt, coverageTally, runLiteralAudit, validateAtsResponse,
+  buildAtsPrompt, coverageTally, describeModelTally, modelTally, reportRows, runLiteralAudit,
+  validateAtsResponse,
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
 } from '../../lib/ai/advanced/atsAudit'
+import { loadSkillTaxonomy } from '../../lib/skills/skillTaxonomy'
 import { buildViewText } from '../../lib/export/viewText'
 import type { ResumeView } from '../../../shared/types'
 
@@ -36,6 +38,20 @@ const STATUS_WORD: Record<TermStatus, string> = {
   elsewhere: 'Excluded from this view',
   absent: 'Not in your CV',
 }
+
+const VERDICT_WORD: Record<AtsEquivalence['verdict'], string> = {
+  covered: 'said differently',
+  phrasing: 'wording gap',
+  missing: 'no equivalent found',
+  noise: 'not a requirement',
+}
+
+/**
+ * The bundled skill names, which let the free pass recognise a technology the
+ * posting writes in lower case. A lazy chunk, and never worth failing over: the
+ * pass works without it.
+ */
+const skillLibrary = (): Promise<string[]> => loadSkillTaxonomy().catch(() => [])
 
 export function AtsAuditPanel({ view }: { view: ResumeView }) {
   const data = useStore((s) => s.data)
@@ -60,28 +76,45 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
   useEffect(() => {
     const stored = selectRun(useAdvisors.getState().runs, 'ats', resumeId, view.id)?.input ?? ''
     setPosting(stored)
-    setCoverage(stored ? runLiteralAudit(data, view, locale, stored) : null)
+    setCoverage(null)
+    if (!stored) return
+    let current = true
+    void skillLibrary().then((library) => {
+      if (current) setCoverage(runLiteralAudit(data, view, locale, stored, library))
+    })
+    return () => { current = false }
     // Deliberately keyed on the RUN's identity only: re-running the free pass on
     // every CV keystroke would fight the user's own "Check keywords" button.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the run only (see above)
   }, [resumeId, view.id])
 
-  const runLiteral = () => setCoverage(runLiteralAudit(data, view, locale, posting))
+  const runLiteral = async () => {
+    const library = await skillLibrary()
+    setCoverage(runLiteralAudit(data, view, locale, posting, library))
+  }
 
   const gaps = coverage?.terms.filter((t) => t.status !== 'present').map((t) => t.term) ?? []
 
   // The paid second pass is scoped to this view and held in the run store:
   // acting on an `elsewhere` verdict means navigating away to re-include an
   // item, and component state would lose the report on the way.
-  const { ref, result: model, parseError: error } = useAdvisorRun<AtsModelResult>(
+  const { ref, run, result: model, parseError: error } = useAdvisorRun<AtsModelResult>(
     'ats',
     jsonReply((json) => validateAtsResponse(json, gaps)),
     view.id,
     gaps.join('\u0000'),
   )
 
-  const byTerm = new Map<string, AtsEquivalence>()
-  for (const e of model?.equivalences ?? []) byTerm.set(e.term, e)
+  const rows = coverage ? reportRows(coverage, model) : []
+
+  // Said where the button is. The verdicts themselves land on rows of a list
+  // that can be sixty long, so without this line a finished run changed nothing
+  // the user was looking at.
+  const outcome = run?.status === 'running'
+    ? `Asking about ${gaps.length} term(s)…`
+    : model
+      ? `Checked ${gaps.length} term(s): ${describeModelTally(modelTally(model, gaps)) || 'nothing came back'}. The list below carries the detail.`
+      : ''
 
   const tally = coverage ? coverageTally(coverage) : null
   const ready = posting.trim().length > 40
@@ -107,7 +140,7 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
       />
 
       <div className="ats-actions">
-        <button className="ats-run" onClick={runLiteral} disabled={!ready}>
+        <button className="ats-run" onClick={() => void runLiteral()} disabled={!ready}>
           <ScanSearch size={13} /> Check keywords
         </button>
         <span className="ats-free">No AI needed — this is a text search on your export.</span>
@@ -131,20 +164,48 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
             </p>
           ) : null}
 
+          {gaps.length > 0 && (
+            <div className="ats-second">
+              <div className="ats-second-head">
+                <Sparkles size={13} /> Second pass — synonyms, the other language, and where a truthful mention would fit
+              </div>
+              <p className="ats-blurb">
+                A text search can&rsquo;t tell that &ldquo;K8s&rdquo; is Kubernetes, or that your
+                Norwegian text already answers an English requirement. This asks your
+                model about the {gaps.length} term(s) that weren&rsquo;t found and marks
+                each one in the list below — including any that aren&rsquo;t requirements
+                at all. It will never suggest claiming something your CV doesn&rsquo;t show.
+              </p>
+              <ExternalAssistContext.Provider value={!advanced}>
+              <AssistRun
+                buildPrompt={() => buildAtsPrompt(coverage, viewTextOut, posting, locale)}
+                advisor={ref}
+                advisorInput={posting}
+                label="Check for equivalents"
+                maxTokens={8000}
+                advanced
+                wholeCv
+                hasManualPath={false}
+              />
+              </ExternalAssistContext.Provider>
+              {/* Always mounted: a live region that appears with its text is not announced. */}
+              <p className="ats-outcome" role="status">{outcome}</p>
+            </div>
+          )}
+
+
           <CollapsibleSection title="Terms" count={coverage.terms.length}>
           <ul className="ats-list">
-            {coverage.terms.map((t) => {
-              const eq = byTerm.get(t.term)
+            {rows.map((t) => {
+              const eq = t.equivalence
               return (
-                <li key={t.term} className={`ats-term ats-${t.status}`}>
+                <li key={t.term} className={`ats-term ats-${t.status}${eq?.verdict === 'noise' ? ' ats-noise' : ''}`}>
                   <div className="ats-term-head">
                     <span className="ats-status">{STATUS_ICON[t.status]} {STATUS_WORD[t.status]}</span>
                     <span className="ats-word">{t.term}</span>
-                    {t.known && <span className="ats-known" title="This is in your skill or role registry">registry</span>}
-                    {eq && eq.verdict !== 'missing' && (
-                      <span className={`ats-verdict ats-v-${eq.verdict}`}>
-                        {eq.verdict === 'covered' ? 'said differently' : 'wording gap'}
-                      </span>
+                    {t.known && <span className="ats-known" title="This is in your skill, role or industry registry">registry</span>}
+                    {eq && (
+                      <span className={`ats-verdict ats-v-${eq.verdict}`}>{VERDICT_WORD[eq.verdict]}</span>
                     )}
                   </div>
                   {eq?.quote && (
@@ -156,32 +217,6 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
             })}
           </ul>
           </CollapsibleSection>
-
-          {gaps.length > 0 && (
-            <div className="ats-second">
-              <div className="ats-second-head">
-                <Sparkles size={13} /> Second pass — synonyms, the other language, and where a truthful mention would fit
-              </div>
-              <p className="ats-blurb">
-                A text search can&rsquo;t tell that &ldquo;K8s&rdquo; is Kubernetes, or that your
-                Norwegian text already answers an English requirement. This asks your
-                model about the {gaps.length} term(s) above that weren&rsquo;t found —
-                and it will never suggest claiming something your CV doesn&rsquo;t show.
-              </p>
-              <ExternalAssistContext.Provider value={!advanced}>
-              <AssistRun
-                buildPrompt={() => buildAtsPrompt(coverage, viewTextOut, posting, locale)}
-                advisor={ref}
-                advisorInput={posting}
-                label="Check for equivalents"
-                maxTokens={4000}
-                advanced
-                wholeCv
-                hasManualPath={false}
-              />
-              </ExternalAssistContext.Provider>
-            </div>
-          )}
 
           {error && <p className="ats-err" role="alert">{error}</p>}
           {model && model.dropped.length > 0 && (
@@ -253,6 +288,11 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
         }
         .ats-verdict.ats-v-covered { color: var(--ok-ink); border-color: var(--ok-ink); background: var(--ok-wash); }
         .ats-verdict.ats-v-phrasing { color: var(--secondary-ink-text); border-color: var(--secondary-line); background: var(--secondary-tint); }
+        .ats-verdict.ats-v-missing { color: var(--err-ink); border-color: var(--err-ink); background: var(--err-wash); }
+        .ats-term.ats-noise { border-left-color: var(--line-strong); background: var(--paper-sunken); }
+        .ats-noise .ats-status, .ats-noise .ats-word { color: var(--ink-soft); font-weight: 500; }
+        .ats-outcome { margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+        .ats-outcome:empty { display: none; }
         .ats-quote {
           display: flex; align-items: flex-start; gap: 5px; margin: 4px 0 0;
           font-size: 12px; font-style: italic; color: var(--ink-soft); line-height: 1.45;

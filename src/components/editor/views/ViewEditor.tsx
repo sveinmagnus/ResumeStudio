@@ -54,7 +54,6 @@ import { CollapsibleSection } from '../../ui/CollapsibleSection'
 import { ViewFooterControls } from './ViewFooterControls'
 import { Styles } from './Styles'
 import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
-import { AtsAuditPanel } from '../../ui/AtsAuditPanel'
 import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
 import { sectionModes, sectionModeOf, withSectionMode, type SectionMode } from '../../../lib/views/sectionMode'
@@ -62,6 +61,9 @@ import { unreviewedInView } from '../../../lib/agents/agentInbox'
 
 // Loaded with the first open view rather than with the app shell.
 const ViewProfilePicker = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewProfilePicker })))
+// Its term extraction carries word lists for eight languages, which nobody
+// needs until they check a posting.
+const AtsAuditPanel = lazy(() => import('../../ui/AtsAuditPanel').then((m) => ({ default: m.AtsAuditPanel })))
 const ViewPackageField = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageField })))
 const ViewPackageDraft = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageDraft })))
 
@@ -677,7 +679,9 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           everything above changes what this view exports, and this reads what
           it exports. The free text-search pass needs no model. */}
       <div className="rv-section-block">
-        <AtsAuditPanel view={view} />
+        <Suspense fallback={null}>
+          <AtsAuditPanel view={view} />
+        </Suspense>
       </div>
 
       {/* ── Document setup — decided once per view and rarely touched again,

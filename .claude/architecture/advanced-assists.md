@@ -80,6 +80,35 @@ It must never become a keyword-stuffer: a `missing` term carries no suggestion,
 and a `covered` verdict with no supporting quote is downgraded, because the
 quote *is* the evidence.
 
+**How pass 1 picks its terms** (`findPostingTerms`), in falling order of
+certainty: the resume's own registries in EVERY locale (the posting is often not
+in the editing language); names the posting itself marks; the bundled skill
+library (lazy-loaded by the panel, optional to the function); and repetition.
+The rule that carries it: **a capital counts only where it is not positional**.
+The first word of a line, of a sentence, or after a colon is capitalised whatever
+it is, and the original "a bullet list is where requirements live, keep line
+starts" rule reported every bullet's opening verb and adjective as a keyword
+("Bistå", "God", "Minst", "Vi") on a real Norwegian tender. The exceptions are
+shapes only a list of names has: a word heading a comma list of names, and a
+one-word bullet. The repetition tier (ordinary words and two-word phrases the
+posting returns to, plus once-only long compounds in a compounding language) is
+the only way to see a Norwegian requirement at all, since those are lower-case;
+it needs the posting's function words, so it runs only for the eight languages
+`postingWords.ts` has lists for, and the language is read off the posting, not
+the editor. Three word classes, deliberately distinct: FUNCTION words (grammar
+and evaluative filler; exact match; break a phrase), POSTING words (generic
+advert/tender nouns and verbs; matched through `lightStem`; never a term alone
+but allowed inside one, or "Team Topologies" dies), and compound-noise fragments.
+`lightStem` only groups and filters — it is never used to match the CV, where
+an inflected form is a different string to a keyword search.
+
+**Pass 2 answers where its button is.** Its verdicts land on rows of a list that
+can be sixty long, so the second-pass box sits ABOVE the list and carries a
+`role="status"` line saying what came back; every judged row gets a badge,
+`missing` included. A fourth verdict, `noise`, lets the model say a term is
+not a requirement at all instead of straining to quote a sentence that happens
+to contain the word; noise keeps no quote and sinks to the end of the list.
+
 **C4 is proposal-only by construction** — `validateHygiene` has no code path to
 a mutation, nothing is pre-ticked, merges have no "select all", each row states
 what it deletes and how many references it rewrites, and a confirm names the
