@@ -23,6 +23,7 @@ import type { LocalizedString, Project, ResumeStore, Skill, ProjectSkill, YearMo
 import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
 import { uuidv4 } from '../core/uuid'
+import { replyObject } from './replyShape'
 
 export const DEBRIEF_SCHEMA = 'resumestudio-debrief/v1'
 
@@ -159,8 +160,7 @@ export interface DebriefDraft {
 
 /** Validate a reply into a draft, or throw. Tolerant: absent arrays read as empty. */
 export function validateDebrief(json: unknown): DebriefDraft {
-  if (!json || typeof json !== 'object') throw new InvalidDebriefError('The reply was not a JSON object.')
-  const o = json as Record<string, unknown>
+  const o = replyObject(json, InvalidDebriefError)
   const strings = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : []
   const highlights = strings(o.highlights)

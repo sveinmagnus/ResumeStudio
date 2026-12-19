@@ -31,6 +31,7 @@ import type { KeyCompetency, KeyQualification, ResumeStore } from '../../../../s
 import { buildCvDigest } from './cvDigest'
 import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
+import { replyArray } from '../replyShape'
 
 export const PROFILE_SCHEMA = 'resumestudio-profiles/v1'
 
@@ -155,13 +156,7 @@ export function validateProfileDraft(
   data: ResumeStore,
   locale: string,
 ): ProfileDraftResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidProfileDraftError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).profiles
-  if (!Array.isArray(raw)) {
-    throw new InvalidProfileDraftError('The reply had no "profiles" array.')
-  }
+  const raw = replyArray(json, 'profiles', InvalidProfileDraftError)
 
   const known = new Map<string, KeyCompetency>()
   for (const c of data.key_competencies) if (!c.disabled) known.set(c.id, c)

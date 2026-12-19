@@ -19,6 +19,7 @@
 import fs from 'fs'
 import path from 'path'
 import { resolvePaths } from './config.js'
+import type { SettingsView } from '../../shared/contracts.js'
 import { ltLoadOnly, TRANSLATE_PROVIDERS, type TranslateConfig, type TranslateProvider } from '../ai/translate.js'
 import { DEFAULT_OLLAMA_URL, LLM_PROVIDERS, type LlmConfig, type LlmProvider } from '../ai/llm.js'
 import { isValidLocalHostname, DEFAULT_LOCALHOST_NAME } from './localHost.js'
@@ -504,17 +505,14 @@ function coerce(raw: unknown): AppSettings {
 }
 
 /**
- * Read settings.json, or null when there is no readable one.
+ * The settings file exactly as written, WITHOUT coerce's defaults filled in, or
+ * null when there is no readable one.
  *
  * Distinct from `loadSettings`, which substitutes defaults: a server needs to
  * tell "the owner saved nothing" from "the owner saved the default", because
- * only the first should fall through to the environment.
- */
-/**
- * The settings file exactly as written, WITHOUT coerce's defaults filled in.
- *
- * The distinction is load-bearing. `coerce` returns every key, so a caller
- * asking "did the owner set this one?" of a coerced object always hears yes,
+ * only the first should fall through to the environment. `coerce` returns
+ * every key, so a caller asking "did the owner set this one?" of a coerced
+ * object always hears yes,
  * and both env-projection paths below asked exactly that. On a hosted instance
  * they answered by writing defaults over the real environment.
  */
@@ -533,13 +531,7 @@ function parseSettingsFile(): Record<string, unknown> | null {
 
 /** Read settings.json (coerced); returns defaults if the file is absent/garbage. */
 export function loadSettings(): AppSettings {
-  const file = settingsFilePath()
-  if (!fs.existsSync(file)) return { ...DEFAULT_SETTINGS }
-  try {
-    return coerce(JSON.parse(fs.readFileSync(file, 'utf8')))
-  } catch {
-    return { ...DEFAULT_SETTINGS }
-  }
+  return coerce(parseSettingsFile())
 }
 
 /**
@@ -585,13 +577,7 @@ function effectiveOllamaUrl(s: AppSettings): string {
  */
 export function applyToEnv(s: AppSettings): void {
   for (const f of FIELDS) {
-    if (!f.env) continue
-    const v = s[f.key]
-    // A boolean projects as '1' / cleared, never the string "false" — every
-    // env-reading consumer tests truthiness, and "false" is a truthy string.
-    const text = f.kind === 'bool' ? (v === true ? '1' : '') : (typeof v === 'string' ? v : String(v))
-    if (f.alwaysSet) process.env[f.env] = text
-    else setOrClear(f.env, text)
+    if (f.env) projectField(f, f.env, s[f.key])
   }
   setOrClear('LIBRETRANSLATE_URL', effectiveLibreUrl(s))
   setOrClear('LLM_OLLAMA_URL', effectiveOllamaUrl(s))
@@ -620,9 +606,7 @@ export function settingsToLlmConfig(s: AppSettings): LlmConfig {
  *  without mutating process.env (the test route) and anywhere a one-off config
  *  is needed. Mirrors applyToEnv's docker-URL rule. */
 export function settingsToTranslateConfig(s: AppSettings): TranslateConfig {
-  const libreUrl = (s.translate_provider === 'libretranslate' && s.translate_docker)
-    ? DOCKER_TRANSLATE_URL
-    : (s.libretranslate_url || '')
+  const libreUrl = effectiveLibreUrl(s)
   return {
     provider: s.translate_provider,
     libretranslate: { url: libreUrl ? libreUrl.replace(/\/+$/, '') : null, apiKey: s.libretranslate_api_key },
@@ -635,6 +619,15 @@ export function settingsToTranslateConfig(s: AppSettings): TranslateConfig {
 function setOrClear(key: string, value: string): void {
   if (value && value.trim()) process.env[key] = value.trim()
   else delete process.env[key]
+}
+
+/** Project one field's value onto its env var. Empty clears it unless `alwaysSet`. */
+function projectField(f: FieldSpec, env: string, v: unknown): void {
+  // A boolean projects as '1' / cleared, never the string "false" — every
+  // env-reading consumer tests truthiness, and "false" is a truthy string.
+  const text = f.kind === 'bool' ? (v === true ? '1' : '') : String(v)
+  if (f.alwaysSet) process.env[env] = text
+  else setOrClear(env, text)
 }
 
 /**
@@ -782,53 +775,8 @@ export function applyServerSettings(): void {
     // RESUME_APP_BASE_URL and SMTP_HOST cleared, and MAIL_TRANSPORT — which is
     // alwaysSet — forced to off. Invite and reset links came out as bare paths
     // and mail stopped, silently, on the deployment this branch exists for.
-    if (!Object.hasOwn(raw, f.key)) continue
-    const v = saved[f.key]
-    const text = f.kind === 'bool' ? (v === true ? '1' : '') : String(v)
-    if (f.alwaysSet) process.env[f.env] = text
-    else setOrClear(f.env, text)
+    if (Object.hasOwn(raw, f.key)) projectField(f, f.env, saved[f.key])
   }
-}
-
-/**
- * The shape returned to the client — API keys are never echoed back, only
- * whether each one is set.
- */
-export interface SettingsView {
-  translate_provider: TranslateProvider
-  libretranslate_url: string
-  libretranslate_api_key_set: boolean
-  translate_docker: boolean
-  deepl_api_key_set: boolean
-  google_api_key_set: boolean
-  azure_api_key_set: boolean
-  azure_region: string
-  translate_languages: string[]
-  local_hostname: string
-  local_port: number
-  backup_dir: string
-  backup_interval_ms: number
-  llm_provider: LlmProvider
-  llm_ollama_url: string
-  llm_docker: boolean
-  llm_openai_api_key_set: boolean
-  llm_compat_url: string
-  llm_compat_api_key_set: boolean
-  llm_anthropic_api_key_set: boolean
-  llm_gemini_api_key_set: boolean
-  llm_mistral_api_key_set: boolean
-  llm_model: string
-  llm_high_end: boolean
-  mcp_enabled: boolean
-  mail_transport: MailTransport
-  mail_from: string
-  sendmail_path: string
-  smtp_host: string
-  smtp_port: number
-  smtp_security: SmtpSecurity
-  smtp_user: string
-  smtp_pass_set: boolean
-  app_base_url: string
 }
 
 export function toView(s: AppSettings): SettingsView {

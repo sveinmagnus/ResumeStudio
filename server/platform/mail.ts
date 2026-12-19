@@ -34,11 +34,11 @@ import net from 'node:net'
 import tls from 'node:tls'
 import { randomBytes } from 'node:crypto'
 import { GRANT_TTL_MS } from '../auth/accounts.js'
+import type { MailTransport, SmtpSecurity } from '../../shared/contracts.js'
 
-export type MailTransport = 'off' | 'sendmail' | 'smtp'
+export type { MailTransport, SmtpSecurity }
 export const MAIL_TRANSPORTS: readonly MailTransport[] = ['off', 'sendmail', 'smtp']
 
-export type SmtpSecurity = 'none' | 'starttls' | 'tls'
 export const SMTP_SECURITIES: readonly SmtpSecurity[] = ['none', 'starttls', 'tls']
 
 /** Where a sendmail-compatible binary lives on every mainstream MTA install. */

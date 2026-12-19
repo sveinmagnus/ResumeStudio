@@ -38,6 +38,7 @@ import type { ResumeStore } from '../../../../shared/types'
 import { countRegistryReferences, mergeRegistry, type RegistryKind } from '../../core/merge'
 import { assignSkillCategory, skillCategoryList } from '../../skills/skillCategorize'
 import { resolve } from '../../core/locales'
+import { replyObject } from '../replyShape'
 
 export const HYGIENE_SCHEMA = 'resumestudio-registry-hygiene/v1'
 
@@ -174,10 +175,7 @@ export function buildHygienePrompt(store: ResumeStore, locale: string): string {
  * this function cannot change anything.
  */
 export function validateHygiene(json: unknown, store: ResumeStore, locale: string): HygieneResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidHygieneError('The reply was not a JSON object.')
-  }
-  const o = json as Record<string, unknown>
+  const o = replyObject(json, InvalidHygieneError)
   if (!Array.isArray(o.merges) && !Array.isArray(o.categories)) {
     throw new InvalidHygieneError('The reply had neither a "merges" nor a "categories" array.')
   }

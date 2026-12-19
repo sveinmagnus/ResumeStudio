@@ -32,6 +32,7 @@ import { plainToRich } from '../../../shared/viewProfile'
 import { DEFAULT_VIEW_STYLE } from '../views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../views/viewHeader'
 import { resolve } from '../core/locales'
+import { isPlainObject } from '../core/coerce'
 
 export const TAILOR_SCHEMA = 'resumestudio-tailor/v1'
 
@@ -163,10 +164,6 @@ export class InvalidTailorResponseError extends Error {
     )
     this.name = 'InvalidTailorResponseError'
   }
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
 }
 
 const DETAILS = new Set<string>(['off', 'summary', 'full'])

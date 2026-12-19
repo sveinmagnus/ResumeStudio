@@ -25,6 +25,7 @@ import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
+import { replyArray } from '../replyShape'
 
 export const FINDINGS_SCHEMA = 'resumestudio-findings/v1'
 
@@ -105,13 +106,7 @@ interface RawFinding {
  * individual bad findings are dropped with a note.
  */
 export function validateFindings(json: unknown, data: ResumeStore, locale = 'en'): FindingsResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidFindingsError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).findings
-  if (!Array.isArray(raw)) {
-    throw new InvalidFindingsError('The reply had no "findings" array.')
-  }
+  const raw = replyArray(json, 'findings', InvalidFindingsError)
 
   const findings: Finding[] = []
   const dropped: string[] = []

@@ -27,6 +27,7 @@ import type { CoverLetter, ResumeStore } from '../../../../shared/types'
 import { applyView } from '../../views/viewFilter'
 import { buildCvDigest } from './cvDigest'
 import { resolve } from '../../core/locales'
+import { replyArray, replyObject } from '../replyShape'
 
 export const LETTER_ANGLES_SCHEMA = 'resumestudio-letter-angles/v1'
 export const LETTER_CRITIQUE_SCHEMA = 'resumestudio-letter-critique/v1'
@@ -196,13 +197,7 @@ function tidyBody(raw: string): string {
 }
 
 export function validateLetterAngles(json: unknown): LetterAngle[] {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidLetterAdviceError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).angles
-  if (!Array.isArray(raw)) {
-    throw new InvalidLetterAdviceError('The reply had no "angles" array.')
-  }
+  const raw = replyArray(json, 'angles', InvalidLetterAdviceError)
 
   const angles: LetterAngle[] = []
   for (const [i, entry] of raw.slice(0, MAX_ANGLES).entries()) {
@@ -223,10 +218,7 @@ export function validateLetterAngles(json: unknown): LetterAngle[] {
 }
 
 export function validateLetterCritique(json: unknown): CritiqueResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidLetterAdviceError('The reply was not a JSON object.')
-  }
-  const o = json as Record<string, unknown>
+  const o = replyObject(json, InvalidLetterAdviceError)
   const raw = Array.isArray(o.notes) ? o.notes : []
 
   const notes: CritiqueNote[] = []

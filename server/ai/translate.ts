@@ -26,13 +26,14 @@ import {
   ensureDeeplGlossary, glossaryPromptBlock, googleMarkup, googleUnmarkup,
   type WireGlossary,
 } from './glossary.js'
+import type { TranslateProvider } from '../../shared/contracts.js'
 
 /**
  * `llm` reuses whatever model the SUMMARIZE settings already configure (local
  * Ollama, OpenAI, or an OpenAI-compatible endpoint) instead of standing up a
  * second engine. It carries no config of its own — that's the point.
  */
-export type TranslateProvider = 'off' | 'libretranslate' | 'deepl' | 'google' | 'azure' | 'llm'
+export type { TranslateProvider }
 
 /**
  * The one canonical provider list. Exported so settings.ts and the settings

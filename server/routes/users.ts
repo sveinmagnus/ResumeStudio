@@ -22,7 +22,7 @@ import { Router, type Request, type Response } from 'express'
 import { authMiddleware, viewerOf, requireOwner, SESSION_COOKIE } from '../auth/auth.js'
 import { type ResumeDb } from '../persistence/db.js'
 import { hashPassword, verifyPassword, passwordProblem } from '../auth/passwords.js'
-import { usernameProblem, normaliseLogin, type Role } from '../auth/accounts.js'
+import { usernameProblem, normaliseLogin, type AccountsStore, type Role } from '../auth/accounts.js'
 import {
   isMailConfigured, sendResetMail, sendVerifyMail, isValidEmailAddress,
 } from '../platform/mail.js'
@@ -34,31 +34,60 @@ import { bodyOf, trimmedString as str } from '../http/body.js'
 export function createUsersRouter(db: () => ResumeDb): Router {
   const router = Router()
 
-  /** See server/auth/cookies.ts for why `Secure` follows the connection, not NODE_ENV. */
-  const newSessionCookie = (req: Request, sessionId: string): string =>
-    sessionCookie(req, SESSION_COOKIE, sessionId)
-
-  /** The base the emailed links are built on. Empty means links cannot be sent. */
-  function appBaseUrl(): string {
-    return runtimeConfig.appBaseUrl()
-  }
-
   /**
-   * A real signed-in person, or null.
+   * A real signed-in person's id, or null after answering 403.
    *
    * A service credential has `userId: null` — it authenticates but is nobody, so
    * every self-service route below refuses it rather than guessing whose profile
    * it meant.
    */
-  function currentUserId(res: Response): string | null {
-    return viewerOf(res).userId
-  }
-
   function requirePerson(res: Response): string | null {
-    const id = currentUserId(res)
+    const id = viewerOf(res).userId
     if (id) return id
     res.status(403).json({ error: 'This needs a signed-in user account, not a service token.' })
     return null
+  }
+
+  /**
+   * Apply the display name, username and email `body` carries to `userId`,
+   * answering the first refusal on `res`; false when it refused. Shared by a
+   * person's own edit and the owner's, which differ only in who may call them.
+   */
+  function applyProfile(accounts: AccountsStore, userId: string, body: Record<string, unknown>, res: Response): boolean {
+    if (typeof body.display_name === 'string') {
+      const name = body.display_name.trim()
+      if (!name) {
+        res.status(400).json({ error: 'Display name cannot be empty.' })
+        return false
+      }
+      accounts.setDisplayName(userId, name)
+    }
+
+    if (typeof body.username === 'string') {
+      const problem = usernameProblem(body.username)
+      if (problem) {
+        res.status(400).json({ error: problem })
+        return false
+      }
+      if (!accounts.setUsername(userId, body.username)) {
+        res.status(409).json({ error: 'That username is taken.' })
+        return false
+      }
+    }
+
+    if ('email' in body) {
+      const email = str(body.email).toLowerCase()
+      if (email && !isValidEmailAddress(email)) {
+        res.status(400).json({ error: 'That is not a valid email address.' })
+        return false
+      }
+      if (email && accounts.emailInUse(email, userId)) {
+        res.status(409).json({ error: 'That address is already used by another account.' })
+        return false
+      }
+      accounts.setEmail(userId, email || null)
+    }
+    return true
   }
 
   // ─── Public: the ways back in ────────────────────────────────────────────────
@@ -75,14 +104,14 @@ export function createUsersRouter(db: () => ResumeDb): Router {
     const generic = { ok: true, sent: null }
 
     void (async () => {
-      if (!login || !isMailConfigured() || !appBaseUrl()) return
+      if (!login || !isMailConfigured() || !runtimeConfig.appBaseUrl()) return
       const accounts = db().accounts
       const user = accounts.findByLogin(normaliseLogin(login))
       // Every one of these is a reason to send nothing, and none of them may be
       // visible to the caller.
       if (!user || user.disabled_at || !user.email || !user.email_verified_at) return
       const token = accounts.mintGrant('reset', { userId: user.id })
-      await sendResetMail(user.email, `${appBaseUrl()}/reset?token=${encodeURIComponent(token)}`)
+      await sendResetMail(user.email, `${runtimeConfig.appBaseUrl()}/reset?token=${encodeURIComponent(token)}`)
     })().catch(() => {
       // A mail failure is the operator's problem, never the caller's signal.
     })
@@ -215,7 +244,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       const codes = accounts.issueRecoveryCodes(user.id)
       const sid = accounts.createSession(user.id)
       accounts.recordLogin(user.id)
-      res.setHeader('Set-Cookie', [newSessionCookie(req, sid), csrfCookie(req, newCsrfToken())])
+      res.setHeader('Set-Cookie', [sessionCookie(req, SESSION_COOKIE, sid), csrfCookie(req, newCsrfToken())])
       res.json({
         ok: true,
         user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role },
@@ -309,42 +338,11 @@ export function createUsersRouter(db: () => ResumeDb): Router {
         }
       }
 
-      if (typeof body.display_name === 'string') {
-        const name = body.display_name.trim()
-        if (!name) {
-          res.status(400).json({ error: 'Display name cannot be empty.' })
-          return
-        }
-        accounts.setDisplayName(id, name)
-      }
-
-      if (typeof body.username === 'string') {
-        const problem = usernameProblem(body.username)
-        if (problem) {
-          res.status(400).json({ error: problem })
-          return
-        }
-        if (!accounts.setUsername(id, body.username)) {
-          res.status(409).json({ error: 'That username is taken.' })
-          return
-        }
-      }
-
-      if ('email' in body) {
-        const email = str(body.email).toLowerCase()
-        if (email && !isValidEmailAddress(email)) {
-          res.status(400).json({ error: 'That is not a valid email address.' })
-          return
-        }
-        if (email && accounts.emailInUse(email, id)) {
-          res.status(409).json({ error: 'That address is already used by another account.' })
-          return
-        }
-        accounts.setEmail(id, email || null)
-        if (email && isMailConfigured() && appBaseUrl()) {
-          const token = accounts.mintGrant('verify_email', { userId: id, email })
-          await sendVerifyMail(email, `${appBaseUrl()}/verify-email?token=${encodeURIComponent(token)}`)
-        }
+      if (!applyProfile(accounts, id, body, res)) return
+      const email = 'email' in body ? str(body.email).toLowerCase() : ''
+      if (email && isMailConfigured() && runtimeConfig.appBaseUrl()) {
+        const token = accounts.mintGrant('verify_email', { userId: id, email })
+        await sendVerifyMail(email, `${runtimeConfig.appBaseUrl()}/verify-email?token=${encodeURIComponent(token)}`)
       }
 
       res.json({ ok: true })
@@ -416,12 +414,12 @@ export function createUsersRouter(db: () => ResumeDb): Router {
         res.status(400).json({ error: 'Add an email address first.' })
         return
       }
-      if (!isMailConfigured() || !appBaseUrl()) {
+      if (!isMailConfigured() || !runtimeConfig.appBaseUrl()) {
         res.status(400).json({ error: 'This server cannot send email.' })
         return
       }
       const token = accounts.mintGrant('verify_email', { userId: id, email: user.email })
-      await sendVerifyMail(user.email, `${appBaseUrl()}/verify-email?token=${encodeURIComponent(token)}`)
+      await sendVerifyMail(user.email, `${runtimeConfig.appBaseUrl()}/verify-email?token=${encodeURIComponent(token)}`)
       res.json({ ok: true })
     })().catch(() => {
       res.status(500).json({ error: 'Could not send that message.' })
@@ -447,7 +445,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       return
     }
     const token = db().accounts.mintGrant('invite', { role, email })
-    const base = appBaseUrl()
+    const base = runtimeConfig.appBaseUrl()
     res.json({
       ok: true,
       token,
@@ -474,42 +472,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    const body = bodyOf(req)
-
-    if (typeof body.display_name === 'string') {
-      const name = body.display_name.trim()
-      if (!name) {
-        res.status(400).json({ error: 'Display name cannot be empty.' })
-        return
-      }
-      accounts.setDisplayName(target.id, name)
-    }
-
-    if (typeof body.username === 'string') {
-      const problem = usernameProblem(body.username)
-      if (problem) {
-        res.status(400).json({ error: problem })
-        return
-      }
-      if (!accounts.setUsername(target.id, body.username)) {
-        res.status(409).json({ error: 'That username is taken.' })
-        return
-      }
-    }
-
-    if ('email' in body) {
-      const email = str(body.email).toLowerCase()
-      if (email && !isValidEmailAddress(email)) {
-        res.status(400).json({ error: 'That is not a valid email address.' })
-        return
-      }
-      if (email && accounts.emailInUse(email, target.id)) {
-        res.status(409).json({ error: 'That address is already used by another account.' })
-        return
-      }
-      accounts.setEmail(target.id, email || null)
-    }
-
+    if (!applyProfile(accounts, target.id, bodyOf(req), res)) return
     res.json({ ok: true, user: accounts.getUser(target.id) })
   })
 
@@ -522,7 +485,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       return
     }
     const token = accounts.mintGrant('reset', { userId: req.params.id })
-    const base = appBaseUrl()
+    const base = runtimeConfig.appBaseUrl()
     res.json({
       ok: true,
       url: base ? `${base}/reset?token=${encodeURIComponent(token)}` : `/reset?token=${encodeURIComponent(token)}`,

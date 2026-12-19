@@ -8,7 +8,7 @@
  * double-submit CSRF token (server/auth/csrf.ts).
  */
 
-import type { Patch } from '../../../shared/agentPatches'
+import type { Changeset, ChangesetEntry, ChangesetStatus, EntryState } from '../../../shared/contracts'
 import { UnauthorizedError } from '../sync/api'
 
 export type AgentTier = 'read' | 'propose' | 'apply'
@@ -34,31 +34,7 @@ export interface AgentStatus {
   can_issue: boolean
 }
 
-export type EntryState = 'pending' | 'applied' | 'rejected' | 'stale' | 'reverted'
-export type ChangesetStatus = 'pending' | 'applied' | 'partial' | 'rejected' | 'reverted' | 'withdrawn'
-
-export interface ChangesetEntry {
-  op: string
-  label: string
-  why: string
-  cls: 'add' | 'replace'
-  patches: Patch[]
-  state: EntryState
-}
-
-export interface Changeset {
-  id: string
-  resume_id: string
-  token_id: string
-  token_name: string
-  summary: string
-  status: ChangesetStatus
-  entries: ChangesetEntry[]
-  created_at: string
-  resolved_at: string | null
-  resolved_by: string | null
-  reviewed_at: string | null
-}
+export type { Changeset, ChangesetEntry, ChangesetStatus, EntryState }
 
 export interface AuditEntry {
   at: string

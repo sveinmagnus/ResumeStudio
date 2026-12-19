@@ -35,9 +35,9 @@
  */
 
 import { REASONING_TAGS, stripReasoning } from '../../shared/llmReply.js'
+import type { LlmProvider } from '../../shared/contracts.js'
 
-export type LlmProvider =
-  | 'off' | 'ollama' | 'openai' | 'compat' | 'anthropic' | 'gemini' | 'mistral'
+export type { LlmProvider }
 
 /** Canonical list — settings.ts and the settings route validate against this
  *  (see TRANSLATE_PROVIDERS in translate.ts for why copies are banned). */

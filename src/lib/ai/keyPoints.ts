@@ -22,6 +22,7 @@
 
 import type { LocalizedString } from '../../../shared/types'
 import { richToPlain } from '../core/richText'
+import { replyArray } from './replyShape'
 
 export const KEY_POINTS_SCHEMA = 'resumestudio-points/v1'
 
@@ -75,11 +76,7 @@ export function buildKeyPointsPrompt(source: LocalizedString, locale: string, st
 
 /** Validate a reply into drafted points, or throw. */
 export function validateKeyPoints(json: unknown): DraftPoint[] {
-  if (!json || typeof json !== 'object') throw new InvalidKeyPointsError('The reply was not a JSON object.')
-  const o = json as Record<string, unknown>
-  if (!Array.isArray(o.points)) throw new InvalidKeyPointsError('The reply has no "points" array.')
-
-  const points = o.points
+  const points = replyArray(json, 'points', InvalidKeyPointsError, 'has')
     .map((p): DraftPoint | null => {
       if (typeof p === 'string') return { label: '', body: p.trim() }
       if (!p || typeof p !== 'object') return null

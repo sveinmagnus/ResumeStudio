@@ -12,21 +12,21 @@ import type { LocalizedString, ProjectContact } from '../../../shared/types'
 import { resolve } from './locales'
 import { xs } from '../export/exportStrings'
 import { uuidv4 } from './uuid'
+import { isPlainObject } from './coerce'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
-const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** The usable contacts of a project, in stored order: named entries only. */
 export function contactsOf(project: unknown): ProjectContact[] {
-  const raw = isRec(project) ? project.contacts : undefined
+  const raw = isPlainObject(project) ? project.contacts : undefined
   if (!Array.isArray(raw)) return []
   const out: ProjectContact[] = []
   for (const c of raw) {
-    if (!isRec(c) || !str(c.name)) continue
+    if (!isPlainObject(c) || !str(c.name)) continue
     out.push({
       id: str(c.id),
       name: str(c.name),
-      role: isRec(c.role) ? (c.role as LocalizedString) : {},
+      role: isPlainObject(c.role) ? (c.role as LocalizedString) : {},
       phone: str(c.phone) || null,
       email: str(c.email) || null,
       primary: c.primary === true,

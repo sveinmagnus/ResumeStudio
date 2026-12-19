@@ -392,39 +392,32 @@ export function createResumeDb(dbPath: string): ResumeDb {
       ON resume_snapshots(resume_id, id DESC);
   `)
 
-  // Additive migration: a `resumes` table created before the offline-editing
-  // work lacks the `version` column. `CREATE TABLE IF NOT EXISTS` won't add it
-  // to an existing table, so patch it here. Unlike the multi-resume cleanup,
-  // this must NOT drop data — real resumes may already live here. Existing rows
-  // default to version 1 (any in-flight client sees a clean first save).
-  const columns = db.prepare('PRAGMA table_info(resumes)').all() as { name: string }[]
-  if (!columns.some((c) => c.name === 'version')) {
-    db.exec('ALTER TABLE resumes ADD COLUMN version INTEGER NOT NULL DEFAULT 1')
+  // Additive migrations. `CREATE TABLE IF NOT EXISTS` won't add a column to an
+  // existing table, so patch them here. Unlike the multi-resume cleanup these
+  // must NOT drop data — real resumes may already live here.
+  const addMissingColumns = (table: string, cols: [name: string, ddl: string][]) => {
+    const have = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name))
+    for (const [name, ddl] of cols) {
+      if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`)
+    }
   }
-  // Additive migration (F10): saved_by attribution on rows + snapshots.
-  if (!columns.some((c) => c.name === 'saved_by')) {
-    db.exec('ALTER TABLE resumes ADD COLUMN saved_by TEXT')
-  }
-  // Additive migration: ownership. Existing rows stay NULL — the bootstrap
-  // hands them to the first account (`claimUnownedResumes`), and until it does
-  // they read as owner-only rather than as everybody's.
-  if (!columns.some((c) => c.name === 'owner_id')) {
-    db.exec('ALTER TABLE resumes ADD COLUMN owner_id TEXT')
-  }
-  if (!columns.some((c) => c.name === 'visibility')) {
-    db.exec("ALTER TABLE resumes ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'")
-  }
-  // Additive migration: per-resume agent opt-out (MCP). Default allowed, so
-  // nothing changes until an owner refuses agents on a resume.
-  if (!columns.some((c) => c.name === 'agents')) {
-    db.exec("ALTER TABLE resumes ADD COLUMN agents TEXT NOT NULL DEFAULT 'allowed'")
-  }
-  // Additive migration: the editor's sort modes. NULL = never saved, which the
-  // client reads as "adopt what this browser remembers"; '{}' = all Custom.
-  if (!columns.some((c) => c.name === 'section_sort')) {
-    db.exec('ALTER TABLE resumes ADD COLUMN section_sort TEXT')
-    db.exec('ALTER TABLE resumes ADD COLUMN section_sort_at TEXT')
-  }
+  addMissingColumns('resumes', [
+    // Existing rows default to version 1 (any in-flight client sees a clean first save).
+    ['version', 'INTEGER NOT NULL DEFAULT 1'],
+    ['saved_by', 'TEXT'],
+    // Existing rows stay NULL — the bootstrap hands them to the first account
+    // (`claimUnownedResumes`), and until it does they read as owner-only rather
+    // than as everybody's.
+    ['owner_id', 'TEXT'],
+    ['visibility', "TEXT NOT NULL DEFAULT 'private'"],
+    // Per-resume agent opt-out (MCP). Default allowed, so nothing changes until
+    // an owner refuses agents on a resume.
+    ['agents', "TEXT NOT NULL DEFAULT 'allowed'"],
+    // The editor's sort modes. NULL = never saved, which the client reads as
+    // "adopt what this browser remembers"; '{}' = all Custom.
+    ['section_sort', 'TEXT'],
+    ['section_sort_at', 'TEXT'],
+  ])
   db.exec('CREATE INDEX IF NOT EXISTS idx_resumes_owner ON resumes(owner_id)')
 
   // Accounts share this connection: `owner_id` points into `users`, and the two
@@ -434,13 +427,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
   const agentTokens = createAgentTokenStore(db)
   const agents = createAgentStore(db)
   const oauth = createOAuthStore(db)
-  const snapColumns = db.prepare('PRAGMA table_info(resume_snapshots)').all() as { name: string }[]
-  if (!snapColumns.some((c) => c.name === 'saved_by')) {
-    db.exec('ALTER TABLE resume_snapshots ADD COLUMN saved_by TEXT')
-  }
-  if (!snapColumns.some((c) => c.name === 'source')) {
-    db.exec("ALTER TABLE resume_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'human'")
-  }
+  addMissingColumns('resume_snapshots', [['saved_by', 'TEXT'], ['source', "TEXT NOT NULL DEFAULT 'human'"]])
 
   // ─── Prepared statements ───────────────────────────────────────────────────
   // `email` is extracted from the JSON document on read (see ResumeMeta.email)
@@ -450,7 +437,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     + "json_extract(data, '$.resume.email') AS email"
 
   /**
-   * Prepare-once cache for the scoped variants of a query.
+   * Prepare-once cache for the composed queries, keyed on their SQL text.
    *
    * `readableWhere`/`writableWhere` return one fixed SQL fragment per rule, so
    * this holds a couple of statements for the whole process — but the fragment
@@ -468,11 +455,11 @@ export function createResumeDb(dbPath: string): ResumeDb {
     return stmt
   }
 
-  const selectResumes = db.prepare(`
-    SELECT ${META_COLS}
-    FROM resumes
-    ORDER BY saved_at DESC
-  `)
+  /** `SELECT cols FROM resumes`, narrowed to the rows `where` (from access.ts) admits. */
+  const selectScoped = (cols: string, where: { sql: string; params: unknown[] } | null, order = '') =>
+    scoped(`SELECT ${cols} FROM resumes${where ? ` WHERE ${where.sql}` : ''}${order ? ` ORDER BY ${order}` : ''}`)
+      .all(...(where?.params ?? []))
+
   const selectResumeVersion = db.prepare(
     'SELECT id, version, owner_id, visibility, agents FROM resumes WHERE id = ?',
   )
@@ -485,6 +472,8 @@ export function createResumeDb(dbPath: string): ResumeDb {
   const updateSectionSort = db.prepare(
     'UPDATE resumes SET section_sort = ?, section_sort_at = ? WHERE id = ?',
   )
+  // Restore inserts through this too, with the backup's id + saved_at rather
+  // than minted ones, so a row keeps its identity and timestamp across machines.
   const insertResume = db.prepare(`
     INSERT INTO resumes (id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id, visibility)
     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'private')
@@ -508,18 +497,6 @@ export function createResumeDb(dbPath: string): ResumeDb {
   `)
   const DUMP_COLS =
     'id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id, section_sort, section_sort_at'
-  const selectAllFull = db.prepare(`
-    SELECT ${DUMP_COLS}
-    FROM resumes ORDER BY created_at ASC
-  `)
-  const selectAllIds = db.prepare('SELECT id FROM resumes')
-  // Restore-only inserts/updates: they carry an explicit id + saved_at (taken
-  // from the backup) rather than minting new ones, so a row keeps its identity
-  // and timestamp across machines. New rows start at version 1; updates bump.
-  const insertResumeWithId = db.prepare(`
-    INSERT INTO resumes (id, name, data, primary_locale, secondary_locale, saved_at, created_at, version, owner_id, visibility)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'private')
-  `)
   // saved_by is cleared on a restore-update: the content now comes from the
   // backup, not from whoever made the previous local edit.
   const updateResumeFromRestore = db.prepare(`
@@ -545,6 +522,13 @@ export function createResumeDb(dbPath: string): ResumeDb {
         ORDER BY id DESC LIMIT ?
       )
   `)
+  /** Append unless identical to the latest snapshot (deduped), then prune that source to its cap. */
+  const appendSnapshot = (id: string, json: string, savedAt: string, by: string | null, source: SnapshotSource) => {
+    const last = lastSnapshotData.get(id) as { data: string } | undefined
+    if (last && last.data === json) return
+    insertSnapshot.run(id, json, savedAt, by, source)
+    pruneSnapshots.run(id, source, id, source, source === 'agent' ? MAX_AGENT_SNAPSHOTS : MAX_SNAPSHOTS)
+  }
   const selectSnapshotList = db.prepare(`
     SELECT id, saved_at, LENGTH(data) AS size, saved_by, source
     FROM resume_snapshots WHERE resume_id = ?
@@ -552,9 +536,6 @@ export function createResumeDb(dbPath: string): ResumeDb {
   `)
   const selectSnapshot = db.prepare(`
     SELECT data FROM resume_snapshots WHERE resume_id = ? AND id = ?
-  `)
-  const selectStorageRows = db.prepare(`
-    SELECT id, name, data FROM resumes ORDER BY saved_at DESC
   `)
   // CAST AS BLOB so LENGTH counts bytes, not characters (TEXT LENGTH is chars).
   const selectSnapshotTotals = db.prepare(`
@@ -614,12 +595,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
 
   // ─── Public API ───────────────────────────────────────────────────────────
   const listResumes = (viewer: Viewer): ResumeMeta[] => {
-    const where = readableWhere(viewer)
-    const rows = where
-      ? scoped(`SELECT ${META_COLS} FROM resumes WHERE ${where.sql} ORDER BY saved_at DESC`)
-        .all(...where.params) as MetaRow[]
-      : selectResumes.all() as MetaRow[]
-    return rows.map(metaOf)
+    return (selectScoped(META_COLS, readableWhere(viewer), 'saved_at DESC') as MetaRow[]).map(metaOf)
   }
 
   const createResume = (viewer: Viewer, input: CreateResumeInput): ResumeMeta => {
@@ -706,12 +682,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       } else {
         updateResumeData.run(json, saved_at, by, id)
       }
-      const last = lastSnapshotData.get(id) as { data: string } | undefined
-      if (!last || last.data !== snapJson) {
-        const source: SnapshotSource = opts?.source ?? 'human'
-        insertSnapshot.run(id, snapJson, saved_at, by, source)
-        pruneSnapshots.run(id, source, id, source, source === 'agent' ? MAX_AGENT_SNAPSHOTS : MAX_SNAPSHOTS)
-      }
+      appendSnapshot(id, snapJson, saved_at, by, opts?.source ?? 'human')
     })
     tx()
     return { status: 'saved', saved_at, version: newVersion }
@@ -804,11 +775,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       (selectSnapshotTotals.all() as { resume_id: string; count: number; bytes: number | null }[])
         .map((r) => [r.resume_id, { count: r.count, bytes: r.bytes ?? 0 }]),
     )
-    const where = readableWhere(viewer)
-    const rows = where
-      ? scoped(`SELECT id, name, data FROM resumes WHERE ${where.sql} ORDER BY saved_at DESC`)
-        .all(...where.params)
-      : selectStorageRows.all()
+    const rows = selectScoped('id, name, data', readableWhere(viewer), 'saved_at DESC')
     const resumes = (rows as { id: string; name: string; data: string }[])
       .map((row) => {
         const { bytes, image_bytes } = payloadStats(row.data)
@@ -846,11 +813,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
   }
 
   const dumpResumes = (viewer: Viewer): ResumeBackupEntry[] => {
-    const where = readableWhere(viewer)
-    const rows = where
-      ? scoped(`SELECT ${DUMP_COLS} FROM resumes WHERE ${where.sql} ORDER BY created_at ASC`)
-        .all(...where.params)
-      : selectAllFull.all()
+    const rows = selectScoped(DUMP_COLS, readableWhere(viewer), 'created_at ASC')
     const out: ResumeBackupEntry[] = []
     for (const row of rows as DumpRow[]) {
       let data: Record<string, unknown>
@@ -904,15 +867,8 @@ export function createResumeDb(dbPath: string): ResumeDb {
   ): RestoreSummary => {
     const summary: RestoreSummary = { inserted: 0, updated: 0, skipped: 0, deleted: 0 }
     const incomingIds = new Set(entries.map((e) => e.id))
-    const snapshot = (id: string, json: string, savedAt: string) => {
-      // Mirror saveResume's per-resume dedupe so an identical restore doesn't
-      // pile up history. Restores carry no author → saved_by null.
-      const last = lastSnapshotData.get(id) as { data: string } | undefined
-      if (!last || last.data !== json) {
-        insertSnapshot.run(id, json, savedAt, null, 'human')
-        pruneSnapshots.run(id, 'human', id, 'human', MAX_SNAPSHOTS)
-      }
-    }
+    // Restores carry no author → saved_by null.
+    const snapshot = (id: string, json: string, savedAt: string) => appendSnapshot(id, json, savedAt, null, 'human')
     // The sort record merges on its own clock: a newer one is taken whether or
     // not the content beside it is. Called only once the row is known writable.
     const mergeSort = (id: string, incoming: unknown, existingAt: string | null) => {
@@ -927,7 +883,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
         const json = JSON.stringify(e.data)
         const snapJson = JSON.stringify(stripSnapshotImages(e.data))
         if (!existing) {
-          insertResumeWithId.run(
+          insertResume.run(
             e.id, e.name, json, e.primary_locale, e.secondary_locale, e.saved_at, e.created_at,
             restoreOwner(viewer, e),
           )
@@ -970,11 +926,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
         // "Make this machine match the backup" can only mean the part of the
         // machine this viewer speaks for; a member's replace must not sweep away
         // resumes they cannot even see.
-        const where = writableWhere(viewer)
-        const rows = where
-          ? scoped(`SELECT id FROM resumes WHERE ${where.sql}`).all(...where.params)
-          : selectAllIds.all()
-        for (const { id } of rows as { id: string }[]) {
+        for (const { id } of selectScoped('id', writableWhere(viewer)) as { id: string }[]) {
           if (!incomingIds.has(id)) {
             // Snapshots go with it — the FK is ON DELETE CASCADE.
             deleteResumeStmt.run(id)

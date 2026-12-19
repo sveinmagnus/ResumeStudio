@@ -28,9 +28,9 @@ import esbuild from 'esbuild'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { execFileSync } from 'child_process'
 import { createHash } from 'crypto'
 import { zipSync } from 'fflate'
+import { buildInfo } from './buildInfo.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outRoot = path.join(root, 'release-webhost')
@@ -38,23 +38,7 @@ const out = path.join(outRoot, 'resume-studio')
 const distSrc = path.join(root, 'dist')
 const log = (m) => console.log(`[build-webhost] ${m}`)
 
-// Version and channel follow build-desktop.mjs exactly: an explicit
-// RESUME_APP_VERSION (the release tag in CI) wins over package.json, and only
-// a build that DECLARES the release channel may report itself as one.
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const VERSION = process.env.RESUME_APP_VERSION?.trim() || pkg.version || '0.0.0'
-const CHANNEL = process.env.RESUME_BUILD_CHANNEL?.trim().toLowerCase() === 'release' ? 'release' : 'dev'
-const COMMIT = (() => {
-  const baked = process.env.RESUME_BUILD_COMMIT?.trim() || process.env.GITHUB_SHA?.trim()
-  if (baked) return baked.slice(0, 7)
-  try {
-    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
-      cwd: root, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-  } catch {
-    return ''
-  }
-})()
+const { pkg, version: VERSION, channel: CHANNEL, commit: COMMIT } = buildInfo(root)
 log(`version    : ${VERSION} (${CHANNEL}${COMMIT ? `, ${COMMIT}` : ''})`)
 
 if (!fs.existsSync(path.join(distSrc, 'index.html'))) {

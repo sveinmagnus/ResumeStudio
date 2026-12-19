@@ -517,40 +517,31 @@ export function scanBackupDir(dir: string): ScannedFolder {
  * any add / remove / rewrite moves it. Cheap: `stat` per file, no reads.
  */
 export function folderFingerprint(dir: string): string {
-  let names: string[]
-  try {
-    names = fs.readdirSync(dir)
-  } catch {
-    return ''
-  }
-  const parts: string[] = []
-  for (const name of names) {
-    if (!name.toLowerCase().endsWith('.json') || name.startsWith('.')) continue
-    try {
-      const st = fs.statSync(path.join(dir, name))
-      parts.push(`${name}:${st.size}:${st.mtimeMs}`)
-    } catch { /* vanished mid-scan — the next tick sees the settled state */ }
-  }
-  return parts.sort().join('|')
+  return (statJsonFiles(dir) ?? []).map(({ name, st }) => `${name}:${st.size}:${st.mtimeMs}`).sort().join('|')
 }
 
 /** Newest mtime across the folder's JSON files (ISO), or null when empty. */
 export function folderLastWrite(dir: string): string | null {
+  const newest = Math.max(0, ...(statJsonFiles(dir) ?? []).map(({ st }) => st.mtimeMs))
+  return newest ? new Date(newest).toISOString() : null
+}
+
+/** `stat` of every sync JSON file in `dir`, or null when the folder can't be read. */
+function statJsonFiles(dir: string): { name: string; st: fs.Stats }[] | null {
   let names: string[]
   try {
     names = fs.readdirSync(dir)
   } catch {
     return null
   }
-  let newest = 0
+  const out: { name: string; st: fs.Stats }[] = []
   for (const name of names) {
     if (!name.toLowerCase().endsWith('.json') || name.startsWith('.')) continue
     try {
-      const { mtimeMs } = fs.statSync(path.join(dir, name))
-      if (mtimeMs > newest) newest = mtimeMs
-    } catch { /* vanished mid-scan */ }
+      out.push({ name, st: fs.statSync(path.join(dir, name)) })
+    } catch { /* vanished mid-scan — the next tick sees the settled state */ }
   }
-  return newest ? new Date(newest).toISOString() : null
+  return out
 }
 
 // ─── Write pass ─────────────────────────────────────────────────────────────

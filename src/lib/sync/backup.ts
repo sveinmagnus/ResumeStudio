@@ -22,6 +22,7 @@ import { collectReferencedCanonical } from '../skills/registryReintern'
 import { emptyStore } from '../core/freshStore'
 import { api } from './api'
 import { downloadText } from '../core/download'
+import { isPlainObject } from '../core/coerce'
 
 // ─── Backup format types ──────────────────────────────────────────────────────
 
@@ -168,10 +169,6 @@ export class InvalidBackupError extends Error {
   }
 }
 
-function isObj(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
 /** Registry keys that must be arrays of id-bearing objects when present. */
 const REGISTRY_KEYS = ['skills', 'roles', 'industries', 'skill_categories'] as const
 /**
@@ -200,7 +197,7 @@ function checkIdArray(val: unknown, path: string, issues: BackupIssue[]): void {
     return
   }
   val.forEach((item, i) => {
-    if (!isObj(item)) {
+    if (!isPlainObject(item)) {
       issues.push({ path: `${path}[${i}]`, reason: 'expected an object' })
     } else if (typeof item['id'] !== 'string' || !item['id']) {
       issues.push({ path: `${path}[${i}].id`, reason: 'expected a non-empty string id' })
@@ -216,7 +213,7 @@ function checkIdArray(val: unknown, path: string, issues: BackupIssue[]): void {
  * shape.
  */
 export function validateBackup(json: unknown): AnyBackup {
-  if (!isObj(json)) {
+  if (!isPlainObject(json)) {
     throw new InvalidBackupError([{ path: '(root)', reason: 'expected a JSON object' }])
   }
   const issues: BackupIssue[] = []
@@ -230,21 +227,21 @@ export function validateBackup(json: unknown): AnyBackup {
   }
 
   // profile: object or null (an absent profile is tolerated — treated as null).
-  if ('profile' in json && json['profile'] != null && !isObj(json['profile'])) {
+  if ('profile' in json && json['profile'] != null && !isPlainObject(json['profile'])) {
     issues.push({ path: 'profile', reason: 'expected an object or null' })
   }
 
   const registries = json['registries']
-  if (registries != null && !isObj(registries)) {
+  if (registries != null && !isPlainObject(registries)) {
     issues.push({ path: 'registries', reason: 'expected an object' })
-  } else if (isObj(registries)) {
+  } else if (isPlainObject(registries)) {
     for (const key of REGISTRY_KEYS) checkIdArray(registries[key], `registries.${key}`, issues)
   }
 
   const sections = json['sections']
-  if (sections != null && !isObj(sections)) {
+  if (sections != null && !isPlainObject(sections)) {
     issues.push({ path: 'sections', reason: 'expected an object' })
-  } else if (isObj(sections)) {
+  } else if (isPlainObject(sections)) {
     for (const key of SECTION_KEYS) checkIdArray(sections[key], `sections.${key}`, issues)
     // Legacy showcase blob: only require it be an array; migrateStore reshapes it.
     const tc = sections['technology_categories']
@@ -449,15 +446,6 @@ export function isMergeableBackupFormat(json: unknown): boolean {
   return MERGEABLE_SCHEMA_PREFIXES.some((prefix) => schema.startsWith(prefix))
 }
 
-/** Top-level collections a ResumeStore must carry as arrays for the app to iterate them. */
-const STORE_ARRAY_KEYS = [
-  'skills', 'roles', 'industries', 'skill_categories',
-  'key_qualifications', 'key_competencies', 'recommendations', 'projects',
-  'work_experiences', 'educations', 'courses', 'certifications',
-  'spoken_languages', 'positions', 'presentations', 'honor_awards',
-  'publications', 'references', 'views', 'cover_letters',
-] as const
-
 /**
  * Guarantee a raw/partial/older `ResumeStore` (as carried inside a store-backup
  * entry) has every top-level collection present — WITHOUT touching its
@@ -468,10 +456,12 @@ const STORE_ARRAY_KEYS = [
  * present but of the wrong type is coerced to an empty array rather than trusted.
  */
 export function normalizeStoreShape(data: Record<string, unknown>): ResumeStore {
-  const merged = { ...emptyStore(), ...data } as ResumeStore
+  const empty = emptyStore()
+  const merged = { ...empty, ...data } as ResumeStore
   const bag = merged as unknown as Record<string, unknown>
-  for (const key of STORE_ARRAY_KEYS) {
-    if (!Array.isArray(bag[key])) bag[key] = []
+  // Every collection `emptyStore()` carries is one the app iterates.
+  for (const [key, value] of Object.entries(empty)) {
+    if (Array.isArray(value) && !Array.isArray(bag[key])) bag[key] = []
   }
   // Preserve the backup's OWN shape stamp — including `undefined` for a
   // pre-versioning backup — so `migrateStore` runs on old data. `emptyStore()`
@@ -490,7 +480,7 @@ export function normalizeStoreShape(data: Record<string, unknown>): ResumeStore 
  * which has no `resume` wrapper) doesn't masquerade as one.
  */
 export function looksLikeResumeStore(json: unknown): boolean {
-  if (!isObj(json)) return false
+  if (!isPlainObject(json)) return false
   if (!('resume' in json)) return false
   const collections = ['projects', 'skills', 'work_experiences', 'educations', 'views']
   const hits = collections.filter((k) => Array.isArray(json[k])).length

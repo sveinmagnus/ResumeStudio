@@ -36,6 +36,20 @@ export interface ResizeOptions {
   quality?: number
 }
 
+/** Draw `img` with its longest edge capped at `maxDim` and encode it; null when there is no 2D canvas. */
+function scaledDataUrl(img: HTMLImageElement, maxDim: number, format: 'jpeg' | 'png', quality: number): string | null {
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight))
+  const w = Math.max(1, Math.round(img.naturalWidth * scale))
+  const h = Math.max(1, Math.round(img.naturalHeight * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(img, 0, 0, w, h)
+  return canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', quality)
+}
+
 /**
  * Read an image File, downscale so its longest edge is at most `maxDim`, and
  * return a base64 data URL. Rejects on a non-image file or a decode failure.
@@ -52,17 +66,9 @@ export function fileToResizedDataUrl(file: File, opts: ResizeOptions = {}): Prom
     img.onload = () => {
       URL.revokeObjectURL(url)
       try {
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight))
-        const w = Math.max(1, Math.round(img.naturalWidth * scale))
-        const h = Math.max(1, Math.round(img.naturalHeight * scale))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        const ctx = canvas.getContext('2d')
-        if (!ctx) { reject(new Error('Canvas not supported.')); return }
-        ctx.drawImage(img, 0, 0, w, h)
-        const mime = format === 'png' ? 'image/png' : 'image/jpeg'
-        resolve(canvas.toDataURL(mime, quality))
+        const out = scaledDataUrl(img, maxDim, format, quality)
+        if (out === null) reject(new Error('Canvas not supported.'))
+        else resolve(out)
       } catch (e) {
         reject(e instanceof Error ? e : new Error(String(e)))
       }
@@ -101,18 +107,10 @@ export function imageUrlToResizedDataUrl(url: string, opts: ResizeOptions = {}):
     img.crossOrigin = 'anonymous'
     img.onload = () => {
       try {
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight))
-        const w = Math.max(1, Math.round(img.naturalWidth * scale))
-        const h = Math.max(1, Math.round(img.naturalHeight * scale))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        const ctx = canvas.getContext('2d')
-        if (!ctx) { reject(new Error('Canvas not supported.')); return }
-        ctx.drawImage(img, 0, 0, w, h)
-        const mime = format === 'png' ? 'image/png' : 'image/jpeg'
         // toDataURL throws a SecurityError if the canvas was tainted.
-        resolve(canvas.toDataURL(mime, quality))
+        const out = scaledDataUrl(img, maxDim, format, quality)
+        if (out === null) reject(new Error('Canvas not supported.'))
+        else resolve(out)
       } catch {
         reject(new Error("Couldn't copy the image — the host may not allow cross-origin reads. Download it and upload the file instead."))
       }

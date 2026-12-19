@@ -17,34 +17,9 @@
 
 import { randomUUID } from 'node:crypto'
 import type { SqliteDatabase } from '../persistence/sqlite.js'
-import type { Patch } from '../../shared/agentPatches.js'
+import type { Changeset, ChangesetEntry, ChangesetStatus, EntryState } from '../../shared/contracts.js'
 
-export type EntryState = 'pending' | 'applied' | 'rejected' | 'stale' | 'reverted'
-export type ChangesetStatus = 'pending' | 'applied' | 'partial' | 'rejected' | 'reverted' | 'withdrawn'
-
-export interface ChangesetEntry {
-  op: string
-  label: string
-  why: string
-  cls: 'add' | 'replace'
-  patches: Patch[]
-  state: EntryState
-}
-
-export interface Changeset {
-  id: string
-  resume_id: string
-  token_id: string
-  token_name: string
-  summary: string
-  status: ChangesetStatus
-  entries: ChangesetEntry[]
-  created_at: string
-  resolved_at: string | null
-  resolved_by: string | null
-  /** Applied additions only: null until a person has looked at them. */
-  reviewed_at: string | null
-}
+export type { Changeset, ChangesetEntry, ChangesetStatus, EntryState }
 
 export interface AuditEntry {
   at: string

@@ -27,6 +27,7 @@ import { uuidv4 } from '../../core/uuid'
 import type { KeyCompetency, LocalizedString, ResumeStore } from '../../../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
+import { replyArray } from '../replyShape'
 
 export const MINING_SCHEMA = 'resumestudio-achievements/v1'
 
@@ -124,13 +125,7 @@ export function buildMiningPrompt(data: ResumeStore, locale: string): string {
  * the quote is the only thing separating extraction from invention.
  */
 export function validateMining(json: unknown, data: ResumeStore, locale: string): MiningResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidMiningError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).achievements
-  if (!Array.isArray(raw)) {
-    throw new InvalidMiningError('The reply had no "achievements" array.')
-  }
+  const raw = replyArray(json, 'achievements', InvalidMiningError)
 
   const achievements: Achievement[] = []
   const dropped: string[] = []

@@ -26,6 +26,7 @@ import type { ResumeStore, LocalizedString } from '../../../../shared/types'
 import { fieldOf, isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
 import { itemLabel as labelOf } from './cvDigest'
 import { richToPlain } from '../../core/richText'
+import { replyArray } from '../replyShape'
 
 export const PROPOSALS_SCHEMA = 'resumestudio-edits/v1'
 
@@ -93,13 +94,7 @@ function currentText(item: Record<string, unknown>, field: string, locale: strin
  * live store and dropping anything unresolvable, non-prose, or a no-op.
  */
 export function validateProposals(json: unknown, data: ResumeStore, locale: string): ProposalsResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidProposalsError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).edits
-  if (!Array.isArray(raw)) {
-    throw new InvalidProposalsError('The reply had no "edits" array.')
-  }
+  const raw = replyArray(json, 'edits', InvalidProposalsError)
 
   const proposals: Proposal[] = []
   const dropped: string[] = []

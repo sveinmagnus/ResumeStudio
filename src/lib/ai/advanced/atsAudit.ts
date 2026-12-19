@@ -35,6 +35,7 @@ import { capStr } from '../../core/coerce'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewText } from '../../export/viewText'
 import { resolve } from '../../core/locales'
+import { replyArray } from '../replyShape'
 
 export const ATS_SCHEMA = 'resumestudio-ats/v1'
 
@@ -301,13 +302,7 @@ export function buildAtsPrompt(
  *    it doesn't.
  */
 export function validateAtsResponse(json: unknown, asked: readonly string[]): AtsModelResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidAtsResponseError('The reply was not a JSON object.')
-  }
-  const raw = (json as Record<string, unknown>).equivalences
-  if (!Array.isArray(raw)) {
-    throw new InvalidAtsResponseError('The reply had no "equivalences" array.')
-  }
+  const raw = replyArray(json, 'equivalences', InvalidAtsResponseError)
 
   const wanted = new Map(asked.map((t) => [t.toLowerCase(), t]))
   const equivalences: AtsEquivalence[] = []

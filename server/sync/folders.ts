@@ -16,21 +16,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-
-export interface FolderEntry { name: string; path: string }
-
-export interface FolderListing {
-  /** The resolved absolute path being listed. */
-  path: string
-  /** The parent directory, or null at a filesystem/drive root. */
-  parent: string | null
-  /** The user's home directory (a "Home" shortcut for the UI). */
-  home: string
-  /** The platform path separator, so the UI can render paths natively. */
-  sep: string
-  /** Immediate subdirectories, sorted case-insensitively. */
-  entries: FolderEntry[]
-}
+import type { FolderEntry, FolderListing } from '../../shared/contracts.js'
 
 /** Raised for a folder listing failure; carries a safe HTTP status. */
 export class FolderError extends Error {

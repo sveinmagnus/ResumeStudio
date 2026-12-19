@@ -27,6 +27,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { execFileSync } from 'child_process'
 import { createHash } from 'crypto'
+import { buildInfo } from './buildInfo.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const release = path.join(root, 'release')
@@ -35,41 +36,13 @@ const isWin = process.platform === 'win32'
 
 const log = (m) => console.log(`[build-desktop] ${m}`)
 
-// App version, baked into the launcher shims as RESUME_APP_VERSION (the bundle
-// has no package.json to read at runtime, and the auto-updater compares this to
-// the latest GitHub release). See server/version.ts.
-//
-// Precedence MIRRORS server/version.ts: an explicit RESUME_APP_VERSION wins,
-// else package.json. In the tag-triggered release workflow CI sets
-// RESUME_APP_VERSION from the git tag (the single source of truth for a
-// published build) AND fails if package.json drifted from it — so the baked
-// version can never silently fall back to a stale package.json again. Local
-// `npm run build:desktop` (no env) keeps using package.json.
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const VERSION = process.env.RESUME_APP_VERSION?.trim() || pkg.version || '0.0.0'
+// Baked into the launcher shims as RESUME_APP_VERSION / _CHANNEL / _COMMIT.
+const { version: VERSION, channel: CHANNEL, commit: COMMIT } = buildInfo(root)
 log(`version    : ${VERSION}${process.env.RESUME_APP_VERSION ? ' (from RESUME_APP_VERSION)' : ' (from package.json)'}`)
 
-// Which build IS this, for the version string a user reads (server/version.ts)?
-//
-// `release` is DECLARED by the tag-triggered workflow, never inferred here: a
-// local `build:desktop` produces a near-identical tree, so any sniffing would
-// let a working-tree build claim to be the artifact people downloaded. Default
-// dev, and bake the commit so a `Dev-<commit>` report is actionable.
 // Mirrors server/update/releases.ts → releasesPageUrl(): where a copy that cannot start
 // sends the person, since in-app updating needs the running app.
 const RELEASES_URL = `https://github.com/${process.env.RESUME_UPDATE_REPO?.trim() || 'sveinmagnus/resumestudio'}/releases/latest`
-const CHANNEL = process.env.RESUME_BUILD_CHANNEL?.trim().toLowerCase() === 'release' ? 'release' : 'dev'
-const COMMIT = (() => {
-  const baked = process.env.RESUME_BUILD_COMMIT?.trim() || process.env.GITHUB_SHA?.trim()
-  if (baked) return baked.slice(0, 7)
-  try {
-    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
-      cwd: root, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-  } catch {
-    return ''
-  }
-})()
 log(`channel    : ${CHANNEL}${CHANNEL === 'release' ? '' : ` (reports Dev-${COMMIT || 'local'})`}`)
 
 // The release-asset name for THIS platform/arch — must match

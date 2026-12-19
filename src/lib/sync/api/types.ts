@@ -1,6 +1,12 @@
 import type { ResumeStore } from '../../../../shared/types'
-import type { ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role } from '../../../../shared/contracts'
-export type { ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role }
+import type {
+  ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role,
+  TranslateProvider, LlmProvider, SettingsView, FolderEntry, FolderListing,
+} from '../../../../shared/contracts'
+export type {
+  ResumeMeta, SnapshotMeta, LocaleUpdate, RestoreSummary, Visibility, Role,
+  TranslateProvider, LlmProvider, SettingsView, FolderEntry, FolderListing,
+}
 
 // ─── Shared types ─────────────────────────────────────────────────────────────
 
@@ -160,9 +166,6 @@ export type BackupStatus =
       unreadable: string[]
     }
 
-/** `llm` reuses the app's configured AI model — see server/ai/translate.ts. */
-export type TranslateProvider = 'off' | 'libretranslate' | 'deepl' | 'google' | 'azure' | 'llm'
-
 /**
  * Whether an LLM is configured, where it runs, and what it's rated for.
  * `local` is what the UI's privacy line is built on and `highEnd` is what the
@@ -179,51 +182,6 @@ export interface AssistStatus {
 }
 
 export const ASSIST_OFF: AssistStatus = { configured: false, provider: '', model: '', local: false, highEnd: false }
-export type LlmProvider =
-  | 'off' | 'ollama' | 'openai' | 'compat' | 'anthropic' | 'gemini' | 'mistral'
-
-/** Editable settings as returned to the client (API keys masked to booleans). */
-export interface SettingsView {
-  translate_provider: TranslateProvider
-  libretranslate_url: string
-  libretranslate_api_key_set: boolean
-  translate_docker: boolean
-  deepl_api_key_set: boolean
-  google_api_key_set: boolean
-  azure_api_key_set: boolean
-  azure_region: string
-  /** App locale codes installed in the Docker LibreTranslate (LT_LOAD_ONLY). */
-  translate_languages: string[]
-  /** Name this machine reaches the app at instead of 127.0.0.1 (empty = the IP). */
-  local_hostname: string
-  /** Preferred port; 0 = the automatic 80-then-1923 ladder. */
-  local_port: number
-  backup_dir: string
-  backup_interval_ms: number
-  llm_provider: LlmProvider
-  llm_ollama_url: string
-  llm_docker: boolean
-  llm_openai_api_key_set: boolean
-  llm_compat_url: string
-  llm_compat_api_key_set: boolean
-  llm_anthropic_api_key_set: boolean
-  llm_gemini_api_key_set: boolean
-  llm_mistral_api_key_set: boolean
-  llm_model: string
-  llm_high_end: boolean
-}
-
-/** One subdirectory in the folder-picker listing. */
-export interface FolderEntry { name: string; path: string }
-
-/** POST /api/settings/folders response — a folder + its immediate subfolders. */
-export interface FolderListing {
-  path: string
-  parent: string | null
-  home: string
-  sep: string
-  entries: FolderEntry[]
-}
 
 /** GET /api/settings response. `managed` is false on env-driven (VPS) builds. */
 export interface SettingsStatus {

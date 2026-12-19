@@ -21,6 +21,7 @@ import type { LocalizedString, Project, Skill } from '../../../shared/types'
 import { resolve } from '../core/locales'
 import { skillKey } from '../../../shared/skillKey'
 import { richToPlain } from '../core/richText'
+import { replyArray } from './replyShape'
 
 export const SKILL_EXTRACT_SCHEMA = 'resumestudio-skills/v1'
 
@@ -105,9 +106,8 @@ export function buildSkillExtractPrompt(project: Project, locale: string, known:
 
 /** Validate a reply into the schema, or throw. */
 export function validateSkillExtract(json: unknown): SkillExtractV1 {
-  if (!json || typeof json !== 'object') throw new InvalidSkillExtractError('The reply was not a JSON object.')
+  replyArray(json, 'skills', InvalidSkillExtractError, 'has')
   const o = json as Record<string, unknown>
-  if (!Array.isArray(o.skills)) throw new InvalidSkillExtractError('The reply has no "skills" array.')
   const clean = (v: unknown): string[] => (Array.isArray(v) ? v : [])
     .filter((s): s is string => typeof s === 'string')
     .map((s) => s.trim())

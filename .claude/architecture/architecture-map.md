@@ -160,7 +160,8 @@ src/
 │   │     Overview "recently finished" nudge), modelPicker + cloudModelCatalog,
 │   │   ollamaCatalog (curated open-weight models + sizes; merged with installed),
 │   │   translateLanguages (which Argos langs to install; forced pivot + editing pair),
-│   │   glossary (C3 — term pairs harvested from the registries; NOT gated)
+│   │   glossary (C3 — term pairs harvested from the registries; NOT gated),
+│   │   replyShape (every reply validator's opening object / array checks)
 │   │ — AI assist (advanced tier, §15): cvDigest + shared/cvFields (the shared vocabulary —
 │   │   build new advisors on these), assistFindings (A1/A3/D3) + assistProposals (A2),
 │   │   cvReview, voicePass, semanticDrift, achievementMining + achievementTranslate,
@@ -316,7 +317,8 @@ server/              ← Express API + SQLite persistence
 scripts/             ← build-desktop (assembles the portable release/ folder, per target
                         OS), build-webhost (the upload-ready web-host zip — the
                         loader app.js + versions/<v>/ with the bundled server and
-                        dist, no npm install on the host) + smoke-webhost (starts
+                        dist, no npm install on the host) + buildInfo (the version /
+                        channel / commit both bake in — only CI declares `release`) + smoke-webhost (starts
                         that package as a host would: serves, starts locked, and
                         a version that will not start is rolled back), sign-release
                         (signs each .sha256 in CI; fails without the key or with a

@@ -39,6 +39,7 @@
 
 import type { LocalizedString } from '../../../shared/types'
 import { richToPlain } from '../core/richText'
+import { replyObject } from './replyShape'
 
 export const WRITING_COACH_SCHEMA = 'resumestudio-rewrite/v1'
 
@@ -136,10 +137,7 @@ export function isUnchangedRewrite(rewrite: string, original: string): boolean {
 
 /** Validate a reply into a coach result, or throw. */
 export function validateCoachResponse(json: unknown): CoachResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidCoachResponseError('The reply was not a JSON object.')
-  }
-  const o = json as Record<string, unknown>
+  const o = replyObject(json, InvalidCoachResponseError)
 
   const rewrite = typeof o.rewrite === 'string' ? o.rewrite.trim() : ''
   if (!rewrite) throw new InvalidCoachResponseError('The reply had no "rewrite" text.')

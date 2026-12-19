@@ -206,10 +206,13 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
     }
   }, [onUnauthorized])
 
-  const onCheckUpdate = useCallback(async () => {
-    setUpdBusy('check')
+  /** Run one update action; a failure lands on the status as its error. */
+  const runUpdate = useCallback(async (
+    kind: 'check' | 'install' | 'auto' | 'rollback', action: () => Promise<UpdateStatus>,
+  ) => {
+    setUpdBusy(kind)
     try {
-      setUpd(await api.checkForUpdate())
+      setUpd(await action())
     } catch (err) {
       if (err instanceof UnauthorizedError) { onUnauthorized(); return }
       setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
@@ -217,6 +220,14 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
       setUpdBusy(null)
     }
   }, [onUnauthorized])
+
+  const onCheckUpdate = useCallback(() => runUpdate('check', () => api.checkForUpdate()), [runUpdate])
+  const onInstallUpdate = useCallback(
+    () => runUpdate('install', () => api.installUpdate().then(() => api.updateStatus())), [runUpdate])
+  const onSetAutoUpdate = useCallback(
+    (enabled: boolean) => runUpdate('auto', () => api.setAutoUpdate(enabled)), [runUpdate])
+  const onRollbackUpdate = useCallback(
+    () => runUpdate('rollback', () => api.rollbackUpdate().then(() => api.updateStatus())), [runUpdate])
 
   // While an install runs, follow it: the status was read once at the click,
   // so the tab sat on its first reading ("0%") until the app restarted. Idle,
@@ -229,44 +240,6 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
     }, updatePollMs(upd?.state))
     return () => clearInterval(t)
   }, [installRunning, upd?.state])
-
-  const onInstallUpdate = useCallback(async () => {
-    setUpdBusy('install')
-    try {
-      await api.installUpdate()
-      setUpd(await api.updateStatus())
-    } catch (err) {
-      if (err instanceof UnauthorizedError) { onUnauthorized(); return }
-      setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
-    } finally {
-      setUpdBusy(null)
-    }
-  }, [onUnauthorized])
-
-  const onSetAutoUpdate = useCallback(async (enabled: boolean) => {
-    setUpdBusy('auto')
-    try {
-      setUpd(await api.setAutoUpdate(enabled))
-    } catch (err) {
-      if (err instanceof UnauthorizedError) { onUnauthorized(); return }
-      setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
-    } finally {
-      setUpdBusy(null)
-    }
-  }, [onUnauthorized])
-
-  const onRollbackUpdate = useCallback(async () => {
-    setUpdBusy('rollback')
-    try {
-      await api.rollbackUpdate()
-      setUpd(await api.updateStatus())
-    } catch (err) {
-      if (err instanceof UnauthorizedError) { onUnauthorized(); return }
-      setUpd((u) => (u ? { ...u, state: 'error', error: (err as Error).message } : u))
-    } finally {
-      setUpdBusy(null)
-    }
-  }, [onUnauthorized])
 
   // Map the form to a settings update. Keys are only included when (re)typed, so
   // a masked-but-saved key is preserved server-side.
@@ -308,21 +281,9 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
         u.llm_provider = 'ollama'; u.llm_docker = false
         u.llm_ollama_url = llmOllamaUrl.trim()
         break
-      case 'openai':
-        u.llm_provider = 'openai'
-        if (llmKeys.openai.trim()) u.llm_openai_api_key = llmKeys.openai.trim()
-        break
-      case 'anthropic':
-        u.llm_provider = 'anthropic'
-        if (llmKeys.anthropic.trim()) u.llm_anthropic_api_key = llmKeys.anthropic.trim()
-        break
-      case 'gemini':
-        u.llm_provider = 'gemini'
-        if (llmKeys.gemini.trim()) u.llm_gemini_api_key = llmKeys.gemini.trim()
-        break
-      case 'mistral':
-        u.llm_provider = 'mistral'
-        if (llmKeys.mistral.trim()) u.llm_mistral_api_key = llmKeys.mistral.trim()
+      case 'openai': case 'anthropic': case 'gemini': case 'mistral':
+        u.llm_provider = llmProvider
+        if (llmKeys[llmProvider].trim()) u[`llm_${llmProvider}_api_key` as const] = llmKeys[llmProvider].trim()
         break
       case 'compat':
         u.llm_provider = 'compat'; u.llm_compat_url = llmCompatUrl.trim()

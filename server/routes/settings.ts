@@ -97,6 +97,47 @@ router.put('/', (req: Request, res: Response): void => {
 })
 
 /**
+ * How a pending form value overlays the saved one: an enum as sent, a URL or
+ * text trimmed (empty included — clearing is a value), a bool only when it is
+ * one, and a secret only when non-empty (the form masks a saved key, so an
+ * untouched field arrives empty and must not blank it).
+ */
+type PendingField = [key: keyof AppSettings, kind: 'enum' | 'text' | 'bool' | 'secret']
+
+/**
+ * The saved settings with the form's PENDING values merged over them.
+ *
+ * SECURITY: pending values (esp. the base URLs) let the caller point the
+ * server's outbound fetch at an arbitrary host — a server-side request forgery
+ * vector. They are honoured ONLY on the desktop build, where the user IS the
+ * operator configuring their own machine. On the VPS build the saved config is
+ * used verbatim, so an authed user can't make the server fetch arbitrary URLs.
+ *
+ * Shared by every "test" and "models" route so the guard exists once: a second
+ * copy is how one of them would eventually get it wrong.
+ */
+function withPending(body: Record<string, unknown>, fields: readonly PendingField[]): AppSettings {
+  const merged: AppSettings = { ...currentSettings() }
+  if (!isDesktop()) return merged
+  const out = merged as unknown as Record<string, unknown>
+  for (const [key, kind] of fields) {
+    const v = body[key]
+    if (kind === 'bool') {
+      if (typeof v === 'boolean') out[key] = v
+    } else if (typeof v === 'string' && (kind !== 'secret' || v !== '')) {
+      out[key] = kind === 'text' ? v.trim() : v
+    }
+  }
+  return merged
+}
+
+const TRANSLATE_PENDING: PendingField[] = [
+  ['translate_provider', 'enum'], ['libretranslate_url', 'text'], ['translate_docker', 'bool'],
+  ['libretranslate_api_key', 'secret'], ['deepl_api_key', 'secret'], ['google_api_key', 'secret'],
+  ['azure_api_key', 'secret'], ['azure_region', 'text'],
+]
+
+/**
  * POST /api/settings/translate/test — verify a translation config actually works
  * by drafting one short phrase. Body may carry pending form values (provider +
  * keys/url/region); anything omitted falls back to the saved/effective config,
@@ -113,28 +154,7 @@ router.post('/translate/test', (req: Request, res: Response): void => {
   if (!requireOwner(res)) return
 
   void (async () => {
-    const body = bodyOf(req)
-    const base = currentSettings()
-    const merged: AppSettings = { ...base }
-    // SECURITY: pending body values (esp. libretranslate_url) let the caller
-    // point the server's probe at an arbitrary host — a server-side request
-    // forgery vector. Only honour them on the desktop build, where the user IS
-    // the operator configuring their own machine. On the VPS build we test the
-    // saved/effective (env-derived) config only, so an authed user can't make
-    // the server fetch arbitrary URLs.
-    if (isDesktop()) {
-      const str = (k: string) => (typeof body[k] === 'string' ? (body[k] as string) : undefined)
-      if (str('translate_provider') !== undefined) merged.translate_provider = body.translate_provider as AppSettings['translate_provider']
-      if (str('libretranslate_url') !== undefined) merged.libretranslate_url = (body.libretranslate_url as string).trim()
-      if (typeof body.translate_docker === 'boolean') merged.translate_docker = body.translate_docker
-      if (str('libretranslate_api_key')) merged.libretranslate_api_key = body.libretranslate_api_key as string
-      if (str('deepl_api_key')) merged.deepl_api_key = body.deepl_api_key as string
-      if (str('google_api_key')) merged.google_api_key = body.google_api_key as string
-      if (str('azure_api_key')) merged.azure_api_key = body.azure_api_key as string
-      if (str('azure_region') !== undefined) merged.azure_region = (body.azure_region as string).trim()
-    }
-
-    const cfg = settingsToTranslateConfig(merged)
+    const cfg = settingsToTranslateConfig(withPending(bodyOf(req), TRANSLATE_PENDING))
     if (cfg.provider === 'off') {
       res.json({ reachable: false, message: 'No translation provider is selected.' })
       return
@@ -176,20 +196,6 @@ router.post('/folders', (req: Request, res: Response): void => {
 })
 
 /**
- * POST /api/settings/hostname — inspect or install a local name for this
- * machine (desktop only). Body: { action: 'status' | 'install' | 'uninstall',
- * hostname }.
- *
- * DESKTOP-ONLY and deliberately so: 'install' edits the system hosts file
- * behind an OS elevation prompt. That is a reasonable thing for a user to do to
- * their own computer and an absurd one for an authed client to do to a shared
- * VPS, which is served on a real domain anyway.
- *
- * The hostname is validated here (`.local` / `.localhost` only) before it goes
- * anywhere near the file — see server/platform/localHost.ts for why the suffixes are
- * constrained.
- */
-/**
  * GET/PUT /api/settings/desktop — the app-menu entry and launch at sign-in
  * (desktop build only). PUT body: { menuEntry?: boolean, launchAtLogin?: boolean }.
  * Answers with the status read back from the OS, plus `error` when it refused.
@@ -221,7 +227,21 @@ router.put('/desktop', (req: Request, res: Response): void => {
   })()
 })
 
-router.post('/hostname', (req: Request, res: Response): void => {
+/**
+ * POST /api/settings/hostname — inspect or install a local name for this
+ * machine (desktop only). Body: { action: 'status' | 'install' | 'uninstall',
+ * hostname }.
+ *
+ * DESKTOP-ONLY and deliberately so: 'install' edits the system hosts file
+ * behind an OS elevation prompt. That is a reasonable thing for a user to do to
+ * their own computer and an absurd one for an authed client to do to a shared
+ * VPS, which is served on a real domain anyway.
+ *
+ * The hostname is validated here (`.local` / `.localhost` only) before it goes
+ * anywhere near the file — see server/platform/localHost.ts for why the suffixes are
+ * constrained.
+ */
+router.post('/hostname',(req: Request, res: Response): void => {
   if (!isDesktop()) {
     res.status(403).json({ error: 'The local address is managed by the server environment on this deployment.' })
     return
@@ -272,35 +292,11 @@ router.post('/docker', (req: Request, res: Response): void => {
   })()
 })
 
-/**
- * The saved settings with the form's PENDING values merged over them.
- *
- * SECURITY: pending values (esp. the two base URLs) let the caller point the
- * server's outbound fetch at an arbitrary host — a server-side request forgery
- * vector. They are honoured ONLY on the desktop build, where the user IS the
- * operator configuring their own machine. On the VPS build the saved config is
- * used verbatim, so an authed user can't make the server fetch arbitrary URLs.
- *
- * Shared by "test" and "models" so the guard exists once: a second copy is how
- * one of them would eventually get it wrong.
- */
-function withPendingLlm(body: Record<string, unknown>): AppSettings {
-  const merged: AppSettings = { ...currentSettings() }
-  if (!isDesktop()) return merged
-
-  const str = (k: string) => (typeof body[k] === 'string' ? (body[k] as string) : undefined)
-  if (str('llm_provider') !== undefined) merged.llm_provider = body.llm_provider as AppSettings['llm_provider']
-  if (str('llm_ollama_url') !== undefined) merged.llm_ollama_url = (body.llm_ollama_url as string).trim()
-  if (typeof body.llm_docker === 'boolean') merged.llm_docker = body.llm_docker
-  if (str('llm_compat_url') !== undefined) merged.llm_compat_url = (body.llm_compat_url as string).trim()
-  if (str('llm_openai_api_key')) merged.llm_openai_api_key = body.llm_openai_api_key as string
-  if (str('llm_compat_api_key')) merged.llm_compat_api_key = body.llm_compat_api_key as string
-  if (str('llm_anthropic_api_key')) merged.llm_anthropic_api_key = body.llm_anthropic_api_key as string
-  if (str('llm_gemini_api_key')) merged.llm_gemini_api_key = body.llm_gemini_api_key as string
-  if (str('llm_mistral_api_key')) merged.llm_mistral_api_key = body.llm_mistral_api_key as string
-  if (str('llm_model') !== undefined) merged.llm_model = (body.llm_model as string).trim()
-  return merged
-}
+const LLM_PENDING: PendingField[] = [
+  ['llm_provider', 'enum'], ['llm_ollama_url', 'text'], ['llm_docker', 'bool'], ['llm_compat_url', 'text'],
+  ['llm_openai_api_key', 'secret'], ['llm_compat_api_key', 'secret'], ['llm_anthropic_api_key', 'secret'],
+  ['llm_gemini_api_key', 'secret'], ['llm_mistral_api_key', 'secret'], ['llm_model', 'text'],
+]
 
 /**
  * POST /api/settings/llm/models — the provider's current model list, using the
@@ -311,17 +307,11 @@ function withPendingLlm(body: Record<string, unknown>): AppSettings {
  * Save. The GET (saved config only) stays for everything else.
  */
 router.post('/llm/models', (req: Request, res: Response): void => {
-  /*
-   * Owner-only, and rate-limited in app.ts alongside the other billable
-   * endpoints. These reach the operator's configured provider with the
-   * operator's key: a member who could call them at wire speed would be
-   * spending somebody else's money, and `apiLimiter` skips successful
-   * responses so it never spends its budget on a 200.
-   */
+  // Owner-only and rate-limited, for the reason given on /translate/test.
   if (!requireOwner(res)) return
 
   void (async () => {
-    const cfg = settingsToLlmConfig(withPendingLlm(bodyOf(req)))
+    const cfg = settingsToLlmConfig(withPending(bodyOf(req), LLM_PENDING))
     if (cfg.provider === 'off') { res.json({ models: [] }); return }
     res.json({ models: await listProviderModels(cfg) })
   })()
@@ -334,17 +324,11 @@ router.post('/llm/models', (req: Request, res: Response): void => {
  * only on the desktop build.
  */
 router.post('/llm/test', (req: Request, res: Response): void => {
-  /*
-   * Owner-only, and rate-limited in app.ts alongside the other billable
-   * endpoints. These reach the operator's configured provider with the
-   * operator's key: a member who could call them at wire speed would be
-   * spending somebody else's money, and `apiLimiter` skips successful
-   * responses so it never spends its budget on a 200.
-   */
+  // Owner-only and rate-limited, for the reason given on /translate/test.
   if (!requireOwner(res)) return
 
   void (async () => {
-    const cfg = settingsToLlmConfig(withPendingLlm(bodyOf(req)))
+    const cfg = settingsToLlmConfig(withPending(bodyOf(req), LLM_PENDING))
     if (cfg.provider === 'off') { res.json({ reachable: false, message: 'No AI provider is selected.' }); return }
     if (!cfg.model) { res.json({ reachable: false, message: 'Set a model name first (e.g. "llama3.2:3b").' }); return }
     try {

@@ -29,6 +29,7 @@ import type { ResumeStore } from '../../../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
 import { resolve } from '../../core/locales'
+import { replyArray } from '../replyShape'
 
 export const JOB_FIT_SCHEMA = 'resumestudio-fit/v1'
 
@@ -147,14 +148,8 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
  * and stops it counting as proof.
  */
 export function validateJobFit(json: unknown, data: ResumeStore, locale: string): JobFitResult {
-  if (!json || typeof json !== 'object') {
-    throw new InvalidJobFitError('The reply was not a JSON object.')
-  }
+  const raw = replyArray(json, 'requirements', InvalidJobFitError)
   const o = json as Record<string, unknown>
-  const raw = o.requirements
-  if (!Array.isArray(raw)) {
-    throw new InvalidJobFitError('The reply had no "requirements" array.')
-  }
 
   const requirements: FitRequirement[] = []
   const dropped: string[] = []
