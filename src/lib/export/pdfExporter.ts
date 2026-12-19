@@ -22,25 +22,24 @@
  */
 
 import type {
-  ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
-  ViewHeaderConfig, FooterSeparator, CoverLetter, FullLayout, SummaryLayout,
+  ResumeStore, ResumeView, Resume, SectionDetail,
+  ViewHeaderConfig, FooterSeparator, CoverLetter,
 } from '../../../shared/types'
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
-import { xs, fmtYears } from './exportStrings'
 import {
-  SECTION_CATALOG,
-  type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
+  SECTION_CATALOG, catalogCtx,
+  type AnyItem as CatalogItem, type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, lineSegments, gridColumns, blockOrderOf,
+  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
-  type SummarySegment, type Slot,
+  type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
+import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import {
@@ -49,7 +48,7 @@ import {
 } from '../views/pageBreaks'
 import { parseRichBlocks } from '../core/richText'
 import {
-  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph,
+  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
   type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
 } from '../views/viewStyle'
@@ -90,10 +89,6 @@ interface ExportCtx {
 
 // The style tokens are twips; pdfmake measures in points.
 const twip = (t: number): number => t / 20
-
-function L(ls: LocalizedString | undefined, locale: string): string {
-  return resolve(ls, locale)
-}
 
 // ─── Text helpers ───────────────────────────────────────────────────────────
 
@@ -246,9 +241,7 @@ function summaryLine(
 
 // ─── Item rendering (mirrors renderItemDocx) ────────────────────────────────
 
-function renderItemPdf(
-  v: ItemView, tokens: StyleTokens, layout: FullLayout, bullet: string | null = null,
-): PdfNode[] {
+function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null = null): PdfNode[] {
   const fs = tokens.bodyFontSizePt
   const out: PdfNode[] = []
 
@@ -290,7 +283,7 @@ function renderItemPdf(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const head: PdfNode[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? tokens.h3Pt + 1 : fs
@@ -305,16 +298,19 @@ function renderItemPdf(
       margin: [0, v.spacingBefore ? twip(v.spacingBefore) : 0, 0, 3] as Margin,
     })
   }
+  // A line of facts, each part with its own weight: the details line, and
+  // any run of facts placed between blocks.
+  const factsNode = (segs: ReadonlyArray<{ text: string; bold: boolean }>): PdfNode => ({
+    text: segs.flatMap((m, i) => [
+      ...(i ? [{ text: ' · ' }] : []),
+      { text: m.text, ...(m.bold ? { bold: true } : {}) },
+    ]),
+    italics: true, color: SUBTLE, fontSize: fs, margin: [0, 0, 0, 5] as Margin,
+  })
   const metaNode: PdfNode[] = !metaSegs.length ? []
     : !metaSegs.some((m) => m.bold)
       ? [para(metaSegs.map((m) => m.text).join(' · '), tokens, { italics: true, color: SUBTLE, bottom: 5 })]
-      : [{
-      text: metaSegs.flatMap((m, i) => [
-        ...(i ? [{ text: ' · ' }] : []),
-        { text: m.text, ...(m.bold ? { bold: true } : {}) },
-      ]),
-      italics: true, color: SUBTLE, fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 5] as Margin,
-    }]
+      : [factsNode(metaSegs)]
   out.push(...(metaFirst ? [...metaNode, ...head] : [...head, ...metaNode]))
   // The blocks, in the order the view's part list put them.
   let factIdx = 0
@@ -329,22 +325,14 @@ function renderItemPdf(
         for (const l of v.links) out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
         break
       case 'facts': {
-        // A run of facts placed between blocks: styled like the details line.
         const segs = v.factLines?.[factIdx++] ?? []
-        if (segs.length) {
-          out.push({
-            text: segs.flatMap((m, i) => [
-              ...(i ? [{ text: ' · ' }] : []),
-              { text: m.text, ...(m.bold ? { bold: true } : {}) },
-            ]),
-            italics: true, color: SUBTLE, fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 5] as Margin,
-          })
-        }
+        if (segs.length) out.push(factsNode(segs))
         break
       }
     }
   }
-  return finishItem(out, bullet, tokens)
+  // Default layout only — the inline/quote layouts returned earlier.
+  return withBullet(out, bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
 }
 
 /** A full item's points, one bullet line each. */
@@ -383,36 +371,28 @@ function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
   return out
 }
 
-/** A summary line (and its line below) in the bullet column, sized to the line. */
-function bulletLine(out: PdfNode[], bullet: string | null, tokens: StyleTokens): PdfNode[] {
+/**
+ * Item bullets (opt-in): a two-column row places the glyph in a fixed left
+ * column and stacks the content in the flexible right column, so every line
+ * aligns under the first (a hanging indent). `width` is the glyph column,
+ * `size` the glyph's, `gap` the space before the content.
+ */
+function withBullet(
+  out: PdfNode[], bullet: string | null, tokens: StyleTokens, width: number, size: number, gap: number,
+): PdfNode[] {
   if (!bullet) return out
-  const fs = tokens.smallFontSizePt
   return [{
     columns: [
-      { width: fs * 0.9, text: bullet, bold: true, fontSize: fs, color: `#${tokens.headingHex}` },
+      { width, text: bullet, bold: true, fontSize: size, color: `#${tokens.headingHex}` },
       { width: '*', stack: out },
     ],
-    columnGap: 3,
+    columnGap: gap,
   }]
 }
 
-/** Wrap a default-layout item's nodes in the bullet column when the view asks. */
-function finishItem(out: PdfNode[], bullet: string | null, tokens: StyleTokens): PdfNode[] {
-  const fs = tokens.bodyFontSizePt
-  // Item bullets (opt-in): a two-column row places the glyph in a fixed left
-  // column and stacks the content in the flexible right column, so every line
-  // aligns under the heading (a hanging indent). Default layout only — the
-  // inline/quote layouts returned earlier.
-  if (bullet) {
-    return [{
-      columns: [
-        { width: fs * 0.9, text: bullet, bold: true, fontSize: tokens.h3Pt, color: `#${tokens.headingHex}` },
-        { width: '*', stack: out },
-      ],
-      columnGap: 4,
-    }]
-  }
-  return out
+/** pdfmake's dash pattern for a rule kind; none for a solid or double rule. */
+function dashOf(kind: DividerSpec['kind']): { length: number; space: number } | undefined {
+  return kind === 'dashed' ? { length: 3, space: 2 } : kind === 'dotted' ? { length: 1, space: 2 } : undefined
 }
 
 /**
@@ -428,8 +408,7 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
   const color = `#${spec.colorHex}`
   const rows = spec.kind === 'double' ? 2 : 1
   const lastLine = spec.kind === 'double' ? 2 : 1
-  const dash = spec.kind === 'dashed' ? { length: 3, space: 2 }
-    : spec.kind === 'dotted' ? { length: 1, space: 2 } : undefined
+  const dash = dashOf(spec.kind)
   const weight = spec.kind === 'double' ? Math.max(0.5, spec.weightPt / 3) : spec.weightPt * 0.75
   return {
     table: {
@@ -455,11 +434,8 @@ function itemDivider(spec: DividerSpec, gapPt: number): PdfNode | null {
  * the view draws one, becomes the table's horizontal rule rather than a node
  * between rows, so the rules line up across the full width like the preview's.
  */
-function tabulatedSummary(
-  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
-  divider: DividerSpec,
-): PdfNode | null {
-  const gridCols = gridColumns(summaries, layout, hidden)
+function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider: DividerSpec): PdfNode | null {
+  const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
@@ -481,8 +457,7 @@ function tabulatedSummary(
     })
   })
   const weight = divider.kind === 'none' ? 0 : divider.weightPt * 0.75
-  const dash = divider.kind === 'dashed' ? { length: 3, space: 2 }
-    : divider.kind === 'dotted' ? { length: 1, space: 2 } : undefined
+  const dash = dashOf(divider.kind)
   return {
     // Each column's width follows what it holds (see tabulatedShares).
     table: { widths: tabulatedShares(cols, summaries).map((f) => `${(f * 100).toFixed(2)}%`), body },
@@ -506,14 +481,7 @@ function tabulatedSummary(
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): PdfNode[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = {
-    locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved),
-    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
-    fullParts: ctx.resolved.full_parts ?? undefined,
-    summaryParts: ctx.resolved.summary_parts ?? undefined,
-  }
+  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -521,8 +489,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     if (!table) return []
     return withHeading(label, [table], ctx)
@@ -539,22 +506,21 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        const segments = orderedSegments(s)
         const line: PdfNode[] = [summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
         const below = summaryRuns(s.below, s.belowSegs)
         if (below.some((r) => r.bold)) line.push(runsPara(below, ctx.tokens))
         else if (below.length) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
-        body.push(...bulletLine(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens))
+        // Sized to the summary line, its line two hanging under it.
+        const fs = ctx.tokens.smallFontSizePt
+        body.push(...withBullet(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens, fs * 0.9, fs, 3))
       }
       if (body.length) blocks.push(body)
       continue
     }
     const v = desc.full?.(it, cctx)
     if (v) {
-      body.push(...renderItemPdf(
-        v, ctx.tokens, ctx.resolved.date_position,
-        ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null,
-      ))
+      body.push(...renderItemPdf(v, ctx.tokens, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
     }
     if (body.length) blocks.push(body)
   }
@@ -613,41 +579,25 @@ function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
   locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): PdfNode {
-  const showCategory = rows.some((r) => r.category)
-  const cols: Array<{ key: 'skill' | 'category' | 'exp' | 'prof' | 'date'; label: string }> = [
-    { key: 'skill', label: xs('matrix_skill', locale) },
-    ...(showCategory ? [{ key: 'category' as const, label: xs('matrix_category', locale) }] : []),
-    { key: 'exp', label: xs('matrix_experience', locale) },
-    { key: 'prof', label: xs('matrix_proficiency', locale) },
-    ...(showDates ? [{ key: 'date' as const, label: xs('matrix_last_used', locale) }] : []),
-  ]
+  const { header, cells } = matrixCells(rows, locale, showDates, dateFormat)
   const accent = `#${tokens.accentHex}`
-  const cellText = (key: typeof cols[number]['key'], r: SkillMatrixRow): string => {
-    switch (key) {
-      case 'skill':    return r.name
-      case 'category': return r.category
-      case 'exp':      return fmtYears(r.years, locale)
-      case 'prof':     return fmtProficiency(r.proficiency)
-      case 'date':     return fmtLastUsed(r, locale, dateFormat)
-    }
-  }
-  const headerRow: PdfNode[] = cols.map((c) => ({ text: c.label, bold: true, color: accent, fontSize: tokens.smallFontSizePt }))
-  const bodyRows: PdfNode[][] = rows.map((r) =>
-    cols.map((c) => ({ text: cellText(c.key, r), color: '#374151', fontSize: tokens.smallFontSizePt } as PdfNode)),
+  const headerRow: PdfNode[] = header.map((label) => ({ text: label, bold: true, color: accent, fontSize: tokens.smallFontSizePt }))
+  const bodyRows: PdfNode[][] = cells.map((row) =>
+    row.map((text) => ({ text, color: '#374151', fontSize: tokens.smallFontSizePt } as PdfNode)),
   )
   // The header keeps its own rule; between body rows, the section's divider.
   const { padPt, rule } = rowStyle
+  const ruleDash = dashOf(rule.kind)
   const isBodyRule = (i: number, n: number | undefined) => i > 1 && n !== undefined && i < n
   return {
-    table: { headerRows: 1, widths: cols.map(() => '*'), body: [headerRow, ...bodyRows] },
+    table: { headerRows: 1, widths: header.map(() => '*'), body: [headerRow, ...bodyRows] },
     layout: {
       hLineWidth: (i: number, node?: { table: { body: unknown[] } }) => (i === 0 || i === 1 || i === node?.table.body.length ? 0.5
         : isBodyRule(i, node?.table.body.length) && rule.kind !== 'none' ? rule.weightPt * 0.5 : 0),
       vLineWidth: () => 0,
       hLineColor: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) ? `#${rule.colorHex}` : '#d1d5db'),
-      hLineStyle: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) && (rule.kind === 'dashed' || rule.kind === 'dotted')
-        ? { dash: { length: rule.kind === 'dotted' ? 1 : 3, space: 2 } } : null),
-      paddingLeft: () => 0, paddingRight: (i: number) => (i === cols.length - 1 ? 0 : 8), paddingTop: () => padPt, paddingBottom: () => padPt,
+      hLineStyle: (i: number, node?: { table: { body: unknown[] } }) => (isBodyRule(i, node?.table.body.length) && ruleDash ? { dash: ruleDash } : null),
+      paddingLeft: () => 0, paddingRight: (i: number) => (i === header.length - 1 ? 0 : 8), paddingTop: () => padPt, paddingBottom: () => padPt,
     },
     margin: [0, 0, 0, 6] as Margin,
   }
@@ -816,15 +766,15 @@ async function buildPdfDoc(
     // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
     const items = sectionItems(store, view, filtered, def, locale)
     if (!items.length) continue
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key)), fit, def.key)
-    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
     const renderKey = renderKeyFor(def.key)
+    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
+    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
     pushSection(def.key, resolved, renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx))
   }
 
   // ── Footer (closing visual at the end of the document) ──────────────────
   if (r) {
-    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), L(footer.note, locale))
+    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), resolve(footer.note, locale))
     const footerText = lines.length > 0
     if (footer.separator !== 'none') {
       content.push({

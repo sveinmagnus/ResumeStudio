@@ -405,6 +405,9 @@ export function plainParagraphs(text: string): string[] {
   return text.replace(/\r\n?/g, '\n').split('\n').map((p) => p.trim()).filter(Boolean)
 }
 
+/** Escape the three characters that matter in element text. */
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
 /**
  * Convert plain clipboard text into the storage shape: every line becomes a
  * paragraph. Single-line text is returned escaped but unwrapped so it splices
@@ -412,8 +415,6 @@ export function plainParagraphs(text: string): string[] {
  */
 export function plainToRichHtml(text: string): string {
   if (!text) return ''
-  const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const paras = plainParagraphs(text)
   if (!paras.length) return ''
   if (paras.length === 1 && !/\n/.test(text)) return esc(text)
@@ -743,8 +744,6 @@ export function hasRichFormatting(s: string): boolean {
  */
 export function stripRichFormatting(html: string): string {
   if (!html) return ''
-  const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const paras = parseRichBlocks(html)
     .flatMap((b) => b.runs.map((r) => r.text).join('').split('\n'))
     .map((t) => t.replace(/\s+/g, ' ').trim())
@@ -984,8 +983,6 @@ export function richTranslationUnits(html: string): {
   const blocks = parseRichBlocks(html)
     .map((b) => ({ ...b, text: b.runs.map((r) => r.text).join('').trim() }))
     .filter((b) => b.text)
-  const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {
     units: blocks.map((b) => b.text),
     rebuild(translated) {

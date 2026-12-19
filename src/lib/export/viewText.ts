@@ -11,16 +11,15 @@
  * escaping applies. Do not repurpose these strings into an HTML context.
  */
 
-import type { ResumeStore, ResumeView, FullLayout } from '../../../shared/types'
+import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { SECTION_CATALOG, type CatalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
+import { SECTION_CATALOG, catalogCtx, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, lineSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../views/skillMatrix'
-import { xs, fmtYears } from './exportStrings'
-import { resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults } from '../views/viewStyle'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
+import { skillMatrixRows, matrixCells } from '../views/skillMatrix'
+import { resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -69,9 +68,12 @@ function richToLines(html: string, fmt: Format): string[] {
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
+/** A run of text, in Markdown bold when it is bold. */
+const strong = (r: { text: string; bold?: boolean }, fmt: Format): string => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)
+
 function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format, bullet: string | null = null): string {
   const body = segments
-    .map((g) => `${g.joiner}${fmt === 'markdown' && g.bold ? `**${g.text}**` : g.text}`)
+    .map((g) => `${g.joiner}${strong(g, fmt)}`)
     .join('')
   // Markdown keeps its own list marker; plain text uses the view's glyph.
   const mark = bullet && fmt === 'text' ? `${bullet} ` : '- '
@@ -90,16 +92,14 @@ function linkText(l: ItemLink, fmt: Format): string {
   return l.text === shown ? shown : `${l.text}: ${shown}`
 }
 
-function renderItemLines(
-  v: ItemView, fmt: Format, layout: FullLayout, bullet: string | null = null,
-): string[] {
+function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null): string[] {
   const md = fmt === 'markdown'
   const lines: string[] = []
   // Where the date sits among the details is a view choice, and the order
   // facts are stated in survives being read as plain text — so the linear
   // exports follow the same control as the paged ones.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
-  const metaTxt = metaSegs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v)
+  const metaTxt = metaSegs.map((m) => strong(m, fmt)).join(' · ')
 
   if (v.layout === 'inline') {
     lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? `${headingSep(v)}${metaTxt}` : ''}`)
@@ -109,7 +109,7 @@ function renderItemLines(
 
   if (v.layout === 'quote') {
     const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
-    const name = attributionRuns(v).map((r) => (md && r.bold && r.text.trim() ? `**${r.text}**` : r.text)).join('')
+    const name = attributionRuns(v).map((r) => (r.text.trim() ? strong(r, fmt) : r.text)).join('')
     const tail = [name, ...v.links.map((l) => linkText(l, fmt))].filter(Boolean).join(' · ')
     if (v.quoteFirst) {
       lines.push(...quote)
@@ -144,7 +144,7 @@ function renderItemLines(
       case 'links': for (const l of v.links) lines.push(linkText(l, fmt)); break
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
-        const txt = segs.map((m) => (md && m.bold ? `**${m.text}**` : m.text)).join(' · ')
+        const txt = segs.map((m) => strong(m, fmt)).join(' · ')
         if (txt) lines.push(md ? `*${txt}*` : txt)
         break
       }
@@ -198,30 +198,16 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       const resolved = resolveSectionStyle(viewStyle, s.sectionStyle)
       const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary', sort: s.sort })
       if (!rows.length) continue
-      const showCategory = rows.some((r) => r.category)
-      const showDates = !resolved.hide_dates
+      const { header, cells } = matrixCells(rows, locale, !resolved.hide_dates, resolved.date_format)
       const heading = resolved.hide_heading ? '' : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
       if (md) {
         if (heading) out.push(`## ${heading}`)
-        const cols = [
-          xs('matrix_skill', locale),
-          ...(showCategory ? [xs('matrix_category', locale)] : []),
-          xs('matrix_experience', locale),
-          xs('matrix_proficiency', locale),
-          ...(showDates ? [xs('matrix_last_used', locale)] : []),
-        ]
-        out.push(`| ${cols.join(' | ')} |`)
-        out.push(`| ${cols.map(() => '---').join(' | ')} |`)
-        for (const r of rows) {
-          const cells = [r.name, ...(showCategory ? [r.category] : []), fmtYears(r.years, locale), fmtProficiency(r.proficiency), ...(showDates ? [fmtLastUsed(r, locale, resolved.date_format)] : [])]
-          out.push(`| ${cells.join(' | ')} |`)
-        }
+        out.push(`| ${header.join(' | ')} |`)
+        out.push(`| ${header.map(() => '---').join(' | ')} |`)
+        for (const row of cells) out.push(`| ${row.join(' | ')} |`)
       } else {
         if (heading) { out.push(heading.toUpperCase()); out.push('-'.repeat(Math.max(4, heading.length))) }
-        for (const r of rows) {
-          out.push(['- ' + r.name, showCategory ? r.category : '', fmtYears(r.years, locale), fmtProficiency(r.proficiency), showDates ? fmtLastUsed(r, locale, resolved.date_format) : '']
-            .filter(Boolean).join(' — '))
-        }
+        for (const [name, ...rest] of cells) out.push([`- ${name}`, ...rest].filter(Boolean).join(' — '))
       }
       out.push('')
       continue
@@ -232,36 +218,27 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const renderKey = renderKeyFor(s.key)
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
-    const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
-    const cctx: CatalogCtx = {
-      locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format, target: 'docx',
-      extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
-      kq: kqVisibility(resolved),
-      itemMode: s.detail === 'summary' ? 'summary' : 'full',
-      fullParts: resolved.full_parts ?? undefined,
-      summaryParts: resolved.summary_parts ?? undefined,
-    }
+    const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
+    const cctx = catalogCtx(resolved, locale, s.detail, 'docx')
 
     const body: string[] = []
     for (const item of items as Array<Record<string, unknown>>) {
       if (s.detail === 'summary' && !desc.alwaysFull) {
         const sum = desc.summary?.(item, cctx)
         if (sum) {
-          const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
+          const segments = orderedSegments(sum)
           const trail = summaryRuns(sum.trail, sum.trailSegs)
-            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
+            .map((r) => strong(r, fmt)).join('')
           body.push(summaryLine(segments, trail, headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
           const below = summaryRuns(sum.below, sum.belowSegs)
-            .map((r) => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)).join('')
+            .map((r) => strong(r, fmt)).join('')
           if (below) body.push(`  ${below}`)
         }
         continue
       }
       const v = desc.full?.(item, cctx)
       if (!v) continue
-      const lines = renderItemLines(
-        v, fmt, resolved.date_position, resolved.item_bullets ? bulletGlyph(resolved) : null,
-      )
+      const lines = renderItemLines(v, fmt, resolved.item_bullets ? bulletGlyph(resolved) : null)
       if (lines.length) { body.push(...lines); body.push('') }
     }
     while (body.length && body[body.length - 1] === '') body.pop()

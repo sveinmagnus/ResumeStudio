@@ -172,7 +172,8 @@ function anyWords(ls: LocalizedString): boolean {
   return Object.values(ls).some(hasWords)
 }
 
-function sameParts(a: LocalizedString | string[], b: LocalizedString | string[]): boolean {
+/** Two values of a part say the same: equal id lists, or the same text per locale ignoring outer whitespace. */
+export function sameParts(a: LocalizedString | string[], b: LocalizedString | string[]): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
   }

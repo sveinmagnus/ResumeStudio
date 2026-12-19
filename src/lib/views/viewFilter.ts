@@ -4,20 +4,18 @@ import type {
 } from '../../../shared/types'
 import { SECTIONS, localizedSectionHeading, canStarSection } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
-import type { SummaryLayout } from '../../../shared/types'
+import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type CatalogCtx, type SummaryView, type ItemLink, type TextRun, summaryRuns } from './sectionCatalog'
 import {
   headingSep,
-  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, lineSegments, gridColumns, isTextColumn, blockOrderOf,
+  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
   segmentColumns, TAB_GAP_EM, attributionRuns,
-  type Slot, type DrawBlock, type SummarySegment,
+  type DrawBlock, type SummarySegment,
 } from './itemLayout'
 
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle } from './skillMatrix'
-import { xs, fmtYears } from '../export/exportStrings'
+import { skillMatrixRows, matrixCells, matrixRowStyle } from './skillMatrix'
 import { renderRichHtml, renderRichInlineHtml, parseRichBlocks } from '../core/richText'
 import { withFitStep, NO_FIT, type SpillFit } from './pageBreaks'
-import { deriveTokens, resolveSectionStyle, sectionHeadingText, sectionNote, type SectionNote, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
+import { deriveTokens, resolveSectionStyle, sectionHeadingText, sectionNote, type SectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from './viewStyle'
 import type { GlobalFonts } from './fonts'
 import { SECTION_ICON_INNER } from '../../generated/sectionIcons'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from './viewHeader'
@@ -330,14 +328,9 @@ function renderTagsHtml(names: string[], label: string, style: ResolvedSectionSt
 }
 
 // ─── Summary item layout (ordering + tabulation) ───────────────────────
-// The slot order and the tabulation columns come from lib/summaryLayout, which
-// every adapter shares; only the markup below is the HTML adapter's own.
+// The segment order and the tabulation columns come from lib/views/itemLayout,
+// which every adapter shares; only the markup below is the HTML adapter's own.
 
-/**
- * Render a summary as a single free-flowing line, slots in the chosen order.
- * An optional `short` description is appended inline or placed on its own line
- * below (per `shortLine`).
- */
 /**
  * A link as HTML. `href` already passed safeUrl.exportHref (http(s) only), and
  * both halves are still escaped here: the adapter owns the escape boundary.
@@ -350,16 +343,22 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
+/** A run of text, escaped, in bold when it is one. */
+function runHtml(r: TextRun): string {
+  return r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)
+}
+
 /** A tag list as chips — the full item's `.ve-tag` look, inline in a line or a cell. */
 function chipsHtml(list: readonly string[]): string {
   return `<span class="ve-tags ve-tags-run">${list.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</span>`
 }
 
-function renderSummaryInline(
-  s: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>, bullet: string | null = null,
-  chips = false,
-): string {
-  const segments = lineSegments(s, layout, hidden)
+/**
+ * A summary as a single free-flowing line, with its trailing short description
+ * and its line two.
+ */
+function renderSummaryInline(s: SummaryView, bullet: string | null = null, chips = false): string {
+  const segments = orderedSegments(s)
   const trail = (s.trail ?? '').trim()
   const below = (s.below ?? '').trim()
   if (!segments.length && !trail && !below) return ''
@@ -371,9 +370,7 @@ function renderSummaryInline(
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
     })
     .join('')
-  const runsHtml = (runs: readonly TextRun[]) => runs
-    .map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)))
-    .join('')
+  const runsHtml = (runs: readonly TextRun[]) => runs.map(runHtml).join('')
   const trailHtml = (before: string) => (trail
     ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${runsHtml(summaryRuns(trail, s.trailSegs))}</span>`
     : '')
@@ -415,17 +412,8 @@ function sectionTabCols(renderKey: string, items: readonly unknown[], ctx: Rende
 }
 
 /** The catalog context for a section, with the view's part lists. */
-function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
-  return {
-    locale: ctx.locale, hideDates: !!ctx.style.hide_dates, dateFormat: ctx.style.date_format,
-    target: 'html', extras: ctx.style.extras, roleSep: ctx.style.role_separator, headSep: ctx.style.heading_separator, teamFormat: ctx.style.team_format, ongoing: ctx.style.ongoing_label, duration: ctx.style.duration,
-    ...(detail ? { detail } : {}),
-    kq: kqVisibility(ctx.style),
-    itemMode: detail || ctx.detail === 'summary' ? 'summary' : 'full',
-    fullParts: ctx.style.full_parts ?? undefined,
-    summaryParts: ctx.style.summary_parts ?? undefined,
-  }
-}
+const htmlCtx = (ctx: RenderCtx, tabulated = false): CatalogCtx =>
+  catalogCtx(ctx.style, ctx.locale, ctx.detail, 'html', tabulated)
 
 /**
  * Render a summary-detail section as an aligned column grid — one column per
@@ -437,12 +425,12 @@ function htmlCtx(ctx: RenderCtx, detail?: 'tabulated'): CatalogCtx {
 function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: RenderCtx): string {
   const desc = SECTION_CATALOG[sectionKey]
   if (!desc?.summary) return ''
-  const cctx = htmlCtx(ctx, 'tabulated')
+  const cctx = htmlCtx(ctx, true)
   const summaries = items
     .map((it) => desc.summary!(it as AnyItem, cctx))
     .filter((s): s is SummaryView => !!s)
   if (!summaries.length) return ''
-  const gridCols = gridColumns(summaries, ctx.style.summary_layout, ctx.style.hidden_slots)
+  const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return ''
   const boldCol = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
@@ -491,11 +479,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   if (ctx.detail === 'summary' && !desc.alwaysFull) {
     const s = desc.summary?.(item as AnyItem, cctx)
     if (!s) return ''
-    return renderSummaryInline(
-      s, ctx.style.summary_layout, ctx.style.hidden_slots,
-      ctx.style.item_bullets ? bulletGlyph(ctx.style) : null,
-      ctx.style.tag_style === 'chips',
-    )
+    return renderSummaryInline(s, ctx.style.item_bullets ? bulletGlyph(ctx.style) : null, ctx.style.tag_style === 'chips')
   }
 
   const v = desc.full?.(item as AnyItem, cctx)
@@ -522,7 +506,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
     const quoteHtml = quoted ? `<div class="ve-rec-quote">${renderRichHtml(quoted, escapeHtml)}</div>` : ''
     // An attribution after the quote is signed with a dash; one that leads
     // the item stands as its heading line, without one.
-    const attrib = `${name.map((r) => (r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text))).join('')}${linkTail}`
+    const attrib = `${name.map(runHtml).join('')}${linkTail}`
     return v.quoteFirst
       ? `<div class="ve-item ve-rec">${quoteHtml}<div class="ve-rec-attrib">— ${attrib}</div></div>`
       : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
@@ -530,10 +514,8 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
 
   // Compose the details line from the organisation meta + the (separate) date,
   // in the order the full-item layout asks for. `date` is '' when hidden.
-  const { metaSegs, metaFirst } = fullItemLayout(v, ctx.style.date_position)
-  const metaHtml = metaSegs
-    .map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text)))
-    .join(' · ')
+  const { metaSegs, metaFirst } = fullItemLayout(v)
+  const metaHtml = metaSegs.map(runHtml).join(' · ')
   const pointsHtml = v.points.length
     ? `<ul class="ve-points">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
@@ -553,7 +535,7 @@ function renderItem(sectionKey: string, item: unknown, ctx: RenderCtx): string {
   const factHtml = (): string => {
     const segs = v.factLines?.[factIdx++] ?? []
     return segs.length
-      ? `<div class="ve-meta">${segs.map((m) => (m.bold ? `<strong>${escapeHtml(m.text)}</strong>` : escapeHtml(m.text))).join(' · ')}</div>`
+      ? `<div class="ve-meta">${segs.map(runHtml).join(' · ')}</div>`
       : ''
   }
   const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
@@ -617,12 +599,6 @@ function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTok
   `
 }
 
-/**
- * CSS for a between-items divider. The rule itself (kind, weight, width,
- * colour) comes from `dividerSpec`, which the PDF and DOCX adapters read too;
- * only the way CSS expresses it lives here. A width-limited rule can't be a
- * border, so the short one is drawn as a bottom-left background line.
- */
 /** The matrix's row padding and row rule (lib/views/skillMatrix → matrixRowStyle). */
 function matrixCss(resolved: ResolvedSectionStyle, tokens: StyleTokens): string {
   const { padPt, rule } = matrixRowStyle(resolved, tokens)
@@ -630,6 +606,12 @@ function matrixCss(resolved: ResolvedSectionStyle, tokens: StyleTokens): string 
   return `.ve-sec-skill_matrix .ve-matrix td { padding-top: ${padPt}pt; padding-bottom: ${padPt}pt; border-bottom: ${border}; }`
 }
 
+/**
+ * CSS for a between-items divider. The rule itself (kind, weight, width,
+ * colour) comes from `dividerSpec`, which the PDF and DOCX adapters read too;
+ * only the way CSS expresses it lives here. A width-limited rule can't be a
+ * border, so the short one is drawn as a bottom-left background line.
+ */
 function dividerRule(spec: DividerSpec): { border: string; extra: string } {
   if (spec.kind === 'none') return { border: 'none', extra: '' }
   if (spec.widthPt !== null) {
@@ -669,13 +651,9 @@ export function buildViewHtml(
         if (!rows.length) return ''
         perSectionCss.push(matrixCss(resolved, deriveTokens(resolved)))
         const heading = sectionHeadingHtml(resolved, s.key, s.icon, locale)
-        const showDates = !resolved.hide_dates
-        // Show the Category column only if at least one row has a category.
-        const showCategory = rows.some((row) => row.category)
-        const head = `<tr><th>${escapeHtml(xs('matrix_skill', locale))}</th>${showCategory ? `<th>${escapeHtml(xs('matrix_category', locale))}</th>` : ''}<th>${escapeHtml(xs('matrix_experience', locale))}</th><th>${escapeHtml(xs('matrix_proficiency', locale))}</th>${showDates ? `<th>${escapeHtml(xs('matrix_last_used', locale))}</th>` : ''}</tr>`
-        const body = rows.map((row) =>
-          `<tr><td>${escapeHtml(row.name)}</td>${showCategory ? `<td>${escapeHtml(row.category)}</td>` : ''}<td>${escapeHtml(fmtYears(row.years, locale))}</td><td>${escapeHtml(fmtProficiency(row.proficiency))}</td>${showDates ? `<td>${escapeHtml(fmtLastUsed(row, locale, resolved.date_format))}</td>` : ''}</tr>`,
-        ).join('\n')
+        const { header, cells } = matrixCells(rows, locale, !resolved.hide_dates, resolved.date_format)
+        const head = `<tr>${header.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`
+        const body = cells.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')
         return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}${resolved.page_break_before ? ' ve-break' : ''}">
   ${heading}
   <table class="ve-matrix"><thead>${head}</thead><tbody>${body}</tbody></table>
@@ -684,9 +662,9 @@ export function buildViewHtml(
       // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
       const items = sectionItems(store, view, filtered, s, locale)
       if (!items.length) return ''
-      const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key)), fit, s.key)
-      const ctx: RenderCtx = { locale, detail: s.detail, style: resolved }
       const renderKey = renderKeyFor(s.key)
+      const resolved = withFitStep(resolveSectionStyle(viewStyle, s.sectionStyle, renderKey), fit, s.key)
+      const ctx: RenderCtx = { locale, detail: s.detail, style: resolved }
       const desc = SECTION_CATALOG[renderKey]
       // Tabulation only applies to the one-line summary layout (never full or
       // always-full sections like spoken languages).

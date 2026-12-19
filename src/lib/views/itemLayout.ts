@@ -1,11 +1,11 @@
 /**
  * Item layout — where the parts of an item sit, shared by every render adapter.
  *
- * Two view controls live here. `summary_layout` orders the slots of a one-line
- * summary (title / org / dates); `date_position` orders a full item's details
- * line and says whether it sits above or below the title. This module owns that
- * ordering and nothing else — the adapters keep their own idea of what a bold
- * run or a column is.
+ * A summary line's segments and grid columns, and a full item's details line
+ * and whether it sits above or below the title, all in the order the view's
+ * part list (lib/views/itemParts) gave them. This module owns that ordering and
+ * nothing else — the adapters keep their own idea of what a bold run or a
+ * column is.
  *
  * It lives here rather than in the HTML adapter because it used to live there,
  * and the consequence was a view control that moved the preview and left the
@@ -16,7 +16,7 @@
  * Pure module — no React, no DOM, no markup.
  */
 
-import type { FullLayout, SummaryLayout, SummarySlot } from '../../../shared/types'
+import type { SummaryLayout, SummarySlot } from '../../../shared/types'
 import type { SummaryPartKey, SummaryView, ItemView, TextRun } from './sectionCatalog'
 import { lookup } from '../../../shared/lookup'
 
@@ -40,18 +40,6 @@ export const headingSep = (v: { headSep?: string }): string => v.headSep ?? DEFA
 export type Slot = SummarySlot
 
 const SLOTS: readonly Slot[] = ['title', 'role', 'org', 'date']
-const NONE_HIDDEN: ReadonlySet<Slot> = new Set<Slot>()
-const DEFAULT_SLOTS: Slot[] = ['title', 'role', 'org', 'date']
-
-/** Which slot each part belongs to. */
-export const SLOT_OF: Record<SummaryPartKey, Slot> = {
-  title: 'title', role: 'role', org: 'org', start: 'date', end: 'date', date: 'date',
-}
-
-/** Per-slot column order for tabulation (each key becomes its own column). */
-export const SLOT_KEYS: Record<Slot, SummaryPartKey[]> = {
-  title: ['title'], role: ['role'], org: ['org'], date: ['start', 'end', 'date'],
-}
 
 /**
  * The slot order a layout asks for, always all four slots.
@@ -67,14 +55,14 @@ export function slotsFor(layout: SummaryLayout | string | null | undefined): Slo
   const parts = typeof layout === 'string' ? layout.split('-') : []
   const valid = parts.every((p): p is Slot => (SLOTS as readonly string[]).includes(p))
     && new Set(parts).size === parts.length
-  if (!valid) return DEFAULT_SLOTS
+  if (!valid) return [...SLOTS]
   if (parts.length === 4) return parts as Slot[]
   if (parts.length === 3 && !parts.includes('role')) {
     const out = [...parts] as Slot[]
     out.splice(out.indexOf('org'), 0, 'role')
     return out
   }
-  return DEFAULT_SLOTS
+  return [...SLOTS]
 }
 
 /** A layout as the picker writes it: "Date → Title → Role → Org". */
@@ -114,50 +102,6 @@ export function blockOrderOf(v: { blockOrder?: readonly string[] }): DrawBlock[]
 }
 
 /**
- * Order a summary's parts into the segments a line is composed of.
- *
- * The joiners are keyed off what actually RENDERED first, not the configured
- * slot order: a section with no dates (Languages) still leads with its title
- * under a date-first layout, and should read "Norwegian — Native" rather than
- * "· Native".
- */
-export function summarySegments(
-  v: SummaryView, layout: SummaryLayout, hidden: ReadonlySet<Slot> = NONE_HIDDEN,
-): SummarySegment[] {
-  const groups = slotsFor(layout)
-    .filter((slot) => !hidden.has(slot))
-    .map((slot) => ({
-      slot,
-      // Within a slot, distinct parts are joined with a middot — EXCEPT the
-      // date slot, whose from/to dates read as a range and use a short dash.
-      text: v.parts.filter((p) => SLOT_OF[p.key] === slot).map((p) => p.value)
-        .filter(Boolean).join(slot === 'date' ? ' – ' : ' · '),
-    }))
-    .filter((g) => g.text)
-  const titleFirst = groups[0]?.slot === 'title'
-  return groups.map((g, i) => ({
-    ...g,
-    // Keep the classic "Title — meta" / "Category: skills" look when the title
-    // leads; otherwise a neutral middot between reordered slots.
-    joiner: i === 0 ? '' : i === 1 && titleFirst ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
-  }))
-}
-
-/** The tabulation columns for a set of summaries: every part key present, in slot order. */
-export function summaryColumns(
-  summaries: SummaryView[], layout: SummaryLayout, hidden: ReadonlySet<Slot> = NONE_HIDDEN,
-): SummaryPartKey[] {
-  const present = new Set<SummaryPartKey>()
-  for (const s of summaries) for (const p of s.parts) if (p.value) present.add(p.key)
-  const cols: SummaryPartKey[] = []
-  for (const slot of slotsFor(layout)) {
-    if (hidden.has(slot)) continue
-    for (const k of SLOT_KEYS[slot]) if (present.has(k)) cols.push(k)
-  }
-  return cols
-}
-
-/**
  * Insert a dedicated separator column between adjacent start & end date
  * columns, so the range markers line up down the grid.
  */
@@ -175,11 +119,9 @@ export function tabulatedColumns(partCols: SummaryPartKey[]): Array<SummaryPartK
 
 /** How a full item's title and details line are arranged. */
 export interface FullItemLayout {
-  /** The details line's parts, dates included, in reading order. */
-  metaParts: string[]
-  /** The same parts with their bold flags — what the adapters draw. */
+  /** The details line's parts, dates included, in reading order, with their bold flags. */
   metaSegs: Array<{ text: string; bold: boolean }>
-  /** Whether the details line is drawn ABOVE the title (the `lead-*` layouts). */
+  /** Whether the details line is drawn ABOVE the title. */
   metaFirst: boolean
 }
 
@@ -192,24 +134,14 @@ export interface FullItemLayout {
  * date off the end of the title line instead collapses two of the four layouts
  * into one rendering and leaves a third moving nothing at all.
  */
-export function fullItemLayout(
-  v: {
-    meta: readonly string[]; date: string
-    metaBold?: readonly boolean[]; dateBold?: boolean; dateFirst?: boolean; metaFirst?: boolean
-  },
-  layout: FullLayout,
-): FullItemLayout {
-  // An item built from the view's part list says where its date goes; the
-  // layout setting only speaks for a view that never arranged its parts.
-  const dateFirst = v.dateFirst ?? (layout === 'title-date-org' || layout === 'lead-date-org')
+export function fullItemLayout(v: {
+  meta: readonly string[]; date: string
+  metaBold?: readonly boolean[]; dateBold?: boolean; dateFirst?: boolean; metaFirst?: boolean
+}): FullItemLayout {
   const meta = v.meta.map((text, i) => ({ text, bold: !!v.metaBold?.[i] }))
   const date = { text: v.date, bold: !!v.dateBold }
-  const metaSegs = (dateFirst ? [date, ...meta] : [...meta, date]).filter((x) => x.text)
-  return {
-    metaParts: metaSegs.map((x) => x.text),
-    metaSegs,
-    metaFirst: v.metaFirst ?? (layout === 'lead-org-date' || layout === 'lead-date-org'),
-  }
+  const metaSegs = (v.dateFirst ? [date, ...meta] : [...meta, date]).filter((x) => x.text)
+  return { metaSegs, metaFirst: !!v.metaFirst }
 }
 
 // ─── A quote's name line ────────────────────────────────────────────────────
@@ -254,7 +186,7 @@ export function mergeRuns(runs: readonly TextRun[]): TextRun[] {
  * The segments of a summary built from a part list: parts already in order,
  * one segment per part (a date range's two ends together), each with its own
  * bold. The title separator introduces the second segment only when the first
- * is the line's anchor — the rule `summarySegments` keeps for slot layouts.
+ * is the line's anchor.
  */
 export function orderedSegments(v: SummaryView): SummarySegment[] {
   const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
@@ -288,7 +220,7 @@ export function orderedSegments(v: SummaryView): SummarySegment[] {
  * null when the line has none. The tab replaces the joiner where a column
  * starts, and each column joins its own segments as a line would — so a
  * column that opens with the title still reads "Title • Client". The text
- * export keeps the flat line (`lineSegments`): a tab is a visual choice and a
+ * export keeps the flat line (`orderedSegments`): a tab is a visual choice and a
  * reader of plain text, or an ATS, gains nothing from it.
  */
 export function segmentColumns(v: SummaryView, segments: readonly SummarySegment[]): SummarySegment[][] | null {
@@ -351,13 +283,6 @@ export function tabStopsEm(summaries: readonly SummaryView[]): number[] | null {
   return stops
 }
 
-/** A summary's segments: the part-list order when it has one, else the slot layout. */
-export function lineSegments(v: SummaryView, layout: SummaryLayout, hidden?: ReadonlySet<Slot>): SummarySegment[] {
-  if (v.ordered) return orderedSegments(v)
-  return summarySegments(v, layout, hidden)
-    .map((s) => ({ ...s, bold: s.slot === 'title', anchor: s.slot === 'title' }))
-}
-
 /**
  * The tabulated columns of summaries built from part lists: every key in the
  * order the rows carry them (rows share one list, so the first full row
@@ -379,14 +304,6 @@ export function orderedColumns(summaries: readonly SummaryView[]): Array<{ key: 
     }
   }
   return out
-}
-
-/** Columns for a set of summaries: the part-list columns, or the slot layout's. */
-export function gridColumns(
-  summaries: readonly SummaryView[], layout: SummaryLayout, hidden?: ReadonlySet<Slot>,
-): Array<{ key: SummaryPartKey; bold: boolean }> {
-  if (summaries.some((s) => s.ordered)) return orderedColumns(summaries)
-  return summaryColumns([...summaries], layout, hidden).map((key) => ({ key, bold: key === 'title' }))
 }
 
 /** A column that holds text rather than a date — it wraps and takes the slack. */

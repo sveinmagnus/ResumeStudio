@@ -6,11 +6,11 @@ import { useDialog } from '../../ui/useDialog'
 import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/viewFilter'
 import { quoteRich } from '../../../lib/views/itemParts'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
-import { SECTION_CATALOG, isEmptyItemView, type AnyItem, type CatalogCtx, type ItemView } from '../../../lib/views/sectionCatalog'
-import { headingSep, lineSegments, fullItemLayout, blockOrderOf, attributionRuns, type DrawBlock } from '../../../lib/views/itemLayout'
+import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type ItemView } from '../../../lib/views/sectionCatalog'
+import { headingSep, orderedSegments, fullItemLayout, blockOrderOf, attributionRuns, type DrawBlock } from '../../../lib/views/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/core/sections'
-import { withDefaults, resolveSectionStyle, sectionHeadingText, kqVisibility } from '../../../lib/views/viewStyle'
+import { withDefaults, resolveSectionStyle, sectionHeadingText } from '../../../lib/views/viewStyle'
 import { parseRichBlocks, type RichBlock, type RichRun } from '../../../lib/core/richText'
 import {
   loadFlags, saveFlags, addFlag, removeFlag, updateFlagNote, findFlag, type ReadFlag,
@@ -94,7 +94,8 @@ export function ReadThroughMode({ view, locale, onClose }: {
 
             {plan.map((s) => {
               if (!s.storeKey) return null
-              const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKeyFor(s.key))
+              const renderKey = renderKeyFor(s.key)
+              const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
               const heading = resolved.hide_heading
                 ? ''
                 : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
@@ -119,17 +120,9 @@ export function ReadThroughMode({ view, locale, onClose }: {
 
               const items = sectionItems(data, view, filtered, s, locale)
               if (!items.length) return null
-              const renderKey = renderKeyFor(s.key)
               const desc = SECTION_CATALOG[renderKey]
               if (!desc) return null
-              const cctx: CatalogCtx = {
-                locale, hideDates: !!resolved.hide_dates, dateFormat: resolved.date_format,
-                target: 'html', extras: resolved.extras, roleSep: resolved.role_separator, headSep: resolved.heading_separator, teamFormat: resolved.team_format, ongoing: resolved.ongoing_label, duration: resolved.duration,
-                kq: kqVisibility(resolved),
-                itemMode: s.detail === 'summary' ? 'summary' : 'full',
-                fullParts: resolved.full_parts ?? undefined,
-                summaryParts: resolved.summary_parts ?? undefined,
-              }
+              const cctx = catalogCtx(resolved, locale, s.detail, 'html')
 
               const blocks = items.map((item, i) => {
                 const flagSection = s.virtual ? (s.storeKey as string) : s.key
@@ -141,7 +134,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 if (s.detail === 'summary' && !desc.alwaysFull) {
                   const sum = desc.summary?.(item as AnyItem, cctx)
                   if (!sum) return null
-                  const segments = lineSegments(sum, resolved.summary_layout, resolved.hidden_slots)
+                  const segments = orderedSegments(sum)
                   const trail = (sum.trail ?? '').trim()
                   const below = (sum.below ?? '').trim()
                   return (
@@ -166,7 +159,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 if (!v || isEmptyItemView(v)) return null
                 return (
                   <FlagTarget key={id} flagged={flagged} onFlag={flag} label={label}>
-                    <FullItem v={v} datePosition={resolved.date_position} />
+                    <FullItem v={v} />
                   </FlagTarget>
                 )
               }).filter(Boolean)
@@ -356,7 +349,7 @@ function FlagTarget({ flagged, onFlag, label, children }: {
 }
 
 /** A full-detail item, rendered from the catalog's data view (no markup in descriptors). */
-function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<typeof fullItemLayout>[1] }) {
+function FullItem({ v }: { v: ItemView }) {
   if (v.layout === 'inline') {
     const metaTxt = v.meta.filter(Boolean).join(' · ')
     return (
@@ -377,7 +370,7 @@ function FullItem({ v, datePosition }: { v: ItemView; datePosition: Parameters<t
       ? <>{quote}<p className="rt-attrib">— {who}</p></>
       : <><p className="rt-attrib">{who}</p>{quote}</>
   }
-  const { metaSegs, metaFirst } = fullItemLayout(v, datePosition)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const meta = metaSegs.length > 0 && (
     <p className="rt-meta">
       {metaSegs.map((m, i) => (

@@ -24,31 +24,30 @@ import {
   ExternalHyperlink, Tab, TabStopType,
 } from 'docx'
 import type {
-  ResumeStore, ResumeView, Resume, LocalizedString, SectionDetail,
-  ViewHeaderConfig, FooterSeparator, CoverLetter, FullLayout, SummaryLayout,
+  ResumeStore, ResumeView, Resume, SectionDetail,
+  ViewHeaderConfig, FooterSeparator, CoverLetter,
 } from '../../../shared/types'
 import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG,
-  type AnyItem as CatalogItem, type CatalogCtx, type ItemView,
+  SECTION_CATALOG, catalogCtx,
+  type AnyItem as CatalogItem, type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, tabulatedShares, lineSegments, gridColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
+  fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
-  type SummarySegment, type Slot,
+  type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, fmtLastUsed, fmtProficiency, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
-import { xs, fmtYears } from './exportStrings'
+import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, kqVisibility, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
@@ -73,10 +72,6 @@ interface ExportCtx {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function L(ls: LocalizedString | undefined, locale: string): string {
-  return resolve(ls, locale)
-}
 
 interface PStyle {
   italic?: boolean; bold?: boolean; color?: string; after?: number; before?: number
@@ -220,12 +215,6 @@ function sectionNotePara(text: string, tokens: StyleTokens, where: 'below' | 'af
 }
 
 /**
- * A near-invisible paragraph that only contributes `beforeTwips` of top space —
- * used when a section's heading is hidden, so the section keeps the top margin
- * the heading would have provided instead of crowding the previous one. The tiny
- * empty run keeps the spacer's own line height negligible.
- */
-/**
  * The page break before a section that starts on a new page: an empty,
  * near-zero-height paragraph rather than a flag on the heading, because the
  * first paragraph of a section differs by shape (heading, spacer, table) and
@@ -239,6 +228,12 @@ function pageBreakParagraph(): Paragraph {
   })
 }
 
+/**
+ * A near-invisible paragraph that only contributes `beforeTwips` of top space —
+ * used when a section's heading is hidden, so the section keeps the top margin
+ * the heading would have provided instead of crowding the previous one. The tiny
+ * empty run keeps the spacer's own line height negligible.
+ */
 function topSpacer(beforeTwips: number): Paragraph {
   return new Paragraph({
     spacing: { before: beforeTwips, after: 0 },
@@ -259,12 +254,10 @@ function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number
   ])
 }
 
-/**
- * Emit a single-line summary paragraph: bold title plus an inline meta tail.
- */
 /** The hanging indent of a bulleted summary line, in twips. */
 const SUMMARY_BULLET_IND = 220
 
+/** A summary line as one paragraph: its segments, then its trailing short description. */
 function summaryLine(
   segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, ctx: ExportCtx,
   tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
@@ -428,11 +421,9 @@ function footerBorderStyle(sep: FooterSeparator): (typeof BorderStyle)[keyof typ
 /**
  * Render a ResumeView to a .docx blob and trigger a browser download.
  * Caller decides the export locale (typically one of the resume's
- * supported_locales).
- */
-/**
- * `fit` is the spill fit the PDF layout computed (lib/views/pageBreaks): Word lays
- * pages out itself and cannot be measured from here, so it borrows the PDF's.
+ * supported_locales). `fit` is the spill fit the PDF layout computed
+ * (lib/views/pageBreaks): Word lays pages out itself and cannot be measured
+ * from here, so it borrows the PDF's.
  */
 export async function exportDocx(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts, fit: SpillFit = NO_FIT,
@@ -530,7 +521,8 @@ export async function exportDocx(
     // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
     const items = sectionItems(store, view, filtered, def, locale)
     if (!items.length) continue
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKeyFor(def.key)), fit, def.key)
+    const renderKey = renderKeyFor(def.key)
+    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
     const ctx: ExportCtx = {
       locale,
       detail: def.detail,
@@ -538,7 +530,6 @@ export async function exportDocx(
       tokens: deriveTokens(resolved),
       icon: def.icon,
     }
-    const renderKey = renderKeyFor(def.key)
     const block = renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx)
     if (block.length) {
       if (resolved.page_break_before) children.push(pageBreakParagraph())
@@ -548,7 +539,7 @@ export async function exportDocx(
 
   // ── Footer (closing visual) ─────────────────────────────────────────────
   if (r) {
-    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), L(footer.note, locale))
+    const lines = footerLines(footer, buildCopyrightLine(footer, r, new Date().getFullYear(), locale), resolve(footer.note, locale))
     const footerText = lines.length > 0
     if (footer.separator !== 'none') {
       children.push(new Paragraph({
@@ -671,6 +662,12 @@ const DIVIDER_BORDER: Record<Exclude<DividerKind, 'none'>, (typeof BorderStyle)[
   double: BorderStyle.DOUBLE,
 }
 
+/** A divider as a Word border, or none. Word measures a border in EIGHTHS of a point. */
+function wordBorder(spec: DividerSpec) {
+  if (spec.kind === 'none') return undefined
+  return { style: DIVIDER_BORDER[spec.kind], size: Math.max(1, Math.round(spec.weightPt * 8)), color: spec.colorHex, space: 1 }
+}
+
 /**
  * The rule drawn between two items, from the same {@link dividerSpec} the
  * preview and the PDF read.
@@ -681,14 +678,8 @@ const DIVIDER_BORDER: Record<Exclude<DividerKind, 'none'>, (typeof BorderStyle)[
  * (those span the column), so it becomes a fixed-width one-cell table.
  */
 function itemDivider(spec: DividerSpec, gapTwips: number): Paragraph | Table | null {
-  if (spec.kind === 'none') return null
-  const border = {
-    style: DIVIDER_BORDER[spec.kind],
-    // Word measures a border in EIGHTHS of a point.
-    size: Math.max(1, Math.round(spec.weightPt * 8)),
-    color: spec.colorHex,
-    space: 1,
-  }
+  const border = wordBorder(spec)
+  if (!border) return null
   const gap = Math.round(gapTwips / 2)
   if (spec.widthPt !== null) {
     return new Table({
@@ -722,23 +713,15 @@ const NEWLINE = '\n'
  * view draws one, becomes the row's bottom border rather than a paragraph
  * between rows, so the rules span the full width like the preview's.
  */
-function tabulatedSummary(
-  summaries: SummaryView[], tokens: StyleTokens, layout: SummaryLayout, hidden: ReadonlySet<Slot>,
-  divider: DividerSpec,
-): Table | null {
-  const gridCols = gridColumns(summaries, layout, hidden)
+function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider: DividerSpec): Table | null {
+  const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
   // Each column's width follows what it holds (see tabulatedShares).
   const pct = tabulatedShares(cols, summaries).map((f) => Math.max(1, Math.round(f * 100)))
   const size = tokens.smallFontSizePt * 2
-  const border = divider.kind === 'none' ? undefined : {
-    style: DIVIDER_BORDER[divider.kind],
-    size: Math.max(1, Math.round(divider.weightPt * 8)),
-    color: divider.colorHex,
-    space: 1,
-  }
+  const border = wordBorder(divider)
   const rows = summaries.map((sum, ri) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
     const lists = new Map(sum.parts.filter((pt) => pt.list?.length).map((pt) => [pt.key, pt.list!]))
@@ -796,14 +779,7 @@ type DocBlock = Paragraph | Table
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx: CatalogCtx = {
-    locale: ctx.locale, hideDates: !!ctx.resolved.hide_dates, dateFormat: ctx.resolved.date_format,
-    target: 'docx', extras: ctx.resolved.extras, roleSep: ctx.resolved.role_separator, headSep: ctx.resolved.heading_separator, teamFormat: ctx.resolved.team_format, ongoing: ctx.resolved.ongoing_label, duration: ctx.resolved.duration,
-    kq: kqVisibility(ctx.resolved),
-    itemMode: ctx.detail === 'summary' ? 'summary' : 'full',
-    fullParts: ctx.resolved.full_parts ?? undefined,
-    summaryParts: ctx.resolved.summary_parts ?? undefined,
-  }
+  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
@@ -811,8 +787,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
       .filter((v): v is SummaryView => !!v)
     const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.summary_layout, ctx.resolved.hidden_slots,
-        ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       : null
     return table ? wrap(label, [table], ctx) : []
   }
@@ -828,7 +803,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     if (ctx.detail === 'summary' && !desc.alwaysFull) {
       const s = desc.summary?.(it, cctx)
       if (s) {
-        const segments = lineSegments(s, ctx.resolved.summary_layout, ctx.resolved.hidden_slots)
+        const segments = orderedSegments(s)
         const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
         out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
         const below = summaryRuns(s.below, s.belowSegs)
@@ -850,10 +825,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     }
     const v = desc.full?.(it, cctx)
     if (v) {
-      out.push(...renderItemDocx(
-        v, ctx, ctx.resolved.date_position,
-        ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null,
-      ))
+      out.push(...renderItemDocx(v, ctx, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
     }
     if (out.length) blocks.push(out)
   }
@@ -897,9 +869,7 @@ function summaryColumnsTable(columns: DocBlock[][], tokens: StyleTokens): Table 
 }
 
 /** Lay out one catalog ItemView as DOCX paragraphs. All text rides in TextRun (XML-escaped by docx). */
-function renderItemDocx(
-  v: ItemView, ctx: ExportCtx, layout: FullLayout, bullet: string | null = null,
-): Paragraph[] {
+function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = null): Paragraph[] {
   const sz = ctx.tokens.bodyFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
   const out: Paragraph[] = []
@@ -961,7 +931,7 @@ function renderItemDocx(
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v, layout)
+  const { metaSegs, metaFirst } = fullItemLayout(v)
   const head: Paragraph[] = []
   if (v.title) {
     const titleSize = v.titleStyle === 'large' ? (ctx.tokens.h3Pt + 1) * 2 : sz
@@ -979,17 +949,19 @@ function renderItemDocx(
       ],
     }))
   }
-  const msz = ctx.tokens.bodyFontSizePt * 2
+  // A line of facts, each part with its own weight: the details line, and
+  // any run of facts placed between blocks.
+  const factsPara = (segs: ReadonlyArray<{ text: string; bold: boolean }>) => new Paragraph({
+    spacing: { after: 80 }, indent: bodyIndent,
+    children: segs.flatMap((m, i) => [
+      ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: sz, font })] : []),
+      new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: sz, font }),
+    ]),
+  })
   const metaPara = !metaSegs.length ? []
     : !metaSegs.some((m) => m.bold)
       ? [para(metaSegs.map((m) => m.text).join(' · '), ctx, { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })]
-      : [new Paragraph({
-      spacing: { after: 80 }, indent: bodyIndent,
-      children: metaSegs.flatMap((m, i) => [
-        ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
-        new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
-      ]),
-    })]
+      : [factsPara(metaSegs)]
   out.push(...(metaFirst ? [...metaPara, ...head] : [...head, ...metaPara]))
   // The blocks, in the order the view's part list put them.
   let factIdx = 0
@@ -1011,17 +983,8 @@ function renderItemDocx(
         }
         break
       case 'facts': {
-        // A run of facts placed between blocks: styled like the details line.
         const segs = v.factLines?.[factIdx++] ?? []
-        if (segs.length) {
-          out.push(new Paragraph({
-            spacing: { after: 80 }, indent: bodyIndent,
-            children: segs.flatMap((m, i) => [
-              ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: msz, font })] : []),
-              new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: msz, font }),
-            ]),
-          }))
-        }
+        if (segs.length) out.push(factsPara(segs))
         break
       }
     }
@@ -1106,7 +1069,7 @@ function matrixCell(
     width: { size: opts.width, type: WidthType.PERCENTAGE },
     margins: { top: pad, bottom: pad, right: 120 },
     ...(rule ? { borders: { bottom: {
-      style: rule.kind === 'dashed' ? BorderStyle.DASHED : rule.kind === 'dotted' ? BorderStyle.DOTTED : rule.kind === 'double' ? BorderStyle.DOUBLE : BorderStyle.SINGLE,
+      style: DIVIDER_BORDER[rule.kind as Exclude<DividerKind, 'none'>],
       size: Math.max(2, Math.round(rule.weightPt * 4)), color: rule.colorHex,
     } } } : {}),
     children: [new Paragraph({
@@ -1126,32 +1089,16 @@ function skillMatrixTable(
   rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
   locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): Table {
-  const showCategory = rows.some((r) => r.category)
-  // Column widths, dropping the columns that aren't shown and re-normalising.
-  const cols: Array<{ key: 'skill' | 'category' | 'exp' | 'prof' | 'date'; label: string }> = [
-    { key: 'skill', label: xs('matrix_skill', locale) },
-    ...(showCategory ? [{ key: 'category' as const, label: xs('matrix_category', locale) }] : []),
-    { key: 'exp', label: xs('matrix_experience', locale) },
-    { key: 'prof', label: xs('matrix_proficiency', locale) },
-    ...(showDates ? [{ key: 'date' as const, label: xs('matrix_last_used', locale) }] : []),
-  ]
-  const width = Math.round(100 / cols.length)
-  const cell = (key: typeof cols[number]['key'], r: SkillMatrixRow): string => {
-    switch (key) {
-      case 'skill':    return r.name
-      case 'category': return r.category
-      case 'exp':      return fmtYears(r.years, locale)
-      case 'prof':     return fmtProficiency(r.proficiency)
-      case 'date':     return fmtLastUsed(r, locale, dateFormat)
-    }
-  }
+  const { header: labels, cells } = matrixCells(rows, locale, showDates, dateFormat)
+  // Equal widths over the columns actually shown.
+  const width = Math.round(100 / labels.length)
   const header = new TableRow({
     tableHeader: true,
-    children: cols.map((c) => matrixCell(c.label, tokens, { bold: true, width })),
+    children: labels.map((label) => matrixCell(label, tokens, { bold: true, width })),
   })
   // Between body rows, the section's divider; never under the last row.
-  const body = rows.map((r, i) => new TableRow({
-    children: cols.map((c) => matrixCell(cell(c.key, r), tokens, {
+  const body = cells.map((row, i) => new TableRow({
+    children: row.map((text) => matrixCell(text, tokens, {
       width, padPt: rowStyle.padPt, rule: i < rows.length - 1 ? rowStyle.rule : null,
     })),
   }))

@@ -11,7 +11,7 @@
  */
 
 import {
-  hasPart, normalizeViewProfile, overriddenKeys, profileFieldsOf, PROFILE_FIELD_KEYS, type ProfileFieldKey,
+  hasPart, normalizeViewProfile, overriddenKeys, profileFieldsOf, sameParts, PROFILE_FIELD_KEYS, type ProfileFieldKey,
 } from '../../../shared/viewProfile'
 import { uuidv4 } from '../core/uuid'
 import type {
@@ -38,15 +38,6 @@ export function activeVariant(view: ResumeView, master: KeyQualification | undef
   const v = viewVariant(view)
   if (!v) return null
   return (master ? v.source_id === master.id : v.source_id === null) ? v : null
-}
-
-function same(a: LocalizedString | string[], b: LocalizedString | string[]): boolean {
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
-  }
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const k of keys) if ((a[k] ?? '').trim() !== (b[k] ?? '').trim()) return false
-  return true
 }
 
 function cloneField<K extends ProfileFieldKey>(v: ProfileFields[K]): ProfileFields[K] {
@@ -95,13 +86,13 @@ export function copyVariant(from: ViewProfile, now: string = new Date().toISOStr
 /** Overridden parts the profile has changed since they were overridden. */
 export function masterChanges(master: KeyQualification, variant: ViewProfile): ProfileFieldKey[] {
   const now = profileFieldsOf(master)
-  return overriddenKeys(variant).filter((k) => variant.base[k] !== undefined && !same(now[k], variant.base[k]!))
+  return overriddenKeys(variant).filter((k) => variant.base[k] !== undefined && !sameParts(now[k], variant.base[k]!))
 }
 
 /** Overridden parts that say something other than the profile does now. */
 export function customizedFields(master: KeyQualification, variant: ViewProfile): ProfileFieldKey[] {
   const now = profileFieldsOf(master)
-  return overriddenKeys(variant).filter((k) => !same(now[k], variant[k]!))
+  return overriddenKeys(variant).filter((k) => !sameParts(now[k], variant[k]!))
 }
 
 /** Keep the view's text and stop flagging the profile's changes so far — for `keys`, or every overridden part. */
