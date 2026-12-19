@@ -90,6 +90,24 @@ describe('unreviewed additions', () => {
     expect(unreviewedIds([{ ...applied, reviewed_at: 'x' }])).toEqual(new Set())
   })
 
+  // An apply-tier agent adds to items that already exist as directly as it
+  // creates new ones: a highlight on a starred project, a skill linked to it.
+  it('flags an existing item an agent added to, and a registry entry made for a link', () => {
+    const filled = { ...fillNo, state: 'applied' as const }
+    const linked = entry({
+      state: 'applied',
+      patches: [{
+        kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills',
+        link: { id: 'l1', skill_id: 'sk9' }, registry: { section: 'skills', entry: { id: 'sk9' } },
+      }],
+    })
+    expect(unreviewedIds([cs([filled, linked], { status: 'applied' })])).toEqual(new Set(['p1', 'sk9']))
+    const s = store()
+    const ids = unreviewedIds([cs([filled], { status: 'applied' })])
+    expect(unreviewedInView(s, makeView({ sections: [] }), ids)).toBe(1)
+    expect(unreviewedInView(s, makeView({ excluded_item_ids: ['p1'] }), ids)).toBe(0)
+  })
+
   it('warns for a view only when it would export one of them', () => {
     const s = acceptEntries(store(), cs([addCourse]), [0]).data
     const ids = unreviewedIds([applied])

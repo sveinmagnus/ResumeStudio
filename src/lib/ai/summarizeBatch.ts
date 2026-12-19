@@ -22,6 +22,7 @@ import { richToPlain } from '../core/richText'
 import { CV_FIELDS } from '../../../shared/cvFields'
 import { resolve } from '../core/locales'
 import { lookup } from '../../../shared/lookup'
+import { BULK_RUN_PREFIX } from '../sync/localCache'
 
 /** Which long field feeds which short field, per section. */
 export interface SummaryFieldPair {
@@ -255,7 +256,7 @@ export interface BulkRun {
 /** After this many failed attempts at one field, a continue skips it. */
 export const MAX_FIELD_FAILURES = 2
 
-const runKey = (resumeId: string, section: string) => `rs.bulkRun.${resumeId}.${section}`
+const runKey = (resumeId: string, section: string) => `${BULK_RUN_PREFIX}${resumeId}.${section}`
 
 /** The interrupted pass for this section, or null. Tolerates anything stored. */
 export function loadBulkRun(resumeId: string, section: string): BulkRun | null {

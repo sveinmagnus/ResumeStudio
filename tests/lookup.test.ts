@@ -14,7 +14,10 @@
  */
 import { describe, it, expect } from 'vitest'
 import { lookup } from '../shared/lookup'
-import { presentLabel, fmtDate, localeName } from '../src/lib/core/locales'
+import { presentLabel, fmtDate, localeName, resolve } from '../src/lib/core/locales'
+import { headerFieldLabel, withHeaderDefaults, defaultHeaderFields } from '../src/lib/views/viewHeader'
+import { remapCanonicalIds } from '../src/lib/skills/registryReintern'
+import { emptyStore, makeSkill } from './fixtures'
 import { fmtYears } from '../src/lib/export/exportStrings'
 import { dividerSpec, deriveTokens, bulletGlyph, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { slotsFor } from '../src/lib/views/itemLayout'
@@ -138,5 +141,46 @@ describe('the locale and sort helpers cannot be handed a function', () => {
     expect(availableSortModes('projects')).toEqual(
       ['custom', 'alpha', 'start', 'start_asc', 'end', 'end_asc'],
     )
+  })
+})
+
+// A locale code is data too: it comes from a resume's stored
+// `supported_locales`, which an import, a sync file or another member's save
+// can set to anything.
+describe('a localized value cannot be read through an inherited key', () => {
+  it('resolve answers with a string for every inherited name', () => {
+    for (const key of INHERITED) {
+      expect(resolve({ en: 'Text' }, key), key).toBe('Text')
+      expect(resolve({ no: 'Tekst' }, key, key), key).toBe('Tekst')
+      expect(resolve({}, key), key).toBe('')
+    }
+    expect(resolve({ en: 'Text', no: 'Tekst' }, 'no')).toBe('Tekst')
+  })
+
+  it('resolve skips a stored value that is not a string', () => {
+    const hostile = { en: 42, no: { nested: true }, se: 'Text' } as unknown as Record<string, string>
+    expect(resolve(hostile, 'en')).toBe('Text')
+  })
+
+  it('headerFieldLabel survives an inherited locale and a label that is not an object', () => {
+    const field = defaultHeaderFields()[0]
+    for (const key of INHERITED) expect(typeof headerFieldLabel(field, key), key).toBe('string')
+    const broken = { ...field, label: 'not an object' } as unknown as typeof field
+    expect(typeof headerFieldLabel(broken, 'en')).toBe('string')
+  })
+
+  it('withHeaderDefaults reads a field list that is not a list of fields as absent', () => {
+    const fromString = withHeaderDefaults({ fields: 'abc' } as unknown as Parameters<typeof withHeaderDefaults>[0])
+    expect(fromString.fields.map((f) => f.key)).toEqual(defaultHeaderFields().map((f) => f.key))
+    const real = defaultHeaderFields()[0]
+    const mixed = withHeaderDefaults({ fields: [null, 7, real] } as unknown as Parameters<typeof withHeaderDefaults>[0])
+    expect(mixed.fields.every((f) => typeof f.key === 'string')).toBe(true)
+    expect(mixed.fields[0]).toBe(real)
+  })
+
+  it('remapCanonicalIds clears a link whose id is an inherited name instead of adopting the prototype', () => {
+    const store = { ...emptyStore(), skills: [makeSkill({ canonical_id: '__proto__' }), makeSkill({ id: 's2', canonical_id: 'toString' })] }
+    const out = remapCanonicalIds(store, {})
+    expect(out.skills.map((s) => s.canonical_id)).toEqual([null, null])
   })
 })

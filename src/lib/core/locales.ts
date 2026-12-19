@@ -69,9 +69,15 @@ export function bcp47(locale: string): string {
 /** Resolve a localized string for display with fallback chain. */
 export function resolve(ls: LocalizedString | undefined, locale: string, fallback = 'en'): string {
   if (!ls) return ''
-  if (ls[locale]) return ls[locale]
-  if (ls[fallback]) return ls[fallback]
-  for (const v of Object.values(ls)) if (v) return v
+  // Own string values only. The locale code comes from stored data, and
+  // `ls['constructor']` is a function that a caller would go on to `.trim()`.
+  const at = (key: string): string => {
+    const v: unknown = lookup<unknown>(ls, key, '')
+    return typeof v === 'string' ? v : ''
+  }
+  const hit = at(locale) || at(fallback)
+  if (hit) return hit
+  for (const v of Object.values(ls)) if (v && typeof v === 'string') return v
   return ''
 }
 

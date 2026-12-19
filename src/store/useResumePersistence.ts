@@ -29,6 +29,7 @@ import {
 import type { ResumeStore, RegistryEntry } from '../../shared/types'
 import { type SaveState } from './saveState'
 import { loadPending, savePending, clearPending, listDirty, clearAllCaches } from '../lib/sync/localCache'
+import { forgetAdvisorRuns } from './useAdvisors'
 import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } from '../lib/sync/connectivity'
 import { decideBoot, selectDrainTargets, type BootAction } from '../lib/sync/syncEngine'
 import { mergeStores, type MergeConflict } from '../lib/sync/threeWayMerge'
@@ -566,7 +567,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
   //    With unsynced edits we keep them (data safety wins over the residual);
   //    the durable queue means they're recoverable once the user re-auths.
   useEffect(() => {
-    if (loadState === 'auth' && listDirty().length === 0) clearAllCaches()
+    if (loadState === 'auth' && listDirty().length === 0) { clearAllCaches(); forgetAdvisorRuns() }
   }, [loadState])
 
   const resolveConflict = useCallback((choice: 'keep' | 'discard') => {

@@ -503,7 +503,7 @@ editing the environment means a restart. `GET /api/settings` reports
 those keys (`server/platform/settings.ts → OWNER_EDITABLE_KEYS`):
 
 ```
-mail_transport  mail_from  sendmail_path
+mail_transport  mail_from
 smtp_host  smtp_port  smtp_security  smtp_user  smtp_pass
 app_base_url
 user_username  user_display_name  user_email

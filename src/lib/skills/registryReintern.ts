@@ -19,6 +19,7 @@
 import type {
   ResumeStore, RegistryEntry, RegistryKind, CanonicalSnapshot,
 } from '../../../shared/types'
+import { lookup } from '../../../shared/lookup'
 
 /**
  * The set of `canonical_id`s a resume's registry entries reference. Pure.
@@ -94,7 +95,7 @@ export function remapCanonicalIds(store: ResumeStore, idMap: Record<string, stri
   if (!referencedCanonicalIds(store).size) return store
   const remap = <T extends { canonical_id?: string | null }>(item: T): T => {
     if (!item.canonical_id) return item
-    const next = idMap[item.canonical_id]
+    const next = lookup<string | undefined>(idMap, item.canonical_id, undefined)
     if (next === item.canonical_id) return item
     return { ...item, canonical_id: next ?? null }
   }

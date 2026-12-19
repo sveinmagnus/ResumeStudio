@@ -721,9 +721,13 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
  * everything else — ports, the local hostname, the sync folder — is a property
  * of the machine, and a web request that could move those is how an instance
  * talks itself off the network.
+ *
+ * `sendmail_path` is deliberately absent: it names the program the server
+ * RUNS for every mail, so an owner's session that could set it could start any
+ * binary on the host. On a server it comes from the environment only.
  */
 export const OWNER_EDITABLE_KEYS: readonly (keyof AppSettings)[] = [
-  'mail_transport', 'mail_from', 'sendmail_path',
+  'mail_transport', 'mail_from',
   'smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'smtp_pass',
   'app_base_url',
   'user_username', 'user_display_name', 'user_email',

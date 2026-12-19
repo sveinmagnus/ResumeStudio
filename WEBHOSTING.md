@@ -165,11 +165,12 @@ exactly **one** instance.
 ### Plain Docker (a VPS)
 
 ```
+CODE=$(openssl rand -hex 16); echo "Owner code: $CODE"
 docker volume create resume-studio-data
 docker run -d --name resume-studio --restart unless-stopped \
   -p 127.0.0.1:3001:3001 \
   -v resume-studio-data:/data \
-  -e RESUME_BOOTSTRAP_CODE=change-me-to-a-long-random-value \
+  -e RESUME_BOOTSTRAP_CODE="$CODE" \
   -e RESUME_APP_BASE_URL=https://cv.example.com \
   ghcr.io/sveinmagnus/resumestudio:latest
 ```

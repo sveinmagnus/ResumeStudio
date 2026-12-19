@@ -99,6 +99,25 @@ describe('readBackupZip', () => {
     expect(scan.unreadable).toEqual(['ada__r1.json'])
   })
 
+  // A zip bomb is many HONEST entries, each under the per-entry cap: JSON
+  // compresses a thousandfold, so the upload limit bounds nothing by itself.
+  it('stops inflating once the archive as a whole passes its cap', () => {
+    const one = strToU8(JSON.stringify(buildResumeFile(entry(), [])))
+    const files: Record<string, Uint8Array> = {}
+    for (let i = 0; i < 5; i++) files[`ada__r${i}.json`] = strToU8(JSON.stringify(buildResumeFile(entry({ id: `r${i}` }), [])))
+    const scan = readBackupZip(zipSync(files), 1024 * 1024, one.length * 2 + 8)
+    expect(scan.resumes).toHaveLength(2)
+    expect(scan.unreadable).toHaveLength(3)
+  })
+
+  it('stops at the entry-count cap, however small the entries are', () => {
+    const files: Record<string, Uint8Array> = {}
+    for (let i = 0; i < 4; i++) files[`ada__r${i}.json`] = strToU8(JSON.stringify(buildResumeFile(entry({ id: `r${i}` }), [])))
+    const scan = readBackupZip(zipSync(files), 1024 * 1024, 1024 * 1024, 3)
+    expect(scan.resumes).toHaveLength(3)
+    expect(scan.unreadable).toHaveLength(1)
+  })
+
   it('throws for something that is not a zip at all', () => {
     expect(() => readBackupZip(strToU8('definitely not a zip'))).toThrow()
   })

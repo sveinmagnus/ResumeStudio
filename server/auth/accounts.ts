@@ -322,6 +322,9 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     useGrant: db.prepare('UPDATE grants SET used_at = ? WHERE token_hash = ? AND used_at IS NULL'),
 
     clearCodes: db.prepare('DELETE FROM recovery_codes WHERE user_id = ?'),
+    spendResetGrants: db.prepare(
+      "UPDATE grants SET used_at = ? WHERE user_id = ? AND kind = 'reset' AND used_at IS NULL",
+    ),
     insertCode: db.prepare(
       'INSERT INTO recovery_codes (code_hash, user_id, created_at) VALUES (?, ?, ?)',
     ),
@@ -527,6 +530,9 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
         // Agent tokens too: one handed to a tool before the incident would
         // otherwise outlive the remedy, exactly like a recovery code.
         stmt.revokeAgentTokens.run(now(), userId)
+        // And any reset link still unspent: it sets a password by itself, so one
+        // read from a mailbox earlier would take the account straight back.
+        stmt.spendResetGrants.run(now(), userId)
       })()
     },
 

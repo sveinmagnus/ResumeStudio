@@ -13,6 +13,7 @@
 
 import type { CoverLetter, ResumeStore, ResumeView } from '../../../shared/types'
 import { resolve, bcp47 } from '../core/locales'
+import { lookup } from '../../../shared/lookup'
 import { buildTailorCatalog } from '../ai/viewTailor'
 import { applyView } from '../views/viewFilter'
 import { plainParagraphs } from '../core/richText'
@@ -50,7 +51,7 @@ const SUBJECT_PREFIX: Record<string, string> = {
 
 function subjectLine(role: string, locale: string): string {
   if (!role) return ''
-  const prefix = SUBJECT_PREFIX[locale] || SUBJECT_PREFIX.en
+  const prefix = lookup(SUBJECT_PREFIX, locale, '') || SUBJECT_PREFIX.en
   return `${prefix} ${role}`
 }
 

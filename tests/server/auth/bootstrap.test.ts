@@ -137,4 +137,12 @@ describe('an operator-declared code (RESUME_BOOTSTRAP_CODE)', () => {
     expect(declaredBootstrapCode({})).toBeNull()
     expect(declaredBootstrapCode({ RESUME_BOOTSTRAP_CODE: 'short-code-123' })).toBeNull()
   })
+
+  it('is ignored when it is a documentation placeholder, however long', async () => {
+    // Long enough to pass the length rule, and published: whoever reaches the
+    // site first could otherwise spend it and become the owner.
+    const { declaredBootstrapCode } = await import('../../../server/auth/bootstrap')
+    expect(declaredBootstrapCode({ RESUME_BOOTSTRAP_CODE: 'change-me-to-a-long-random-value' })).toBeNull()
+    expect(declaredBootstrapCode({ RESUME_BOOTSTRAP_CODE: 'CHANGE_ME_0123456789abcdefghij' })).toBeNull()
+  })
 })

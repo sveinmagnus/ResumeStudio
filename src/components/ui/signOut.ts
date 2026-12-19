@@ -14,6 +14,7 @@
  */
 import { api } from '../../lib/sync/api'
 import { clearAllCaches, listDirty } from '../../lib/sync/localCache'
+import { forgetAdvisorRuns } from '../../store/useAdvisors'
 import { confirmDialog } from './ConfirmDialog'
 
 /**
@@ -35,5 +36,6 @@ export async function signOut(): Promise<boolean> {
   }
   await api.logout()
   clearAllCaches()
+  forgetAdvisorRuns()
   return true
 }

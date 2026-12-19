@@ -228,6 +228,20 @@ describe('sessions', () => {
     expect(acc.resolveSession(b)).toBeNull()
   })
 
+  it('spends an unused reset link when the password changes, and leaves other grants alone', () => {
+    // A link read from a mailbox earlier sets a password by itself. Left
+    // alive, it takes the account back after the owner has changed theirs.
+    const u = makeUser()
+    const reset = acc.mintGrant('reset', { userId: u.id })
+    const verify = acc.mintGrant('verify_email', { userId: u.id, email: 'u@example.no' })
+    const other = makeUser({ username: 'ola' })
+    const theirs = acc.mintGrant('reset', { userId: other.id })
+    acc.setPassword(u.id, 'scrypt$N=1,r=1,p=1$bmV3$bmV3')
+    expect(acc.redeemGrant(reset)).toBeNull()
+    expect(acc.peekGrant(verify)?.kind).toBe('verify_email')
+    expect(acc.peekGrant(theirs)?.user_id).toBe(other.id)
+  })
+
   it('logout ends only the session it was given', () => {
     const u = makeUser()
     const a = acc.createSession(u.id)

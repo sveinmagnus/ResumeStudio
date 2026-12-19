@@ -30,6 +30,7 @@
 import { create } from 'zustand'
 import { api } from '../lib/sync/api'
 import { lookup } from '../../shared/lookup'
+import { ADVISOR_RUNS_KEY } from '../lib/sync/localCache'
 
 export type AdvisorId =
   | 'review' | 'voice' | 'drift' | 'achievements' | 'jobfit'
@@ -218,7 +219,7 @@ const runKey = ({ id, resumeId, scope }: AdvisorRef) =>
 
 // ─── Persistence ─────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = 'rs-advisor-runs-v1'
+const STORAGE_KEY = ADVISOR_RUNS_KEY
 /** A run older than this is stale advice about a CV that has moved on. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -254,6 +255,16 @@ function save(runs: Record<string, AdvisorRun>): void {
 }
 
 // ─── The store ───────────────────────────────────────────────────────────────
+
+/**
+ * Forget every run held in memory. Sign-out wipes the stored copy with the
+ * resume caches (lib/sync/localCache); without this the next person to sign in
+ * on the same tab would still be shown the last person's runs, and the first
+ * change would write them back.
+ */
+export function forgetAdvisorRuns(): void {
+  useAdvisors.setState({ runs: {}, reveal: null })
+}
 
 export const useAdvisors = create<AdvisorState>((set, get) => ({
   runs: load(),

@@ -41,6 +41,16 @@ describe('POST /api/users/forgot', () => {
   })
 })
 
+describe('POST /api/users/me/verify-email', () => {
+  it('draws on the same budget: it sends mail too, and answers 200 when it does', async () => {
+    // The budget is per caller and the block above has spent it. Before this
+    // route was listed, a signed-in member could resend without limit to
+    // whatever address they had put on their account.
+    const res = await request(app).post('/api/users/me/verify-email')
+    expect(res.status).toBe(429)
+  })
+})
+
 describe('the ordinary API is not caught by it', () => {
   it('leaves resume listing on the general limiter', async () => {
     // Auto-save and listing must stay unthrottled; a shared ceiling would have

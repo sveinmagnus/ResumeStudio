@@ -173,8 +173,11 @@ export function defaultFieldLabels(key: HeaderFieldKey): LocalizedString {
  * label, rendering a blanked English label as Norwegian.
  */
 export function headerFieldLabel(field: HeaderField, locale: string): string {
-  const stored: LocalizedString = field.label ?? {}
-  if (locale in stored) return stored[locale]
+  // An imported view can carry anything here, and `in` both throws on a string
+  // and finds inherited keys.
+  const stored: LocalizedString = field.label && typeof field.label === 'object' ? field.label : {}
+  const own: unknown = lookup<unknown>(stored, locale, undefined)
+  if (typeof own === 'string') return own
   return resolve({ ...defaultFieldLabels(field.key), ...stored }, locale)
 }
 
@@ -267,10 +270,18 @@ function withMissingFields(fields: HeaderField[]): HeaderField[] {
   return [...fields, ...missing.map((f, i) => ({ ...f, show: false, sort_order: base + i }))]
 }
 
+/** The stored fields that are usable: an imported view can hold a non-array, or entries that are not fields. */
+function storedFields(raw: unknown): HeaderField[] {
+  if (!Array.isArray(raw)) return []
+  const isField = (f: unknown): f is HeaderField => !!f && typeof f === 'object' && typeof (f as HeaderField).key === 'string'
+  return raw.every(isField) ? raw : raw.filter(isField)
+}
+
 export function withHeaderDefaults(header: Partial<ViewHeaderConfig> | undefined): ViewHeaderConfig {
   if (!header) return { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() }
+  const fields = storedFields(header.fields)
   return {
-    fields: header.fields && header.fields.length ? withMissingFields(header.fields) : defaultHeaderFields(),
+    fields: fields.length ? withMissingFields(fields) : defaultHeaderFields(),
     separator: typeof header.separator === 'string' ? header.separator : DEFAULT_VIEW_HEADER.separator,
     name_style: safeTextStyle(header.name_style, DEFAULT_VIEW_HEADER.name_style),
     title_style: safeTextStyle(header.title_style, DEFAULT_VIEW_HEADER.title_style),

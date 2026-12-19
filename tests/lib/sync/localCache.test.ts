@@ -235,6 +235,18 @@ describe('clearAllCaches', () => {
     expect(loadPending('id-b')).toBeNull()
   })
 
+  // Sign-out on a shared machine: an advisor run holds the model's words about
+  // the CV, and an interrupted bulk summarize holds each field verbatim.
+  it('drops what was derived from a resume too: advisor runs and interrupted bulk passes', () => {
+    localStorage.setItem('rs-advisor-runs-v1', JSON.stringify({ 'r1::ats': { raw: 'about the CV' } }))
+    localStorage.setItem('rs.bulkRun.r1.courses', JSON.stringify({ pending: [{ before: 'field text' }] }))
+    localStorage.setItem('rs.bulkRun.r2.projects', '{}')
+    clearAllCaches()
+    expect(localStorage.getItem('rs-advisor-runs-v1')).toBeNull()
+    expect(localStorage.getItem('rs.bulkRun.r1.courses')).toBeNull()
+    expect(localStorage.getItem('rs.bulkRun.r2.projects')).toBeNull()
+  })
+
   it('does not touch unrelated localStorage keys', () => {
     localStorage.setItem('unrelated', 'keep-me')
     savePending(ID, input())

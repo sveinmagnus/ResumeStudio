@@ -57,6 +57,15 @@ export function buildBackupZip(entries: ResumeBackupEntry[], registry: RegistryE
  */
 const MAX_ENTRY_BYTES = 32 * 1024 * 1024
 
+/**
+ * Caps on the archive as a whole. The per-entry cap alone stops nothing: JSON
+ * compresses a thousandfold, so a few hundred kilobytes of upload can declare
+ * twenty honest 32 MB entries, and all of them are inflated into memory at once.
+ * An entry past either limit is skipped like an oversized one.
+ */
+const MAX_TOTAL_BYTES = 256 * 1024 * 1024
+const MAX_ENTRIES = 5000
+
 /** Only our own JSON is ever parsed; anything else in the archive is skipped. */
 function wantedEntry(name: string): boolean {
   const base = name.split('/').pop() ?? name
@@ -73,20 +82,26 @@ function wantedEntry(name: string): boolean {
  * bad upload. `maxEntryBytes` is an override for tests; production uses the
  * module default.
  */
-export function readBackupZip(buf: Uint8Array, maxEntryBytes = MAX_ENTRY_BYTES): ScannedFolder {
+export function readBackupZip(
+  buf: Uint8Array, maxEntryBytes = MAX_ENTRY_BYTES, maxTotalBytes = MAX_TOTAL_BYTES, maxEntries = MAX_ENTRIES,
+): ScannedFolder {
   const oversized: string[] = []
+  let total = 0
+  let count = 0
   const entries = unzipSync(buf, {
     filter: (file) => {
       if (!wantedEntry(file.name)) return false
       // `originalSize` is the zip header's claim, so it is not proof — but it is
-      // the only thing available before inflating, and it is what makes a
-      // declared-huge entry cost nothing. The route's request-size limit bounds
-      // the other direction (a lying header still can't smuggle in more bytes
-      // than were uploaded).
-      if (file.originalSize !== undefined && file.originalSize > maxEntryBytes) {
+      // the only thing available before inflating, and fflate inflates into a
+      // buffer of exactly that size, so a header that understates it cannot
+      // make an entry cost more than it declared.
+      const size = file.originalSize ?? 0
+      if (size > maxEntryBytes || total + size > maxTotalBytes || count >= maxEntries) {
         oversized.push(file.name.split('/').pop() ?? file.name)
         return false
       }
+      total += size
+      count++
       return true
     },
   })

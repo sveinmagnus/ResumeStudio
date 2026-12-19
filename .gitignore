@@ -21,7 +21,10 @@ corpus/
 
 # Environment — contains the API secret token
 .env
-.env.local
+.env.*
+!.env.example
+*.pem
+*.key
 
 # Personal Claude Code permission allowlist — stays out of the repo.
 # (settings.local.json is ignored via the global gitignore; this covers the

@@ -188,13 +188,25 @@ export function listCached(): CachedResume[] {
   return out.sort((a, b) => b.saved_at.localeCompare(a.saved_at))
 }
 
-/** Drop every cached resume — used on explicit logout / token invalidation. */
+/**
+ * Keys outside the resume cache that still hold text taken from a CV: advisor
+ * runs keep the model's reply and what the user pasted, and an interrupted
+ * bulk summarize keeps each field as it was. Their owners import the names
+ * from here so the wipe below cannot miss one.
+ */
+export const ADVISOR_RUNS_KEY = 'rs-advisor-runs-v1'
+export const BULK_RUN_PREFIX = 'rs.bulkRun.'
+
+/**
+ * Drop every cached resume and everything derived from one — used on explicit
+ * logout / token invalidation.
+ */
 export function clearAllCaches(): void {
   try {
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
-      if (k && k.startsWith(PREFIX)) keys.push(k)
+      if (k && (k.startsWith(PREFIX) || k === ADVISOR_RUNS_KEY || k.startsWith(BULK_RUN_PREFIX))) keys.push(k)
     }
     for (const k of keys) localStorage.removeItem(k)
   } catch {

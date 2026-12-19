@@ -16,7 +16,7 @@
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { Changeset, ChangesetEntry } from './agentApi'
-import { applyEntries, invertEntry, createdIds, type Patch } from '../../../shared/agentPatches'
+import { applyEntries, invertEntry, touchedId, type Patch } from '../../../shared/agentPatches'
 import { applyView } from '../views/viewFilter'
 import { richToPlain } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -45,14 +45,23 @@ export function attentionCount(list: readonly Changeset[]): number {
   return list.filter((c) => isPending(c) || isUnreviewed(c)).length
 }
 
-/** Item and view ids an agent created that nobody has reviewed yet. */
+/**
+ * Ids of the items and views that carry an agent's addition nobody has
+ * reviewed yet. Not only what the agent CREATED: a highlight, a filled field or
+ * a link added to an existing item lands just as directly, and a view that
+ * exports that item has to warn about it the same way. A registry entry made
+ * for a link is counted too.
+ */
 export function unreviewedIds(list: readonly Changeset[]): Set<string> {
   const out = new Set<string>()
   for (const c of list) {
     if (!isUnreviewed(c)) continue
     for (const e of c.entries) {
       if (e.state !== 'applied') continue
-      for (const p of e.patches) for (const id of createdIds(p)) out.add(id)
+      for (const p of e.patches) {
+        out.add(touchedId(p))
+        if (p.kind === 'add_link' && p.registry) out.add(String(p.registry.entry.id))
+      }
     }
   }
   return out

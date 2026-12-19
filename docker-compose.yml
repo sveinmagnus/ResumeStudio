@@ -12,8 +12,10 @@ services:
   libretranslate:
     image: libretranslate/libretranslate:latest
     container_name: resumestudio-libretranslate
+    # Loopback only. A bare "5000:5000" listens on every interface, and Docker's
+    # published ports bypass the host firewall on Linux.
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     environment:
       # Which Argos language packages to install. Each is a few hundred MB, so
       # this is deliberately a subset rather than every locale the app offers.
@@ -52,8 +54,10 @@ services:
   ollama:
     image: ollama/ollama:latest
     container_name: resumestudio-ollama
+    # Loopback only: Ollama's API has no authentication, so on every interface
+    # anyone on the same network could run models and read prompts.
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_models:/root/.ollama
     restart: unless-stopped

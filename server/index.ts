@@ -91,7 +91,7 @@ app.listen(PORT, () => {
       const wantsAccounts = !isTokenConfigured() || runtimeConfig.setupRequested()
       if (wantsAccounts) {
         if (runtimeConfig.bootstrapCodeSupplied() && !declaredBootstrapCode()) {
-          console.warn('[bootstrap] RESUME_BOOTSTRAP_CODE is ignored: it needs at least 20 letters or digits.')
+          console.warn('[bootstrap] RESUME_BOOTSTRAP_CODE is ignored: it needs at least 20 letters or digits of your own, not a placeholder.')
         }
         const code = issueBootstrapCode()
         // A code the operator chose is theirs already; echoing it into a log

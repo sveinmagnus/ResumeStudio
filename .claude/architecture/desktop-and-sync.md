@@ -48,7 +48,9 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
   `applyToEnv` (+ `reconfigureBackup` for the stateful scheduler). A VPS never
   sets `RESUME_DESKTOP` → `/api/settings` reports `managed:false`, and PUT
   refuses anything outside `OWNER_EDITABLE_KEYS` (mail, the base URL, the
-  operator's own identity). Everything else — ports, the local hostname, the
+  operator's own identity). The sendmail PATH is not among them: it names the
+  program the server runs, so on a server it comes from the environment only.
+  Everything else — ports, the local hostname, the
   sync folder — is a property of the machine, and a web request that could move
   those is how an instance talks itself off the network.
   - **The file means something different on each.** On the desktop it is an

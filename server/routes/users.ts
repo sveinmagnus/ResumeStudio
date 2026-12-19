@@ -95,28 +95,31 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   /**
    * POST /forgot — { login }. Emails a reset link when everything lines up.
    *
-   * Deliberately indistinguishable in every failure case. The work is fired and
-   * the same body returned regardless, so neither the status nor the shape of the
-   * response reveals whether an account, an address, or a verification exists.
+   * Deliberately indistinguishable in every failure case. The same body is
+   * returned regardless, so neither the status nor the shape of the response
+   * reveals whether an account, an address, or a verification exists — and it
+   * is returned BEFORE the work starts, so its timing does not either: a real
+   * account costs a grant written to disk and a mail connection opened, a miss
+   * costs one lookup.
    */
   router.post('/forgot', (req: Request, res: Response): void => {
     const login = str(bodyOf(req).login)
-    const generic = { ok: true, sent: null }
+    res.json({ ok: true, sent: null })
 
-    void (async () => {
-      if (!login || !isMailConfigured() || !runtimeConfig.appBaseUrl()) return
-      const accounts = db().accounts
-      const user = accounts.findByLogin(normaliseLogin(login))
-      // Every one of these is a reason to send nothing, and none of them may be
-      // visible to the caller.
-      if (!user || user.disabled_at || !user.email || !user.email_verified_at) return
-      const token = accounts.mintGrant('reset', { userId: user.id })
-      await sendResetMail(user.email, `${runtimeConfig.appBaseUrl()}/reset?token=${encodeURIComponent(token)}`)
-    })().catch(() => {
-      // A mail failure is the operator's problem, never the caller's signal.
+    setImmediate(() => {
+      void (async () => {
+        if (!login || !isMailConfigured() || !runtimeConfig.appBaseUrl()) return
+        const accounts = db().accounts
+        const user = accounts.findByLogin(normaliseLogin(login))
+        // Every one of these is a reason to send nothing, and none of them may be
+        // visible to the caller.
+        if (!user || user.disabled_at || !user.email || !user.email_verified_at) return
+        const token = accounts.mintGrant('reset', { userId: user.id })
+        await sendResetMail(user.email, `${runtimeConfig.appBaseUrl()}/reset?token=${encodeURIComponent(token)}`)
+      })().catch(() => {
+        // A mail failure is the operator's problem, never the caller's signal.
+      })
     })
-
-    res.json(generic)
   })
 
   /**

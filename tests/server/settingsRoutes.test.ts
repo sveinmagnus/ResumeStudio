@@ -680,6 +680,19 @@ describe('a hosted owner may write a subset', () => {
     })
   })
 
+  it('refuses the sendmail binary: an owner session must not choose what the server runs', async () => {
+    await hosted(async () => {
+      const before = (await request(app).get('/api/settings')).body.settings.sendmail_path
+      const res = await request(app).put('/api/settings')
+        .send({ mail_transport: 'sendmail', sendmail_path: '/bin/bash' })
+      expect(res.status).toBe(403)
+      expect(res.body.error).toContain('sendmail_path')
+      const after = (await request(app).get('/api/settings')).body
+      expect(after.settings.sendmail_path).toBe(before)
+      expect(after.editable_keys).not.toContain('sendmail_path')
+    })
+  })
+
   it('refuses a mixed patch outright rather than applying the allowed half', async () => {
     await hosted(async () => {
       const res = await request(app).put('/api/settings')

@@ -51,7 +51,7 @@ units:
     intent: "How do the desktop build, folder sync, signed updates, the web-host self-update and machine settings work, and what must not change?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-16"
+    validated: "2026-12-19"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [desktop, sync, backup, update, webhost, settings, tray]
@@ -184,7 +184,7 @@ units:
     intent: "How is the server build run on a VPS — what the deployment is (accounts, roles, per-résumé ownership) and is not (no TLS, no self-install, no continuous sync folder), creating the first owner from the one-time bootstrap code, every way back in after a lost password including `npm run recover`, optional email, TLS termination and proxy trust, the three rate limiters, where the database must not live, off-box backups under ownership, a hardened systemd unit, and the full environment reference."
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-14"
+    validated: "2026-12-19"
     update_frequency: monthly
     depends_on: [readme, env-reference, security-policy, privacy-policy]
     triggers: [deploy, vps, server-build, self-host, tls, reverse-proxy, systemd, bootstrap-code, accounts, owner, recover, rate-limit, backup, upgrade, trust-proxy]
@@ -201,7 +201,7 @@ units:
     intent: "How is Resume Studio put on a commercial web host — what the host must offer (Node 24+, a long-running process, persistent disk, one instance, HTTPS), the web-host zip and the container image, step-by-step cPanel/Plesk/DirectAdmin and Fly.io/Render/Railway/Docker setup, the declared bootstrap code and the locked setup mode, the defaults the web-host build applies, backups, upgrading and troubleshooting?"
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-19"
     update_frequency: monthly
     depends_on: [deploying-guide]
     triggers: [webhost, web-host, shared-hosting, cpanel, plesk, passenger, docker, container, fly, render, railway, build-webhost, bootstrap-code]
@@ -290,7 +290,7 @@ units:
     kind: policy
     scope: project
     audience: [agent]
-    validated: "2026-12-18"
+    validated: "2026-12-19"
     depends_on: [claude-instructions]
     triggers: [security, xss, escaping, sanitise, auth, csp, untrusted-input]
     hints:
@@ -641,7 +641,7 @@ units:
     intent: "What changed in each release, newest first? Full detail per release from 1.0.0 onward (including the 1.2.x line); earlier 0.x lines summarised by wave with dates."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-19"
     update_frequency: as-needed
     depends_on: [feature-map]
     triggers: [changelog, release-notes, history, what-changed, version]

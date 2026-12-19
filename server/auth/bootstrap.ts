@@ -57,7 +57,11 @@ export function declaredBootstrapCode(env: NodeJS.ProcessEnv = process.env): str
   const raw = env.RESUME_BOOTSTRAP_CODE
   if (!raw) return null
   const code = normalise(raw)
-  return code.replace(/-/g, '').length >= MIN_DECLARED_CODE_LENGTH ? code : null
+  const bare = code.replace(/-/g, '')
+  // A placeholder pasted from documentation is long enough to pass and known
+  // to everyone who has read the same page.
+  if (bare.length < MIN_DECLARED_CODE_LENGTH || bare.includes('CHANGEME')) return null
+  return code
 }
 
 /**

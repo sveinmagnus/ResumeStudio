@@ -342,9 +342,11 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // reachable by someone who cannot sign in. The router applies it internally,
   // above the routes that need a viewer.
   // The recovery limiter goes on the paths that send mail or spend a credential,
-  // ahead of the general one. `/me` and the owner routes stay on `apiLimiter`
-  // alone — a signed-in owner editing accounts is not the abuse case.
-  for (const path of ['/api/users/forgot', '/api/users/reset', '/api/users/recover']) {
+  // ahead of the general one. The verification resend is one of them: it mails
+  // whatever address the account carries, and `apiLimiter` counts only failures.
+  // The rest of `/me` and the owner routes stay on `apiLimiter` alone — a
+  // signed-in owner editing accounts is not the abuse case.
+  for (const path of ['/api/users/forgot', '/api/users/reset', '/api/users/recover', '/api/users/me/verify-email']) {
     app.use(path, recoveryLimiter)
   }
   app.use('/api/users/accept', acceptLimiter)
