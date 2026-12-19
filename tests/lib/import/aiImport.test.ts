@@ -213,6 +213,12 @@ describe('normalizeImportLocale()', () => {
     expect(normalizeImportLocale('\tEN-gb\n')).toBe('en')
     expect(normalizeImportLocale('   ')).toBe('en')
   })
+
+  it('never returns an inherited Object.prototype member as a locale', () => {
+    for (const key of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+      expect(normalizeImportLocale(key)).toBe('en')
+    }
+  })
 })
 
 describe('importFromAIDraft()', () => {

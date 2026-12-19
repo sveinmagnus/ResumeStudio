@@ -48,6 +48,15 @@ const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
           ps.skill_id === sourceId ? { ...ps, skill_id: target.id, name: target.name } : ps,
         ),
       })),
+      // Course and certification skill links: remap the id in place, deduped.
+      // `count` and `drop` cover them; a merge that skipped them left the link
+      // pointing at the entry the merge deletes.
+      courses: store.courses.map((c) => ((c.skill_ids ?? []).includes(sourceId)
+        ? { ...c, skill_ids: [...new Set(c.skill_ids.map((id) => (id === sourceId ? target.id : id)))] }
+        : c)),
+      certifications: store.certifications.map((c) => ((c.skill_ids ?? []).includes(sourceId)
+        ? { ...c, skill_ids: [...new Set(c.skill_ids.map((id) => (id === sourceId ? target.id : id)))] }
+        : c)),
     }),
     count: (store, id) => {
       let n = 0

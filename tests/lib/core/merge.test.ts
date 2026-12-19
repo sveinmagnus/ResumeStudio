@@ -367,6 +367,22 @@ describe('mergeRegistryEntries — skills', () => {
     ])
     expect(countSkillReferences(s, 'src')).toBe(1)
   })
+
+  it('moves course and certification skill links to the target, deduped', () => {
+    const s = emptyStore()
+    s.skills = [makeSkill({ id: 'src', name: { en: 'React.js' } }), makeSkill({ id: 'dst', name: { en: 'React' } })]
+    s.courses = [
+      makeCourse({ id: 'c1', skill_ids: ['src', 'go'] }),
+      makeCourse({ id: 'c2', skill_ids: ['dst', 'src'] }),
+      makeCourse({ id: 'c3', skill_ids: ['go'] }),
+    ]
+    s.certifications = [makeCertification({ id: 'z1', skill_ids: ['src'] })]
+    const out = mergeSkills(s, 'src', 'dst')
+    expect(out.courses.map((c) => c.skill_ids)).toEqual([['dst', 'go'], ['dst'], ['go']])
+    expect(out.certifications[0].skill_ids).toEqual(['dst'])
+    expect(out.courses[2]).toBe(s.courses[2])
+    expect(countSkillReferences(out, 'src')).toBe(0)
+  })
 })
 
 describe('mergeRegistry — a merge touches the merged link and nothing beside it', () => {

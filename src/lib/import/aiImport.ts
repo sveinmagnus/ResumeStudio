@@ -33,6 +33,7 @@ import type {
   Recommendation, LocalizedString,
 } from '../../../shared/types'
 import { LOCALE_LABELS } from '../core/locales'
+import { lookup } from '../../../shared/lookup'
 import {
   isPlainObject, str, strOrNull, norm, toYearMonth, checkDate,
   type ImportIssue,
@@ -280,10 +281,10 @@ export function normalizeImportLocale(raw: unknown): string {
   if (typeof raw !== 'string') return 'en'
   const lower = raw.trim().toLowerCase()
   if (!lower) return 'en'
-  if (LOCALE_ALIASES[lower]) return LOCALE_ALIASES[lower]
   const short = lower.slice(0, 2)
-  if (LOCALE_ALIASES[short]) return LOCALE_ALIASES[short]
-  if (short in LOCALE_LABELS) return short
+  const alias = lookup(LOCALE_ALIASES, lower, '') || lookup(LOCALE_ALIASES, short, '')
+  if (alias) return alias
+  if (Object.prototype.hasOwnProperty.call(LOCALE_LABELS, short)) return short
   return 'en'
 }
 
