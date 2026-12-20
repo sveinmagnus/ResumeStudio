@@ -207,10 +207,11 @@ To find out which it is, profile instead of guessing: start
 write the profile in `afterAll` (Vitest's `--cpu-prof` exec flag loses it when
 the worker is torn down).
 
-The budgets are tight on purpose: 8s per test (`vite.config.ts`), 10s for the
-two files that mount the whole view editor, against a slowest test of 1.8s
-under coverage on the 4-vCPU CI runner. A budget eight times the need hides a
-test that has really become slow. The flip side: on a desktop that is also
+The budgets are tight on purpose: 8s per test (`vite.config.ts`), 20s for the
+two files that mount the whole view editor. Measured under coverage: the
+slowest test elsewhere takes 3.6s on the Windows desktop (under 2s on the CI
+runner), and the view editor's slowest takes 9.4s on the desktop (1.8s on CI).
+A budget eight times the need hides a test that has really become slow. The flip side: on a desktop that is also
 running other heavy work (several sessions' gates at once), tests DO time out
 at these budgets, a different one each run. That is the machine, not the
 suite; re-run when it is quiet, or measure with `--testTimeout=60000` on the
