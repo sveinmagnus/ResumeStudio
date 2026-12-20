@@ -1,40 +1,54 @@
-# Build the portable desktop bundle on Windows, macOS, and Linux when a
-# version tag is pushed (e.g. `git tag v0.1.0 && git push origin v0.1.0`),
-# then attach the artifacts to the matching GitHub Release.
+# Release a version when its tag is pushed (`git tag v1.4.0 && git push origin v1.4.0`).
+#
+# The shape, and why each line of it is there:
+#
+#   preflight ─┐
+#   ci ────────┼─> build (×4 OS) ─┐
+#              ├─> webhost ───────┼─> sign ─┐
+#              └─> image ─────────┴─────────┴─> publish
+#
+#   - Nothing is public until `publish`, which needs every other job. The release
+#     is created there as a DRAFT, its asset list is checked against the full set,
+#     and only then is it published. Before this, the release was created public
+#     before anything was built: for the length of the build `releases/latest`
+#     pointed at a release with no assets, and a failed OS job left it public and
+#     incomplete (1.3.2 and 1.3.3 both shipped that way; 1.3.3 had no Intel Mac
+#     updater archive, so every Intel install was told to update and could not).
+#     Recovery from a failed job is "Re-run failed jobs" on this run — never a
+#     re-tag (RELEASING.md).
+#   - The suite runs ONCE, as the CI workflow itself (`ci`, a reusable call), so a
+#     release is gated by exactly what gates main: lint, typecheck, tests with the
+#     coverage ratchet, build, bundle budget, Playwright on three engines, and the
+#     desktop + web-host smoke tests. The OS build jobs do not re-run it; the slow
+#     Intel runner timing out in the suite was what broke 1.3.3.
+#   - The signing key never meets `npm ci`. Only `sign` reads it: a short job with
+#     no dependency install that runs in the `release` environment (protect it
+#     with required reviewers and a v* tag rule, RELEASING.md), signs the
+#     downloaded .sha256 sidecars, and uploads the .sig files. A compromised dev
+#     dependency running in a build job can change what it builds, but it cannot
+#     obtain a signature: the build jobs hold `contents: read` and no secret.
+#   - The container image is pushed only as :<version> after it has been started
+#     and answered its health check; :latest moves in `publish`, with the release.
 #
 # macOS is built TWICE, on purpose: `macos-latest` is Apple Silicon, and
 # `build-desktop.mjs` bundles the runner's own Node binary (`process.execPath`),
-# so an arm64 runner can only ever produce an arm64 build. An Intel Mac asks the
-# updater for `resume-studio-macos-x64.tar.gz`; before this job existed that
-# asset was never published, so every Intel install fell back to "download it
-# yourself". `macos-15-intel` is GitHub's replacement for the retired `macos-13`
-# and is the LAST x86_64 macOS image — it disappears in Fall 2027, after which
-# this job must go and Intel Macs return to manual downloads.
+# so an arm64 runner can only ever produce an arm64 build. `macos-15-intel` is
+# GitHub's last x86_64 macOS image — it disappears in Fall 2027, after which that
+# job must go and Intel Macs return to manual downloads (drop the two Intel names
+# from scripts/check-release-assets.mjs with it).
 #
-# Asset families uploaded per release:
-#   1. ResumeStudio-<os>.(zip|tar.gz)        — human download (docs/download.md
-#      links to these; filenames MUST stay stable or those URLs 404).
-#      `ResumeStudio-macos.zip` is Apple Silicon — it keeps the bare name it has
-#      always had so existing links keep working; Intel is the explicit
-#      `ResumeStudio-macos-x64.zip`.
-#   2. resume-studio-<os>-<arch>.tar.gz      — the AUTO-UPDATER asset, emitted by
-#      `npm run build:desktop` into release-dist/. Names MUST match
-#      server/update/releases.ts `assetNameFor`, and the format MUST be .tar.gz
-#      (the in-app updater extracts with `tar -xzf`). Do not rename these.
-#   3. resume-studio-<os>-<arch>.tar.gz.sha256 — the checksum sidecar for (2),
-#      emitted by the same build script. The updater FAILS CLOSED without it:
-#      drop these and every desktop build in the field stops updating.
-#   3b. <sidecar>.sig — an Ed25519 signature over each .sha256, made by
-#      scripts/sign-release.mjs with the RESUME_RELEASE_SIGNING_KEY secret. The
-#      updaters refuse a sidecar without a valid one, so the signing step FAILS
-#      the job when the secret is missing or does not match the app's built-in
-#      public key — an unsigned release would install nowhere.
-#   4. resume-studio-webhost.zip (+ .sha256, .sha256.sig) — the upload-ready
-#      package for a commercial Node host (WEBHOSTING.md), and what a hosted
-#      instance updates itself from. Platform-independent, built once.
-#
-# The container image is not an asset: the `image` job pushes it to GitHub's
-# container registry as ghcr.io/<owner>/<repo>:<version> and :latest.
+# Asset families (scripts/check-release-assets.mjs is the list):
+#   1. ResumeStudio-<os>.(zip|tar.gz)        — human download; docs/download.md
+#      links these, so the names never change. `ResumeStudio-macos.zip` is Apple
+#      Silicon and keeps its bare name; Intel is `ResumeStudio-macos-x64.zip`.
+#   2. resume-studio-<os>-<arch>.tar.gz      — the AUTO-UPDATER asset. Names MUST
+#      match server/update/releases.ts `assetNameFor`; the format MUST be .tar.gz.
+#   3. <archive>.sha256 — the checksum sidecar. The updater FAILS CLOSED without it.
+#   3b. <sidecar>.sig — Ed25519 over each .sha256 (scripts/sign-release.mjs). The
+#      updaters refuse a sidecar without a valid one; signing fails the run when
+#      the secret is missing or does not match the app's built-in public key.
+#   4. resume-studio-webhost.zip (+ .sha256, .sha256.sig) — the web-host package
+#      (WEBHOSTING.md), and what a hosted instance updates itself from.
 
 name: Release
 
@@ -43,26 +57,24 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: write   # required by softprops/action-gh-release to attach assets
-  packages: write   # the `image` job pushes to ghcr.io
+# Every job states what it needs; nothing inherits write access.
+permissions: {}
+
+# Two pushes of one tag must never publish concurrently.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # Create the release EXACTLY once, before any build job runs.
-  #
-  # This job exists because the alternative raced. The build matrix used to let
-  # each job "auto-create the release on first asset upload", which is a
-  # check-then-act: all three OS jobs start together, all see no release for the
-  # tag, and all create one. On v0.8.0 that produced TWO releases for v0.8.0 —
-  # a published one with linux+windows and a stray draft holding the macOS
-  # artifacts — so the public release shipped with no macOS download.
-  #
-  # With the release already present, every matrix job takes the "update
-  # existing" path instead, which is idempotent.
-  create-release:
-    name: Create release
+  # Fails in seconds, before anything is built, on the two mistakes a tag can
+  # carry: a package.json that was not bumped, and a CHANGELOG with no section
+  # for the version (the release page and the in-app notes are that section).
+  preflight:
+    name: Version and changelog
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,51 +84,43 @@ jobs:
         with:
           node-version: '24'
 
-      # Verify BEFORE creating anything: a version mismatch must fail with no
-      # release published, not leave an empty one behind. Mirrors the per-build
-      # check below (which still runs, since each build bakes in the version).
       - name: Verify version matches the tag
         shell: bash
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          echo "tag=v$TAG_VERSION  package.json=$PKG_VERSION"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag v$TAG_VERSION does not match package.json ($PKG_VERSION). Bump package.json AND package-lock.json to $TAG_VERSION, commit, then re-tag."
+          LOCK_VERSION="$(node -p "require('./package-lock.json').version")"
+          echo "tag=v$TAG_VERSION  package.json=$PKG_VERSION  package-lock.json=$LOCK_VERSION"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ] || [ "$TAG_VERSION" != "$LOCK_VERSION" ]; then
+            echo "::error::Tag v$TAG_VERSION does not match package.json ($PKG_VERSION) / package-lock.json ($LOCK_VERSION). Bump both to $TAG_VERSION, commit, then re-tag."
             exit 1
           fi
 
-      # The release page is what the app's "Release notes" link opens, so it
-      # carries this version's CHANGELOG.md section (RELEASING.md: written before
-      # tagging). A version with no section gets a pointer, never an empty page.
       - name: Release notes from CHANGELOG.md
         shell: bash
-        run: |
-          node -e '
-            const fs = require("fs")
-            const v = process.env.GITHUB_REF_NAME.replace(/^v/, "")
-            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/)
-            const start = lines.findIndex((l) => l.startsWith("## " + v + " "))
-            const body = []
-            if (start >= 0) for (let i = start + 1; i < lines.length && !lines[i].startsWith("## "); i++) body.push(lines[i])
-            const text = body.join("\n").trim() ||
-              "See [CHANGELOG.md](https://github.com/" + process.env.GITHUB_REPOSITORY + "/blob/main/CHANGELOG.md)."
-            fs.writeFileSync("release-notes.md", text + "\n")
-          '
-          cat release-notes.md
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" release-notes.md
 
-      - name: Create the release (no assets yet)
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - name: Keep the notes for the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          draft: false
-          prerelease: false
-          body_path: release-notes.md
+          name: release-notes
+          path: release-notes.md
+          retention-days: 7
+
+  # The whole CI workflow, as a reusable call: one definition of "green".
+  ci:
+    name: CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
 
   build:
     name: Build (${{ matrix.os }})
-    needs: create-release
+    needs: [preflight, ci]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -124,12 +128,9 @@ jobs:
           - os: windows-latest
             asset: ResumeStudio-windows-x64.zip
             archive: zip
-          # Apple Silicon. Keeps the unsuffixed name the docs have always linked.
           - os: macos-latest
             asset: ResumeStudio-macos.zip
             archive: zip
-          # Intel. A separate runner rather than a cross-build, because the
-          # bundled Node binary is the runner's own and cannot be cross-emitted.
           - os: macos-15-intel
             asset: ResumeStudio-macos-x64.zip
             archive: zip
@@ -140,73 +141,42 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # Node 24 is REQUIRED, not merely preferred: storage is
-          # `node:sqlite`, which Node 22 and below gate behind
-          # --experimental-sqlite. This is also the Node bundled into the
-          # desktop build (build-desktop copies process.execPath), so building
-          # on anything older ships a release that dies on first save —
-          # build-desktop.mjs probes for that and hard-fails.
-          # There is no longer a native addon to compile, which is what used to
-          # pin this job: the windows-latest image cannot drive node-gyp, so a
-          # from-source build failed the Windows release outright.
+          # Node 24 is REQUIRED: storage is `node:sqlite`, and this is the Node
+          # copied into the desktop build (build-desktop.mjs probes it).
           node-version: '24'
           cache: 'npm'
 
-      # Single source of truth for a PUBLISHED build's version = the git tag.
-      # We bake it in via RESUME_APP_VERSION (build-desktop.mjs + server/version.ts
-      # both honour it) AND hard-fail if package.json drifted from the tag, so a
-      # forgotten version bump can never again ship artifacts that self-report a
-      # stale version (which also caused a perpetual "update available" loop).
-      - name: Resolve & verify version
+      # A published build's version is the git tag (preflight checked package.json
+      # against it). RESUME_BUILD_CHANNEL=release is the ONE thing that lets a build
+      # report a version number instead of `Dev-<commit>` (server/version.ts), so it
+      # is set here and nowhere else.
+      - name: Declare the release build
         shell: bash
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          echo "tag=v$TAG_VERSION  package.json=$PKG_VERSION"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag v$TAG_VERSION does not match package.json ($PKG_VERSION). Bump package.json AND package-lock.json to $TAG_VERSION, commit, then re-tag."
-            exit 1
-          fi
-          echo "RESUME_APP_VERSION=$TAG_VERSION" >> "$GITHUB_ENV"
-          # Declare this the release channel. THIS LINE is the only thing in the
-          # repo that lets a build report a version number instead of
-          # `Dev-<commit>` (server/version.ts) — a local build:desktop produces
-          # a near-identical tree, so the claim has to come from the tagged CI
-          # run rather than from anything the tree can sniff about itself.
+          echo "RESUME_APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           echo "RESUME_BUILD_CHANNEL=release" >> "$GITHUB_ENV"
 
-      # The repo's package-lock.json is generated by npm 11; older bundled
-      # npms can mis-install platform-specific optional deps (npm/cli#4828 —
-      # rolldown bindings go missing and vitest dies at startup). Cheap
-      # insurance: always run the lockfile's own npm generation.
+      # The lockfile is written by npm 11; older bundled npms can drop
+      # platform-specific optional deps (npm/cli#4828).
       - name: Upgrade npm
         run: npm install -g npm@11
 
       - name: Install dependencies
         run: npm ci
 
-      # Sanity gate so a broken tag never auto-updates users in the field.
-      - name: Typecheck & test
-        run: npm run typecheck && npm test
-
-      # Builds the React client + assembles the portable release/ folder with
-      # the bundled Node binary (which carries SQLite) for THIS OS,
-      # and emits release-dist/resume-studio-<os>-<arch>.tar.gz (updater asset).
       - name: Build desktop bundle
         run: npm run build:desktop
 
-      - name: Sign the updater checksum
-        shell: bash
-        env:
-          RESUME_RELEASE_SIGNING_KEY: ${{ secrets.RESUME_RELEASE_SIGNING_KEY }}
-        run: node scripts/sign-release.mjs release-dist/*.tar.gz.sha256
+      # The artifact about to ship, started with its own Node binary.
+      - name: Smoke-test the bundle
+        run: node scripts/smoke-desktop.mjs
 
-      # Stage release/ under a top-level ResumeStudio/ folder so the user
-      # gets a clean directory when they unzip, not loose files.
       - name: Stage release folder
         shell: bash
         run: |
@@ -218,7 +188,7 @@ jobs:
         shell: bash
         run: |
           cd staging
-          zip -r "../${{ matrix.asset }}" ResumeStudio
+          zip -r -q "../${{ matrix.asset }}" ResumeStudio
 
       - name: Package (zip, Windows)
         if: matrix.archive == 'zip' && runner.os == 'Windows'
@@ -232,34 +202,36 @@ jobs:
         run: |
           tar -czf "${{ matrix.asset }}" -C staging ResumeStudio
 
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - name: Collect the assets
+        shell: bash
+        run: |
+          mkdir -p out
+          mv "${{ matrix.asset }}" out/
+          mv release-dist/*.tar.gz release-dist/*.tar.gz.sha256 out/
+          ls -l out
+
+      - name: Hand the assets to the sign and publish jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # The human-download bundle, plus the auto-updater .tar.gz and its
-          # .sha256 sidecar (build-desktop.mjs emits both into release-dist/).
-          files: |
-            ${{ matrix.asset }}
-            release-dist/*.tar.gz
-            release-dist/*.tar.gz.sha256
-            release-dist/*.tar.gz.sha256.sig
-          # The `create-release` job has already made the release for this tag,
-          # so every matrix job appends to the SAME one. Do not remove that job
-          # and rely on auto-create here: three jobs creating concurrently is
-          # what split v0.8.0 across two releases.
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
+          name: assets-${{ matrix.os }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
 
   # The web-host package: no Node binary inside, so one Linux build serves
-  # every host. Same version gate as the desktop builds.
+  # every host.
   webhost:
     name: Build (web-host package)
-    needs: create-release
+    needs: [preflight, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -267,16 +239,10 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Resolve & verify version
+      - name: Declare the release build
         shell: bash
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag v$TAG_VERSION does not match package.json ($PKG_VERSION)."
-            exit 1
-          fi
-          echo "RESUME_APP_VERSION=$TAG_VERSION" >> "$GITHUB_ENV"
+          echo "RESUME_APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           echo "RESUME_BUILD_CHANNEL=release" >> "$GITHUB_ENV"
 
       - name: Upgrade npm
@@ -291,32 +257,88 @@ jobs:
       - name: Smoke-test the package
         run: node scripts/smoke-webhost.mjs
 
-      - name: Sign the package checksum
-        env:
-          RESUME_RELEASE_SIGNING_KEY: ${{ secrets.RESUME_RELEASE_SIGNING_KEY }}
-        run: node scripts/sign-release.mjs release-dist/resume-studio-webhost.zip.sha256
-
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - name: Hand the assets to the sign and publish jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: |
+          name: assets-webhost
+          path: |
             release-dist/resume-studio-webhost.zip
             release-dist/resume-studio-webhost.zip.sha256
-            release-dist/resume-studio-webhost.zip.sha256.sig
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
+          if-no-files-found: error
+          retention-days: 7
 
-  # The container image, pushed to ghcr.io with the workflow's own token —
-  # plain docker CLI, no further third-party actions to pin.
+  # The ONLY job that reads the signing key. No `npm ci`, no package scripts:
+  # node built-ins and two files from the checkout (the script and the public
+  # keys it checks against). Runs in the `release` environment, so the secret can
+  # be scoped there and the job can be made to wait for an approval.
+  sign:
+    name: Sign
+    needs: [build, webhost]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (signing script and public keys only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/sign-release.mjs
+            server/update/releaseSignature.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the build outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: assets-*
+          path: assets
+          merge-multiple: true
+
+      - name: Sign every checksum sidecar
+        shell: bash
+        env:
+          RESUME_RELEASE_SIGNING_KEY: ${{ secrets.RESUME_RELEASE_SIGNING_KEY }}
+        run: |
+          shopt -s nullglob
+          sidecars=(assets/*.sha256)
+          if [ "${#sidecars[@]}" -ne 5 ]; then
+            echo "::error::expected 5 checksum sidecars (4 desktop + web-host), found ${#sidecars[@]}: ${sidecars[*]}"
+            exit 1
+          fi
+          node scripts/sign-release.mjs "${sidecars[@]}"
+          mkdir -p sigs
+          mv assets/*.sha256.sig sigs/
+
+      - name: Hand the signatures to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures
+          path: sigs/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The container image: built, STARTED and health-checked, then pushed as
+  # :<version> only. Nothing points at it until `publish` moves :latest.
   image:
     name: Container image
-    needs: create-release
+    needs: [preflight, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build
         shell: bash
@@ -331,13 +353,105 @@ jobs:
             --build-arg RESUME_BUILD_COMMIT="${GITHUB_SHA::7}" \
             --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
             --label org.opencontainers.image.version="$VERSION" \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+            -t "$IMAGE:$VERSION" .
 
-      - name: Push
+      - name: Start the image and check it answers
+        shell: bash
+        run: bash scripts/smoke-image.sh "$IMAGE:$VERSION"
+
+      - name: Push :<version>
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+
+  # The one job that makes anything public. It runs only when every build, the
+  # signing and the image succeeded, and publishes only a release whose attached
+  # assets are the complete, verified set.
+  publish:
+    name: Publish
+    needs: [build, webhost, sign, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout (asset check and public keys only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/check-release-assets.mjs
+            server/update/releaseSignature.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the assets, signatures and notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dl
+
+      - name: Gather and verify the full asset set
+        shell: bash
+        run: |
+          mkdir -p assets
+          cp dl/assets-*/* dl/signatures/* assets/
+          ls -l assets
+          node scripts/check-release-assets.mjs --dir assets
+
+      # Idempotent, so "Re-run failed jobs" can always finish a release: a draft
+      # left by an earlier attempt is reused and its assets replaced. A release
+      # that is already PUBLISHED is never touched — that would change files
+      # under installs that may be downloading them.
+      - name: Create or reuse the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $TAG is already published. Nothing was changed."
+              exit 1
+            fi
+            gh release edit "$TAG" --notes-file dl/release-notes/release-notes.md
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+              --notes-file dl/release-notes/release-notes.md
+          fi
+          gh release upload "$TAG" assets/* --clobber
+
+      - name: Check the draft holds every asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > attached.txt
+          node scripts/check-release-assets.mjs --names attached.txt
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+      # After the release, so a failed publish leaves :latest on the previous
+      # version along with everything else.
+      - name: Move the image's :latest tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:${GITHUB_REF_NAME#v}"

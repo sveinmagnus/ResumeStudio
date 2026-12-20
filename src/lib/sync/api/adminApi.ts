@@ -227,6 +227,18 @@ export const adminApi = {
   },
 
   /**
+   * The plain-text diagnostics report (server/platform/diagnostics.ts): version,
+   * folders, the last sync and update errors, the end of the log. Owner-only.
+   */
+  async diagnostics(): Promise<string> {
+    const res = await request('GET', '/api/diagnostics')
+    if (!res.ok) {
+      await fail(res, 'Could not collect diagnostics')
+    }
+    return res.text()
+  },
+
+  /**
    * Ask whether a newer release exists, without staging or downloading it.
    * Owner-only. Throws on failure so the caller can say why it couldn't ask.
    */

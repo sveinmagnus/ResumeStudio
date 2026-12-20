@@ -81,8 +81,6 @@ export const runtimeConfig = {
   },
 
   // ── Storage and sync ─────────────────────────────────────────────────────
-  /** The database file; '' = the repo's data/ folder. */
-  dbPath: (): string => text('RESUME_DB_PATH'),
   /** SQLite journal mode, upper-cased; '' = WAL. Validated by the caller. */
   dbJournal: (): string => text('RESUME_DB_JOURNAL').toUpperCase(),
   /** The sync folder; '' = sync off. */

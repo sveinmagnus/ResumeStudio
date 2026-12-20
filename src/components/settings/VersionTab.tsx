@@ -20,6 +20,7 @@ import { confirmDialog } from '../ui/ConfirmDialog'
 import { useSettingsForm } from './context'
 import { ELEVATION_NOTE } from '../UpdateBanner'
 import { downloadingLabel } from '../../../shared/updateProgress'
+import { DiagnosticsButton } from './DiagnosticsButton'
 
 export function VersionTab() {
   const {
@@ -170,6 +171,8 @@ export function VersionTab() {
       {upd?.supported && !mayAsk && (
         <p className="sm-help">The owner of this server installs updates.</p>
       )}
+
+      {mayAsk && <DiagnosticsButton />}
     </section>
   )
 }

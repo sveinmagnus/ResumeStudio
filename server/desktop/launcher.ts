@@ -6,7 +6,8 @@
  *
  *   1. Resolve a stable per-user data dir (survives moving/reinstalling the app)
  *      and create it.                                          → config.ts
- *   2. Tee startup diagnostics to a log file (no terminal in a GUI launch).
+ *   2. Tee the log to a file — the launcher's own lines and every console.* call
+ *      in the server (no terminal in a GUI launch).
  *   3. Load persisted user settings and apply them onto the env the rest of the
  *      server reads (translate URL/key, sync folder).          → settings.ts
  *   4. Point the DB + static client at the resolved locations via env.
@@ -25,6 +26,7 @@
 
 import fs from 'fs'
 import path from 'path'
+import { format } from 'util'
 import { createApp } from '../app.js'
 import {
   getDefaultDb, closeDefaultDb, isCorruptDbError, describeCorruptDb, SYSTEM_VIEWER,
@@ -50,6 +52,7 @@ import {
   handleCheckClick, handleInstallClick, waitForClient,
 } from '../update/runtime.js'
 import { createDesktopInstaller, RELAUNCH_ENV, SWAP_LOG_NAME } from './installer.js'
+import { recordProblem, setDiagnosticsLogFile } from '../platform/diagnostics.js'
 
 // Loopback only — a personal CV store must never be reachable from the LAN.
 const HOST = '127.0.0.1'
@@ -87,9 +90,11 @@ function portCandidates(): { ports: number[]; span: number } {
  * the running app, so a fresh copy is the one way forward the person has.
  */
 async function failStart(err: unknown, log?: (msg: string) => void): Promise<void> {
+  process.env.RESUME_DESKTOP = '1'
   const paths = resolvePaths()
   const write = log ?? ((msg: string) => {
-    console.error(msg)
+    // stderr directly: console.error may already be teed into this same log.
+    process.stderr.write(`${msg}\n`)
     try { fs.appendFileSync(paths.logFile, `${new Date().toISOString()} ${msg}\n`) } catch { /* no log either */ }
   })
   const reason = err instanceof Error ? err.message : String(err)
@@ -108,6 +113,9 @@ async function failStart(err: unknown, log?: (msg: string) => void): Promise<voi
 }
 
 async function main(): Promise<void> {
+  // First, because resolvePaths places the database by it: the desktop keeps
+  // it in the per-user data folder, a server in its checkout.
+  process.env.RESUME_DESKTOP = '1'
   const paths = resolvePaths()
   fs.mkdirSync(paths.dataDir, { recursive: true })
 
@@ -119,10 +127,25 @@ async function main(): Promise<void> {
     }
   } catch { /* non-fatal */ }
   const logStream = fs.createWriteStream(paths.logFile, { flags: 'a' })
+  const toConsole = console.log.bind(console)
   const log = (msg: string): void => {
     const line = `${new Date().toISOString()} ${msg}`
-    console.log(line)
+    toConsole(line)
     try { logStream.write(line + '\n') } catch { /* ignore */ }
+  }
+  setDiagnosticsLogFile(paths.logFile)
+
+  // The rest of the server reports through console.*, which a windowless launch
+  // shows to nobody: a failed request, a resume skipped in the sync dump, a
+  // translate backend that stopped answering all vanished. Tee them into the
+  // log too, each line marked with its level.
+  for (const level of ['log', 'info', 'warn', 'error'] as const) {
+    const original = console[level].bind(console)
+    console[level] = (...args: unknown[]): void => {
+      original(...args)
+      const tag = level === 'log' || level === 'info' ? '' : `[${level}] `
+      try { logStream.write(`${new Date().toISOString()} ${tag}${format(...args)}\n`) } catch { /* ignore */ }
+    }
   }
 
   // An error nothing caught used to end the app with its message on a console
@@ -150,9 +173,9 @@ async function main(): Promise<void> {
   } catch { /* non-fatal */ }
 
   // ── Wire the rest of the server at the resolved locations ────────────────
-  // RESUME_DESKTOP turns on the in-app settings surface; RESUME_DATA_DIR has to
-  // be set here so settings.ts resolves the same directory the launcher chose.
-  process.env.RESUME_DESKTOP = '1'
+  // RESUME_DESKTOP (set above) also turns on the in-app settings surface;
+  // RESUME_DATA_DIR and RESUME_DB_PATH pin what was resolved, so nothing later
+  // can resolve differently.
   process.env.RESUME_DATA_DIR = paths.dataDir
   process.env.RESUME_DB_PATH = paths.dbPath
   // Make the version visible to child processes (and the status route fallback).
@@ -258,6 +281,7 @@ async function main(): Promise<void> {
     } catch (err) {
       // A bad/foreign file must not block startup — just skip the merge.
       log(`  sync-in    : skipped — ${(err as Error).message}`)
+      recordProblem('sync', `merge at startup skipped: ${(err as Error).message}`)
     }
   }
 

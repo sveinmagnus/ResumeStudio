@@ -38,6 +38,7 @@ import fs from 'fs'
 import { storeSignature } from './backupScheduler.js'
 import { folderFingerprint, scanBackupDir, type Tombstone } from './backupFiles.js'
 import { SYSTEM_VIEWER, type ResumeBackupEntry, type ResumeDb } from '../persistence/db.js'
+import { recordProblem } from '../platform/diagnostics.js'
 
 export interface BackupWatcherOptions {
   db: ResumeDb
@@ -224,6 +225,7 @@ export class BackupWatcher {
       }
     } catch (err) {
       this.log(`[backup-watch] merge failed: ${(err as Error).message}`)
+      recordProblem('sync', `merge from the sync folder failed: ${(err as Error).message}`)
     }
   }
 

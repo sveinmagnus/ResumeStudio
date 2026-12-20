@@ -170,6 +170,30 @@ interface ParsedRelease {
   htmlUrl: string
 }
 
+/** How much of a release's notes the in-app notice shows. */
+export const NOTES_LIMIT = 2000
+
+/**
+ * The release notes, shortened for the in-app notice at a boundary rather than
+ * at a character count: a plain cut ended 1.3.3's notes mid-sentence. Prefers,
+ * in order, the last heading, paragraph break or list item that keeps at least
+ * half the room, then any line break; and says the rest is on the release page
+ * (the notice links it).
+ */
+export function trimNotes(body: string, limit = NOTES_LIMIT): string {
+  const text = body.replace(/\r\n/g, '\n').trim()
+  if (text.length <= limit) return text
+  const marker = '\n\n… the full notes are on the release page.'
+  const room = text.slice(0, limit - marker.length)
+  const boundaries = [/\n#/g, /\n\n/g, /\n[-*] /g, /\n/g].map((re) => {
+    let last = -1
+    for (const m of room.matchAll(re)) last = m.index ?? last
+    return last
+  })
+  const cut = boundaries.find((i) => i > room.length / 2) ?? Math.max(...boundaries)
+  return `${text.slice(0, cut > 0 ? cut : room.length).trimEnd()}${marker}`
+}
+
 /** A GitHub release reduced to what the updater reads, every URL host-checked. */
 function parseRelease(rel: GithubRelease, wantName: string): ParsedRelease {
   const tag = typeof rel.tag_name === 'string' ? rel.tag_name : ''
@@ -194,7 +218,7 @@ function parseRelease(rel: GithubRelease, wantName: string): ParsedRelease {
     assetUrl: urlOf(wantName),
     checksumUrl: urlOf(checksumNameFor(wantName)),
     signatureUrl: urlOf(signatureNameFor(checksumNameFor(wantName))),
-    notes: (typeof rel.body === 'string' ? rel.body : '').slice(0, 2000),
+    notes: trimNotes(typeof rel.body === 'string' ? rel.body : ''),
     htmlUrl: typeof rel.html_url === 'string' && isAllowedHost(rel.html_url)
       ? rel.html_url
       : `https://github.com/${updateRepo()}/releases`,

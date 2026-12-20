@@ -25,8 +25,34 @@ git tag v1.0.1
 git push origin main --tags
 ```
 
-The tag triggers `.github/workflows/release.yml`, which builds for Windows,
-macOS and Linux and attaches the artifacts.
+The tag triggers `.github/workflows/release.yml`. Nothing becomes public until
+every part of it has succeeded:
+
+1. **preflight** — the tag matches `package.json` and `package-lock.json`, and
+   CHANGELOG.md has a section for the version. Fails in the first minute.
+2. **ci** — the whole CI workflow, called as a reusable workflow: lint,
+   typecheck, the suite with the coverage ratchet, build, bundle budget,
+   Playwright on three engines, the desktop and web-host smoke tests. The suite
+   runs once, here, never in the OS build jobs.
+3. **build** (Windows, macOS Apple Silicon, macOS Intel, Linux) and **webhost**
+   — build, start the bundle (`scripts/smoke-desktop.mjs` /
+   `smoke-webhost.mjs`), package, hand the files on as workflow artifacts. No
+   secret, `contents: read`.
+4. **image** — build the container, start it and check it answers
+   (`scripts/smoke-image.sh`), push `:<version>` only.
+5. **sign** — the one job that reads `RESUME_RELEASE_SIGNING_KEY`. No `npm ci`;
+   it runs in the `release` environment.
+6. **publish** — gathers everything, verifies all 19 assets with their checksums
+   and signatures (`scripts/check-release-assets.mjs`), creates the release as a
+   **draft**, uploads, checks the draft's asset list again, then publishes it
+   and moves the image's `:latest`.
+
+**When a job fails, use "Re-run failed jobs" on that run. Never delete and
+re-push the tag.** Nothing was published, so there is nothing to clean up: the
+re-run picks up the finished jobs' artifacts (kept seven days) and `publish`
+reuses a draft an earlier attempt left. Re-tagging is what produced two
+releases for v0.8.0. A release that is already published is never touched by a
+re-run — `publish` refuses it.
 
 **The version number is your call.** Default to a patch bump unless you decide
 otherwise.
@@ -37,51 +63,34 @@ otherwise.
 
 ### 1. The gates CI runs
 
-Run each one; they are separate blocks because PowerShell 5.1 has no `&&`.
+The release runs the CI workflow itself, so main being green is the real
+precondition. Locally, one command runs the same gates in CI's order (lint,
+check:text, check:arch, check:env, typecheck, the suite under coverage, build, bundle
+budget):
 
 ```powershell
-npm run lint
+npm run verify
 ```
+
+`check:text` catches raw control characters anywhere git tracks — including
+Markdown, which ESLint does not cover; `check:arch` a module missing from the
+architecture map or a doc path that no longer exists; `check:env` an
+environment variable the server reads that `.env.example` does not document.
+CI also builds and starts the desktop bundle on Windows and Linux
+(`npm run build:desktop`, then `node scripts/smoke-desktop.mjs`) and runs
+Playwright on three engines (`npm run test:e2e` locally).
+
+### 2. The gate CI does *not* run
 
 ```powershell
-npm run typecheck
-```
-
-```powershell
-npm test
-```
-
-```powershell
-npm run build
-```
-
-```powershell
-npm run check:bundle
-```
-
-Two more run in CI and are worth a local pass first, since both fail on things
-the others cannot see: `npm run check:text` catches raw control characters
-anywhere git tracks — including Markdown, which ESLint does not cover — and
-`npm run check:arch` catches a module that never made it into CLAUDE.md's
-architecture map or a doc path that no longer exists.
-
-CI also runs the Playwright suites (`e2e/smoke.spec.ts`, `e2e/a11y.spec.ts`) on
-Chromium, Firefox and WebKit. Locally, `npm run test:e2e` builds and runs them
-on the engines you have installed.
-
-### 2. The gates CI does *not* run
-
-These are pre-release audits, deliberately kept out of the per-commit path:
-
-```bash
 npm run test:mutation
 ```
 
-The mutation run reports which assertions are missing rather than pass/fail —
-read it, don't just run it. The e2e suite needs all three browser engines
-installed (`npx playwright install chromium firefox webkit`); on Windows,
-Firefox may fail to launch locally, which is an OS-level spawn block, not a
-test failure. CI runs all three on Linux.
+A pre-release audit, deliberately kept out of the per-commit path. It reports
+which assertions are missing rather than pass/fail — read it, don't just run
+it. (On Windows, Firefox may fail to launch locally under `npm run test:e2e`;
+that is an OS-level spawn block, not a test failure. CI runs all three engines
+on Linux.)
 
 ```bash
 npm audit
@@ -103,15 +112,35 @@ blocks a release; a dev-only one is a judgement call.
 ### 4. Version bookkeeping
 
 - `package.json` **and** `package-lock.json` must both carry the new version.
-  The release workflow hard-fails if `package.json` disagrees with the tag, but
-  the lockfile is not checked — and a stale lockfile version is confusing
-  rather than dangerous.
+  The release workflow hard-fails if either disagrees with the tag.
 - Add the release to [CHANGELOG.md](./CHANGELOG.md) as a `## X.Y.Z — date`
   section, before tagging: the workflow copies that section into the GitHub
-  release notes, which is what the app's **Release notes** link opens. With no
-  section the release only points at the changelog.
+  release notes, which is what the app's **Release notes** link opens and what
+  the in-app update notice quotes (cut at a heading or paragraph past 2,000
+  characters, `server/update/releases.ts → trimNotes`). **With no section the
+  release fails in preflight** — write it, commit, then tag.
 - If dependencies changed, re-check [THIRD-PARTY-LICENSES.md](./THIRD-PARTY-LICENSES.md)
-  (the command to re-read them is at the bottom of that file).
+  (the command to re-read them is at the bottom of that file). The per-package
+  licence texts are generated into each bundle's `THIRD-PARTY-NOTICES.txt` at
+  build time; nothing to maintain by hand there.
+
+### 5. The signing environment (once per repository)
+
+The `sign` job runs in a GitHub environment named `release`. Create it under
+**Settings → Environments** and:
+
+- add `RESUME_RELEASE_SIGNING_KEY` there as an **environment secret**, then
+  delete the repository-level secret of the same name, so no other job or
+  workflow can reference it;
+- under **Deployment branches and tags**, allow tags matching `v*` only;
+- optionally add yourself as a **required reviewer**: every release then waits
+  for one click before anything is signed, which is the last point where a
+  release built from a compromised dependency can be stopped.
+
+Without the environment configured the workflow still runs (GitHub creates an
+unprotected one on first use), and the build jobs still never see the key —
+they do not reference it — but the approval and the tag rule are what make the
+key unreachable from anywhere but a tagged release.
 
 ---
 
@@ -121,19 +150,38 @@ blocks a release; a dev-only one is a judgement call.
 because the fix would ship through the mechanism that is broken. Every install
 in the field would have to be replaced by hand.
 
-The parts CI cannot exercise are exactly the fragile ones: a detached swap
-script that waits on the running process's PID, replacing files the process
-holds open (`node.exe` on Windows), and a windowless relaunch via `wscript.exe`.
-`tests/server/updater.test.ts` covers the decision logic; nothing covers the
-swap.
+What CI covers now: every push builds the desktop bundle on Windows and Linux
+and starts it with its own Node binary (`scripts/smoke-desktop.mjs`), and every
+release does the same on all four targets before anything is published — so a
+launcher that no longer bundles, or a vendored dependency gone missing, stops
+the release instead of reaching users. `tests/server/updater.test.ts` covers the
+decision logic, and the swap scripts are checked as text.
+
+What CI still cannot exercise is the swap itself: a detached script that waits
+on the running process's PID, replaces files that process holds open
+(`node.exe` on Windows), and relaunches windowless via `wscript.exe`. Automating
+it needs three things the workflow does not have, which is why it remains the
+manual step below:
+
+- **An older build to update from.** The rehearsal that matters is the
+  published version updating to the new one, since the swap script that runs is
+  generated by the OLD build. CI would have to download the previous release and
+  run it, spawned from node as the app spawns it (a PowerShell-launched run hid
+  the 1.2.14–1.3.0 failure).
+- **A signed archive before publishing.** The updater refuses an unsigned
+  archive, and only the `sign` job holds the key; a test key would mean
+  rehearsing with `RESUME_UPDATE_PUBLIC_KEY` set, which is not the path users take.
+- **A release feed it may fetch from.** The updater only downloads from GitHub
+  hosts (`isAllowedHost`), so it cannot be pointed at the draft's local files.
 
 So before a release that matters — certainly before a major one:
 
 1. Install the **currently published** build on a real machine, per OS.
-2. Push the new tag and let the workflow publish.
+2. Push the new tag. If the `release` environment has a required reviewer,
+   the run waits at `sign` — approve it.
 3. In the installed old build: tray → **Check for updates** → install.
 4. Confirm it restarts, reports the new version, and the data directory
-   survived.
+   survived. If it does not, pull the release (below) before more installs take it.
 
 If you only do this on one OS, do it on Windows: it is the platform with the
 file-locking problem, the visible PowerShell swap window and the `wscript.exe`
@@ -141,22 +189,57 @@ relaunch that once opened a text editor instead of the app.
 
 ## After the release
 
-- Check all **four** human archives are attached — Windows, macOS Apple
-  Silicon, macOS Intel, Linux — plus the four updater `.tar.gz` assets **and
-  their `.sha256` sidecars**. The updater **fails closed** without a checksum:
-  drop those and every desktop build in the field silently stops updating.
-  A missing `resume-studio-macos-x64.tar.gz` is the quiet one — it doesn't
-  break anything visibly, it just leaves every Intel Mac unable to update
-  itself.
-- Check the web-host package is attached — `resume-studio-webhost.zip` and its
-  `.sha256` — and that the container image was pushed as
-  `ghcr.io/sveinmagnus/resumestudio:<version>` and `:latest`. The first time
-  an image is published GitHub may make the package private; set it to public
-  under the package's settings, or every `docker pull` in WEBHOSTING.md fails.
+- The asset set is checked by the workflow before it publishes — four human
+  archives, four updater `.tar.gz` and the web-host zip, each with its `.sha256`
+  and `.sha256.sig` — so a published release is complete by construction. The
+  list lives in `scripts/check-release-assets.mjs`; when macOS Intel runners
+  disappear (Fall 2027), drop both Intel names there with the job.
+- The first time an image is published GitHub may make the package private; set
+  it to public under the package's settings, or every `docker pull` in
+  WEBHOSTING.md fails.
 - Download one archive and launch it.
 - Confirm the build reports `v<version>`, not `Dev-<commit>`. If it says
   `Dev-…`, the workflow did not declare the release channel and the artifact is
   mislabelled.
+
+---
+
+---
+
+## Pulling a bad release
+
+**The desktop policy is roll forward.** A desktop install updates only to a
+HIGHER version than it runs (`server/update/runtime.ts`, `releases.ts →
+checkForUpdate`) and has no "go back" — the previous version's files are gone
+once the swap finishes. So a bad release is never undone on the machines that
+took it; it is superseded by the next version. Only the web-host package can go
+back (Settings → Version → **Go back to v…**).
+
+What to do, in order:
+
+1. **Stop new installs taking it.** On the release page: **Edit → Set as a
+   pre-release** (and untick "latest"). `releases/latest` then answers with the
+   previous release, which every install already has, so nothing more updates;
+   the fallback search skips pre-releases too. Do NOT delete the release or the
+   tag: an install mid-download loses its archive, the version number cannot be
+   reused (re-tagging is forbidden), and the installs that took it still need a
+   higher number to move on.
+2. **Move the container's `:latest` back**, so a fresh `docker pull` gets the
+   good version:
+
+   ```bash
+   docker buildx imagetools create -t ghcr.io/sveinmagnus/resumestudio:latest ghcr.io/sveinmagnus/resumestudio:<previous>
+   ```
+
+3. **Ship the next patch version** — the fix, or a plain revert of the bad
+   change — through the normal release. It becomes `latest` and every install,
+   including those on the bad version, updates to it.
+4. **Tell hosted owners** they can go back from Settings → Version until the
+   patch ships; instances with automatic installs on stop picking it up as soon
+   as step 1 is done.
+
+A release that never published needs none of this: the draft stays a draft.
+Delete the draft, fix, bump the version, tag again.
 
 ---
 
@@ -166,7 +249,14 @@ Kept because each one looked impossible until it happened.
 
 - **Two releases for one tag.** Three matrix jobs each "created the release if
   absent" — a check-then-act race. v0.8.0 published with no macOS download.
-  Fixed by creating the release once, before the matrix.
+  Fixed by creating the release once, before the matrix; now it is created only
+  in the final `publish` job.
+- **A public release missing a platform.** The release was created public
+  before the builds ran, so a failed OS job left it public and incomplete:
+  1.3.2 failed on the Intel Mac job after three archives and the image were
+  public, and 1.3.3 shipped with no Intel Mac updater archive after that job
+  timed out in the test suite. Fixed by running the suite once, building without
+  it, and publishing a draft only after the full asset set is verified.
 - **A stale version baked into artifacts.** `package.json` was not bumped with
   the tag, so builds self-reported an old version and every client sat in a
   perpetual "update available" loop. Fixed by deriving the version from the tag

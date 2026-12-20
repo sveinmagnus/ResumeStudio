@@ -13,6 +13,8 @@
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:text": "node scripts/check-control-chars.mjs",
     "check:arch": "node scripts/check-arch-map.mjs && node scripts/check-doc-paths.mjs",
+    "check:env": "node scripts/check-env-names.mjs",
+    "clean": "node scripts/clean.mjs",
     "recover": "tsx scripts/recover.mjs",
     "start": "tsx scripts/start.mjs",
     "desktop": "npm run build && tsx server/desktop/launcher.ts",
@@ -30,7 +32,7 @@
     "test:mutation": "node scripts/mutation-run.mjs",
     "test:e2e": "npm run build && playwright test",
     "test:mutation:report": "node scripts/mutation-run.mjs --report",
-    "verify": "npm run lint && npm run check:text && npm run check:arch && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle"
+    "verify": "npm run lint && npm run check:text && npm run check:arch && npm run check:env && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle"
   },
   "engines": {
     "node": ">=24"
@@ -62,7 +64,7 @@
     "@testing-library/user-event": "^14.6.3",
     "@types/express": "^5.0.6",
     "@types/jest-axe": "^3.5.9",
-    "@types/node": "^26.1.2",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@types/supertest": "^7.2.1",

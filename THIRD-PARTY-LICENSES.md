@@ -65,8 +65,12 @@ Everything below ships in the application bundle or the desktop build.
 | systray2 | 2.1.4 | MIT |
 | zustand | 5.0.14 | MIT |
 
-Each package's full licence text ships inside its own directory under
-`node_modules/`, and in the desktop build inside the bundled application tree.
+These are the direct dependencies; each pulls in its own tree. The bundles inline
+that code, so the desktop build and the web-host package each carry
+`THIRD-PARTY-NOTICES.txt`: the licence text and copyright notice of every npm
+package inside, generated at build time from what is installed
+(`scripts/third-party-notices.mjs`), and in the desktop build the Node runtime's
+licence as well.
 
 Development-only dependencies (TypeScript, Vite, Vitest, Playwright, ESLint and
 their trees) are not listed: they are not distributed with the application.

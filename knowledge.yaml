@@ -333,7 +333,7 @@ units:
 
   - id: skill-ci-and-release
     path: .claude/skills/ci-and-release.md
-    intent: "How do this repo's CI (ci.yml: verify/coverage/e2e/depcheck) and tag-driven release pipeline (release.yml) work, and how do you triage a red check or a failed release build?"
+    intent: "How do this repo's CI (ci.yml: verify/e2e/desktop/webhost/depcheck) and tag-driven release pipeline (release.yml: preflight, CI, builds, one signing job, a draft published only when complete) work, and how do you triage a red check or a failed release build?"
     scope: project
     audience: [agent, developer]
     depends_on: [ci-policy, release-policy, skill-software-testing]
@@ -487,7 +487,7 @@ units:
   - id: ci-policy
     kind: policy
     path: .github/workflows/ci.yml
-    intent: "What checks must pass on every push and PR? (lint + check:text + check:arch + typecheck + test + build + check:bundle, plus coverage thresholds, the Playwright e2e job on three engines, and advisory depcheck). Hardened with least-privilege token, concurrency, and per-job timeouts."
+    intent: "What checks must pass on every push and PR, and before every release (the release calls it as a reusable workflow)? lint + check:text + check:arch + typecheck + check:env + the suite once with coverage thresholds + build + check:bundle, Playwright on three engines in parallel, the desktop bundle built and started on Windows and Linux, the web-host package and image, and advisory depcheck. Hardened with least-privilege token, concurrency, and per-job timeouts."
     format: yaml
     scope: project
     audience: [developer, agent]
@@ -500,7 +500,7 @@ units:
   - id: release-policy
     kind: policy
     path: .github/workflows/release.yml
-    intent: "How are desktop releases built and published to GitHub Releases? Tag is the version source of truth; CI fails if package.json drifts from it."
+    intent: "How are releases built and published to GitHub Releases? Tag is the version source of truth; the CI workflow gates it once; builds hold no secret; one job in the release environment signs; the release is a draft until every asset is verified."
     format: yaml
     scope: project
     audience: [developer, agent]
@@ -585,7 +585,7 @@ units:
 
   - id: releasing-checklist
     path: RELEASING.md
-    intent: "How is a release cut, and what must be checked first? The tag-driven sequence, the gates CI does and does not run, the manual checks no gate can make (opening a DOCX in Word, rehearsing the auto-update), and the three ways the release path has already failed."
+    intent: "How is a release cut, and what must be checked first? The tag-driven sequence and what each job does, re-running a failed job instead of re-tagging, the release environment for the signing key, the manual checks no gate can make (opening a DOCX in Word, rehearsing the auto-update), pulling a bad release (roll forward on the desktop), and the ways the release path has already failed."
     scope: project
     audience: [human, developer, agent]
     update_frequency: as-needed

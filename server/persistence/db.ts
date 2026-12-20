@@ -1,6 +1,4 @@
 import { openDatabase } from './sqlite.js'
-import path from 'path'
-import { fileURLToPath } from 'url'
 import { randomUUID } from 'crypto'
 import fs from 'fs'
 import { payloadStats } from './storage.js'
@@ -18,18 +16,11 @@ import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
 import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import { CHECKOUT_DATA_DIR, resolvePaths } from '../platform/config.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
-// See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
-// CJS bundle, so guard against fileURLToPath(""). DATA_DIR is only consulted
-// when RESUME_DB_PATH is unset, which never happens in the desktop build (the
-// launcher sets it), so the cwd-relative fallback there is moot. This file sits
-// in server/persistence/, so the repo's data/ is two levels up.
-const __dirname = import.meta.url
-  ? path.dirname(fileURLToPath(import.meta.url))
-  : process.cwd()
-/** Where the dev/VPS database lives when RESUME_DB_PATH is unset: the repo's data/. */
-export const DATA_DIR = path.join(__dirname, '..', '..', 'data')
+/** Where the dev/VPS database lives when RESUME_DB_PATH is unset: the repo's data/ (platform/config.ts). */
+export const DATA_DIR = CHECKOUT_DATA_DIR
 
 /** How many recent snapshots to retain per resume. Older ones are pruned on each save. */
 export const MAX_SNAPSHOTS = 50
@@ -970,17 +961,15 @@ export function createResumeDb(dbPath: string): ResumeDb {
 
 // ─── Lazy default singleton (production) ───────────────────────────────────
 // Built on first use, not at import time, so merely importing this module
-// (e.g. in a test) opens no database. Honors RESUME_DB_PATH for tests/ops.
+// (e.g. in a test) opens no database. Where it lives is platform/config.ts's
+// answer, the same one every message about it quotes.
 
 let _default: ResumeDb | null = null
 
 function defaultDb(): ResumeDb {
   if (!_default) {
-    const envPath = runtimeConfig.dbPath()
-    let dbPath: string
-    if (envPath) {
-      dbPath = envPath
-    } else {
+    const { dbPath, dbIsCheckoutDefault } = resolvePaths()
+    if (dbIsCheckoutDefault) {
       if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
       // Owner-only directory (0700). This is what actually protects the
       // WAL/SHM sidecar files SQLite creates lazily — they inherit the dir
@@ -992,7 +981,6 @@ function defaultDb(): ResumeDb {
       } catch (err) {
         console.warn(`[db] could not chmod ${DATA_DIR} to 0700:`, err)
       }
-      dbPath = path.join(DATA_DIR, 'resume.db')
     }
     _default = createResumeDb(dbPath)
   }
