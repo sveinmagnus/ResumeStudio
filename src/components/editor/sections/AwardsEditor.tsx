@@ -6,7 +6,7 @@ import { RichField } from '../../ui/RichField'
 import { DateField } from '../../ui/Fields'
 import { EditorCard } from '../../ui/EditorCard'
 import { resolve, fmtDate } from '../../../lib/core/locales'
-import type { HonorAward } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -15,11 +15,7 @@ export function AwardsEditor() {
   const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('honor_awards')
   const add = () => {
-    const a: HonorAward = {
-      id: newId(), resume_id: data.resume!.id, name: {}, issuer: {}, for_work: {}, description: {},
-      date: null, sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('honor_awards', a)
+    addItem('honor_awards', newItem('honor_awards', newId(), data.resume!.id))
   }
   return (
     <ListSection section="honor_awards" items={items} addLabel="Add award" onAdd={add} intro={

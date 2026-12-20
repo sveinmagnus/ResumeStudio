@@ -9,6 +9,7 @@ import { SectionIntro } from '../../ui/SectionIntro'
 import { resolve } from '../../../lib/core/locales'
 import { deleteItemNote } from '../../../lib/core/merge'
 import type { KeyQualification, KeyCompetency } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { Plus, Pencil } from 'lucide-react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -208,19 +209,12 @@ export function KeyCompetenciesEditor() {
   const [byProfile, setByProfile] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const add = () => {
-    const k: KeyCompetency = {
-      id: newId(), resume_id: data.resume!.id, title: {}, description: {},
-      sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('key_competencies', k)
+    addItem('key_competencies', newItem('key_competencies', newId(), data.resume!.id))
   }
   // In the by-profile view there are no inline cards — create then open the
   // competency in the lightbox to edit it.
   const addAndEdit = () => {
-    const k: KeyCompetency = {
-      id: newId(), resume_id: data.resume!.id, title: {}, description: {},
-      sort_order: items.length, starred: false, disabled: false,
-    }
+    const k = newItem('key_competencies', newId(), data.resume!.id)
     addItem('key_competencies', k, { open: false })
     setEditingId(k.id)
   }

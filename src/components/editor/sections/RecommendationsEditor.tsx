@@ -8,7 +8,8 @@ import { TextField, DateField } from '../../ui/Fields'
 import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtDate } from '../../../lib/core/locales'
 import { RELATIONSHIP_OPTIONS, matchRelationshipKey, relationshipLabels } from '../../../lib/editor/recommendationRelationships'
-import type { Recommendation, LocalizedString } from '../../../../shared/types'
+import type { LocalizedString } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
@@ -16,13 +17,7 @@ export function RecommendationsEditor() {
   const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('recommendations')
   const add = () => {
-    const r: Recommendation = {
-      id: newId(), resume_id: data.resume!.id,
-      recommender_name: '', recommender_title: {}, recommender_company: null,
-      relationship: {}, text: {}, date: null, source: null, contact_url: null,
-      sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('recommendations', r)
+    addItem('recommendations', newItem('recommendations', newId(), data.resume!.id))
   }
   return (
     <ListSection section="recommendations" items={items} addLabel="Add recommendation" onAdd={add} intro={

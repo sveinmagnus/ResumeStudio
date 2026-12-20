@@ -12,6 +12,7 @@ import { resolve } from '../../../lib/core/locales'
 import { mergeIndustries, countIndustryReferences } from '../../../lib/core/merge'
 import { usageOfIndustry } from '../../../lib/core/usage'
 import type { Industry } from '../../../../shared/types'
+import { newIndustry } from '../../../../shared/itemTemplates'
 import { FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, REGISTRY_STAR_HINT, confirmMerge } from './registryFields'
 
 /** The industry's edit fields — shared by the list card and the missing-translation list. */
@@ -49,11 +50,7 @@ export function IndustriesEditor() {
   )
 
   const add = () => {
-    const ind: Industry = {
-      id: newId(), resume_id: data.resume!.id, name: {},
-      sort_order: sortedItems.length, disabled: false,
-    }
-    addItem('industries', ind)
+    addItem('industries', newIndustry(newId(), data.resume!.id, {}, sortedItems.length))
   }
 
   const onMerge = (sourceId: string, targetId: string) => void (async () => {

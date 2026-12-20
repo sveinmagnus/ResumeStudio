@@ -23,6 +23,7 @@ import type { LocalizedString, Project, ResumeStore, Skill, ProjectSkill, YearMo
 import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
 import { uuidv4 } from '../core/uuid'
+import { newSkill } from '../../../shared/itemTemplates'
 import { replyObject } from './replyShape'
 
 export const DEBRIEF_SCHEMA = 'resumestudio-debrief/v1'
@@ -202,15 +203,8 @@ export function applyDebrief(
   const project = store.projects.find((p) => p.id === projectId)
   if (!project) return store
 
-  const createdSkills: Skill[] = pick.newSkills.map((name) => ({
-    id: idGen(),
-    resume_id: store.resume?.id ?? project.resume_id,
-    name: { [locale]: name },
-    total_duration_in_years: 0,
-    proficiency: 0,
-    is_highlighted: false,
-    created_at: now.toISOString(),
-  }))
+  const createdSkills: Skill[] = pick.newSkills.map((name) =>
+    newSkill(idGen(), store.resume?.id ?? project.resume_id, { [locale]: name }, now.toISOString()))
 
   const alreadyLinked = new Set(project.skills.map((ps) => ps.skill_id))
   const toLink: Array<{ id: string; name: LocalizedString }> = [

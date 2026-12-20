@@ -1,9 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { buildViewSections } from '../../lib/views/viewFilter'
-import { DEFAULT_VIEW_STYLE } from '../../lib/views/viewStyle'
-import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../../lib/views/viewHeader'
+import { newView } from '../../lib/views/newView'
 import { getDefaultFonts, onDefaultFontsChanged } from '../../lib/core/appPrefs'
 import { LOCALE_LABELS } from '../../lib/core/locales'
 import { Link, isPlainLeftClick } from '../../lib/core/router'
@@ -32,25 +30,7 @@ export function ResumeViewsEditor() {
   const sortedViews = useSortedItems('views')
 
   const createView = () => {
-    const now = new Date().toISOString()
-    const view: ResumeView = {
-      id: newId(),
-      name: 'New View',
-      sections: buildViewSections(),
-      excluded_item_ids: [],
-      include_photo: false,
-      starred_only: false,
-      page_limit: null,
-      template_id: null,
-      export_locale: null,
-      style: { ...DEFAULT_VIEW_STYLE },
-      header: { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() },
-      footer: { ...DEFAULT_VIEW_FOOTER, copyright_custom: {}, note: {} },
-      last_exported_at: null,
-      sort_order: 0,
-      created_at: now,
-      updated_at: now,
-    }
+    const view = newView(newId(), new Date().toISOString(), { name: 'New View' })
     addItem('views', view)
     setActiveView(view.id)
   }

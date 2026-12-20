@@ -24,6 +24,7 @@
 
 import { capStr } from '../../core/coerce'
 import { uuidv4 } from '../../core/uuid'
+import { newItem } from '../../../../shared/itemTemplates'
 import type { KeyCompetency, LocalizedString, ResumeStore } from '../../../../shared/types'
 import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
@@ -257,13 +258,10 @@ export function applyAchievements(
     const resumeId = existing[0]?.resume_id ?? data.resume?.id ?? ''
     for (const a of newOnes) {
       const competency: KeyCompetency = {
-        id: uuidv4(),
-        resume_id: resumeId,
+        ...newItem('key_competencies', uuidv4(), resumeId),
         title: localized(a, locale, (t) => t.text),
         description: localized(a, locale, (t) => t.detail || t.text),
         sort_order: existing.length,
-        starred: false,
-        disabled: false,
       }
       existing.push(competency)
       competencies++

@@ -18,8 +18,10 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 ├── types/           ← the data model, single source of truth (zero runtime imports): content
 │                      (primitives, section items, registries), views (Resume Views, cover
 │                      letters), store (ResumeStore + UI state); import via the index
-├── contracts.ts     ← the HTTP API shapes both ends use (ResumeMeta, SnapshotMeta, …)
-├── itemTemplates.ts ← each content section's empty item, type-checked; bulk add and MCP add_item
+├── contracts.ts     ← the HTTP API shapes both ends use (ResumeMeta, SnapshotMeta, settings,
+│                      accounts, update status, …); src/lib/sync/api/types re-exports them
+├── itemTemplates.ts ← each content section's empty item, type-checked, and newItem/newViewBase:
+│                      every editor, assist, bulk add and MCP add_item/create_view starts there
 ├── cvFields.ts      ← per-section text fields: prose vs identity, rich, list (advisors + MCP)
 ├── agentPatches.ts  ← the CAS patch applier: the server applies, the browser accepts/reverts
 ├── viewProfile.ts   ← a view's profile PACKAGE (title, introduction, description, competencies),
@@ -62,7 +64,8 @@ src/
 │   │   readThrough (read-through mode's flags: per-(resume,view) localStorage
 │   │     annotations — deliberately NOT store data, so they never sync/undo),
 │   │   undoHistory (the pure burst-undo rule), download (blob → file),
-│   │   coerce (defensive JSON narrowing), settingsBus, uuid (the one id generator —
+│   │   coerce (defensive JSON narrowing), settingsBus, sectionRows (sectionItemsOf +
+│   │     SectionRow — reading any section's items without a cast), uuid (the one id generator —
 │   │   crypto.randomUUID with a non-secure-context fallback; no `uuid` package),
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
@@ -95,6 +98,7 @@ src/
 │   │   viewSectionPlan (planViewSections + sectionItems + renderKeyFor — the
 │   │     section PLAN all four render adapters share; owns isExportableSection/
 │   │     defaultViewDetail/promotedProjectItems, re-exported by viewFilter),
+│   │   newView (a new Resume View as the browser makes it — list and tailor alike),
 │   │   sectionMode (the Off/Tabulated/Summary/Full control over detail + tabulate,
 │   │     reading the view's inherited "Tabulated" as the exports do),
 │   │   itemLayout (summary slot order + full-item date placement — the LAYOUT all

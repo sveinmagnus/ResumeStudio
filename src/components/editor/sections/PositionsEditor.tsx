@@ -7,7 +7,7 @@ import { DateField } from '../../ui/Fields'
 import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtRange } from '../../../lib/core/locales'
 import { POSITION_TYPES, positionTypeLabel } from '../../../lib/editor/positionTypes'
-import type { Position } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { RoleTypeLinks, ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -16,11 +16,7 @@ export function PositionsEditor() {
   const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('positions')
   const add = () => {
-    const p: Position = {
-      id: newId(), resume_id: data.resume!.id, name: {}, organisation: {}, description: {},
-      start: null, end: null, role_ids: [], sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('positions', p)
+    addItem('positions', newItem('positions', newId(), data.resume!.id))
   }
   return (
     <ListSection section="positions" items={items} addLabel="Add role" onAdd={add} intro={
