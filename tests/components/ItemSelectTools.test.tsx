@@ -39,11 +39,13 @@ const view = () => useStore.getState().data.views[0]
  * the WHOLE view editor (live preview included) to reach the item picker —
  * the same cost, and the same reasoning, as FILE_TIMEOUT_MS in
  * ResumeViewsEditor.test.tsx. Slowest test, 2026-12-20: 1.50s under coverage
- * on the 4-vCPU CI runner, 3.8s on the Windows desktop. It was 40s while the
+ * on the 4-vCPU CI runner; on the Windows desktop with nothing else running,
+ * 3.0s in the full suite under coverage and 4.1s with only the two view-editor
+ * files, so 10s keeps more than twice the worst figure. It was 40s while the
  * jsdom CSS cascade made these 4-10s each, and it failed the v1.2.5 macOS
  * Intel build.
  */
-const FILE_TIMEOUT_MS = 20_000
+const FILE_TIMEOUT_MS = 10_000
 
 describe('<ItemSelectTools>', { timeout: FILE_TIMEOUT_MS }, () => {
   beforeEach(() => resetStore())

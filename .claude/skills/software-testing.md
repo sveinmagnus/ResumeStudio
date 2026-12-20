@@ -207,10 +207,12 @@ To find out which it is, profile instead of guessing: start
 write the profile in `afterAll` (Vitest's `--cpu-prof` exec flag loses it when
 the worker is torn down).
 
-The budgets are tight on purpose: 8s per test (`vite.config.ts`), 20s for the
-two files that mount the whole view editor. Measured under coverage: the
-slowest test elsewhere takes 3.6s on the Windows desktop (under 2s on the CI
-runner), and the view editor's slowest takes 9.4s on the desktop (1.8s on CI).
+The budgets are tight on purpose: 8s per test (`vite.config.ts`), 20s for
+`ResumeViewsEditor.test.tsx` and 10s for `ItemSelectTools.test.tsx`, the two
+files that mount the whole view editor. Measured under coverage on a quiet
+Windows desktop (2026-12-20): the slowest test elsewhere takes 5.5s (under 2s on
+the CI runner), the view editor's slowest 7.4s in the full suite and 8.6s alone
+(1.8s on CI), the item picker's 3.0s.
 A budget eight times the need hides a test that has really become slow. The flip side: on a desktop that is also
 running other heavy work (several sessions' gates at once), tests DO time out
 at these budgets, a different one each run. That is the machine, not the

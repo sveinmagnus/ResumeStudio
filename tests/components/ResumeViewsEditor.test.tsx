@@ -75,9 +75,10 @@ function seed() {
  *
  * It stays the suite's slowest file by a wide margin, and v8 coverage
  * instrumentation multiplies it. Its slowest test, measured 2026-12-20: 1.82s
- * under coverage (1.09s without) on the 4-vCPU Linux CI runner, but 9.4s under
- * coverage on the 12-core Windows desktop, where jsdom is several times
- * slower. 20s is twice the desktop figure: headroom, not an estimate.
+ * under coverage (1.09s without) on the 4-vCPU Linux CI runner; on the
+ * 12-core Windows desktop, with nothing else running, 7.4s in the full suite
+ * under coverage and 8.6s with this file and ItemSelectTools alone. 10s would
+ * leave about a second of headroom on the desktop, so it stays at 20s.
  *
  * It was 40s while each role query also paid for jsdom's CSS cascade over
  * every style block the editor mounts (tests/helpers/componentCss.ts), 74% of
