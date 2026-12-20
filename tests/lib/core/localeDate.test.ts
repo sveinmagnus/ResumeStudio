@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { datePattern, datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../../../src/lib/core/localeDate'
+import { datePattern, datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames, spellIsoDate } from '../../../src/lib/core/localeDate'
 import { countryOptions, isCountryCode, countryFromText, homeCountryCode, withHomeCountry } from '../../../src/lib/core/countries'
 
 describe('localeDate', () => {
@@ -9,8 +9,19 @@ describe('localeDate', () => {
     expect(datePlaceholder('no')).toBe('DD.MM.YYYY')
   })
 
-  it('writes an English date in Intl’s order for "en"', () => {
-    expect(formatIsoDate('1980-12-31', 'en')).toBe('12/31/1980')
+  it('writes English day-first, as the British flag and every other offered locale do', () => {
+    expect(formatIsoDate('1980-12-31', 'en')).toBe('31/12/1980')
+    expect(datePlaceholder('en')).toBe('DD/MM/YYYY')
+  })
+
+  it('reads English day-first: 31/12/1980 is accepted, 03/04/1980 is 3 April', () => {
+    expect(parseLocaleDate('31/12/1980', 'en')).toBe('1980-12-31')
+    expect(parseLocaleDate('03/04/1980', 'en')).toBe('1980-04-03')
+  })
+
+  it('spells a date out with the month as a word, for echoing what was typed', () => {
+    expect(spellIsoDate('1980-04-03', 'en')).toBe('3 April 1980')
+    expect(spellIsoDate('not a date', 'en')).toBe('')
   })
 
   it('maps the CVpartner-style codes (se, dk) through bcp47', () => {
@@ -25,7 +36,7 @@ describe('localeDate', () => {
   it('reads a date typed in the locale’s order, with any separator', () => {
     expect(parseLocaleDate('31.12.1980', 'no')).toBe('1980-12-31')
     expect(parseLocaleDate('1/2/1980', 'no')).toBe('1980-02-01')
-    expect(parseLocaleDate('1/2/1980', 'en')).toBe('1980-01-02')
+    expect(parseLocaleDate('1/2/1980', 'en')).toBe('1980-02-01')
     expect(parseLocaleDate('1980-12-31', 'no')).toBe('1980-12-31')
     expect(parseLocaleDate('  ', 'no')).toBe('')
   })

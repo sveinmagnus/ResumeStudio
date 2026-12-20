@@ -324,3 +324,15 @@ function itemHasContentInLocale(
     default:                      return false
   }
 }
+
+/**
+ * True when the resume holds no content yet: no item in any section, registry
+ * or view (the header's name and contact details do not count — they are the
+ * first step, not the content). An empty resume's Overview has nothing to
+ * measure: twelve zero counters, "Translation completeness 100%" and advisors
+ * offering to review an empty CV, where it needs a first step instead.
+ */
+export function isBlankResume(data: ResumeStore): boolean {
+  return SECTIONS.every((s) => !s.storeKey || !((data[s.storeKey] as unknown[] | undefined)?.length))
+    && !(data.skill_categories ?? []).length
+}

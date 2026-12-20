@@ -27,6 +27,8 @@ import {
 } from '../../lib/ai/llmAssist'
 import { selectRun, startAdvisor, useAdvisors, type AdvisorRef } from '../../store/useAdvisors'
 import { confirmDialog } from './ConfirmDialog'
+import { useOnceOnScreen } from './useOnceOnScreen'
+import { openSettings } from '../../lib/core/settingsBus'
 
 /**
  * Remote whole-CV sends confirm once per session, then stay quiet. Module-level
@@ -196,6 +198,9 @@ export function AssistRun({
   const showManual = !configured || manualOpen
 
   const weak = warnWeakModel && looksWeakForWriting(status)
+  // Once per page, not once per control: a project card holds several assists,
+  // and the same sentence three times in one card buried the fields.
+  const showNoModel = useOnceOnScreen('no-ai-model', !configured && !externalOnly)
 
   return (
     <div className={compact ? 'ar-wrap ar-compact' : 'ar-wrap'}>
@@ -244,8 +249,14 @@ export function AssistRun({
         </>
       )}
 
-      {!configured && !externalOnly && (
-        <p className="ar-blurb ar-hint"><Info size={12} />{providerBlurb(status, true)}</p>
+      {showNoModel && (
+        <p className="ar-blurb ar-hint">
+          <Info size={12} />
+          <span>
+            {providerBlurb(status, true)}{' '}
+            <button type="button" className="ar-link" onClick={() => openSettings('ai')}>Open AI settings</button>
+          </span>
+        </p>
       )}
 
       {/* Callers without copy/paste steps of their own get this one: the
@@ -335,6 +346,10 @@ export function AssistRun({
         }
         .ar-weak { color: var(--warn-ink); }
         .ar-hint { color: var(--ink-faint); }
+        .ar-link {
+          padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
+          background: none; cursor: pointer;
+        }
         .ar-manual { display: flex; flex-direction: column; gap: 8px; }
         .ar-manual-toggle {
           display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;

@@ -1,14 +1,16 @@
-import { useEffect, useState, useCallback, lazy, Suspense, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useCallback, lazy, Suspense, memo, type ReactNode } from 'react'
 import { useStore } from './store/useStore'
 import { useResumePersistence } from './store/useResumePersistence'
 import { useCanonicalRegistrySync } from './store/useCanonicalRegistrySync'
+import { useNameAfterPerson } from './store/useNameAfterPerson'
 import { ResumeList } from './components/ResumeList'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthGate } from './components/AuthGate'
 import { AppHeader } from './components/AppHeader'
 import { Sidebar } from './components/layout/Sidebar'
 import { AdvisorToast } from './components/ui/AdvisorToast'
-import { SECTIONS, canonicalSectionKey } from './lib/core/sections'
+import { SECTIONS, canonicalSectionKey, editorPageTitle } from './lib/core/sections'
+import { setPageNotice, unknownResumeNotice } from './lib/core/pageNotice'
 import { Overview } from './components/editor/Overview'
 import { HeaderEditor } from './components/editor/HeaderEditor'
 import { ProjectsEditor } from './components/editor/ProjectsEditor'
@@ -51,6 +53,7 @@ import {
   type AccountScreen,
 } from './lib/core/router'
 import { resolveSegment, preferredSegment, isSlugSegment, type SlugCandidate } from './lib/core/resumeSlug'
+import type { ConflictState } from './store/useResumePersistence'
 import { dropLegacyCache, listCached } from './lib/sync/localCache'
 import { api, forgetIdentity, UnauthorizedError, type MeInfo } from './lib/sync/api'
 
@@ -237,6 +240,7 @@ function EditorResolver({ segment, routeSection, routeViewId, onUnauthorized }: 
   // more than one thing) is an unknown address — the picker, not a guess.
   useEffect(() => {
     if (list && isSlugSegment(segment) && !resolveSegment(list, segment)) {
+      setPageNotice(unknownResumeNotice(segment))
       navigate('/', { replace: true })
     }
   }, [list, segment])
@@ -266,12 +270,19 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
   const activeSection = useStore((s) => s.activeSection)
   const activeViewId = useStore((s) => s.activeViewId)
   const hasData = useStore((s) => s.hasData)
-  const data = useStore((s) => s.data)
   const readOnly = useStore((s) => s.readOnly)
+  // No `s.data` subscription here, nor in anything rendered here unmemoized:
+  // the shell would re-render on every keystroke and undo the narrow selectors
+  // in the field primitives. The persistence hook still re-renders this route
+  // per mutation (it watches the mutation counter to schedule saves), so the
+  // children below are memoized and receive only stable props.
   const { loadState, saveState, cacheSavedAt, unsyncedCount, conflict, resolveConflict, retry, remoteUpdate, reloadFromServer } = useResumePersistence(resumeId)
-  // Propagate a rename of a SHARED registry entry to the instance registry so
-  // other resumes pick it up on load (no-op unless entries are linked).
-  useCanonicalRegistrySync()
+  // The hook returns fresh closures every render; the memoized header must not
+  // see a changed prop for that alone.
+  const actions = useRef({ retry, reloadFromServer })
+  useEffect(() => { actions.current = { retry, reloadFromServer } })
+  const onRetry = useCallback(() => actions.current.retry(), [])
+  const onReload = useCallback(() => actions.current.reloadFromServer(), [])
 
   // ── URL ⇄ section sync ───────────────────────────────────────────────────
   // The URL is canonical (/r/:id[/:section | /views/:viewId]) so a refresh
@@ -377,6 +388,9 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
   // matters when the breakpoint is active. Closes automatically when the user
   // picks a new section (Sidebar fires onClose for us).
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const openSidebar = useCallback(() => setSidebarOpen(true), [])
+  const reopenConflict = useCallback(() => setConflictDismissed(false), [])
   // Auto-close if the viewport grows past the drawer breakpoint while the
   // drawer was open — otherwise the backdrop's display:none would be hiding
   // it but the React state would still say "open", which surfaces as a stuck
@@ -399,8 +413,10 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
 
   // No such resume → bounce to the picker.
   useEffect(() => {
-    if (loadState === 'not-found') navigate('/', { replace: true })
-  }, [loadState])
+    if (loadState !== 'not-found') return
+    setPageNotice(unknownResumeNotice(urlId))
+    navigate('/', { replace: true })
+  }, [loadState, urlId])
 
   if (loadState === 'loading' || loadState === 'not-found' || !hasData) {
     return <BootScreen />
@@ -417,37 +433,38 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
       {/* First Tab stop: skip the ~25 sidebar items straight to the editor
           pane (WCAG 2.4.1). Visible only while focused — see index.css. */}
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} urlId={urlId} />
+      <SidebarMemo isOpen={sidebarOpen} onClose={closeSidebar} urlId={urlId} />
+      <CanonicalRegistrySync />
+      <NameAfterPerson resumeId={resumeId} />
+      <EditorPageTitle />
       {/* App-level on purpose: an advisor run finishing has to reach you
           wherever you navigated to while the model was thinking. */}
       <AdvisorToast />
       <main className="app-main">
-        <AppHeader
+        <AppHeaderMemo
           resumeId={resumeId}
           section={section}
           saveState={saveState}
           cacheSavedAt={cacheSavedAt}
           unsyncedCount={unsyncedCount}
-          onRetry={retry}
+          onRetry={onRetry}
           onUnauthorized={onUnauthorized}
-          onResolveConflict={() => setConflictDismissed(false)}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onResolveConflict={reopenConflict}
+          onOpenSidebar={openSidebar}
         />
 
         <ReadOnlyNotice />
         <NewerDataNotice />
         <RemoteUpdateNotice
           show={remoteUpdate && !remoteUpdateDismissed}
-          onReload={reloadFromServer}
+          onReload={onReload}
           onDismiss={() => setRemoteUpdateDismissed(true)}
         />
         <RegistryConflictNotice />
 
         {conflict && !conflictDismissed && (
-          <ConflictModal
-            mine={data}
-            theirs={conflict.data}
-            conflicts={conflict.conflicts}
+          <ConflictHost
+            conflict={conflict}
             onResolve={resolveConflict}
             onClose={() => setConflictDismissed(true)}
           />
@@ -467,34 +484,7 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
             `app-content${activeSection === 'views' ? ' app-content-wide' : ''}${readOnly ? ' ro-locked' : ''}`
           }
         >
-          {/* Reset boundary on section change so a crashed view never traps the user. */}
-          <ErrorBoundary resetKey={activeSection}>
-            {activeSection === 'overview'              && <Overview />}
-            {activeSection === 'header'                && <HeaderEditor />}
-            {activeSection === 'key_qualifications'    && <ProfileEditor />}
-            {activeSection === 'key_competencies'      && <KeyCompetenciesEditor />}
-            {activeSection === 'projects'              && <ProjectsEditor />}
-            {activeSection === 'work_experiences'      && <WorkEditor />}
-            {activeSection === 'positions'             && <PositionsEditor />}
-            {activeSection === 'educations'            && <EducationEditor />}
-            {activeSection === 'courses'               && <CoursesEditor />}
-            {activeSection === 'certifications'        && <CertificationsEditor />}
-            {activeSection === 'spoken_languages'      && <SpokenLanguagesEditor />}
-            {activeSection === 'presentations'         && <PresentationsEditor />}
-            {activeSection === 'publications'          && <PublicationsEditor />}
-            {activeSection === 'honor_awards'          && <AwardsEditor />}
-            {activeSection === 'recommendations'       && <RecommendationsEditor />}
-            {activeSection === 'references'            && <ReferencesEditor />}
-            {/* The Skills Showcase is edited on the Skill Registry page — a
-                category + highlight is all it takes to appear there — so its
-                legacy key routes here too. See canonicalSectionKey(). */}
-            {(activeSection === 'skills' ||
-              activeSection === 'technology_categories') && <SkillsEditor />}
-            {activeSection === 'roles'                 && <RolesEditor />}
-            {activeSection === 'industries'            && <IndustriesEditor />}
-            {activeSection === 'views'                 && <ResumeViewsEditor />}
-            {activeSection === 'cover_letters'          && <CoverLettersEditor />}
-          </ErrorBoundary>
+          <EditorContent activeSection={activeSection} urlId={urlId} />
         </div>
       </main>
 
@@ -523,6 +513,99 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
         }
       `}</style>
     </div>
+  )
+}
+
+// ── Shell pieces that keep the whole-document subscription out of the route ──
+
+const SidebarMemo = memo(Sidebar)
+const AppHeaderMemo = memo(AppHeader)
+
+/** The page itself. Memoized on the section so a keystroke re-renders the editor that owns the field, not the switch around it. */
+const EditorContent = memo(function EditorContent({ activeSection, urlId }: { activeSection: string; urlId: string }) {
+  return (
+    // Reset boundary on section change so a crashed view never traps the user.
+    <ErrorBoundary resetKey={activeSection}>
+      {activeSection === 'overview'              && <Overview urlId={urlId} />}
+      {activeSection === 'header'                && <HeaderEditor />}
+      {activeSection === 'key_qualifications'    && <ProfileEditor />}
+      {activeSection === 'key_competencies'      && <KeyCompetenciesEditor />}
+      {activeSection === 'projects'              && <ProjectsEditor />}
+      {activeSection === 'work_experiences'      && <WorkEditor />}
+      {activeSection === 'positions'             && <PositionsEditor />}
+      {activeSection === 'educations'            && <EducationEditor />}
+      {activeSection === 'courses'               && <CoursesEditor />}
+      {activeSection === 'certifications'        && <CertificationsEditor />}
+      {activeSection === 'spoken_languages'      && <SpokenLanguagesEditor />}
+      {activeSection === 'presentations'         && <PresentationsEditor />}
+      {activeSection === 'publications'          && <PublicationsEditor />}
+      {activeSection === 'honor_awards'          && <AwardsEditor />}
+      {activeSection === 'recommendations'       && <RecommendationsEditor />}
+      {activeSection === 'references'            && <ReferencesEditor />}
+      {/* The Skills Showcase is edited on the Skill Registry page — a
+          category + highlight is all it takes to appear there — so its
+          legacy key routes here too. See canonicalSectionKey(). */}
+      {(activeSection === 'skills' ||
+        activeSection === 'technology_categories') && <SkillsEditor />}
+      {activeSection === 'roles'                 && <RolesEditor />}
+      {activeSection === 'industries'            && <IndustriesEditor />}
+      {activeSection === 'views'                 && <ResumeViewsEditor />}
+      {activeSection === 'cover_letters'          && <CoverLettersEditor />}
+    </ErrorBoundary>
+  )
+})
+
+/**
+ * Propagates a rename of a SHARED registry entry to the instance registry so
+ * other resumes pick it up on load (no-op unless entries are linked). A
+ * component rather than a hook call in the route, because the hook watches the
+ * whole document and would make the route re-render with it.
+ */
+function CanonicalRegistrySync() {
+  useCanonicalRegistrySync()
+  return null
+}
+
+/** The record name follows the person (lib/core/resumeName); a component for the same reason as the one above. */
+function NameAfterPerson({ resumeId }: { resumeId: string }) {
+  useNameAfterPerson(resumeId)
+  return null
+}
+
+/** Keeps the browser tab's title on what this tab shows; restores the page's own title on the way out. */
+function EditorPageTitle() {
+  const section = useStore((s) => s.activeSection)
+  const person = useStore((s) => s.data.resume?.full_name ?? '')
+  const viewName = useStore((s) =>
+    s.activeSection === 'views' && s.activeViewId
+      ? s.data.views.find((v) => v.id === s.activeViewId)?.name ?? null
+      : null)
+  // Declared first so it captures the page's own title before the next one replaces it.
+  useEffect(() => {
+    const original = document.title
+    return () => { document.title = original }
+  }, [])
+  useEffect(() => {
+    document.title = editorPageTitle(section, person, viewName)
+  }, [section, person, viewName])
+  return null
+}
+
+/** The conflict modal compares against the live document, so only it subscribes to that document — and only while it is open. */
+function ConflictHost({ conflict, onResolve, onClose }: {
+  conflict: ConflictState
+  onResolve: (choice: 'keep' | 'discard') => void
+  onClose: () => void
+}) {
+  const mine = useStore((s) => s.data)
+  return (
+    <ConflictModal
+      mine={mine}
+      theirs={conflict.data}
+      conflicts={conflict.conflicts}
+      onResolve={onResolve}
+      onClose={onClose}
+    />
   )
 }
 

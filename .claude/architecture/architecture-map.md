@@ -42,7 +42,9 @@ src/
 │                      useAdvisors + useAdvisorRun (AI runs; a SEPARATE store — never
 │                      saved/synced/undone), useAgentInbox (the open resume's MCP
 │                      changesets, polled; also a separate store), useUpdateReload
-│                      (follows a desktop update's restart, then reloads the tab).
+│                      (follows a desktop update's restart, then reloads the tab),
+│                      useNameAfterPerson (renames the open resume's record after the
+│                      person while its name is still the automatic one).
 │                      See the store-and-persistence skill
 ├── lib/             ← PURE logic (no React); a few touch browser APIs but stay jsdom-testable
 │   │ — core: locales (resolve/bcp47/detectLocalesInData), sections (GROUP_ORDER,
@@ -67,6 +69,11 @@ src/
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)
+│   │   pageNotice (a one-line message carried across an in-app redirect — why
+│   │     an unknown resume address landed you on the picker), onceOnScreen
+│   │     (show a shared notice once per page, from the earliest mounted claimant —
+│   │     the "No AI model" hint), resumeName (the record name follows the
+│   │     person's name until someone names it on purpose),
 │   │   updateReload (the open tab follows a desktop update's restart and
 │   │     reloads onto the new build; pure poll/reload decisions, plus the
 │   │     outage clock that offers a manual download when it never returns),

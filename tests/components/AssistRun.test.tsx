@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { AssistRun, resetAssistConsent } from '../../src/components/ui/AssistRun'
 import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { api } from '../../src/lib/sync/api'
+import { onOpenSettings } from '../../src/lib/core/settingsBus'
 
 const LOCAL = { configured: true, provider: 'ollama', model: 'llama3.2:3b', local: true, highEnd: false }
 const REMOTE = { configured: true, provider: 'openai', model: 'gpt-4o-mini', local: false, highEnd: false }
@@ -180,6 +181,34 @@ describe('<AssistRun>', () => {
       setupNoManual()
       expect(await screen.findByText(/no ai model is configured/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /copy prompt/i })).toBeInTheDocument()
+    })
+
+    it('says it once per page, however many assists are on it, and hands over when the first goes', async () => {
+      const { rerender } = render(
+        <>
+          <AssistRun key="a" buildPrompt={() => 'A'} onResult={vi.fn()} hasManualPath compact />
+          <AssistRun key="b" buildPrompt={() => 'B'} onResult={vi.fn()} hasManualPath compact />
+          <AssistRun key="c" buildPrompt={() => 'C'} onResult={vi.fn()} hasManualPath compact />
+        </>,
+      )
+      await screen.findByText(/no ai model is configured/i)
+      expect(screen.getAllByText(/no ai model is configured/i)).toHaveLength(1)
+      rerender(
+        <>
+          <AssistRun key="b" buildPrompt={() => 'B'} onResult={vi.fn()} hasManualPath compact />
+          <AssistRun key="c" buildPrompt={() => 'C'} onResult={vi.fn()} hasManualPath compact />
+        </>,
+      )
+      await waitFor(() => expect(screen.getAllByText(/no ai model is configured/i)).toHaveLength(1))
+    })
+
+    it('opens Settings on the AI assist tab from the hint', async () => {
+      const opened = vi.fn()
+      const stop = onOpenSettings(opened)
+      setup()
+      await userEvent.click(await screen.findByRole('button', { name: /open ai settings/i }))
+      expect(opened).toHaveBeenCalledWith('ai')
+      stop()
     })
 
     it('still names the manual path when the caller renders its own steps', async () => {

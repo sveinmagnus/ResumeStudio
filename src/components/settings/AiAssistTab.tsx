@@ -63,6 +63,18 @@ export function AiAssistTab() {
           On this deployment, settings are controlled by the server's environment
           variables, not from the app.
         </div>
+        {!status?.llm?.configured && (
+          <p className="sm-help">
+            Whoever runs this server turns AI assist on by setting{' '}
+            <code>LLM_PROVIDER</code> (<code>ollama</code>, <code>openai</code>,{' '}
+            <code>anthropic</code>, <code>gemini</code>, <code>mistral</code> or{' '}
+            <code>compat</code>), <code>LLM_MODEL</code>, and that provider's key —{' '}
+            <code>LLM_OPENAI_API_KEY</code>, for example — then restarting it. The{' '}
+            <code>.env.example</code> file shipped with the server lists every
+            option. Until then, each assist offers its prompt to copy into an AI
+            of your own, and takes the reply back.
+          </p>
+        )}
         <div className="sm-row">
           <span>AI assist</span>
           <span className={status?.llm?.configured ? 'sm-pill sm-pill-ok' : 'sm-pill'}>

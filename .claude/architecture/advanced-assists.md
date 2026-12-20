@@ -22,6 +22,10 @@ whole CV and make comparative judgements about it.
   "use your own AI" mode (`ExternalAssistContext`): `AssistRun` then offers only
   copy-prompt / paste-reply, so the prompt can go to a stronger model elsewhere
   and the reply comes back through the same validator a model reply uses.
+  In that mode the card always starts FOLDED to its title (it opens itself while
+  a run or result is waiting, via `forceOpen`), and page placement puts it after
+  the content it acts on: unfolded copy-a-prompt panels were the most prominent
+  thing on three screens. With a high-end model the caller's `defaultOpen` holds.
   Server: `POST /api/llm/complete` with
   `advanced: true` **403s** unless the flag is set, and only then grants the
   bigger budget (240 k prompt chars / 16 k output tokens / 180 s vs 60 k / 4 k /

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ResumeStore } from '../../../shared/types'
-import { computeCompleteness, computeSectionCoverage, collectTrackedFields } from '../../../src/lib/insights/completeness'
+import { computeCompleteness, computeSectionCoverage, collectTrackedFields, isBlankResume } from '../../../src/lib/insights/completeness'
 import {
   emptyStore, makeProject, makeWork, makeEducation, makeKQ, makeCourse, makeSkill, makeRole,
   makeSkillCategory, makeCertification, makeResume, makeIndustry, makeCoverLetter,
@@ -718,4 +718,17 @@ describe('computeSectionCoverage — the field each section counts', () => {
       }
     })
   }
+})
+
+describe('isBlankResume()', () => {
+  it('is true for a resume with nothing in it, named or not', () => {
+    expect(isBlankResume(emptyStore())).toBe(true)
+    expect(isBlankResume({ ...emptyStore(), resume: makeResume({ full_name: 'Kari Nordmann' }) })).toBe(true)
+  })
+
+  it('is false once any section, registry or skill category holds an item', () => {
+    expect(isBlankResume({ ...emptyStore(), projects: [makeProject()] })).toBe(false)
+    expect(isBlankResume({ ...emptyStore(), skills: [makeSkill()] })).toBe(false)
+    expect(isBlankResume({ ...emptyStore(), skill_categories: [makeSkillCategory()] })).toBe(false)
+  })
 })

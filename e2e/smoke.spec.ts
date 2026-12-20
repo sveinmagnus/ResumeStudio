@@ -84,7 +84,7 @@ test('a view exports a .docx — the lazy chunk loads and downloads', async ({ p
   await page.getByRole('button', { name: /Export view/ }).click()
   const download = await Promise.all([
     page.waitForEvent('download', { timeout: 20_000 }),
-    page.getByRole('menuitem', { name: /Export DOCX/ }).click(),
+    page.getByRole('menuitem', { name: /Word \(\.docx\)/ }).click(),
   ]).then(([d]) => d)
 
   expect(download.suggestedFilename()).toMatch(/\.docx$/)
@@ -116,7 +116,7 @@ test('a view exports a .pdf — pdfmake and its fonts load and render', async ({
   await page.getByRole('button', { name: /Export view/ }).click()
   const download = await Promise.all([
     page.waitForEvent('download', { timeout: 30_000 }),
-    page.getByRole('menuitem', { name: /Export PDF/ }).click(),
+    page.getByRole('menuitem', { name: /^PDF$/ }).click(),
   ]).then(([d]) => d)
 
   expect(download.suggestedFilename()).toMatch(/\.pdf$/)

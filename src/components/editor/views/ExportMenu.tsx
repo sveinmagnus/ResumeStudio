@@ -52,10 +52,10 @@ export function ExportMenu({
       {open && (
         <div className="rv-export-pop" role="menu">
           <button type="button" role="menuitem" className="rv-export-item" onClick={() => pick(onPdf, true)} disabled={pdfBusy}>
-            <FileText size={15} /> {pdfBusy ? 'Building PDF…' : 'Export PDF'}
+            <FileText size={15} /> {pdfBusy ? 'Building PDF…' : 'PDF'}
           </button>
           <button type="button" role="menuitem" className="rv-export-item" onClick={() => pick(onDocx, true)} disabled={docxBusy}>
-            <FileDown size={15} /> {docxBusy ? 'Building DOCX…' : 'Export DOCX'}
+            <FileDown size={15} /> {docxBusy ? 'Building DOCX…' : 'Word (.docx)'}
           </button>
           <button
             type="button"

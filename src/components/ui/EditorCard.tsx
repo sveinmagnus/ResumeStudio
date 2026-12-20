@@ -71,14 +71,21 @@ export function EditorCard({
   // triggered programmatically — jumping from a registry usage link, or the
   // Overview "needs attention" list — where the target card can be far down a
   // long (and re-sorted) list and would otherwise open off-screen, so the user
-  // sees some other item at the top and thinks the wrong one opened. `nearest`
-  // is a no-op when the card is already visible (e.g. a manual click).
+  // sees some other item at the top and thinks the wrong one opened.
+  //
+  // What must be visible is the title row (name, star, hide, delete), so the
+  // card is aligned by its TOP, under the sticky header (scroll-margin-top),
+  // and only when that row is off screen — a manual click on a visible card
+  // does not move the page. `nearest` was wrong for an open card taller than
+  // the window: it aligned the bottom edge and put the title far above view.
   const wasOpen = useRef(false)
   useEffect(() => {
     if (open && !wasOpen.current) {
       const el = document.querySelector<HTMLElement>(`[data-card-id="${id}"]`)
       if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-header-h')) || 0
+        const top = el.getBoundingClientRect().top
+        if (top < header || top > window.innerHeight - 60) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
       }
     }
     wasOpen.current = open
@@ -217,6 +224,10 @@ export function EditorCard({
           background: var(--paper-raised); border: 1px solid var(--line);
           border-radius: var(--r-md); margin-bottom: 10px; overflow: hidden;
           transition: box-shadow .2s, border-color .2s;
+          /* Scrolling a card into view must clear the sticky header, or its title
+             row (name, star, hide, delete) lands underneath it. AppHeader
+             publishes its live height, which grows when the header wraps. */
+          scroll-margin-top: calc(var(--app-header-h, 0px) + 12px);
         }
         .ec.open { box-shadow: var(--shadow-md); border-color: var(--line-strong); overflow: visible; }
         /* When editing in two languages, the card itself breaks out wider than

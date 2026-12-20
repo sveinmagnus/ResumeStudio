@@ -327,9 +327,6 @@ export function SkillsEditor() {
         and certifications. Years of experience are computed from the projects
         that use it.
       </p>
-      {/* Covers all three registries, so it sits on the busiest one rather
-          than being repeated. Proposals only — see RegistryHygienePanel. */}
-      <RegistryHygienePanel />
       <div className="reg-view-toggle" role="group" aria-label="Skill view">
         <button type="button" className={`rvt-btn ${view === 'list' ? 'active' : ''}`} onClick={() => setView('list')} aria-pressed={view === 'list'}>
           <List size={14} /> List
@@ -426,6 +423,12 @@ export function SkillsEditor() {
           <AddButton label="Add skill" onClick={addInCategory} />
         </>
       )}
+
+      {/* Covers all three registries, so it sits on the busiest one rather
+          than being repeated. Proposals only — see RegistryHygienePanel.
+          After the list it acts on: above it, an open prompt box pushed the
+          first skill to the bottom of the screen. */}
+      <div style={{ marginTop: 20 }}><RegistryHygienePanel /></div>
 
       {editingSkill && (
         <RegistryLightbox

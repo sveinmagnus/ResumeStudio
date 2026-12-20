@@ -3,13 +3,14 @@ import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, Alert
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { LOCALE_LABELS, resolve, fmtDate } from '../../lib/core/locales'
-import { computeCompleteness, computeSectionCoverage, type MissingField, type SectionCoverage } from '../../lib/insights/completeness'
+import { computeCompleteness, computeSectionCoverage, isBlankResume, type MissingField, type SectionCoverage } from '../../lib/insights/completeness'
 import { computeDrift } from '../../lib/insights/drift'
 import { freshnessReport, snoozeUntil } from '../../lib/insights/freshness'
 import { debriefCandidates } from '../../lib/ai/debrief'
 import { wipeLocale } from '../../lib/core/wipeLocale'
 import { CareerTimeline } from './CareerTimeline'
 import { CvAdvisors } from './CvAdvisors'
+import { GettingStarted } from './GettingStarted'
 import { DebriefModal } from './DebriefModal'
 import { EvidencePanels } from './EvidencePanels'
 import { useDialog } from '../ui/useDialog'
@@ -18,7 +19,8 @@ import { useDismiss } from '../ui/useDismiss'
 interface CoreStat { label: string; count: number; key: string }
 interface CompactStat { label: string; count: number; key: string }
 
-export function Overview() {
+/** `urlId` is how links spell this resume (see Sidebar); omitted, the id is used. */
+export function Overview({ urlId }: { urlId?: string } = {}) {
   const { data, setActiveSection, setExpandedItem, replaceData, setPrimaryLocale, setSecondaryLocale, primaryLocale, secondaryLocale, dismissAttention, clearAttentionDismissal, dismissDrift } = useStore(useShallow((s) => ({ data: s.data, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem, replaceData: s.replaceData, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, dismissAttention: s.dismissAttention, clearAttentionDismissal: s.clearAttentionDismissal, dismissDrift: s.dismissDrift })))
   const locales = data.resume?.supported_locales || ['en']
 
@@ -67,6 +69,7 @@ export function Overview() {
   const [driftOpen, setDriftOpen] = useState(false)
   const [debriefId, setDebriefId] = useState<string | null>(null)
   const debriefProject = debriefId ? data.projects.find((p) => p.id === debriefId) ?? null : null
+  if (isBlankResume(data)) return <div className="section-pane"><GettingStarted urlId={urlId} /></div>
 
   const goToField = (m: MissingField) => {
     setActiveSection(m.section)

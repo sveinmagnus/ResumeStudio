@@ -22,6 +22,16 @@ prescriptive.
   `lib/core/resumeSlug.ts`); header dropdown switches between them; hard-delete
   with confirm (snapshots cascade). Each resume carries its own per-resume
   primary/secondary locales server-side. See §8.
+- **The record name follows the person** (`lib/core/resumeName.ts` +
+  `store/useNameAfterPerson.ts`) — a resume started empty is called "My
+  resume" until its header gets a name, then takes that name (and follows
+  corrections to it) for as long as the record name is still the automatic one;
+  a name typed in the picker is never touched. The rename is a metadata write,
+  so it bumps no `version` and cannot 409 a save. Each editor tab is titled
+  view-or-section · person — Resume Studio (`editorPageTitle`), and an address
+  naming no resume returns to the picker with a notice saying so
+  (`lib/core/pageNotice.ts`). An empty resume's Overview is a "Start here"
+  list (`GettingStarted`) until its first item exists.
 - **"Who knows what" skill matrix** (`lib/skills/whoKnowsWhat.ts` +
   `WhoKnowsWhatPanel`, picker) — the small-team affordance: with ≥2 resumes,
   the picker aggregates skills across everyone into a skill × person grid
@@ -283,7 +293,7 @@ prescriptive.
   This is the prevention for what A3 detects.
 - **Cover letters** (shape v10, `lib/export/coverLetter.ts` + `CoverLettersEditor`) —
   their OWN entity (`data.cover_letters[]`), a document-builder sibling of
-  Resume Views in the Export sidebar group. A letter is per-APPLICATION and
+  Resume Views in the "Tailored CVs" sidebar group (internal key `export`). A letter is per-APPLICATION and
   REFERENCES a view (`view_id`) — the CV it accompanies — so you write several
   against one view. Reader-facing fields are `LocalizedString` (DualField;
   multi-language like everything else); the body is plain multiline prose.

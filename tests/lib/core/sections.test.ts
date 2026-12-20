@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   SECTIONS, GROUP_ORDER, canonicalSectionKey, localizedSectionHeading, SECTION_HEADINGS, sectionLabel,
-  GROUP_LABELS,
+  GROUP_LABELS, editorPageTitle, viewSectionLabel,
 } from '../../../src/lib/core/sections'
 import { isExportableSection } from '../../../src/lib/views/viewFilter'
 
@@ -92,10 +92,10 @@ describe('sections', () => {
       expect(localizedSectionHeading('projects', 'uk')).toBe('Проєкти')
     })
     it("en matches the section label so English output doesn't change", () => {
-      // key_qualifications is a deliberate exception: its sidebar label is
-      // "Profile" but its export heading stays "Professional summary" so
-      // client-facing documents are unchanged by the section split.
-      const HEADING_DIFFERS_FROM_LABEL = new Set(['key_qualifications'])
+      // Two deliberate exceptions, both because a client document names the
+      // content rather than the editor page: the profile section's heading is
+      // "Professional summary", and the industry registry's is "Industries".
+      const HEADING_DIFFERS_FROM_LABEL = new Set(['key_qualifications', 'industries'])
       for (const [key, ls] of Object.entries(SECTION_HEADINGS)) {
         if (HEADING_DIFFERS_FROM_LABEL.has(key)) continue
         const def = SECTIONS.find((s) => s.key === key)
@@ -176,5 +176,24 @@ describe('GROUP_LABELS names every sidebar group', () => {
   it('names no group twice', () => {
     const labels = GROUP_ORDER.map((g) => GROUP_LABELS[g])
     expect(new Set(labels).size).toBe(labels.length)
+  })
+})
+
+describe('editorPageTitle', () => {
+  it('names the section, then the person, then the app', () => {
+    expect(editorPageTitle('projects', 'Kari Nordmann')).toBe('Projects · Kari Nordmann — Resume Studio')
+  })
+  it('names the view instead of the section on a view page', () => {
+    expect(editorPageTitle('views', 'Kari Nordmann', 'Bank pitch')).toBe('Bank pitch · Kari Nordmann — Resume Studio')
+  })
+  it('resolves legacy section keys and falls back for an unnamed resume', () => {
+    expect(editorPageTitle('profile_competencies', '  ')).toBe('Profiles · New resume — Resume Studio')
+  })
+})
+
+describe('viewSectionLabel', () => {
+  it('calls the industries section what the document calls it', () => {
+    expect(viewSectionLabel('industries')).toBe('Industries')
+    expect(localizedSectionHeading('industries', 'en')).toBe('Industries')
   })
 })

@@ -41,6 +41,35 @@ describe('<EditorCard>', () => {
     expect(screen.getByText('card body')).toBeInTheDocument()
   })
 
+  describe('bringing an opened card into view', () => {
+    // jsdom has no scrollIntoView; each test installs a spy, removed again here.
+    afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
+
+    function rect(top: number) {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top, bottom: top + 2000, left: 0, right: 0, width: 0, height: 2000, x: 0, y: top, toJSON: () => ({}) })
+    }
+
+    it('aligns a card opened below the fold by its title row, not its bottom edge', () => {
+      seedWithCourse()
+      const scroll = vi.fn()
+      HTMLElement.prototype.scrollIntoView = scroll
+      rect(2400)
+      render(card())
+      act(() => { useStore.getState().openItem('c1') })
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+    })
+
+    it('leaves the page alone when the title row is already on screen', () => {
+      seedWithCourse()
+      const scroll = vi.fn()
+      HTMLElement.prototype.scrollIntoView = scroll
+      rect(300)
+      render(card())
+      act(() => { useStore.getState().openItem('c1') })
+      expect(scroll).not.toHaveBeenCalled()
+    })
+  })
+
   it('expands from the keyboard via the title toggle (aria-expanded)', async () => {
     seedWithCourse()
     render(card())

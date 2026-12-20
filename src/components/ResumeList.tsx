@@ -10,9 +10,12 @@ import { fmtBytes, weightLevel, type ResumeStorageStats, type StorageStats } fro
 import { isResumeStale } from '../lib/insights/freshness'
 import { fmtRelativeTime, detectLocalesInData } from '../lib/core/locales'
 import { freshStore } from '../lib/core/freshStore'
+import { DEFAULT_RESUME_NAME } from '../lib/core/resumeName'
 import { listDirty, listCached, type CachedResume } from '../lib/sync/localCache'
 import { preferredSegment } from '../lib/core/resumeSlug'
 import { navigate, Link } from '../lib/core/router'
+import { clearPageNotice, peekPageNotice } from '../lib/core/pageNotice'
+import { onOpenSettings, type SettingsTabId } from '../lib/core/settingsBus'
 import { ImportScreen } from './ImportScreen'
 import { SyncPanel } from './SyncPanel'
 import { WhoKnowsWhatPanel } from './WhoKnowsWhatPanel'
@@ -126,6 +129,16 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
   const [showSettings, setShowSettings] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId | undefined>(undefined)
+  // An AI assist reached from here (the import screen's) offers "Open AI
+  // settings" through the bus; the editor header is not mounted to answer it.
+  useEffect(() => onOpenSettings((tab) => {
+    setSettingsTab(tab)
+    setShowSettings(true)
+  }), [])
+  // Why we are here, when a redirect brought us (an address naming no resume).
+  const [notice] = useState(peekPageNotice)
+  useEffect(() => { clearPageNotice() }, [])
   // Bumped after a settings change so the SyncPanel remounts and re-reads the
   // (possibly newly-configured) backup folder status.
   const [syncRefreshKey, setSyncRefreshKey] = useState(0)
@@ -223,7 +236,7 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
   }, [onUnauthorized])
 
   const onStartFresh = useCallback(async () => {
-    await create('My resume', freshStore())
+    await create(DEFAULT_RESUME_NAME, freshStore())
   }, [create])
 
   const onImported = useCallback(async (store: ResumeStore, suggested: string) => {
@@ -299,7 +312,8 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
       </button>
       {showSettings && (
         <SettingsModal
-          onClose={() => setShowSettings(false)}
+          initialTab={settingsTab}
+          onClose={() => { setShowSettings(false); setSettingsTab(undefined) }}
           onChanged={onSettingsChanged}
           onUnauthorized={onUnauthorized}
         />
@@ -340,6 +354,7 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
               owner who has just finished setup, and a member who has just
               accepted an invite, both arrive here: without the menu they had no
               "signed in as" and no way to sign out. */}
+          {notice && <div className="rl-notice" role="status">{notice}</div>}
           <SetupNotice />
           <div className="rl-prelude-account"><AccountMenu /></div>
           <UpdateBanner onUnauthorized={onUnauthorized} />
@@ -351,6 +366,10 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
           .rl-prelude-account { display: flex; justify-content: flex-end; margin-bottom: 12px; }
           .rl-prelude-account:empty { display: none; }
           .rl-prelude .ub-banner { margin-bottom: 0; }
+          .rl-prelude .rl-notice {
+            margin-bottom: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.5;
+            background: var(--warn-wash); color: var(--warn-ink); border-radius: var(--r-sm);
+          }
         `}</style>
       </>
     )
@@ -372,12 +391,13 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
                 as everywhere else a backend is missing. */}
             {!cached && (
               <button className="rl-add" onClick={() => setShowAdd((v) => !v)}>
-                <Plus size={16} /> {showAdd ? 'Cancel' : 'Add resume'}
+                {showAdd ? <X size={16} /> : <Plus size={16} />} {showAdd ? 'Cancel' : 'Add resume'}
               </button>
             )}
           </div>
         </header>
 
+        {notice && <div className="rl-notice" role="status">{notice}</div>}
         {error && <div className="rl-error" role="alert">{error}</div>}
 
         <UpdateBanner onUnauthorized={onUnauthorized} />
@@ -577,7 +597,7 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
 
       <style>{`
         .rl-screen {
-          min-height: 100vh; padding: 60px 40px 80px;
+          min-height: 100vh; padding: 60px 40px 0;
           display: flex; flex-direction: column; align-items: center;
         }
         .rl-wrap { width: 100%; max-width: 720px; }
@@ -609,6 +629,10 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
         }
         .rl-settings-fab:hover { color: var(--accent); border-color: var(--accent); }
 
+        .rl-notice {
+          margin-bottom: 16px; padding: 10px 14px; font-size: 13px; line-height: 1.5;
+          background: var(--warn-wash); color: var(--warn-ink); border-radius: var(--r-sm);
+        }
         .rl-error {
           margin-bottom: 16px; padding: 10px 14px;
           background: var(--err-wash); color: var(--err-ink);
@@ -703,15 +727,15 @@ export function ResumeList({ onUnauthorized }: ResumeListProps) {
         .rl-spin { animation: rl-spin 1s linear infinite; }
         @keyframes rl-spin { to { transform: rotate(360deg); } }
 
+        /* In the flow, pushed to the bottom of a short page: fixed to the
+           viewport, it sat over the last resume in a long list. */
         .rl-page-footer {
-          position: fixed; bottom: 0; left: 0; right: 0;
+          margin-top: auto; padding: 40px 24px 14px;
           display: flex; align-items: center; justify-content: center; gap: 8px;
-          padding: 12px 24px; font-size: 11px; color: var(--ink-faint);
-          background: linear-gradient(to top, var(--paper) 70%, transparent);
-          pointer-events: none;
+          font-size: 11px; color: var(--ink-faint);
         }
         .rl-page-footer a {
-          color: var(--ink-faint); text-decoration: none; pointer-events: all;
+          color: var(--ink-faint); text-decoration: none;
           transition: color .15s;
         }
         .rl-page-footer a:hover { color: var(--accent); }

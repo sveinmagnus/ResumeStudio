@@ -169,3 +169,33 @@ describe('<Overview> translation completeness drill-down', () => {
       .not.toBeInTheDocument()
   })
 })
+
+describe('<Overview> on an empty resume', () => {
+  beforeEach(() => resetStore())
+
+  it('gives a first step instead of zero counters and a 100% translation score', () => {
+    useStore.setState({
+      data: { ...emptyStore(), resume: makeResume({ full_name: '', supported_locales: ['en'] }) },
+      hasData: true, currentResumeId: 'r1', primaryLocale: 'en', secondaryLocale: null,
+    })
+    render(<Overview urlId="kari-example" />)
+    expect(screen.getByRole('heading', { name: 'Start here' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /your name and contact details/i }))
+      .toHaveAttribute('href', '/r/kari-example/header')
+    expect(screen.queryByText(/translation completeness/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /ai advisors/i })).not.toBeInTheDocument()
+  })
+
+  it('marks the name step done once there is a name, and gives way at the first item', () => {
+    useStore.setState({
+      data: { ...emptyStore(), resume: makeResume({ full_name: 'Kari Nordmann' }) },
+      hasData: true, currentResumeId: 'r1', primaryLocale: 'en', secondaryLocale: null,
+    })
+    const { unmount } = render(<Overview />)
+    expect(screen.getByRole('link', { name: /your name and contact details, done/i })).toBeInTheDocument()
+    unmount()
+    useStore.setState({ data: { ...emptyStore(), resume: makeResume({ full_name: 'Kari Nordmann' }), projects: [makeProject()] } })
+    render(<Overview />)
+    expect(screen.queryByRole('heading', { name: 'Start here' })).not.toBeInTheDocument()
+  })
+})

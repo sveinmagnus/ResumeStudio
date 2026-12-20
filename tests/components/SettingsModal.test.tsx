@@ -58,7 +58,7 @@ const managedStatus = (over: Partial<SettingsStatus['settings']> = {}): Settings
   llm: { configured: false },
 })
 
-/** The settings screen is tabbed and opens on Version — most fields need a click first. */
+/** The settings screen is tabbed and opens on AI assist — most fields need a click first. */
 async function openTab(name: RegExp) {
   await userEvent.click(await screen.findByRole('tab', { name }))
 }
@@ -66,18 +66,44 @@ async function openTab(name: RegExp) {
 describe('<SettingsModal>', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('opens on the Version tab', async () => {
+  it('opens on AI assist, the tab every "No AI model" hint points at', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
+    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    expect(await screen.findByRole('tab', { name: /ai assist/i })).toHaveAttribute('aria-selected', 'true')
+    const order = screen.getAllByRole('tab').map((t) => t.textContent)
+    expect(order[0]).toBe('AI assist')
+    expect(order[order.length - 1]).toBe('Version')
+  })
+
+  it('shows the version on its tab, with no Save button', async () => {
     vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
     vi.spyOn(api, 'updateStatus').mockResolvedValue({
       supported: true, state: 'idle', currentVersion: '1.2.3', versionLabel: 'v1.2.3', latestVersion: null,
       updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
       notes: '', htmlUrl: null, error: null,
     })
-    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
     expect(await screen.findByRole('tab', { name: /version/i })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByText('v1.2.3')).toBeInTheDocument()
     // Nothing on Version is part of the Save form, so no Save button here.
     expect(screen.queryByRole('button', { name: /^Save$/i })).not.toBeInTheDocument()
+  })
+
+  it('hides tabs with nothing to set on a server build, and names the variables that turn AI on', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      managed: false,
+      settings: managedStatus().settings,
+      translate: { configured: false },
+      llm: { configured: false },
+    })
+    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    expect(await screen.findByRole('tab', { name: /ai assist/i })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: /local address/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /start & menu/i })).not.toBeInTheDocument()
+    // Only the file backup is there, so the tab says only that.
+    expect(screen.getByRole('tab', { name: /^backup$/i })).toBeInTheDocument()
+    expect(screen.getByText('LLM_PROVIDER')).toBeInTheDocument()
+    expect(screen.getByText('LLM_MODEL')).toBeInTheDocument()
   })
 
   it('shows a read-only note when settings are env-managed (server build)', async () => {
@@ -405,7 +431,7 @@ describe('<SettingsModal>', () => {
       const check = vi.spyOn(api, 'checkForUpdateOnly').mockResolvedValue({
         current: '1.0.2', latest: '1.1.0', update_available: true, notes: '', installable: false,
       })
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       await userEvent.click(await screen.findByRole('button', { name: /check for updates/i }))
       await waitFor(() => expect(check).toHaveBeenCalled())
@@ -421,7 +447,7 @@ describe('<SettingsModal>', () => {
       vi.spyOn(api, 'checkForUpdateOnly').mockResolvedValue({
         current: '1.0.2', latest: '1.0.2', update_available: false, notes: '', installable: false,
       })
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       await userEvent.click(await screen.findByRole('button', { name: /check for updates/i }))
       expect(await screen.findByText(/on the latest version/i)).toBeInTheDocument()
@@ -432,7 +458,7 @@ describe('<SettingsModal>', () => {
       vi.spyOn(api, 'checkForUpdateOnly').mockRejectedValue(
         new ServerError(502, 'Could not reach the release feed.'),
       )
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       await userEvent.click(await screen.findByRole('button', { name: /check for updates/i }))
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the release feed.')
@@ -445,7 +471,7 @@ describe('<SettingsModal>', () => {
       vi.spyOn(api, 'me').mockResolvedValue({
         user_id: 'u1', name: 'Jane', role: 'member', service: false, mode: 'accounts',
       })
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       expect(await screen.findByText('v1.0.2')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /check for updates/i })).not.toBeInTheDocument()
@@ -468,7 +494,7 @@ describe('<SettingsModal>', () => {
     it('turns automatic installs on from the checkbox', async () => {
       as('owner', selfUpdating())
       const set = vi.spyOn(api, 'setAutoUpdate').mockResolvedValue(selfUpdating({ autoInstall: { enabled: true } }))
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       const box = await screen.findByRole('checkbox', { name: /install new versions automatically/i })
       expect(box).not.toBeChecked()
@@ -480,7 +506,7 @@ describe('<SettingsModal>', () => {
     it('goes back to the previous version only after confirming', async () => {
       as('owner', selfUpdating())
       const back = vi.spyOn(api, 'rollbackUpdate').mockResolvedValue(undefined)
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       await userEvent.click(await screen.findByRole('button', { name: 'Go back to v1.2.15' }))
       await resolveConfirm('cancel')
@@ -492,7 +518,7 @@ describe('<SettingsModal>', () => {
 
     it('shows a member the version and nothing to press', async () => {
       as('member', selfUpdating({ state: 'available', updateAvailable: true, downloadable: true, latestVersion: '1.4.0', installVersion: '1.4.0' }))
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
 
       expect(await screen.findByText(/owner of this server installs updates/i)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /install v1\.4\.0/i })).not.toBeInTheDocument()
@@ -505,7 +531,7 @@ describe('<SettingsModal>', () => {
         supported: false, autoInstall: null, rollbackVersion: null,
         unavailableReason: 'The app cannot write to its own folder, so it cannot install a new version there.',
       }))
-      render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+      render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
       expect(await screen.findByText(/cannot write to its own folder/i)).toBeInTheDocument()
       expect(screen.queryByRole('checkbox', { name: /automatically/i })).not.toBeInTheDocument()
     })
@@ -587,7 +613,7 @@ describe('<SettingsModal> — following an install', () => {
       server = upd({ state: 'downloading', progress: 0 })
       return Promise.resolve(undefined as never)
     })
-    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: /install v1\.2\.4/i }))
     expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument()
