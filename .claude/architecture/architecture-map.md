@@ -325,7 +325,8 @@ scripts/             ← build-desktop (assembles the portable release/ folder, 
                         that package as a host would: serves, starts locked, and
                         a version that will not start is rolled back), sign-release
                         (signs each .sha256 in CI; fails without the key or with a
-                        key the app does not trust), check-bundle-size + check-control-chars + check-arch-map
+                        key the app does not trust), check-bundle-size (weighs everything dist/index.html
+                        loads) + check-control-chars + check-arch-map
                         (CI gates — the last asserts this very map is complete), start (npm start: sets
                         NODE_ENV in-process so it works from any shell), dev-server
                         (pins the API port — see §11), recover (mints a reset link from

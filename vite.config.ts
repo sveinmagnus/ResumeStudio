@@ -16,6 +16,8 @@ interface ShellBundleEntry {
   fileName?: string
   isEntry?: boolean
   imports?: readonly string[]
+  dynamicImports?: readonly string[]
+  facadeModuleId?: string | null
   viteMetadata?: { importedCss?: Iterable<string> }
 }
 
@@ -23,10 +25,15 @@ interface ShellBundleEntry {
  * The service worker's precache list: the shell document, every entry chunk
  * plus the closure of its STATIC imports, their CSS, and the self-hosted fonts.
  *
- * Static imports only is the whole rule. `dynamicImports` is never followed, so
- * pdfmake, the DOCX exporter and pdfmake's per-family font modules — around
- * 2 MB between them — stay out of the cache by construction rather than by an
- * exclusion list that a renamed chunk would slip past. Exports are online-only.
+ * Static imports are always followed. A dynamic import is followed only into a
+ * chunk whose own module is a COMPONENT (`src/components/`): the pages and
+ * dialogs that are lazy purely to keep the first paint inside the bundle budget
+ * (the view editor, Settings) are app UI, and a page that cannot open offline
+ * is a broken offline shell. Everything else reached dynamically — pdfmake, the
+ * DOCX exporter, pdfmake's per-family font modules, around 2 MB between them —
+ * is a `src/lib` or `node_modules` module and stays out of the cache by
+ * construction rather than by an exclusion list that a renamed chunk would slip
+ * past. Exports are online-only.
  */
 export function shellUrls(
   bundle: Record<string, ShellBundleEntry>,
@@ -44,6 +51,10 @@ export function shellUrls(
     js.add(fileName)
     for (const sheet of chunk.viteMetadata?.importedCss ?? []) css.add(sheet)
     for (const dep of chunk.imports ?? []) walk(dep)
+    for (const dep of chunk.dynamicImports ?? []) {
+      const facade = byFileName.get(dep)?.facadeModuleId?.replace(/\\/g, '/') ?? ''
+      if (facade.includes('/src/components/')) walk(dep)
+    }
   }
   for (const entry of entries) {
     if (entry.type === 'chunk' && entry.isEntry && entry.fileName) walk(entry.fileName)

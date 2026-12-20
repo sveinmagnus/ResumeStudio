@@ -28,8 +28,6 @@ import { SkillsEditor } from './components/editor/registries/SkillsEditor'
 import { RolesEditor } from './components/editor/registries/RolesEditor'
 import { IndustriesEditor } from './components/editor/registries/IndustriesEditor'
 import { ReferencesEditor } from './components/editor/sections/ReferencesEditor'
-import { ResumeViewsEditor } from './components/editor/ResumeViewsEditor'
-import { CoverLettersEditor } from './components/editor/CoverLettersEditor'
 import { ConflictModal } from './components/ConflictModal'
 import { NewerDataNotice } from './components/NewerDataNotice'
 import { ReadOnlyNotice } from './components/ReadOnlyNotice'
@@ -45,6 +43,15 @@ const ProfileScreen = lazy(() =>
   import('./components/account/ProfileScreen').then((m) => ({ default: m.ProfileScreen })))
 const TeamScreen = lazy(() =>
   import('./components/account/TeamScreen').then((m) => ({ default: m.TeamScreen })))
+// The view editor and cover letters are the two heaviest pages (the live
+// preview, the parts and style editors, the letter assists) and neither is
+// where a session starts. Kept out of the first paint for the budget in
+// scripts/check-bundle-size.mjs; the service worker still precaches them
+// (vite.config.ts → shellUrls), so they open offline like every other page.
+const ResumeViewsEditor = lazy(() =>
+  import('./components/editor/ResumeViewsEditor').then((m) => ({ default: m.ResumeViewsEditor })))
+const CoverLettersEditor = lazy(() =>
+  import('./components/editor/CoverLettersEditor').then((m) => ({ default: m.CoverLettersEditor })))
 import {
   useRoute, navigate, Link, stampHistoryState, takePendingRestore, isPublicAccountScreen,
   parseRoute, pathFor,
@@ -85,9 +92,9 @@ export default function App() {
   // on a sign-in form is exactly the dead end those links exist to open.
   if (route.name === 'account' && isPublicAccountScreen(route.screen)) {
     return (
-      <AccountChunk>
+      <LazyPage>
         <PublicAccountScreen screen={route.screen} onSignedIn={onAuthenticated} />
-      </AccountChunk>
+      </LazyPage>
     )
   }
 
@@ -161,20 +168,20 @@ function SignedInAccountRoute({ screen, onUnauthorized }: {
     if (resolved && !me) onUnauthorized()
   }, [resolved, me, onUnauthorized])
 
-  if (!resolved) return <AccountLoading />
+  if (!resolved) return <LazyPageLoading />
   if (!me || me.service) return <NotFoundRoute path={`/${screen}`} />
   if (screen === 'admin' && me.role !== 'owner') return <NotFoundRoute path="/admin" />
 
   return (
-    <AccountChunk>
+    <LazyPage>
       {screen === 'admin'
         ? <TeamScreen meId={me.user_id} />
         : <ProfileScreen onSignedOut={onUnauthorized} />}
-    </AccountChunk>
+    </LazyPage>
   )
 }
 
-function AccountLoading() {
+function LazyPageLoading() {
   return (
     <p role="status" style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--ink-faint)' }}>
       Loading…
@@ -182,8 +189,8 @@ function AccountLoading() {
   )
 }
 
-function AccountChunk({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<AccountLoading />}>{children}</Suspense>
+function LazyPage({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<LazyPageLoading />}>{children}</Suspense>
 }
 
 // ── Editor route ─────────────────────────────────────────────────────────────
@@ -492,8 +499,8 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
               activeSection === 'technology_categories') && <SkillsEditor />}
             {activeSection === 'roles'                 && <RolesEditor />}
             {activeSection === 'industries'            && <IndustriesEditor />}
-            {activeSection === 'views'                 && <ResumeViewsEditor />}
-            {activeSection === 'cover_letters'          && <CoverLettersEditor />}
+            {activeSection === 'views'                 && <LazyPage><ResumeViewsEditor /></LazyPage>}
+            {activeSection === 'cover_letters'          && <LazyPage><CoverLettersEditor /></LazyPage>}
           </ErrorBoundary>
         </div>
       </main>
