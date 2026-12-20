@@ -254,8 +254,25 @@ export default defineConfig({
     setupFiles: ['tests/setup-rtl.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**/*.ts', 'src/components/**/*.{ts,tsx}'],
-      reporter: ['text', 'html'],
+      /**
+       * Everything the suite is meant to exercise: the client, the store, the
+       * server and shared/. The store and the server were outside this list,
+       * so useResumePersistence.ts (the save and conflict path) and the whole
+       * authorization layer could lose every test without the ratchet moving.
+       * Left out: declarations (shared/types, *.d.ts), which have nothing to
+       * run, and the two process entry points no test boots (the same two the
+       * mutation audit leaves out).
+       */
+      include: ['src/**/*.{ts,tsx}', 'server/**/*.ts', 'shared/**/*.ts'],
+      exclude: [
+        '**/*.d.ts', 'shared/types/**', 'src/main.tsx',
+        'server/index.ts', 'server/desktop/launcher.ts',
+      ],
+      reporter: ['text', 'html', 'json-summary'],
+      // A run with one failing test still writes the table. Without this a
+      // single flake made the per-directory figures impossible to re-measure,
+      // which is how the src/lib thresholds sat unraised for months.
+      reportOnFailure: true,
       /**
        * A ratchet, not a target.
        *
@@ -271,27 +288,26 @@ export default defineConfig({
        * the Playwright suite and the jest-axe pass, and tests written purely to
        * move a component coverage number tend to assert that render() rendered.
        */
+      /*
+       * Measured 2026-12-20 over the widened include (statements / branches /
+       * functions / lines): all 86.57 / 81.99 / 81.23 / 88.72; src/lib 96.84 /
+       * 92.40 / 97.85 / 97.81; src/components 71.03 / 65.63 / 64.20 / 74.63;
+       * src/store 73.20 / 65.98 / 79.60 / 76.42; server 89.51 / 86.75 / 90.19 /
+       * 92.04; shared 99.77 / 92.50 / 100 / 100. Each floor sits a point or so
+       * under its figure. The old floors (78 global, 86 for src/lib) let about
+       * ten points decay before anything fired, and measured neither the store
+       * nor the server.
+       */
       thresholds: {
-        // Raised after the mutation-guided test pass (Aug 2026), which added
-        // ~440 assertions and measured 78.61 / 71.03 / 70.48 / 81.56. These sit
-        // just under that, as before — and under today's figure, since six more
-        // modules gained tests after the measurement. Branches moved most,
-        // which is what a pass spent on boundaries and drop paths should do.
-        statements: 78,
-        branches: 70,
-        functions: 70,
-        lines: 81,
-        // Left where they were when the global figures above were raised: the
-        // coverage run was not reliably green then, and `npm run test:coverage`
-        // prints no table on a failing run, so the per-directory figure could
-        // not be re-measured honestly. Raise these from a green CI coverage
-        // run rather than from a guess.
-        'src/lib/**/*.ts': {
-          statements: 86,
-          branches: 75,
-          functions: 88,
-          lines: 89,
-        },
+        statements: 85,
+        branches: 80,
+        functions: 80,
+        lines: 87,
+        'src/lib/**/*.ts': { statements: 95, branches: 91, functions: 96, lines: 96 },
+        'src/components/**/*.{ts,tsx}': { statements: 70, branches: 64, functions: 63, lines: 73 },
+        'src/store/**/*.ts': { statements: 72, branches: 65, functions: 78, lines: 75 },
+        'server/**/*.ts': { statements: 88, branches: 85, functions: 89, lines: 91 },
+        'shared/**/*.ts': { statements: 99, branches: 91, functions: 99, lines: 99 },
       },
     },
   },
