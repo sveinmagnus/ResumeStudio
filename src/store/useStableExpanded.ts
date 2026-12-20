@@ -1,9 +1,7 @@
 import { useRef } from 'react'
 import { useStore } from './useStore'
-import type { ResumeStore, SectionKey } from '../../shared/types'
-
-type ArraySection = SectionKey
-type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T : never
+import { sectionItemsOf, type SectionItem } from '../lib/core/sectionRows'
+import type { SectionKey } from '../../shared/types'
 
 /**
  * Keep the currently-EXPANDED item stable in a section's displayed list while
@@ -25,9 +23,9 @@ type ItemOf<K extends ArraySection> = ResumeStore[K] extends Array<infer T> ? T 
  * render; `section` is used to pull the raw (unfiltered) item back in when the
  * filter has dropped it.
  */
-export function useStableExpanded<K extends ArraySection>(section: K, fresh: ItemOf<K>[]): ItemOf<K>[] {
+export function useStableExpanded<K extends SectionKey>(section: K, fresh: SectionItem<K>[]): SectionItem<K>[] {
   const expandedId = useStore((s) => s.expandedItemId)
-  const raw = useStore((s) => s.data[section]) as unknown as Array<{ id: string }>
+  const raw = useStore((s) => sectionItemsOf(s.data, section))
   // Remembers where the expanded item sat when it was opened, so subsequent
   // re-sorts don't move it. Reset whenever the expanded item changes/clears.
   const home = useRef<{ id: string; index: number } | null>(null)
@@ -38,7 +36,7 @@ export function useStableExpanded<K extends ArraySection>(section: K, fresh: Ite
     return fresh
   }
 
-  const inFresh = fresh.findIndex((i) => (i as { id: string }).id === expandedId)
+  const inFresh = fresh.findIndex((i) => i.id === expandedId)
   if (home.current?.id !== expandedId) {
     // First render since this item was expanded: pin its current index (or the
     // end, if a filter already excludes it — unusual, but keeps it present).
@@ -48,7 +46,7 @@ export function useStableExpanded<K extends ArraySection>(section: K, fresh: Ite
   // Already present at its pinned index → nothing to do.
   if (inFresh === home.current.index) return fresh
 
-  const without = fresh.filter((i) => (i as { id: string }).id !== expandedId)
+  const without = fresh.filter((i) => i.id !== expandedId)
   const idx = Math.max(0, Math.min(home.current.index, without.length))
-  return [...without.slice(0, idx), rawItem as ItemOf<K>, ...without.slice(idx)]
+  return [...without.slice(0, idx), rawItem, ...without.slice(idx)]
 }

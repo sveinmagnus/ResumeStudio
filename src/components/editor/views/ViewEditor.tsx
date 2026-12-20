@@ -5,6 +5,7 @@ import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { SECTIONS, canStarSection, viewSectionLabel } from '../../../lib/core/sections'
 import { sortItems } from '../../../lib/editor/sectionSort'
+import { sectionItemsOf, type SectionRow } from '../../../lib/core/sectionRows'
 import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
@@ -766,7 +767,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             const storeItems = (vs.key === 'technology_categories' || vs.key === 'skill_matrix')
               ? skillCategoryList(data).map((c) => ({ id: c.id, name: c.name, disabled: false, starred: false }))
               : vs.key === 'key_competencies'
-              ? ((): Array<{ id: string; sort_order: number; disabled?: boolean; starred?: boolean }> => {
+              ? ((): SectionRow[] => {
                   const bundleProfile = selectedViewProfile(data, view)
                   const compById = new Map(data.key_competencies.map((c) => [c.id, c]))
                   return (bundleProfile?.competency_ids ?? [])
@@ -774,16 +775,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                     .filter((c): c is (typeof data.key_competencies)[number] => !!c && !c.disabled)
                 })()
               : ordering
-              ? applyViewOrder(
-                  data[def.storeKey] as unknown as Array<{ id: string; sort_order: number; disabled?: boolean; starred?: boolean }>,
-                  vs.order,
-                )
-              : sortItems(
-                  vs.key,
-                  data[def.storeKey] as unknown as Array<{ id: string; sort_order: number; disabled?: boolean; starred?: boolean }>,
-                  sectionSort[vs.key] ?? 'custom',
-                  primaryLocale,
-                )
+              ? applyViewOrder<SectionRow>(sectionItemsOf(data, def.storeKey), vs.order)
+              : sortItems<SectionRow>(vs.key, sectionItemsOf(data, def.storeKey), sectionSort[vs.key] ?? 'custom', primaryLocale)
                   .filter((it) => !it.disabled)
                   .filter((it) => vs.key !== 'promoted_projects' || !promotedStarredOnly(view) || it.starred)
 
@@ -881,7 +874,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                           hasStyle={hasStyle}
                           sort={vs.sort ?? 'custom'}
                           onSortChange={(m) => setSectionSort(vs.key, m, m === VIEW_ORDER
-                            ? sortItems(vs.key, storeItems as Array<{ id: string; sort_order: number }>,
+                            ? sortItems<SectionRow>(vs.key, storeItems,
                                 vs.sort ?? view.style?.sort ?? 'custom', primaryLocale).map((it) => it.id)
                             : undefined)}
                           viewStyle={viewStyle}

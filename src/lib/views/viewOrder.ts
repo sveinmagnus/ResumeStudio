@@ -14,6 +14,7 @@
  * master-order neighbour, and an id that no longer exists is ignored.
  */
 import type { SortMode } from '../../../shared/types'
+import type { SectionRow } from '../core/sectionRows'
 
 /** Sections whose items a view can arrange by hand: they have their own items in a list. */
 const NO_VIEW_ORDER = new Set([
@@ -50,7 +51,7 @@ export function normalizeOrder(raw: unknown): string[] | null {
   return out.length ? out : null
 }
 
-type Item = { id: string; sort_order: number }
+type Item = SectionRow
 
 /**
  * `items` in the view's order. Listed items come in list order; an item the
@@ -59,7 +60,7 @@ type Item = { id: string; sort_order: number }
  * order.
  */
 export function applyViewOrder<T extends Item>(items: readonly T[], order: unknown): T[] {
-  const master = [...items].sort((a, b) => a.sort_order - b.sort_order)
+  const master = [...items].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
   const ids = normalizeOrder(order)
   if (!ids) return master
   const byId = new Map(items.map((it) => [it.id, it]))

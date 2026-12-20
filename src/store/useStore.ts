@@ -1,10 +1,11 @@
 import { create } from 'zustand'
 import { uuidv4 } from '../lib/core/uuid'
-import type { ResumeStore, Resume, RegistryEntry } from '../../shared/types'
+import type { ResumeStore, Resume, RegistryEntry, SectionKey } from '../../shared/types'
 import { detectLocalesInData, sortLocales } from '../lib/core/locales'
 import { migrateStore, isNewerShape } from '../lib/core/migrate'
 import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/core/freshStore'
 import { sortItems, type SortMode } from '../lib/editor/sectionSort'
+import { sectionItemsOf, type SectionItem, type SectionRow } from '../lib/core/sectionRows'
 import { loadSortPrefs, saveSortPref } from '../lib/editor/sortPrefs'
 import { overlayCanonicalNames } from '../lib/skills/registrySync'
 import { isRegistryKind, removeRegistryEntry, removeCompetency } from '../lib/core/merge'
@@ -187,8 +188,8 @@ interface AppState {
   ) => void
 }
 
-type ArraySectionKey = Exclude<keyof ResumeStore, 'resume'>
-type ArrayItem<K extends ArraySectionKey> = ResumeStore[K] extends Array<infer T> ? T : never
+type ArraySectionKey = SectionKey
+type ArrayItem<K extends ArraySectionKey> = SectionItem<K>
 
 // Wrap the helper so existing in-file `emptyStore` references read the same
 // constant reference between calls (cheap-but-fresh-on-read semantics —
@@ -206,12 +207,7 @@ const emptyStore: ResumeStore = makeEmpty()
  */
 function displayedOrder(st: AppState, section: ArraySectionKey, visibleIds: readonly string[] | undefined) {
   const mode = st.sectionSort[section] ?? 'custom'
-  const full = sortItems(
-    section,
-    st.data[section] as unknown as Array<{ id: string; sort_order: number }>,
-    mode,
-    st.primaryLocale,
-  )
+  const full: SectionRow[] = sortItems(section, sectionItemsOf(st.data, section), mode, st.primaryLocale)
   const present = new Set(full.map((it) => it.id))
   const visible = visibleIds?.length
     ? visibleIds.filter((vid) => present.has(vid))
@@ -421,18 +417,18 @@ export const useStore = create<AppState>((set, get) => {
     // ── Generic array ops ──────────────────────────────────────────────────
 
     updateItem: (section, id, patch) => mutate((st) => {
-      const arr = st.data[section] as Array<{ id: string }>
+      const arr = sectionItemsOf(st.data, section)
       if (!arr.some((it) => it.id === id)) return null
       const next = arr.map((it) => (it.id === id ? { ...it, ...patch } : it))
       return { data: { ...st.data, [section]: next } }
     }),
 
     addItem: (section, item, opts) => mutate((st) => {
-      const arr = st.data[section] as unknown as Array<Record<string, unknown>>
+      const arr: readonly SectionRow[] = sectionItemsOf(st.data, section)
       // Place new items at the top of the custom order: give the new item a
       // sort_order below every existing one (sort ascends by sort_order). Only
       // touch sections whose items actually carry sort_order.
-      let toAdd = item as Record<string, unknown>
+      let toAdd: SectionRow = item
       if ('sort_order' in toAdd) {
         const minOrder = arr.reduce(
           (m, it) => Math.min(m, typeof it.sort_order === 'number' ? it.sort_order : 0),
@@ -442,12 +438,12 @@ export const useStore = create<AppState>((set, get) => {
       }
       const patch: Partial<AppState> = { data: { ...st.data, [section]: [...arr, toAdd] } }
       // Open the new card unless the caller opts out (nested registry creation).
-      if (opts?.open !== false) patch.expandedItemId = (toAdd as { id: string }).id
+      if (opts?.open !== false) patch.expandedItemId = toAdd.id
       return patch
     }),
 
     removeItem: (section, id) => mutate((st) => {
-      const arr = st.data[section] as Array<{ id: string }>
+      const arr = sectionItemsOf(st.data, section)
       if (!arr.some((it) => it.id === id)) return null
       // A skill, role or industry takes its references with it, in the same
       // step: links left behind kept printing in exports with nothing to edit.
