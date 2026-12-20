@@ -8,6 +8,29 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.5 — 2026-12-21
+
+### Added
+
+- **AI agents connected over MCP can reach every field the editor shows.**
+  They can add, remove, replace and reorder a project's industries, roles and
+  skills in one step, by name or id. They can also hide an item from exports,
+  change the order of a section, and edit the header, references, cover letters
+  and the skill, role, industry and skill-category registries. Anything that
+  replaces or removes what is there still waits for you in the AI inbox.
+
+### Changed
+
+- **The AI inbox takes whatever an agent sends.** An agent no longer has to
+  give a reason to propose a removal or quote the text it is replacing, and
+  proposals are no longer refused once 50 wait for review. A change that no
+  longer matches the resume when you accept it is still skipped, never forced.
+
+### Fixed
+
+- **Settings no longer says "This build doesn't update itself"** while the
+  desktop app restarts to install an update. Settings opens on Version again.
+
 ## 1.3.4 — 2026-12-20
 
 ### Upgrading a server
