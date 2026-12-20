@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_RESUME_NAME, followsPerson, nameFromPerson } from '../../../src/lib/core/resumeName'
+import { DEFAULT_RESUME_NAME, followedName, followsPerson, nameFromPerson } from '../../shared/resumeName'
 
 describe('resumeName', () => {
   it('turns the person into a record name: trimmed, inner whitespace collapsed', () => {
@@ -19,5 +19,14 @@ describe('resumeName', () => {
   it('never touches a name someone chose', () => {
     expect(followsPerson('Kari — bank pitches', 'Kari Nordmann')).toBe(false)
     expect(followsPerson('Imported CV', '')).toBe(false)
+  })
+
+  it('followedName: the name a save leaves, or null to keep the stored one', () => {
+    expect(followedName(DEFAULT_RESUME_NAME, '', ' Kari  Nordmann')).toBe('Kari Nordmann')
+    expect(followedName('Kari', 'Kari', 'Kari N')).toBe('Kari N')
+    expect(followedName('Kari', 'Kari', 'Kari')).toBeNull()
+    expect(followedName('Kari', 'Kari', '   ')).toBeNull()
+    expect(followedName('Bank pitches', 'Kari', 'Kari N')).toBeNull()
+    expect(followedName(DEFAULT_RESUME_NAME, undefined, 42)).toBeNull()
   })
 })

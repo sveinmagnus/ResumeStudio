@@ -28,3 +28,16 @@ export function followsPerson(storedName: string, personAtOpen: string): boolean
   const person = nameFromPerson(personAtOpen)
   return person !== '' && stored === person
 }
+
+/**
+ * The record name a save should leave, or null to keep the stored one: the
+ * person's name after the save, when the stored name still followed the
+ * person's name before it. Applied inside the save itself, so the picker never
+ * shows the old name for a resume whose save has landed.
+ */
+export function followedName(storedName: string, personBefore: unknown, personAfter: unknown): string | null {
+  if (typeof personAfter !== 'string') return null
+  const next = nameFromPerson(personAfter)
+  if (!next || next === storedName) return null
+  return followsPerson(storedName, typeof personBefore === 'string' ? personBefore : '') ? next : null
+}

@@ -10,7 +10,7 @@ import { fmtBytes, weightLevel, type ResumeStorageStats, type StorageStats } fro
 import { isResumeStale } from '../lib/insights/freshness'
 import { fmtRelativeTime, detectLocalesInData } from '../lib/core/locales'
 import { freshStore } from '../lib/core/freshStore'
-import { DEFAULT_RESUME_NAME } from '../lib/core/resumeName'
+import { DEFAULT_RESUME_NAME } from '../../shared/resumeName'
 import { listDirty, listCached, type CachedResume } from '../lib/sync/localCache'
 import { preferredSegment } from '../lib/core/resumeSlug'
 import { navigate, Link } from '../lib/core/router'

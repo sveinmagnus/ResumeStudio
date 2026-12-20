@@ -73,9 +73,6 @@ let memberPage: Page
 /** Shown once, at setup. One of them is spent below. */
 let recoveryCodes: string[] = []
 
-/** The picker's rename button for a fresh resume, before or after it took the person's name. */
-const renameButton = (person: string) => new RegExp(`^Rename (My resume|${person})$`)
-
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(180_000)
   mail = await startMailSink(SMTP_PORT)
@@ -127,9 +124,8 @@ test.beforeAll(async ({ browser }) => {
   await ownerPage.getByLabel('Full name', { exact: true }).fill(CV_FULL_NAME)
   await expect(ownerPage.getByText('Saved', { exact: true })).toBeVisible({ timeout: 20_000 })
   await ownerPage.goto('/')
-  // The record follows the person's name once one is entered, but that rename is
-  // its own write and may land after this navigation: either name is the record.
-  await ownerPage.getByRole('button', { name: renameButton(CV_FULL_NAME) }).click()
+  // The record took the person's name in the save that showed "Saved".
+  await ownerPage.getByRole('button', { name: `Rename ${CV_FULL_NAME}` }).click()
   const nameField = ownerPage.getByLabel('Resume name')
   await nameField.fill(RESUME_NAME)
   await nameField.press('Enter')

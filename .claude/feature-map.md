@@ -29,12 +29,12 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   `lib/core/resumeSlug.ts`); header dropdown switches between them; hard-delete
   with confirm (snapshots cascade). Each resume carries its own per-resume
   primary/secondary locales server-side. See §8.
-- **The record name follows the person** (`lib/core/resumeName.ts` +
-  `store/useNameAfterPerson.ts`) — a resume started empty is called "My
+- **The record name follows the person** (`shared/resumeName.ts`, applied by
+  the server's `saveResume`) — a resume started empty is called "My
   resume" until its header gets a name, then takes that name (and follows
   corrections to it) for as long as the record name is still the automatic one;
-  a name typed in the picker is never touched. The rename is a metadata write,
-  so it bumps no `version` and cannot 409 a save. Each editor tab is titled
+  a name typed in the picker is never touched. The rename lands in the same
+  write as the save that changed the name, so the picker never lags it. Each editor tab is titled
   view-or-section · person — Resume Studio (`editorPageTitle`), and an address
   naming no resume returns to the picker with a notice saying so
   (`lib/core/pageNotice.ts`). An empty resume's Overview is a "Start here"

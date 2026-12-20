@@ -20,6 +20,7 @@ import { CHECKOUT_DATA_DIR, resolvePaths } from '../platform/config.js'
 import { clampInboundStamp, nextSavedAt, TOMBSTONE_TTL_MS } from './stamps.js'
 import { migrateStore } from '../../shared/migrate.js'
 import type { ResumeStore } from '../../shared/types/index.js'
+import { followedName } from '../../shared/resumeName.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
 /** Where the dev/VPS database lives when RESUME_DB_PATH is unset: the repo's data/ (platform/config.ts). */
@@ -292,7 +293,8 @@ export interface ResumeDb extends RegistryStore {
    * resume). If `expectedVersion` is supplied and no longer matches, nothing is
    * written and a `conflict` result is returned with the live server state.
    * Omit `expectedVersion` to force-write (used after the user resolves a
-   * conflict "keep mine").
+   * conflict "keep mine"). A record name that still follows the person's name
+   * (`shared/resumeName`) takes the saved person's name in the same write.
    */
   saveResume(
     viewer: Viewer,
@@ -528,6 +530,9 @@ export function createResumeDb(dbPath: string): ResumeDb {
 
   const selectResumeVersion = db.prepare(
     'SELECT id, version, owner_id, visibility, agents, saved_at FROM resumes WHERE id = ?',
+  )
+  const selectRecordName = db.prepare(
+    "SELECT name, json_extract(data, '$.resume.full_name') AS person FROM resumes WHERE id = ?",
   )
   const selectResumeAccess = db.prepare('SELECT id, owner_id, visibility, agents FROM resumes WHERE id = ?')
   const updateAgentAccess = db.prepare('UPDATE resumes SET agents = ? WHERE id = ?')
@@ -778,6 +783,11 @@ export function createResumeDb(dbPath: string): ResumeDb {
    * snapshot (deduped), and prune to MAX_SNAPSHOTS — all in one transaction.
    * See the `ResumeDb.saveResume` doc for the conflict / not-found semantics.
    */
+  const personOf = (data: unknown): unknown => {
+    const resume = data && typeof data === 'object' ? (data as { resume?: unknown }).resume : undefined
+    return resume && typeof resume === 'object' ? (resume as { full_name?: unknown }).full_name : undefined
+  }
+
   const saveResume = (
     viewer: Viewer,
     id: string,
@@ -813,6 +823,9 @@ export function createResumeDb(dbPath: string): ResumeDb {
     // so no other write can land between this read and the UPDATE below.
     const newVersion = row.version + 1
     const tx = db.transaction(() => {
+      const record = selectRecordName.get(id) as { name: string; person: unknown } | undefined
+      const rename = record ? followedName(record.name, record.person, personOf(data)) : null
+      if (rename) renameResumeStmt.run(rename, id)
       if (locales) {
         updateResumeDataAndLocales.run(
           json, locales.primary_locale, locales.secondary_locale, saved_at, by, id,

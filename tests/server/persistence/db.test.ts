@@ -227,6 +227,41 @@ describe('createResumeDb — resume CRUD', () => {
     expect(db.renameResume(V, 'bogus', 'whatever')).toBe(false)
   })
 
+  describe('the record name follows the person, inside the save', () => {
+    const withPerson = (full_name: string) => ({ resume: { full_name } })
+    const nameOf = (db: ReturnType<typeof freshDb>, id: string) => db.getResume(V, id)?.meta.name
+
+    it('a default name takes the saved person\'s name in the same write, and follows a correction', () => {
+      const db = freshDb()
+      const { id } = db.createResume(V, { name: 'My resume' })
+      const saved = db.saveResume(V, id, withPerson('  Kari   Nordmann '))
+      expect(saved.status).toBe('saved')
+      expect(nameOf(db, id)).toBe('Kari Nordmann')
+      db.saveResume(V, id, withPerson('Kari Nordmann-Hansen'))
+      expect(nameOf(db, id)).toBe('Kari Nordmann-Hansen')
+    })
+
+    it('never touches a name someone chose, and keeps the name when the person is cleared', () => {
+      const db = freshDb()
+      const chosen = db.createResume(V, { name: 'Bank pitches', data: withPerson('Kari') })
+      db.saveResume(V, chosen.id, withPerson('Kari Nordmann'))
+      expect(nameOf(db, chosen.id)).toBe('Bank pitches')
+
+      const auto = db.createResume(V, { name: 'My resume' })
+      db.saveResume(V, auto.id, withPerson('Kari'))
+      db.saveResume(V, auto.id, withPerson(''))
+      expect(nameOf(db, auto.id)).toBe('Kari')
+    })
+
+    it('renames nothing on a conflict, which writes nothing', () => {
+      const db = freshDb()
+      const { id } = db.createResume(V, { name: 'My resume' })
+      db.saveResume(V, id, { v: 1 })
+      expect(db.saveResume(V, id, withPerson('Kari'), undefined, 1).status).toBe('conflict')
+      expect(nameOf(db, id)).toBe('My resume')
+    })
+  })
+
   it('deleteResume removes the row and reports whether it matched', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Doomed' })

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useCallback, lazy, Suspense, memo, type Re
 import { useStore } from './store/useStore'
 import { useResumePersistence } from './store/useResumePersistence'
 import { useCanonicalRegistrySync } from './store/useCanonicalRegistrySync'
-import { useNameAfterPerson } from './store/useNameAfterPerson'
 import { ResumeList } from './components/ResumeList'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthGate } from './components/AuthGate'
@@ -445,7 +444,6 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
       <a className="skip-link" href="#main-content">Skip to content</a>
       <SidebarMemo isOpen={sidebarOpen} onClose={closeSidebar} urlId={urlId} />
       <CanonicalRegistrySync />
-      <NameAfterPerson resumeId={resumeId} />
       <EditorPageTitle />
       {/* App-level on purpose: an advisor run finishing has to reach you
           wherever you navigated to while the model was thinking. */}
@@ -578,11 +576,6 @@ function CanonicalRegistrySync() {
   return null
 }
 
-/** The record name follows the person (lib/core/resumeName); a component for the same reason as the one above. */
-function NameAfterPerson({ resumeId }: { resumeId: string }) {
-  useNameAfterPerson(resumeId)
-  return null
-}
 
 /** Keeps the browser tab's title on what this tab shows; restores the page's own title on the way out. */
 function EditorPageTitle() {
