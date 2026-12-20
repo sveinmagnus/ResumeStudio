@@ -277,6 +277,14 @@ export function Styles() {
       }
       .rv-sec-expand:hover { color: var(--accent); background: var(--paper-sunken); }
       .rv-sec-expand .rv-chev-open { transform: rotate(90deg); }
+      .rv-sec-locate {
+        display: grid; place-items: center; padding: 4px;
+        color: var(--ink-faint); border-radius: var(--r-sm); cursor: pointer;
+        transition: color .13s, background .13s;
+      }
+      .rv-sec-locate:hover { color: var(--accent); background: var(--paper-sunken); }
+      .rv-sec-locate[aria-disabled="true"] { cursor: not-allowed; }
+      .rv-sec-locate[aria-disabled="true"]:hover { color: var(--ink-faint); background: none; }
       .rv-sec-config { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
       .rv-sec-chip {
         font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px;

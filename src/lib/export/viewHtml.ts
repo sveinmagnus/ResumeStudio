@@ -28,6 +28,7 @@ import { planSectionBody, unhandledBody } from '../views/sectionBody'
 import { quoteRich } from '../views/itemParts'
 import { lookup } from '../../../shared/lookup'
 import { escapeHtml } from '../../../shared/plainText'
+import { SECTION_ANCHOR_ATTR } from '../views/previewJump'
 import { applyView, viewTitle, viewIntroParagraphs } from '../views/viewFilter'
 
 /**
@@ -392,6 +393,9 @@ export function buildViewHtml(
       if (!plan) return ''
       const { resolved } = plan
       const brk = resolved.page_break_before ? ' ve-break' : ''
+      // The editor jumps its preview to a section by this (lib/views/previewJump);
+      // inert in the exported file.
+      const anchor = `${SECTION_ANCHOR_ATTR}="${escapeHtml(s.key)}"`
       if (plan.kind === 'matrix') {
         // All cell values are escaped right here — keep it that way.
         perSectionCss.push(matrixCss(resolved, deriveTokens(resolved)))
@@ -399,7 +403,7 @@ export function buildViewHtml(
         const { header, cells } = matrixCells(plan.rows, locale, !resolved.hide_dates, resolved.date_format)
         const head = `<tr>${header.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`
         const body = cells.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')
-        return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}${brk}">
+        return `<section class="ve-section ve-sec-skill_matrix${heading ? '' : ' ve-section-noheading'}${brk}" ${anchor}>
   ${heading}
   <table class="ve-matrix"><thead>${head}</thead><tbody>${body}</tbody></table>
 </section>`
@@ -452,7 +456,7 @@ export function buildViewHtml(
       // the heading hidden there is no <h2>, so tag the section to carry that
       // top margin itself — otherwise it butts up against the previous section.
       const noHeading = heading ? '' : ' ve-section-noheading'
-      return `<section class="ve-section ve-sec-${s.key}${noHeading}${brk}">
+      return `<section class="ve-section ve-sec-${s.key}${noHeading}${brk}" ${anchor}>
   ${heading}${sectionNoteHtml(note, 'below')}
   ${itemsHtml}${sectionNoteHtml(note, 'after')}
 </section>`

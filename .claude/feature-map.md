@@ -367,7 +367,10 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   already data: URLs by construction; failed font fetches degrade to the
   fallback stacks rather than failing the export). A **live
   preview pane** in the view editor re-renders the document as you tune it
-  (iframe + page-count estimate + optional pop-out window). All catalog-driven
+  (iframe + page-count estimate + optional pop-out window). A change to a
+  section's config scrolls the preview to that section once rebuilt (typing
+  jumps once, on blur), and each section row has a **Show in preview** button
+  (`lib/views/previewJump.ts`, `data-section` anchors). All catalog-driven
   render paths share the
   **section-descriptor catalog** (`lib/views/sectionCatalog.ts`).
 - **Read-through mode** (`editor/views/ReadThroughMode.tsx` + `lib/views/readThrough.ts`) —

@@ -5,10 +5,10 @@
  * are the pure functions in lib/views/viewEdits, and the items it lists come
  * from lib/views/viewSectionPlan → sectionCandidates.
  */
-import { type ReactNode, type CSSProperties } from 'react'
+import { useRef, type ReactNode, type CSSProperties } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronUp, ChevronDown, ChevronRight, GripVertical, Star } from 'lucide-react'
+import { ChevronUp, ChevronDown, ChevronRight, Eye, GripVertical, Star } from 'lucide-react'
 import { canStarSection, viewSectionLabel } from '../../../lib/core/sections'
 import { sortItems } from '../../../lib/editor/sectionSort'
 import { moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
@@ -21,6 +21,7 @@ import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
 import { selectOnly, isSingleSelectSection, matchesItemQuery } from '../../../lib/views/viewItemSelect'
 import { sectionModes, sectionModeOf, withSectionMode } from '../../../lib/views/sectionMode'
 import { withSectionOrder, withSectionSort, withSectionStyle, toggledExclusion } from '../../../lib/views/viewEdits'
+import { isTextEntry } from '../../../lib/views/previewJump'
 import { lookup } from '../../../../shared/lookup'
 import type { ResumeStore, ResumeView, ViewStyle, SectionStyle, ViewSection, SortMode } from '../../../../shared/types'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
@@ -128,12 +129,32 @@ export interface ViewSectionRowProps {
   query: string
   onQuery: (q: string) => void
   onUpdate: (patch: Partial<ResumeView>) => void
+  /**
+   * A change to this section's config: the preview shows the section once
+   * rebuilt; `now` also shows it at once, for typing committed on blur.
+   */
+  onEdited: (now?: boolean) => void
+  /** Jump the preview to this section without changing anything. */
+  onShowInPreview: () => void
 }
 
 export function ViewSectionRow({
   vs, idx, sections, view, data, primaryLocale, viewStyle, editorSort,
-  isOpen, onToggle, query: typedQuery, onQuery, onUpdate,
+  isOpen, onToggle, query: typedQuery, onQuery, onUpdate: commit, onEdited, onShowInPreview,
 }: ViewSectionRowProps) {
+  // Every edit this row makes shows the section in the preview; typing in one
+  // of its text fields does so once, when the field loses focus.
+  const typedRef = useRef(false)
+  const onUpdate = (patch: Partial<ResumeView>) => {
+    commit(patch)
+    if (isTextEntry(document.activeElement)) typedRef.current = true
+    else onEdited()
+  }
+  const onFieldBlur = () => {
+    if (!typedRef.current) return
+    typedRef.current = false
+    onEdited(true)
+  }
   const label = viewSectionLabel(vs.key)
   // "Custom (this view)": the list shows, and drags into, the view's own order.
   const ordering = vs.sort === VIEW_ORDER && supportsViewOrder(vs.key)
@@ -178,6 +199,7 @@ export function ViewSectionRow({
 
         <div
           className="rv-sec-content rv-sec-clickable"
+          onBlur={onFieldBlur}
           onClick={(e) => {
             const t = e.target as HTMLElement
             // The detail toggle owns its own clicks; and when expanded, a
@@ -204,6 +226,18 @@ export function ViewSectionRow({
                 has 2 or 4 buttons (key_qualifications / skill_matrix
                 offer fewer modes than the rest). */}
             <div className="rv-sec-mode-group">
+              {/* aria-disabled, not disabled: the reason stays readable on
+                  hover and to a screen reader. */}
+              <button
+                type="button"
+                className="rv-sec-locate"
+                aria-disabled={off || undefined}
+                aria-label={`Show ${label} in preview`}
+                title={off ? 'Off: this section is not printed, so there is nothing to show' : 'Show in preview'}
+                onClick={(e) => { e.stopPropagation(); if (!off) onShowInPreview() }}
+              >
+                <Eye size={15} />
+              </button>
               <DetailToggle
                 value={modeOf(vs)}
                 modes={sectionModes(vs.key)}

@@ -1679,7 +1679,7 @@ describe('hidden section heading keeps a top margin', () => {
     const view = makeView({ sections: [{ key: 'work_experiences', detail: 'full' as const, sort_order: 0 }] })
     const html = buildViewHtml(store, view, 'en')
     // Class list is exactly the two base classes — no noheading marker.
-    expect(html).toContain('<section class="ve-section ve-sec-work_experiences">')
+    expect(html).toContain('<section class="ve-section ve-sec-work_experiences" data-section="work_experiences">')
   })
 })
 

@@ -21,6 +21,7 @@ import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewHtml } from '../../../lib/export/viewHtml'
 import { NO_FIT, sameFit, wantsExactPages, type SpillFit } from '../../../lib/views/pageBreaks'
 import type { GlobalFonts } from '../../../lib/views/fonts'
+import { prefersSmoothScroll, scrollPreviewToSection } from '../../../lib/views/previewJump'
 
 /** A4 height at 96 dpi — rough; web fonts shift things slightly. */
 const A4_PX = 1123
@@ -30,6 +31,11 @@ const POPOUT_POLL_MS = 800
 const REBUILD_MS = 250
 /** Debounce before the (expensive) real pagination. */
 const EXACT_PAGES_MS = 700
+/**
+ * How long a requested jump waits for its rebuilt document. Past it the jump is
+ * dropped, so an unrelated later rebuild never yanks the preview to it.
+ */
+const PENDING_JUMP_MS = 3000
 
 export interface ViewPreview {
   html: string
@@ -48,6 +54,53 @@ export interface ViewPreview {
   popOut: () => boolean
   /** Close that window and bring the inline pane back. */
   popIn: () => void
+  /**
+   * After a change to a section's config: show that section once the rebuilt
+   * preview loads (and, with `now`, at once in the document showing, for a
+   * change whose rebuild may already have landed). Ignored while no preview is
+   * on screen.
+   */
+  jumpAfterRebuild: (sectionKey: string, now?: boolean) => void
+  /** Show a section now, bringing the inline preview back if it was hidden. */
+  showSection: (sectionKey: string) => void
+}
+
+interface JumpRefs {
+  iframeRef: RefObject<HTMLIFrameElement | null>
+  scrollRef: RefObject<number>
+}
+
+/** Jump one preview window; a jump in the inline frame becomes its kept position. */
+function jumpIn(
+  { iframeRef, scrollRef }: JumpRefs, win: Window | null | undefined, key: string,
+  smooth = prefersSmoothScroll(window),
+): boolean {
+  if (!win) return false
+  const top = scrollPreviewToSection(win, key, smooth)
+  if (top === null) return false
+  if (win === iframeRef.current?.contentWindow) scrollRef.current = top
+  return true
+}
+
+interface PendingJump { key: string; at: number }
+
+/** The jump still waiting to be shown, if it is not stale; clears it when `take`. */
+function freshJump(ref: RefObject<PendingJump | null>, take: boolean): PendingJump | null {
+  const p = ref.current
+  if (take) ref.current = null
+  return p && Date.now() - p.at < PENDING_JUMP_MS ? p : null
+}
+
+/** Whether enough of the element shows in the browser window to read a section in it. */
+function inViewport(el: Element): boolean {
+  const r = el.getBoundingClientRect()
+  const shown = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)
+  return shown >= Math.min(r.height / 2, 240)
+}
+
+function popoutWindow(popoutRef: RefObject<Window | null>): Window | null {
+  const win = popoutRef.current
+  return win && !win.closed ? win : null
 }
 
 export function useViewPreview(
@@ -73,10 +126,24 @@ export function useViewPreview(
   // Preserved across rebuilds so tweaking a control doesn't fling the preview
   // back to the top of the résumé.
   const scrollRef = useRef(0)
+  // A section to show instead of restoring scrollRef: set by a jump, consumed
+  // by the next load. `jumpedRef` re-pins it once web fonts have settled.
+  const pendingJumpRef = useRef<PendingJump | null>(null)
+  const jumpedRef = useRef<PendingJump | null>(null)
+  const htmlRef = useRef(html)
+  useEffect(() => { htmlRef.current = html }, [html])
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setHtml(buildViewHtml(data, view, exportLocale, globalFonts, fit))
+      const next = buildViewHtml(data, view, exportLocale, globalFonts, fit)
+      // An identical document never reloads, so a jump waiting for the load
+      // is done on the document already showing.
+      const jump = next === htmlRef.current ? freshJump(pendingJumpRef, true) : null
+      if (jump) {
+        jumpIn({ iframeRef, scrollRef }, iframeRef.current?.contentWindow, jump.key)
+        jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), jump.key)
+      }
+      setHtml(next)
     }, REBUILD_MS)
     return () => window.clearTimeout(t)
   }, [data, view, exportLocale, globalFonts, fit])
@@ -88,6 +155,9 @@ export function useViewPreview(
       win.document.open()
       win.document.write(html)
       win.document.close()
+      // The inline frame, if shown, consumes the jump when it loads.
+      const jump = freshJump(pendingJumpRef, !iframeRef.current)
+      if (jump) jumpIn({ iframeRef, scrollRef }, win, jump.key)
     }
   }, [html])
 
@@ -109,6 +179,11 @@ export function useViewPreview(
   }, [poppedOut])
 
   // Measure the rendered height, and keep the user's scroll position.
+  //
+  // One listener per iframe ELEMENT, serving every document loaded into it:
+  // a srcdoc load can fire during React's commit, before an effect keyed on
+  // the html would have re-attached, and a per-html listener's cleanup then
+  // dropped the jump it had just begun.
   useEffect(() => {
     const iframe = iframeRef.current
     if (!iframe) return
@@ -128,18 +203,42 @@ export function useViewPreview(
         // document (the old window's listeners died with it).
         restoreScroll()
         win.addEventListener('scroll', () => { scrollRef.current = win.scrollY }, { passive: true })
+        // A requested jump overrides the kept position, deliberately. One not
+        // yet re-pinned carries over to a document that replaced its own (a
+        // second rebuild right behind the first), within the same time limit.
+        const jump = freshJump(pendingJumpRef, true) ?? freshJump(jumpedRef, true)
+        if (jump && jumpIn({ iframeRef, scrollRef }, win, jump.key)) jumpedRef.current = jump
       }
       measure()
       // Web fonts settle after load and shift the layout; re-measure and re-pin
-      // the scroll so the position holds once heights are final.
-      refine = window.setTimeout(() => { measure(); restoreScroll() }, 400)
+      // the scroll (or the jumped-to section) once heights are final.
+      if (refine !== undefined) window.clearTimeout(refine)
+      refine = window.setTimeout(() => {
+        measure()
+        const jumped = jumpedRef.current?.key ?? null
+        jumpedRef.current = null
+        if (jumped === null) { restoreScroll(); return }
+        // Re-pinned instantly, after the fonts: a fresh frame's font load
+        // relays it out, which cancels a smooth scroll part-way.
+        const doc = iframe.contentDocument
+        const repin = () => {
+          if (iframe.contentDocument !== doc) return
+          if (!jumpIn({ iframeRef, scrollRef }, iframe.contentWindow, jumped, false)) restoreScroll()
+        }
+        if (doc?.fonts?.status === 'loading') void doc.fonts.ready.then(repin)
+        else repin()
+      }, 400)
     }
     iframe.addEventListener('load', onLoad)
+    // A pane shown again may have loaded its document before this ran.
+    if (iframe.contentWindow?.location.href === 'about:srcdoc' && iframe.contentDocument?.readyState === 'complete') onLoad()
     return () => {
       iframe.removeEventListener('load', onLoad)
       if (refine !== undefined) window.clearTimeout(refine)
+      jumpedRef.current = null
     }
-  }, [html])
+    // showPreview: a pane shown again mounts a new iframe that needs the listener.
+  }, [showPreview])
 
   // The real pagination, debounced well behind the preview: it lazy-loads
   // pdfmake and lays the whole document out, so it must never run per
@@ -197,6 +296,30 @@ export function useViewPreview(
     setShowPreview(true)
   }
 
+  const jumpAfterRebuild = (sectionKey: string, now = false) => {
+    if (!showPreview && !popoutWindow(popoutRef)) return
+    pendingJumpRef.current = { key: sectionKey, at: Date.now() }
+    if (!now) return
+    jumpIn({ iframeRef, scrollRef }, iframeRef.current?.contentWindow, sectionKey)
+    jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), sectionKey)
+  }
+
+  const showSection = (sectionKey: string) => {
+    jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), sectionKey)
+    if (!showPreview) {
+      pendingJumpRef.current = { key: sectionKey, at: Date.now() }
+      setShowPreview(true)
+      return
+    }
+    const iframe = iframeRef.current
+    if (!iframe) return
+    // Stacked under the controls on a narrow screen, the pane itself may be
+    // off screen; an explicit request brings it into view. Instantly and only
+    // when needed: a smooth page scroll would cancel the frame's own.
+    if (!inViewport(iframe)) iframe.scrollIntoView?.({ block: 'nearest' })
+    jumpIn({ iframeRef, scrollRef }, iframe.contentWindow, sectionKey)
+  }
+
   return {
     html,
     iframeRef,
@@ -207,5 +330,7 @@ export function useViewPreview(
     poppedOut,
     popOut,
     popIn,
+    jumpAfterRebuild,
+    showSection,
   }
 }

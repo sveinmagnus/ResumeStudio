@@ -179,6 +179,8 @@ Resume Views: filtering, the section plan and catalog, style. Read
   every export reads
 - `itemTitle` — the EDITOR's item title/subtitle: item lists, search, completeness
 - `viewEdits` — the view editor's section edits as pure functions, and countPrintedItems
+- `previewJump` — scrolling the editor's preview to a section by its `data-section` anchor;
+  what counts as typing (a jump waits for the field's blur)
 - `sectionBody` — planSectionBody: what one section prints, decided once; each adapter
   serialises it with an exhaustive switch
 - `newView` — a new Resume View as the browser makes it, list and tailor alike

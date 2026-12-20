@@ -100,7 +100,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // ── Live preview, pop-out and page counts (see useViewPreview) ────────────
   const {
     html: previewHtml, iframeRef, pageCount, exactPages,
-    showPreview, setShowPreview, poppedOut, popOut, popIn,
+    showPreview, setShowPreview, poppedOut, popOut, popIn, jumpAfterRebuild, showSection,
   } = useViewPreview(data, view, exportLocale, globalFonts)
 
   // Only the EXACT count may say you're over. The estimate is a different
@@ -119,7 +119,10 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   const onSectionDragEnd = (e: DragEndEvent) => {
     if (!e.over) return
     const next = withSectionMoved(sections, String(e.active.id), String(e.over.id))
-    if (next) onUpdate({ sections: next })
+    if (next) {
+      onUpdate({ sections: next })
+      jumpAfterRebuild(String(e.active.id))
+    }
   }
 
   const viewStyle: ViewStyle = view.style ?? DEFAULT_VIEW_STYLE
@@ -441,6 +444,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
               query={itemQuery[vs.key] ?? ''}
               onQuery={(q) => setItemQuery((cur) => ({ ...cur, [vs.key]: q }))}
               onUpdate={onUpdate}
+              onEdited={(now) => jumpAfterRebuild(vs.key, now)}
+              onShowInPreview={() => showSection(vs.key)}
             />
           ))}
           </SortableContext>
