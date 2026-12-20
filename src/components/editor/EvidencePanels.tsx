@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, EyeOff, ArrowRight } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -17,10 +17,15 @@ import { snoozeUntil } from '../../lib/insights/freshness'
  */
 export function EvidencePanels() {
   const { data, primaryLocale, setActiveSection, setExpandedItem, dismissAttention } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem, dismissAttention: s.dismissAttention })))
-  const dismissals = data.resume?.attention_dismissals ?? {}
-
-  const claims = claimEvidenceReport(data, primaryLocale, dismissals)
-  const dups = redundancyReport(data, primaryLocale, dismissals)
+  // The repetition pass compares sentences pairwise across the whole CV; run it
+  // when the CV changes, not when a panel opens.
+  const { claims, dups } = useMemo(() => {
+    const dismissals = data.resume?.attention_dismissals ?? {}
+    return {
+      claims: claimEvidenceReport(data, primaryLocale, dismissals),
+      dups: redundancyReport(data, primaryLocale, dismissals),
+    }
+  }, [data, primaryLocale])
 
   const goTo = (section: string, itemId: string) => {
     setActiveSection(section)
