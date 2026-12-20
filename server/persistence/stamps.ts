@@ -18,15 +18,28 @@ export function nextSavedAt(previous: string | null | undefined, now: number = D
 }
 
 /**
+ * How far ahead of this clock an inbound stamp may be before it is clamped.
+ *
+ * Not zero, on purpose. Two machines a few minutes apart is ordinary, and the
+ * fix for it is `nextSavedAt`: an edit made here over a copy stamped by the
+ * faster machine must be stamped AFTER that copy, or the faster machine keeps
+ * its own older version. Clamping inbound stamps to now would undo exactly
+ * that — the edit here would be stamped before the copy it replaced. The bound
+ * exists for the absurd case (a clock set years ahead, a hand-edited file),
+ * which would otherwise outrank every honest edit until that date; within it,
+ * a stamp is taken as written.
+ */
+export const MAX_FUTURE_SKEW_MS = 60 * 60 * 1000
+
+/**
  * An inbound stamp, normalised: parsed, re-serialised in the one canonical ISO
  * form (string comparison is only chronological within one form —
- * `…T10:00:00Z` sorts after `…T10:00:00.500Z`), and clamped to `now` so a file
- * from a machine whose clock runs ahead cannot win every merge until that
- * moment arrives. Null when the value is not a date at all.
+ * `…T10:00:00Z` sorts after `…T10:00:00.500Z`), and clamped to
+ * `now + MAX_FUTURE_SKEW_MS`. Null when the value is not a date at all.
  */
 export function clampInboundStamp(value: unknown, now: number = Date.now()): string | null {
   if (typeof value !== 'string' || !value) return null
   const at = Date.parse(value)
   if (!Number.isFinite(at)) return null
-  return new Date(Math.min(at, now)).toISOString()
+  return new Date(Math.min(at, now + MAX_FUTURE_SKEW_MS)).toISOString()
 }

@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import { createResumeDb, SYSTEM_VIEWER as V, type ResumeBackupEntry } from '../../../server/persistence/db'
-import { clampInboundStamp, nextSavedAt } from '../../../server/persistence/stamps'
+import { clampInboundStamp, nextSavedAt, MAX_FUTURE_SKEW_MS } from '../../../server/persistence/stamps'
 import { reconcileSources, parseTombstones, RESUME_FILE_SCHEMA } from '../../../server/sync/backupFiles'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -39,8 +39,12 @@ describe('clampInboundStamp', () => {
   it('re-serialises to the one canonical form', () => {
     expect(clampInboundStamp('2026-06-01T10:00:00Z', now)).toBe('2026-06-01T10:00:00.000Z')
   })
-  it('clamps a future stamp to now', () => {
-    expect(clampInboundStamp('2027-01-01T00:00:00.000Z', now)).toBe('2026-06-01T12:00:00.000Z')
+  it('takes a stamp within the skew allowance as written', () => {
+    expect(clampInboundStamp('2026-06-01T12:10:00.000Z', now)).toBe('2026-06-01T12:10:00.000Z')
+  })
+  it('clamps an absurd future stamp to the allowance', () => {
+    expect(MAX_FUTURE_SKEW_MS).toBe(HOUR)
+    expect(clampInboundStamp('2027-01-01T00:00:00.000Z', now)).toBe('2026-06-01T13:00:00.000Z')
   })
   it('rejects what is not a date', () => {
     for (const v of ['', 'soon', 42, null, undefined, {}]) expect(clampInboundStamp(v, now)).toBeNull()
@@ -53,8 +57,8 @@ describe('saveResume stamps monotonically', () => {
     const file = path.join(dir, 'resume.db')
     const db = createResumeDb(file)
     db.restoreResumes(V, [entry()])
-    // A row written before stamps were clamped can hold a future stamp.
-    const future = new Date(Date.now() + HOUR).toISOString()
+    // Beyond even the skew allowance: a row stored before inbound stamps were clamped.
+    const future = new Date(Date.now() + 10 * HOUR).toISOString()
     const raw = new DatabaseSync(file)
     raw.prepare('UPDATE resumes SET saved_at = ? WHERE id = ?').run(future, ID)
     raw.close()
@@ -71,19 +75,27 @@ describe('saveResume stamps monotonically', () => {
 })
 
 describe('restoreResumes normalises inbound stamps', () => {
-  it('clamps a future-stamped copy to now, so a later local edit wins', () => {
+  it('an edit here over a copy from a faster clock outranks that copy', () => {
+    // The review's case: the other machine runs ten minutes ahead.
     const db = createResumeDb(':memory:')
-    const future = new Date(Date.now() + HOUR).toISOString()
-    db.restoreResumes(V, [entry({ saved_at: future })])
+    const ahead = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+    db.restoreResumes(V, [entry({ saved_at: ahead })])
     const stored = db.getResume(V, ID)!
-    expect(Date.parse(stored.meta.saved_at)).toBeLessThanOrEqual(Date.now())
+    expect(stored.meta.saved_at).toBe(ahead)
 
     const saved = db.saveResume(V, ID, { marker: 'local' }, undefined, stored.meta.version)
-    expect(saved.status).toBe('saved')
-    // The same future copy arriving again no longer beats the local edit.
-    const again = db.restoreResumes(V, [entry({ saved_at: future })])
+    expect(saved.status === 'saved' && saved.saved_at > ahead).toBe(true)
+    // The copy the edit was derived from no longer wins when it comes round again.
+    const again = db.restoreResumes(V, [entry({ saved_at: ahead })])
     expect(again.updated).toBe(0)
-    expect(db.getResume(V, ID)!.data).toEqual({ marker: 'local' })
+    expect(db.getResume(V, ID)!.data).toMatchObject({ marker: 'local' })
+  })
+
+  it('clamps an absurd future stamp so it cannot outrank honest edits for years', () => {
+    const db = createResumeDb(':memory:')
+    db.restoreResumes(V, [entry({ saved_at: '2999-01-01T00:00:00.000Z' })])
+    const stored = Date.parse(db.getResume(V, ID)!.meta.saved_at)
+    expect(stored).toBeLessThanOrEqual(Date.now() + MAX_FUTURE_SKEW_MS)
   })
 
   it('skips an entry whose stamp is not a date', () => {
@@ -99,7 +111,7 @@ describe('restoreResumes normalises inbound stamps', () => {
     // Lexically '…10:00:00Z' > '…10:00:00.500Z', but it is the OLDER instant.
     const summary = db.restoreResumes(V, [entry({ saved_at: '2026-01-01T10:00:00Z', data: { marker: 'b' } })])
     expect(summary.updated).toBe(0)
-    expect(db.getResume(V, ID)!.data).toEqual({ marker: 'a' })
+    expect(db.getResume(V, ID)!.data).toMatchObject({ marker: 'a' })
   })
 })
 
@@ -124,6 +136,6 @@ describe('sync-folder parsing normalises stamps', () => {
     expect(parseTombstones([
       { id: 'a', deleted_at: '2030-01-01T00:00:00Z' },
       { id: 'b', deleted_at: 'whenever' },
-    ], now)).toEqual([{ id: 'a', deleted_at: '2026-06-01T12:00:00.000Z' }])
+    ], now)).toEqual([{ id: 'a', deleted_at: '2026-06-01T13:00:00.000Z' }])
   })
 })
