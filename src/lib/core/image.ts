@@ -278,6 +278,59 @@ export function applyShapeMaskToDataUrl(dataUrl: string, shape: ProfileImageShap
   })
 }
 
+/** The formats each paged engine embeds: pdfmake reads PNG and JPEG only; Word also GIF and BMP. */
+export const PDF_IMAGE_TYPES: readonly DocxImageType[] = ['png', 'jpg']
+export const DOCX_IMAGE_TYPES: readonly DocxImageType[] = ['png', 'jpg', 'gif', 'bmp']
+
+const RASTER_DATA_URL = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i
+
+/**
+ * A stored image in a format the export engine can embed, or null. The
+ * preview shows any raster the browser can (WEBP included), but an imported
+ * WEBP photo used to vanish silently from the PDF and the Word file, and a GIF
+ * or BMP one reached pdfmake, which reads neither. Anything else raster is
+ * re-encoded as PNG through a canvas; null when it cannot be (no canvas, or an
+ * image the browser cannot decode), so the export leaves it out rather than
+ * failing.
+ */
+export async function exportableImage(
+  dataUrl: string | null | undefined, accept: readonly DocxImageType[],
+): Promise<string | null> {
+  if (!dataUrl) return null
+  const info = imageInfoFromDataUrl(dataUrl)
+  if (info && accept.includes(info.type)) return dataUrl
+  if (!RASTER_DATA_URL.test(dataUrl.trim())) return null
+  const png = await reencodeAsPng(dataUrl)
+  return png && imageInfoFromDataUrl(png) ? png : null
+}
+
+function reencodeAsPng(dataUrl: string): Promise<string | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null)
+  const canvas = document.createElement('canvas')
+  let ctx: CanvasRenderingContext2D | null = null
+  try { ctx = canvas.getContext('2d') } catch { ctx = null }
+  if (!ctx) return Promise.resolve(null)
+  const draw = ctx
+  return new Promise((done) => {
+    const img = new Image()
+    // A decoder that never answers must not hold the export forever.
+    const timer = setTimeout(() => done(null), 5000)
+    img.onload = () => {
+      clearTimeout(timer)
+      try {
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        draw.drawImage(img, 0, 0)
+        done(canvas.toDataURL('image/png'))
+      } catch {
+        done(null)
+      }
+    }
+    img.onerror = () => { clearTimeout(timer); done(null) }
+    img.src = dataUrl
+  })
+}
+
 function roundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number, y: number, w: number, h: number, r: number,

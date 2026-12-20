@@ -60,7 +60,7 @@ import { sectionIconSvg } from './sectionIcon'
 // in loadPdfMake().
 import type { FontContainer, FooterFn, PdfMakeStatic } from 'pdfmake/build/pdfmake'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
-import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
+import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, PDF_IMAGE_TYPES, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
 import { quoteRich } from '../views/itemParts'
 
@@ -688,13 +688,14 @@ async function buildPdfDoc(
   // ── Header (logo, identity, photo) ──────────────────────────────────────
   const r = filtered.resume
   if (r) {
-    const rawPhotoUrl = header.photo_override ?? r.profile_photo ?? null
+    // pdfmake reads PNG and JPEG only: anything else is re-encoded (or left out).
+    const rawPhotoUrl = header.photo_placement === 'none' ? null : await exportableImage(header.photo_override ?? r.profile_photo, PDF_IMAGE_TYPES)
     let photoUrl = rawPhotoUrl
     if (rawPhotoUrl && header.photo_placement !== 'none' && header.photo_shape !== 'square') {
       try { photoUrl = await applyShapeMaskToDataUrl(rawPhotoUrl, header.photo_shape) } catch { photoUrl = rawPhotoUrl }
     }
     const photoInfo = imageInfoFromDataUrl(photoUrl)
-    const logoUrl = header.logo_override ?? r.company_logo ?? null
+    const logoUrl = header.logo_placement === 'none' ? null : await exportableImage(header.logo_override ?? r.company_logo, PDF_IMAGE_TYPES)
     const logoInfo = imageInfoFromDataUrl(logoUrl)
 
     if (header.logo_placement !== 'none' && logoInfo && logoUrl) {

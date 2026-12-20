@@ -50,7 +50,7 @@ import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
 import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
-import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
+import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, DOCX_IMAGE_TYPES, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
 import { downloadBlob } from '../core/download'
 import { quoteRich } from '../views/itemParts'
@@ -446,7 +446,8 @@ export async function exportDocx(
     // transparent PNG via canvas. 'square' is the original bytes (no work).
     // Mask failures are tolerated — we fall back to the raw image rather
     // than blocking the whole export.
-    const rawPhotoUrl = header.photo_override ?? r.profile_photo ?? null
+    // A format Word cannot embed is re-encoded (or left out), never dropped silently.
+    const rawPhotoUrl = header.photo_placement === 'none' ? null : await exportableImage(header.photo_override ?? r.profile_photo, DOCX_IMAGE_TYPES)
     let maskedPhotoUrl = rawPhotoUrl
     if (rawPhotoUrl && header.photo_placement !== 'none' && header.photo_shape !== 'square') {
       try {
@@ -456,7 +457,8 @@ export async function exportDocx(
       }
     }
     const photoInfo = imageInfoFromDataUrl(maskedPhotoUrl)
-    const logoInfo  = imageInfoFromDataUrl(header.logo_override ?? r.company_logo ?? null)
+    const logoInfo  = header.logo_placement === 'none' ? null
+      : imageInfoFromDataUrl(await exportableImage(header.logo_override ?? r.company_logo, DOCX_IMAGE_TYPES))
 
     // Logo banner sits at the very top, aligned per its placement.
     if (header.logo_placement !== 'none' && logoInfo) {

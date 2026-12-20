@@ -129,3 +129,19 @@ describe('the photo beside the name (E4)', () => {
     expect(xml.indexOf('kari@example.com')).toBeGreaterThan(xml.indexOf('</w:tbl>'))
   })
 })
+
+describe('robustness (E9)', () => {
+  it('lets a long unbroken token wrap in the preview', () => {
+    const s = { ...emptyStore(), resume: makeResume() }
+    expect(buildViewHtml(s, makeView(), 'en')).toMatch(/body \{[^}]*overflow-wrap: break-word/)
+  })
+
+  it('never hands pdfmake a GIF photo it cannot read (no canvas here: left out)', async () => {
+    const gif = `data:image/gif;base64,${btoa(String.fromCharCode(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, ...new Array(24).fill(0)))}`
+    const s = { ...emptyStore(), resume: makeResume({ profile_photo: gif }) }
+    const v = makeView({ header: { ...DEFAULT_VIEW_HEADER, photo_placement: 'left' } })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const def = await buildPdfDocDefinition(s, v, 'en')
+    expect(JSON.stringify(def.content)).not.toContain('image/gif')
+  })
+})
