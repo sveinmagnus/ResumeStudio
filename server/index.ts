@@ -2,7 +2,7 @@ import { loadDotEnv } from './platform/env.js'
 import { createApp } from './app.js'
 import { getAccounts, getDefaultDb, isCorruptDbError, describeCorruptDb } from './persistence/db.js'
 import { resolvePaths } from './platform/config.js'
-import { isTokenConfigured } from './auth/auth.js'
+import { authMode, isTokenConfigured } from './auth/auth.js'
 import { issueBootstrapCode, bootstrapBanner, declaredBootstrapCode } from './auth/bootstrap.js'
 import { applyServerSettings } from './platform/settings.js'
 import { mayLoseSecureFlag } from './auth/cookies.js'
@@ -46,9 +46,21 @@ try {
 
 const app = createApp()
 
-app.listen(PORT, () => {
+/**
+ * Where to listen. An OPEN instance (no accounts, no token, not required to set
+ * up) treats every caller as its owner, so it listens on loopback only: the
+ * person running `npm run dev` on a café network is not offering their CVs to
+ * the room. Anything that authenticates listens on every interface, as before.
+ * `RESUME_HOST` overrides both — set it to `0.0.0.0` for an open instance
+ * deliberately reachable from elsewhere (a container behind its own gate).
+ */
+const HOST = runtimeConfig.listenHost()
+  || (authMode(getAccounts()) === 'open' ? '127.0.0.1' : undefined)
+
+const onListening = (): void => {
   const mode = IS_PROD ? 'production' : 'development (API only)'
   const url = `http://localhost:${PORT}`
+  if (HOST === '127.0.0.1') console.log('[listen] open mode: listening on 127.0.0.1 only (set RESUME_HOST to change)')
   console.log(`Resume Studio server [${mode}] → ${url}`)
 
   /*
@@ -112,4 +124,7 @@ app.listen(PORT, () => {
     // request touching the database will report the real problem.
     console.warn('[bootstrap] could not check for existing accounts:', err)
   }
-})
+}
+
+if (HOST) app.listen(PORT, HOST, onListening)
+else app.listen(PORT, onListening)

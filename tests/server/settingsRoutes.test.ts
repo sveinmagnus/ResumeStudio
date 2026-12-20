@@ -207,7 +207,7 @@ describe('PUT /api/settings', () => {
     try {
       const res = await request(app).put('/api/settings').send({ libretranslate_url: 'https://x.example.com' })
       expect(res.status).toBe(403)
-      expect(res.body.error).toMatch(/managed by the server environment/)
+      expect(res.body.error).toMatch(/owner account/)
       expect(boundary.backupCalls).toEqual([])
       const get = await request(app).get('/api/settings')
       expect(get.body.managed).toBe(false)
@@ -638,19 +638,31 @@ describe('POST /api/settings/folders', () => {
  * deployment that needs it. Everything else stays a property of the machine.
  */
 describe('a hosted owner may write a subset', () => {
+  /*
+   * An AUTHENTICATED owner: the service credential. An open server cannot tell
+   * its owner from a visitor, so it writes nothing (see the case above); these
+   * cases are about what an owner it can identify may change.
+   */
+  const TOKEN = 'hosted-owner-token'
+  const asOwner = {
+    get: (path: string) => request(app).get(path).set('Authorization', `Bearer ${TOKEN}`),
+    put: (path: string) => request(app).put(path).set('Authorization', `Bearer ${TOKEN}`),
+  }
   /** Run `fn` as a hosted instance, restoring the suite's desktop default. */
   async function hosted(fn: () => Promise<void>): Promise<void> {
     delete process.env.RESUME_DESKTOP
+    process.env.RESUME_API_TOKEN = TOKEN
     try {
       await fn()
     } finally {
       process.env.RESUME_DESKTOP = '1'
+      delete process.env.RESUME_API_TOKEN
     }
   }
 
   it('reports the subset rather than claiming the app manages settings', async () => {
     await hosted(async () => {
-      const res = await request(app).get('/api/settings')
+      const res = await asOwner.get('/api/settings')
       expect(res.body.managed).toBe(false)
       expect(res.body.editable_keys).toContain('smtp_host')
       expect(res.body.editable_keys).not.toContain('backup_dir')
@@ -661,7 +673,7 @@ describe('a hosted owner may write a subset', () => {
 
   it('accepts a mail setting', async () => {
     await hosted(async () => {
-      const res = await request(app).put('/api/settings').send({ smtp_host: 'smtp.example.no' })
+      const res = await asOwner.put('/api/settings').send({ smtp_host: 'smtp.example.no' })
       expect(res.status).not.toBe(403)
     })
   })
@@ -670,11 +682,11 @@ describe('a hosted owner may write a subset', () => {
     // The sync folder and the local hostname are properties of the box. A web
     // request that could move them is how an instance talks itself off the net.
     await hosted(async () => {
-      const before = (await request(app).get('/api/settings')).body.settings.backup_dir
-      const res = await request(app).put('/api/settings').send({ backup_dir: '/tmp/anywhere' })
+      const before = (await asOwner.get('/api/settings')).body.settings.backup_dir
+      const res = await asOwner.put('/api/settings').send({ backup_dir: '/tmp/anywhere' })
       expect(res.status).toBe(403)
       expect(res.body.error).toContain('backup_dir')
-      const after = (await request(app).get('/api/settings')).body.settings.backup_dir
+      const after = (await asOwner.get('/api/settings')).body.settings.backup_dir
       expect(after).toBe(before)
       expect(after).not.toBe('/tmp/anywhere')
     })
@@ -682,12 +694,12 @@ describe('a hosted owner may write a subset', () => {
 
   it('refuses the sendmail binary: an owner session must not choose what the server runs', async () => {
     await hosted(async () => {
-      const before = (await request(app).get('/api/settings')).body.settings.sendmail_path
-      const res = await request(app).put('/api/settings')
+      const before = (await asOwner.get('/api/settings')).body.settings.sendmail_path
+      const res = await asOwner.put('/api/settings')
         .send({ mail_transport: 'sendmail', sendmail_path: '/bin/bash' })
       expect(res.status).toBe(403)
       expect(res.body.error).toContain('sendmail_path')
-      const after = (await request(app).get('/api/settings')).body
+      const after = (await asOwner.get('/api/settings')).body
       expect(after.settings.sendmail_path).toBe(before)
       expect(after.editable_keys).not.toContain('sendmail_path')
     })
@@ -695,11 +707,11 @@ describe('a hosted owner may write a subset', () => {
 
   it('refuses a mixed patch outright rather than applying the allowed half', async () => {
     await hosted(async () => {
-      const res = await request(app).put('/api/settings')
+      const res = await asOwner.put('/api/settings')
         .send({ smtp_host: 'smtp.other.example', backup_dir: '/tmp/anywhere' })
       expect(res.status).toBe(403)
       // The allowed half must not have been applied on the side.
-      const get = await request(app).get('/api/settings')
+      const get = await asOwner.get('/api/settings')
       expect(get.body.settings.smtp_host).not.toBe('smtp.other.example')
     })
   })

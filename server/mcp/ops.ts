@@ -49,8 +49,29 @@ export interface OpContext {
   primary: string
   /** Locales this token may write (grant), or null for all supported ones. */
   writableLocales: readonly string[] | null
-  /** Item/view ids this token created in changesets nobody has reviewed yet. */
-  ownUnreviewed: ReadonlySet<string>
+  /**
+   * Items/views this token created in changesets nobody has reviewed yet, each
+   * with the value the agent last left it at. Read through `agentOwns`.
+   */
+  ownUnreviewed: ReadonlyMap<string, Rec>
+}
+
+/** Rewritten by a person's drag across the whole section, without touching the item. */
+function withoutOrder(r: Rec): Rec {
+  const rest = { ...r }
+  delete rest.sort_order
+  return rest
+}
+
+/**
+ * Whether `current` is still the agent's own unreviewed addition — which lets
+ * it change the item without asking. Only while the item is exactly as the
+ * agent left it: once a person has edited it, even without pressing review,
+ * the text is theirs, and "only a person may replace" applies to it again.
+ */
+export function agentOwns(ctx: OpContext, current: Rec): boolean {
+  const left = ctx.ownUnreviewed.get(String(current.id))
+  return left !== undefined && sameValue(withoutOrder(current), withoutOrder(left))
 }
 
 /** View keys a view's section list may name — mirrors `isExportableSection` over SECTIONS. */
@@ -273,7 +294,7 @@ function setText(ctx: OpContext, op: Rec): OpResult {
     }
   }
 
-  const own = ctx.ownUnreviewed.has(String(item.id))
+  const own = agentOwns(ctx, item)
   const cls: OpClass = own || (before === '' && field.prose) ? 'add' : 'replace'
   return {
     ok: true,
@@ -567,7 +588,7 @@ function setRegistryName(ctx: OpContext, op: Rec): OpResult {
       op: 'set_registry_name',
       label: `${before ? `Rename ${kind}` : `Name ${kind}`} (${op.locale}) — ${registryName(entry, ctx.primary)}`,
       why: why(op),
-      cls: before && !ctx.ownUnreviewed.has(String(entry.id)) ? 'replace' : 'add',
+      cls: before && !agentOwns(ctx, entry) ? 'replace' : 'add',
       patches: [{ kind: 'set_text', section: registry, itemId: String(entry.id), field: 'name', locale: op.locale, before, after: name }],
     },
   }
@@ -587,7 +608,7 @@ function setStarred(ctx: OpContext, op: Rec): OpResult {
       op: 'set_starred',
       label: `${op.starred ? 'Star' : 'Unstar'} — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
-      cls: ctx.ownUnreviewed.has(String(item.id)) ? 'add' : 'replace',
+      cls: agentOwns(ctx, item) ? 'add' : 'replace',
       patches: [{ kind: 'set_starred', section, itemId: String(item.id), before, after: op.starred }],
     },
   }
@@ -616,7 +637,7 @@ function setDates(ctx: OpContext, op: Rec): OpResult {
       op: 'set_dates',
       label: `Change dates — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
-      cls: ctx.ownUnreviewed.has(String(item.id)) ? 'add' : 'replace',
+      cls: agentOwns(ctx, item) ? 'add' : 'replace',
       patches: [{ kind: 'set_dates', section, itemId: String(item.id), before, after }],
     },
   }
@@ -809,7 +830,7 @@ function updateView(ctx: OpContext, op: Rec): OpResult {
       op: 'update_view',
       label: `Change view "${str(view.name)}" (${Object.keys(after).join(', ')})`,
       why: why(op),
-      cls: ctx.ownUnreviewed.has(String(view.id)) ? 'add' : 'replace',
+      cls: agentOwns(ctx, view) ? 'add' : 'replace',
       patches: [{ kind: 'update_view', viewId: String(view.id), before, after }],
     },
   }
@@ -878,7 +899,7 @@ function setField(ctx: OpContext, op: Rec): OpResult {
         : 'stale: the value changed since you read it (expect_rev does not match); read it again',
     }
   }
-  const own = ctx.ownUnreviewed.has(String(item.id))
+  const own = agentOwns(ctx, item)
   return {
     ok: true,
     resolved: {

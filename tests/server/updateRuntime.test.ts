@@ -18,7 +18,10 @@ const base = {
 }
 
 describe('buildSwapScript (Windows)', () => {
-  const s = buildSwapScript({ ...base, platform: 'win32' })
+  const manifest = { path: '/opt/Resume Studio/data/updates/2.0.0/update-manifest.txt', sha256: 'a'.repeat(64) }
+  const s = buildSwapScript({ ...base, manifest, platform: 'win32' })
+  /** The worker: the copy loop the visible (possibly elevated) window runs. */
+  const w = s.extra!.find((f) => f.path.endsWith('apply-update-worker.ps1'))!.contents
 
   it('starts a HIDDEN coordinator through wscript, never powershell straight from node', () => {
     // Spawned detached from node, powershell.exe gets no console and exits at
@@ -44,7 +47,7 @@ describe('buildSwapScript (Windows)', () => {
   })
 
   it('doubles a quote in the script path inside the VBScript string', () => {
-    const q = buildSwapScript({ ...base, stagingVersionDir: 'C:\\a"b', platform: 'win32' })
+    const q = buildSwapScript({ ...base, manifest, stagingVersionDir: 'C:\\a"b', platform: 'win32' })
     expect(q.extra![0].contents).toContain('C:\\a""b')
   })
 
@@ -58,9 +61,10 @@ describe('buildSwapScript (Windows)', () => {
     expect(open).toBeGreaterThan(decide)
     expect(s.contents).toContain('  [void](Start-Worker $list $false $false)')
     // A declined prompt still runs the copy, in that same single window, flagged.
-    expect(s.contents).toContain(`if ($declined) { $argv += '-Declined' }`)
+    expect(s.contents).toContain(`.Replace('@@DECLINED@@', [string]$declined)`)
     // The app comes back from the UNELEVATED coordinator, never as administrator.
-    expect(s.contents.indexOf(`Start-Process -FilePath 'wscript.exe'`)).toBeGreaterThan(s.contents.indexOf('  exit 0'))
+    expect(s.contents).toContain(`Start-Process -FilePath 'wscript.exe'`)
+    expect(w).not.toContain('wscript.exe')
   })
 
   it('waits on processes running the INSTALLED node.exe, never a bare PID', () => {
@@ -74,9 +78,9 @@ describe('buildSwapScript (Windows)', () => {
     expect(s.contents).toContain('$_.Path -eq $nodeDst')
     expect(s.contents).not.toContain('tasklist')
     expect(s.contents).not.toContain('robocopy')
-    expect(s.contents).toContain('Copy-Item')
+    expect(w).toContain('Copy-Verified $rel $from $target')
     // Ascii progress bar
-    expect(s.contents).toContain("'#' * $fill")
+    expect(w).toContain("'#' * $fill")
     // Paths embedded as single-quoted PS literals.
     expect(s.contents).toContain(`$dst = '/opt/Resume Studio'`)
   })
@@ -84,7 +88,7 @@ describe('buildSwapScript (Windows)', () => {
   it('renames a locked destination aside instead of burning the retry budget', () => {
     // A locked file can still be renamed on Windows; without this, node.exe
     // once failed all 40 retries and was SKIPPED — new app on the old binary.
-    expect(s.contents).toContain(`Move-Item -LiteralPath $target -Destination ($target + '.updater-old')`)
+    expect(w).toContain(`Move-Item -LiteralPath $target -Destination ($target + '.updater-old')`)
     // Leftovers are swept on the next run (and best-effort at the end).
     expect(s.contents).toContain(`-Filter '*.updater-old'`)
   })
@@ -94,19 +98,20 @@ describe('buildSwapScript (Windows)', () => {
     // but not CREATE one in the Administrators-owned folder, so every file new
     // in a release (ResumeStudio.ico, the new .vbs shims) used to burn 20s of
     // "retrying a lock" and then land in the warning.
-    expect(s.contents.split('\r\n')[0]).toBe(`param([string]$Worker = '', [switch]$Admin, [string]$GrantSid = '', [switch]$Declined)`)
-    expect(s.contents).toContain('$_.Exception -is [System.UnauthorizedAccessException]')
-    expect(s.contents).toContain('$script:needAdmin += $rel')
-    expect(s.contents).toContain('if (-not $denied) { Start-Sleep -Milliseconds 500 }')
-    // The script re-runs itself elevated, once…
+    expect(w).toContain('$denied = $ex -is [System.UnauthorizedAccessException]')
+    expect(w).toContain('$script:needAdmin += $rel')
+    expect(w).toContain('if (-not $denied) { Start-Sleep -Milliseconds 500 }')
+    // The worker runs elevated, once, its code on the command line…
     expect(s.contents).toContain(`Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait`)
-    expect(s.contents).toContain(`'-File', ('"' + $PSCommandPath + '"'), '-Worker'`)
+    expect(s.contents).toContain(`'-EncodedCommand'`)
+    expect(s.contents).not.toContain('$PSCommandPath')
     // …running the SAME copy loop either way (rename-aside included)…
-    expect(s.contents).toContain('Copy-UpdateFiles @(Get-Content -LiteralPath $Worker')
+    expect(w).toContain('$todo = @(Get-Content -LiteralPath (Join-Path $stage $Worker)')
+    expect(w).toContain('Copy-UpdateFiles $todo')
     // …granting the ORIGINAL account (by SID — the elevated process may be a
     // different admin) Modify, so later updates don't prompt again.
     expect(s.contents).toContain('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value')
-    expect(s.contents).toContain(`icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M')`)
+    expect(w).toContain(`icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M')`)
     // A declined prompt is verified by comparison, so those files still warn.
     expect(s.contents).toContain('$a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }')
   })
@@ -119,14 +124,15 @@ describe('buildSwapScript (Windows)', () => {
     // The probe runs in the coordinator, before any worker copies a file.
     expect(s.contents).toContain('$blocked = @($dirs | Where-Object { -not (Test-CanWrite $_) })')
     // A declined up-front prompt is not asked again by the backstop.
-    expect(s.contents).toContain('if (-not $Declined -and (Start-Worker $need $true $false))')
+    expect(w).toContain('if ($Declined) { $script:failed += $script:needAdmin } else {')
+    expect(s.contents).toContain('if (Start-Worker $need $true $false) { Confirm-Landed $needed }')
     // A folder not created yet is judged where it would be made.
     expect(s.contents).toContain('while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }')
   })
 
   it('reports files it could not update instead of finishing silently', () => {
-    expect(s.contents).toContain('$script:failed += $rel')
-    expect(s.contents).toContain('could not be updated')
+    expect(w).toContain('$script:failed += $rel')
+    expect(w).toContain('could not be updated')
   })
 
   it('relaunches WINDOWLESS via wscript.exe + the no-window .vbs shim, trying the current name then the legacy one', () => {

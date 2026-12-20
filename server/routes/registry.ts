@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express'
 import { type ResumeDb } from '../persistence/db.js'
-import { requireOwner } from '../auth/auth.js'
+import { ownerOnly } from '../auth/auth.js'
 import type { RegistryKind } from '../persistence/registryDb.js'
 import { objectBody } from '../http/body.js'
 
@@ -99,8 +99,7 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
   })
 
   /** DELETE /api/registry/:id — owner only; see the note at the top of this file. */
-  router.delete('/:id', (req: Request<IdParams>, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.delete('/:id', ownerOnly, (req: Request<IdParams>, res: Response): void => {
     res.json({ deleted: db().deleteRegistryEntry(req.params.id) })
   })
 

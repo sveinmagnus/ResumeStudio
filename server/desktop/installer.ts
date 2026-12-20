@@ -12,9 +12,11 @@
 import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
+import { createHash } from 'crypto'
 import { resolvePaths } from '../platform/config.js'
 import { downloadVerified, ChecksumError, UpdateFailure } from '../update/verify.js'
 import { assetNameFor, type UpdateInfo } from '../update/releases.js'
+import { compareVersions } from '../update/versionName.js'
 import type { UpdateInstaller } from '../update/runtime.js'
 
 type FetchLike = typeof fetch
@@ -106,6 +108,7 @@ async function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): Promise
     stagingVersionDir: path.dirname(s.dir),
     pid: process.pid,
     logPath: path.join(resolvePaths().dataDir, SWAP_LOG_NAME),
+    manifest: s.manifest,
   })
   fs.writeFileSync(script.path, script.contents)
   for (const f of script.extra ?? []) fs.writeFileSync(f.path, f.contents)
@@ -180,6 +183,64 @@ export interface StagedUpdate {
   /** Directory holding the extracted, validated new build. */
   dir: string
   version: string
+  /** Windows: the verified file list the swap checks every file against. */
+  manifest?: { path: string; sha256: string }
+}
+
+/** The launcher shim each OS's build bakes its version into (build-desktop.mjs). */
+function versionShim(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? 'Resume Studio.cmd' : 'resume-studio.sh'
+}
+
+/** The version a staged build says it is, read from its launcher shim; null when it says none. */
+export function stagedBuildVersion(dir: string, platform: NodeJS.Platform = process.platform): string | null {
+  let text: string
+  try { text = fs.readFileSync(path.join(dir, versionShim(platform)), 'utf8') } catch { return null }
+  const m = /RESUME_APP_VERSION="?v?(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(text)
+  return m ? m[1] : null
+}
+
+/**
+ * Why a staged build must not be installed, or null when it may.
+ *
+ * The signature covers the checksum sidecar and the asset NAME, not which
+ * version is inside. Someone able to publish a release but not to sign could
+ * attach an old signed build to a new tag and roll every desktop back to a
+ * version with a known hole. So the build must say it is exactly the version
+ * advertised, and that version must be newer than the one running.
+ */
+export function stagedVersionProblem(staged: string | null, advertised: string, running: string): string | null {
+  const want = advertised.replace(/^v/, '')
+  if (!staged) return 'The downloaded update does not say which version it is, so it was not installed.'
+  if (staged !== want) return `The downloaded update is version ${staged}, not the ${want} the release advertised, so it was not installed.`
+  if (compareVersions(staged, running) <= 0) return `The downloaded update (${staged}) is not newer than this version (${running}), so it was not installed.`
+  return null
+}
+
+/** The staged build's file list, written beside it (outside the tree it lists). */
+export const MANIFEST_NAME = 'update-manifest.txt'
+
+/**
+ * Write `<sha256>\t<path>` for every file under `root` (paths relative,
+ * backslash-separated, as the Windows swap names them) to `outFile`, and
+ * return the list's own SHA-256. Taken straight after the verified archive is
+ * extracted, so the swap can refuse any file that changed afterwards.
+ */
+export function writeStagedManifest(root: string, outFile: string): string {
+  const lines: string[] = []
+  const walk = (dir: string): void => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) { walk(full); continue }
+      if (!e.isFile()) continue
+      const digest = createHash('sha256').update(fs.readFileSync(full)).digest('hex')
+      lines.push(`${digest}\t${path.relative(root, full).split(path.sep).join('\\')}`)
+    }
+  }
+  walk(root)
+  const text = lines.join('\n') + '\n'
+  fs.writeFileSync(outFile, text, 'utf8')
+  return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
 /**
@@ -226,9 +287,13 @@ export async function stageUpdate(
     if (!looksLikeValidBuild(root, platform)) {
       throw new Error('Downloaded update failed its integrity check.')
     }
+    const problem = stagedVersionProblem(stagedBuildVersion(root, platform), info.latestVersion, info.currentVersion)
+    if (problem) throw new UpdateFailure(problem)
     // Free the archive once extracted.
     try { fs.rmSync(archive, { force: true }) } catch { /* best-effort */ }
-    return { dir: root, version: info.latestVersion }
+    if (platform !== 'win32') return { dir: root, version: info.latestVersion }
+    const manifestPath = path.join(verDir, MANIFEST_NAME)
+    return { dir: root, version: info.latestVersion, manifest: { path: manifestPath, sha256: writeStagedManifest(root, manifestPath) } }
   } catch (err) {
     // Whatever failed — download, verification, extraction — nothing staged
     // may remain: a rejected blob must not be left on disk, and a half-staged
@@ -265,13 +330,19 @@ export interface SwapScriptInput {
   pid: number
   /** Where the Windows script records each step; the next launch reads it. */
   logPath?: string
+  /**
+   * The staged build's file list (`<sha256>\t<relative path>` per line) and
+   * the list's own SHA-256, taken when the build was staged. Required on
+   * Windows, where the copy may run elevated; see `writeStagedManifest`.
+   */
+  manifest?: { path: string; sha256: string }
   platform?: NodeJS.Platform
 }
 
 export interface SwapScript {
   path: string
   contents: string
-  /** Files the spawn needs beside the script (the Windows launcher). */
+  /** Files the spawn needs beside the script (the Windows launcher and worker). */
   extra?: Array<{ path: string; contents: string }>
   spawn: { cmd: string; args: string[] }
 }
@@ -296,22 +367,34 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
   const scriptDir = stagingVersionDir
 
   if (platform === 'win32') {
-    // A PowerShell script, one VISIBLE window. A hidden coordinator waits for
-    // the app to close, decides whether the copy needs administrator rights,
-    // and opens exactly one window for the copy — elevated or not — so a
-    // protected install no longer shows a plain console AND an elevated one.
-    // The window shows an ascii progress bar and closes when done; the
+    // Three pieces, ONE visible window. A hidden COORDINATOR (apply-update.ps1)
+    // waits for the app to close, decides whether the copy needs administrator
+    // rights, and opens exactly one window for the WORKER — elevated or not —
+    // so a protected install no longer shows a plain console AND an elevated
+    // one. The worker shows an ascii progress bar and closes when done; the
     // RELAUNCH is windowless and unelevated — wscript.exe runs the no-window
     // .vbs shim from the coordinator, so the updated app neither sits behind a
     // console nor runs as administrator.
+    //
+    // NOTHING ELEVATED IS READ FROM DISK UNCHECKED. Staging lives in the
+    // person's data folder, which anything running as them can rewrite between
+    // this moment and the click on the elevation prompt. So the elevated
+    // process gets its code on its command line: a short bootstrap that reads
+    // the worker script, checks its SHA-256 against the digest written here,
+    // and runs those same bytes from memory. The worker in turn checks the file
+    // list against its digest, and every file's bytes against the list, before
+    // writing them. The bootstrap stays short on purpose: elevation goes
+    // through the consent service, whose command-line ceiling is not ours to
+    // rely on.
     const scriptPath = path.join(scriptDir, 'apply-update.ps1')
+    const workerPath = path.join(scriptDir, 'apply-update-worker.ps1')
     // A single-quoted PowerShell literal, where '' is the escape for one quote.
     const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
-    const contents = [
-      // Two roles in one file. Started by the app it is the hidden COORDINATOR;
-      // re-run with -Worker it is the one VISIBLE window. A param block must be
-      // the script's first statement.
-      `param([string]$Worker = '', [switch]$Admin, [string]$GrantSid = '', [switch]$Declined)`,
+    const manifest = input.manifest
+    if (!manifest || !/^[0-9a-f]{64}$/.test(manifest.sha256)) {
+      throw new Error('The Windows swap needs the verified file list and its SHA-256.')
+    }
+    const common = [
       `$ErrorActionPreference = 'SilentlyContinue'`,
       `$src = ${psLit(stagedDir)}`,
       `$dst = ${psLit(installDir)}`,
@@ -323,8 +406,50 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  if (-not $logFile) { return }`,
       `  try { Add-Content -LiteralPath $logFile -Value ((Get-Date).ToUniversalTime().ToString('o') + ' ' + $msg) -Encoding UTF8 -ErrorAction Stop } catch { }`,
       `}`,
+    ]
+    // The WORKER: the one window the person sees — copy, report, close. Run
+    // through the bootstrap, which sets $Worker (the list file's name in
+    // staging), $Admin, $GrantSid and $Declined first.
+    const worker = [
+      ...common,
+      `$manifestPath = ${psLit(manifest.path)}`,
+      `$manifestHash = '${manifest.sha256}'`,
       `$script:failed = @()`,
       `$script:needAdmin = @()`,
+      `$script:tampered = @()`,
+      `function Get-Sha([byte[]]$bytes) {`,
+      `  $sha = [Security.Cryptography.SHA256]::Create()`,
+      `  try { return (-join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })) } finally { $sha.Dispose() }`,
+      `}`,
+      // A .NET method's exception arrives wrapped; the cmdlets' does not.
+      `function Get-Inner($ex) {`,
+      `  if ($ex -is [Management.Automation.MethodInvocationException] -and $ex.InnerException) { return $ex.InnerException }`,
+      `  return $ex`,
+      `}`,
+      `$mbytes = $null`,
+      `try { $mbytes = [IO.File]::ReadAllBytes($manifestPath) } catch { }`,
+      `if (-not $mbytes -or (Get-Sha $mbytes) -ne $manifestHash) {`,
+      `  Write-Log 'worker: the update file list failed its hash check - nothing copied'`,
+      `  Write-Host ''`,
+      `  Write-Host '  The downloaded update changed after it was verified, so nothing was copied.'`,
+      `  Start-Sleep -Seconds 8`,
+      `  exit 2`,
+      `}`,
+      `$manifest = @{}`,
+      "foreach ($line in ([Text.Encoding]::UTF8.GetString($mbytes) -split \"`n\")) {",
+      "  $parts = $line.TrimEnd([char]13) -split \"`t\", 2",
+      `  if ($parts.Count -eq 2) { $manifest[$parts[1]] = $parts[0] }`,
+      `}`,
+      // Read once, hash what was read, write what was hashed: no window in
+      // which the file can change between the check and the copy.
+      `function Copy-Verified([string]$rel, [string]$from, [string]$target) {`,
+      `  $want = $manifest[$rel]`,
+      `  if (-not $want) { throw [Security.SecurityException]::new('not in the verified file list') }`,
+      `  $bytes = [IO.File]::ReadAllBytes($from)`,
+      `  if ((Get-Sha $bytes) -ne $want) { throw [Security.SecurityException]::new('hash mismatch') }`,
+      `  [IO.File]::WriteAllBytes($target, $bytes)`,
+      `  [IO.File]::SetLastWriteTimeUtc($target, [IO.File]::GetLastWriteTimeUtc($from))`,
+      `}`,
       // The one copy loop.
       `function Copy-UpdateFiles([string[]]$rels) {`,
       `  $total = [Math]::Max($rels.Count, 1)`,
@@ -336,16 +461,19 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `    $tdir = Split-Path -Parent $target`,
       `    if (-not (Test-Path -LiteralPath $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }`,
       `    $ok = $false`,
+      `    $bad = $false`,
       `    $denied = -not (Test-Path -LiteralPath $tdir)`,
       `    for ($t = 0; $t -lt 40 -and -not $denied; $t++) {`,
-      `      try { Copy-Item -LiteralPath $from -Destination $target -Force -ErrorAction Stop; $ok = $true; break }`,
+      `      try { Copy-Verified $rel $from $target; $ok = $true; break }`,
       `      catch {`,
+      `        $ex = Get-Inner $_.Exception`,
+      `        if ($ex -is [Security.SecurityException]) { $bad = $true; break }`,
       // Access DENIED is not a lock and no amount of waiting fixes it: an
       // install under Program Files lets the user overwrite the files they
       // own but not CREATE one in a folder owned by Administrators. The
       // up-front probe normally catches that; this is the backstop for a
       // folder that passed the probe and still refused.
-      `        $denied = $_.Exception -is [System.UnauthorizedAccessException]`,
+      `        $denied = $ex -is [System.UnauthorizedAccessException]`,
       // A locked destination can still be RENAMED (Windows keeps the mapping on
       // the file, not the name) — move it aside and land the copy immediately.
       // This is what saves node.exe when a scanner or straggler holds it: the
@@ -353,18 +481,88 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       // skipped it, leaving the old binary under a new app.
       `        if ($t -eq 0 -and (Test-Path -LiteralPath $target)) {`,
       `          try { Move-Item -LiteralPath $target -Destination ($target + '.updater-old') -Force -ErrorAction Stop; $denied = $false; continue }`,
-      `          catch { $denied = $denied -and ($_.Exception -is [System.UnauthorizedAccessException]) }`,
+      `          catch { $denied = $denied -and ((Get-Inner $_.Exception) -is [System.UnauthorizedAccessException]) }`,
       `        }`,
       `        if (-not $denied) { Start-Sleep -Milliseconds 500 }`,
       `      }`,
       `    }`,
-      `    if ($denied) { $script:needAdmin += $rel } elseif (-not $ok) { $script:failed += $rel }`,
+      `    if ($bad) { $script:tampered += $rel } elseif ($denied) { $script:needAdmin += $rel } elseif (-not $ok) { $script:failed += $rel }`,
       `    $fill = [int](40 * $i / $total)`,
       `    $bar = ('#' * $fill) + ('-' * (40 - $fill))`,
       `    Write-Host ([char]13 + ('  [' + $bar + '] ' + [int](100 * $i / $total) + '%  ' + $i + '/' + $total + ' files')) -NoNewline`,
       `  }`,
       `  Write-Host ''`,
       `}`,
+      `$Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater' + $(if ($Admin) { ' (administrator)' } else { '' })`,
+      `Write-Host ''`,
+      `Write-Host '  Cartavio Resume Studio - installing update'`,
+      `Write-Host '  ==========================================='`,
+      `Write-Host ''`,
+      `if ($Admin) {`,
+      `  Write-Host '  The install folder is protected, so this update runs with administrator rights.'`,
+      `  Write-Host '  Your account is then allowed to update this folder, so later updates will not ask.'`,
+      `  Write-Host ''`,
+      `}`,
+      `if ($Declined) { Write-Host '  Administrator rights were not granted; updating what this account can write.'; Write-Host '' }`,
+      `$todo = @(Get-Content -LiteralPath (Join-Path $stage $Worker) -Encoding UTF8 | Where-Object { $_ })`,
+      // Check every file BEFORE copying any, so a tampered build leaves the old
+      // install whole instead of half-replaced. Copy-Verified checks again as
+      // it writes; this pass is what keeps the install consistent.
+      `$changed = @($todo | Where-Object { $w = $manifest[$_]; $h = $null; try { $h = Get-Sha ([IO.File]::ReadAllBytes((Join-Path $src $_))) } catch { }; -not $w -or $h -ne $w })`,
+      `if ($changed.Count -gt 0) {`,
+      `  Write-Log ('worker: ' + $changed.Count + ' file(s) changed after the update was verified - nothing copied: ' + ($changed -join ', '))`,
+      `  Write-Host '  The downloaded update changed after it was verified, so nothing was copied.'`,
+      `  Start-Sleep -Seconds 8`,
+      `  exit 2`,
+      `}`,
+      `Write-Host '  Copying files...'`,
+      `Copy-UpdateFiles $todo`,
+      `if ($script:tampered.Count -gt 0) {`,
+      `  Write-Log ('worker: ' + $script:tampered.Count + ' file(s) failed their hash check and were not copied - ' + ($script:tampered -join ', '))`,
+      `  $script:failed += $script:tampered`,
+      `}`,
+      `if ($Admin) {`,
+      `  if ($GrantSid) {`,
+      `    & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null`,
+      `    Write-Log ('worker: folder grant ' + $(if ($LASTEXITCODE -eq 0) { 'applied; later updates will not ask' } else { 'FAILED (icacls exit ' + $LASTEXITCODE + ')' }))`,
+      `  }`,
+      `  $script:failed += $script:needAdmin`,
+      `} elseif ($script:needAdmin.Count -gt 0) {`,
+      // A folder that passed the probe and still refused: the one case that
+      // needs a second, elevated window. The coordinator opens it — this
+      // process got its code on its command line and has no file to re-run.
+      `  if ($Declined) { $script:failed += $script:needAdmin } else {`,
+      `    $script:needAdmin | Set-Content -LiteralPath (Join-Path $stage 'needs-admin.txt') -Encoding UTF8`,
+      `    Write-Host ('  ' + $script:needAdmin.Count + ' file(s) need administrator rights; Windows will ask next.')`,
+      `  }`,
+      `}`,
+      `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
+      // A file that never copied is a PARTIAL install — say so instead of
+      // closing over it. The window stays up long enough to be read.
+      `if ($script:failed.Count -gt 0) {`,
+      `  Write-Log ('worker: ' + $script:failed.Count + ' file(s) not updated - ' + ($script:failed -join ', '))`,
+      `  Write-Host ''`,
+      `  Write-Host ('  WARNING: ' + $script:failed.Count + ' file(s) could not be updated:')`,
+      `  $script:failed | ForEach-Object { Write-Host ('    ' + $_) }`,
+      `  Start-Sleep -Seconds 8`,
+      `}`,
+      `Write-Log ('worker: copy finished' + $(if ($Admin) { ' (administrator)' } else { '' }))`,
+      `Write-Host ''`,
+      `Write-Host '  Update installed. Restarting Resume Studio...'`,
+      `Start-Sleep -Milliseconds 800`,
+      `exit 0`,
+      '',
+    ].join('\r\n')
+    const workerHash = createHash('sha256').update(worker, 'utf8').digest('hex')
+    // What the elevated (or plain) process is handed inline. @@…@@ are filled
+    // in by the coordinator, which alone knows the list and the account.
+    const boot = `$b=[IO.File]::ReadAllBytes(${psLit(workerPath)});`
+      + `if((-join([Security.Cryptography.SHA256]::Create().ComputeHash($b)|%{$_.ToString('x2')}))-ne'${workerHash}'){exit 3};`
+      + `$Worker='@@LIST@@';$Admin=$@@ADMIN@@;$GrantSid='@@SID@@';$Declined=$@@DECLINED@@;`
+      + `.([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($b)))`
+    const contents = [
+      ...common,
+      `$boot = ${psLit(boot)}`,
       // Can the CURRENT account create files here? A folder that does not exist
       // yet is judged by its nearest existing ancestor, where it would be made.
       `function Test-CanWrite([string]$dir) {`,
@@ -373,27 +571,31 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  $probe = Join-Path $dir ('.rs-write-probe-' + [guid]::NewGuid().ToString('N'))`,
       `  try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force; return $true } catch { return $false }`,
       `}`,
-      // Open THE visible window: this script as a worker over the files in
-      // $list, elevated when $admin. Elevation can only ever happen in a new
-      // process — Windows gives an elevated process its own console — which is
-      // why the step before it runs hidden: the person sees one window either
-      // way. The SID is passed because the elevated process may run as a
-      // DIFFERENT (admin) account than the person who owns the install. False
-      // when the elevation prompt was declined.
+      // Open THE visible window: the worker over the files named in $list,
+      // elevated when $admin. Elevation can only ever happen in a new process —
+      // Windows gives an elevated process its own console — which is why this
+      // step runs hidden: the person sees one window either way. The SID is
+      // passed because the elevated process may run as a DIFFERENT (admin)
+      // account than the person who owns the install. False when the elevation
+      // prompt was declined.
       `function Start-Worker([string]$list, [bool]$admin, [bool]$declined) {`,
-      `  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Worker', ('"' + $list + '"'))`,
+      `  $sid = ''`,
+      `  if ($admin) { $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }`,
+      `  $code = $boot.Replace('@@LIST@@', $list.Replace("'", "''")).Replace('@@ADMIN@@', [string]$admin).Replace('@@SID@@', $sid).Replace('@@DECLINED@@', [string]$declined)`,
+      `  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))`,
       `  if ($admin) {`,
-      `    $argv += @('-Admin', '-GrantSid', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)`,
       `    Write-Log 'coordinator: asking Windows for administrator rights'`,
-      `    try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ErrorAction Stop -ArgumentList $argv; Write-Log 'coordinator: administrator window closed'; return $true }`,
+      `    try { $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ErrorAction Stop -ArgumentList $argv; Write-Log ('coordinator: administrator window closed (exit ' + $p.ExitCode + ')'); return $true }`,
       `    catch { Write-Log ('coordinator: administrator rights not granted - ' + $_.Exception.Message); return $false }`,
       `  }`,
-      `  if ($declined) { $argv += '-Declined' }`,
-      `  Start-Process -FilePath 'powershell.exe' -Wait -ArgumentList $argv`,
+      // Exit 3 is the bootstrap refusing a worker script that changed on disk.
+      `  $p = Start-Process -FilePath 'powershell.exe' -Wait -PassThru -ArgumentList $argv`,
+      `  if ($p.ExitCode -ne 0) { Write-Log ('coordinator: worker exited with code ' + $p.ExitCode) }`,
       `  return $true`,
       `}`,
-      // Verify by comparison, not by the child's exit code: Copy-Item keeps the
-      // source's timestamp, so length + mtime equal means the copy landed.
+      // Verify by comparison, not by the child's exit code: the copy keeps the
+      // source's timestamp, so length + mtime equal means it landed.
+      `$script:failed = @()`,
       `function Confirm-Landed([string[]]$rels) {`,
       `  foreach ($rel in $rels) {`,
       `    $a = Get-Item -LiteralPath (Join-Path $src $rel)`,
@@ -401,52 +603,6 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `    if (-not $b -or $a.Length -ne $b.Length -or $a.LastWriteTimeUtc -ne $b.LastWriteTimeUtc) { $script:failed += $rel }`,
       `  }`,
       `}`,
-      // ── The worker: the one window the person sees — copy, report, close.
-      `if ($Worker) {`,
-      `  $Host.UI.RawUI.WindowTitle = 'Cartavio Resume Studio Updater' + $(if ($Admin) { ' (administrator)' } else { '' })`,
-      `  Write-Host ''`,
-      `  Write-Host '  Cartavio Resume Studio - installing update'`,
-      `  Write-Host '  ==========================================='`,
-      `  Write-Host ''`,
-      `  if ($Admin) {`,
-      `    Write-Host '  The install folder is protected, so this update runs with administrator rights.'`,
-      `    Write-Host '  Your account is then allowed to update this folder, so later updates will not ask.'`,
-      `    Write-Host ''`,
-      `  }`,
-      `  if ($Declined) { Write-Host '  Administrator rights were not granted; updating what this account can write.'; Write-Host '' }`,
-      `  Write-Host '  Copying files...'`,
-      `  Copy-UpdateFiles @(Get-Content -LiteralPath $Worker -Encoding UTF8 | Where-Object { $_ })`,
-      `  if ($Admin) {`,
-      `    if ($GrantSid) {`,
-      `      & icacls.exe $dst /grant ('*' + $GrantSid + ':(OI)(CI)M') /Q | Out-Null`,
-      `      Write-Log ('worker: folder grant ' + $(if ($LASTEXITCODE -eq 0) { 'applied; later updates will not ask' } else { 'FAILED (icacls exit ' + $LASTEXITCODE + ')' }))`,
-      `    }`,
-      `    $script:failed += $script:needAdmin`,
-      `  } elseif ($script:needAdmin.Count -gt 0) {`,
-      // A folder that passed the probe and still refused: the one case that
-      // needs a second, elevated window. Rare, and better than a partial install.
-      `    $need = Join-Path $stage 'needs-admin.txt'`,
-      `    $script:needAdmin | Set-Content -LiteralPath $need -Encoding UTF8`,
-      `    if (-not $Declined -and (Start-Worker $need $true $false)) { Confirm-Landed $script:needAdmin } else { $script:failed += $script:needAdmin }`,
-      `  }`,
-      `  Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
-      // A file that never copied is a PARTIAL install — say so instead of
-      // closing over it. The window stays up long enough to be read.
-      `  if ($script:failed.Count -gt 0) {`,
-      `    Write-Log ('worker: ' + $script:failed.Count + ' file(s) not updated - ' + ($script:failed -join ', '))`,
-      `    Write-Host ''`,
-      `    Write-Host ('  WARNING: ' + $script:failed.Count + ' file(s) could not be updated:')`,
-      `    $script:failed | ForEach-Object { Write-Host ('    ' + $_) }`,
-      `    Start-Sleep -Seconds 8`,
-      `  }`,
-      `  Write-Log ('worker: copy finished' + $(if ($Admin) { ' (administrator)' } else { '' }))`,
-      `  Write-Host ''`,
-      `  Write-Host '  Update installed. Restarting Resume Studio...'`,
-      `  Start-Sleep -Milliseconds 800`,
-      `  exit 0`,
-      `}`,
-      // ── The coordinator: HIDDEN. Waits, decides on elevation before any
-      // window opens, starts the one worker window, then relaunches the app.
       // Wait on the actual lock, not a bare PID: the launcher's freed PID can be
       // handed to an unrelated process within the shutdown handoff, and the old
       // `Wait-Process -Id <pid> -Timeout 60` then sat a full minute on that
@@ -463,11 +619,11 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  Start-Sleep -Milliseconds 500`,
       `}`,
       `Start-Sleep -Milliseconds 400`,
-      // Renamed-aside leftovers from a previous update (see above) die here.
+      // Renamed-aside leftovers from a previous update (see the worker) die here.
       `Get-ChildItem -LiteralPath $dst -Recurse -Filter '*.updater-old' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue`,
       `$rels = @(Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length).TrimStart([char]92) })`,
-      `$list = Join-Path $stage 'update-files.txt'`,
-      `$rels | Set-Content -LiteralPath $list -Encoding UTF8`,
+      `$list = 'update-files.txt'`,
+      `$rels | Set-Content -LiteralPath (Join-Path $stage $list) -Encoding UTF8`,
       // Probe BEFORE copying, so a protected install opens its one elevated
       // window at the start instead of failing partway — and an install the
       // account can already write to (outside Program Files, or after the
@@ -479,6 +635,14 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       `  if (-not (Start-Worker $list $true $false)) { [void](Start-Worker $list $false $true) }`,
       `} else {`,
       `  [void](Start-Worker $list $false $false)`,
+      // The rare backstop the worker asked for: folders that passed the probe
+      // and still refused.
+      `  $need = 'needs-admin.txt'`,
+      `  if (Test-Path -LiteralPath (Join-Path $stage $need)) {`,
+      `    $needed = @(Get-Content -LiteralPath (Join-Path $stage $need) -Encoding UTF8 | Where-Object { $_ })`,
+      `    if (Start-Worker $need $true $false) { Confirm-Landed $needed } else { $script:failed += $needed }`,
+      `    if ($script:failed.Count -gt 0) { Write-Log ('coordinator: ' + $script:failed.Count + ' file(s) still not updated - ' + ($script:failed -join ', ')) }`,
+      `  }`,
       `}`,
       // Relaunch from HERE, the unelevated coordinator — never from an
       // elevated worker, or the app would come back running as administrator.
@@ -513,7 +677,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
     return {
       path: scriptPath,
       contents,
-      extra: [{ path: launcherPath, contents: launcher }],
+      extra: [{ path: launcherPath, contents: launcher }, { path: workerPath, contents: worker }],
       // wscript.exe and powershell.exe are invoked by name, so there is no
       // file-association detour.
       spawn: { cmd: 'wscript.exe', args: [launcherPath] },

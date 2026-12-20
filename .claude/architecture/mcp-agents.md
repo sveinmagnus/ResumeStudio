@@ -127,6 +127,15 @@ pins the exact tool list: adding a tool is a deliberate test change.
   header badge, a marker on the item card, and a warning in the view editor for
   any view that would export one (`agentInbox.unreviewedInView`). Exporting an
   invented project without anyone being told is the failure this prevents.
+- **An item is the agent's own only while it is as the agent left it.** An
+  apply-tier agent may change its own unreviewed addition without asking (that
+  is still an *add*). "Own" means the item still equals the value recorded when
+  the agent's last applied call landed (`agent_changesets.agent_values`, read by
+  `agentStore.ownUnreviewedIds`, judged by `ops.agentOwns`), ignoring only
+  `sort_order`, which a drag rewrites across the section. Once a person edits
+  it — reviewed or not — the agent's next change to it is a replacement and
+  waits in the inbox. Keyed by id alone, an agent could overwrite a person's
+  hand correction to a project it had added.
 
 ### Authentication: agent tokens and nothing else
 

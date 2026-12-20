@@ -127,16 +127,38 @@ describe('agent tokens', () => {
 describe('changesets and audit', () => {
   const V = { userId: null, role: 'owner' as const, name: null }
 
+  it("records the value an agent left its item at, and a later call's record wins", () => {
+    const r = db.createResume(V, { name: 'x', data: {} })
+    db.agents.createChangeset({
+      resume_id: r.id, token_id: 't', token_name: 'T', summary: 'add', status: 'applied',
+      entries: [{ op: 'add_item', label: 'l', why: '', cls: 'add', state: 'applied', patches: [{ kind: 'insert_item', section: 'courses', item: { id: 'c1', name: { en: 'A' } } }] }],
+      agent_values: { c1: { id: 'c1', name: { en: 'A' } } },
+    })
+    db.agents.createChangeset({
+      resume_id: r.id, token_id: 't', token_name: 'T', summary: 'fix', status: 'applied',
+      entries: [{ op: 'set_text', label: 'l', why: '', cls: 'add', state: 'applied', patches: [{ kind: 'set_text', section: 'courses', itemId: 'c1', field: 'name', locale: 'en', before: 'A', after: 'B' }] }],
+      agent_values: { c1: { id: 'c1', name: { en: 'B' } } },
+    })
+    // An edit to an item the token did NOT create never makes it the token's.
+    db.agents.createChangeset({
+      resume_id: r.id, token_id: 't', token_name: 'T', summary: 'other', status: 'applied',
+      entries: [{ op: 'set_text', label: 'l', why: '', cls: 'add', state: 'applied', patches: [{ kind: 'set_text', section: 'courses', itemId: 'c2', field: 'name', locale: 'en', before: '', after: 'X' }] }],
+      agent_values: { c2: { id: 'c2', name: { en: 'X' } } },
+    })
+    expect(db.agents.ownUnreviewedIds(r.id, 't')).toEqual(new Map([['c1', { id: 'c1', name: { en: 'B' } }]]))
+    db.deleteResume(V, r.id)
+  })
+
   it('round-trips a changeset, tracks unreviewed additions, and cascades with the resume', () => {
     const r = db.createResume(V, { name: 'x', data: {} })
     const cs = db.agents.createChangeset({
       resume_id: r.id, token_id: 't', token_name: 'T', summary: 's', status: 'applied',
       entries: [{ op: 'add_item', label: 'l', why: '', cls: 'add', state: 'applied', patches: [{ kind: 'insert_item', section: 'courses', item: { id: 'c9' } }] }],
     })
-    expect(db.agents.ownUnreviewedIds(r.id, 't')).toEqual(new Set(['c9']))
-    expect(db.agents.ownUnreviewedIds(r.id, 'other')).toEqual(new Set())
+    expect(db.agents.ownUnreviewedIds(r.id, 't')).toEqual(new Map([['c9', { id: 'c9' }]]))
+    expect(db.agents.ownUnreviewedIds(r.id, 'other')).toEqual(new Map())
     db.agents.updateChangeset(cs.id, { reviewed_at: new Date().toISOString() })
-    expect(db.agents.ownUnreviewedIds(r.id, 't')).toEqual(new Set())
+    expect(db.agents.ownUnreviewedIds(r.id, 't')).toEqual(new Map())
     db.deleteResume(V, r.id)
     expect(db.agents.getChangeset(cs.id)).toBeNull()
   })

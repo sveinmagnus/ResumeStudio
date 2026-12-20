@@ -19,9 +19,9 @@
 import type { Viewer } from '../auth/accounts.js'
 import type { ResumeDb } from '../persistence/db.js'
 import { canWrite } from '../auth/access.js'
-import type { ChangesetEntry, Changeset } from '../agents/agentStore.js'
-import { resolveOp, type ResolvedOp, type OpContext } from './ops.js'
-import { applyEntries, applyPatches, createdIds } from '../../shared/agentPatches.js'
+import type { AgentValues, ChangesetEntry, Changeset } from '../agents/agentStore.js'
+import { agentOwns, resolveOp, type ResolvedOp, type OpContext } from './ops.js'
+import { applyEntries, applyPatches, createdIds, touchedId, type Patch } from '../../shared/agentPatches.js'
 import { isRec, type Rec } from './rec.js'
 
 export const MAX_OPS_PER_CALL = 50
@@ -38,6 +38,15 @@ export interface SubmitResult {
   applied?: { changeset_id: string; ops: Array<{ index: number; label: string; state: string }> }
   queued?: { changeset_id: string; ops: Array<{ index: number; label: string }> }
   version?: number
+}
+
+/** The item or view a patch touches, as it stands in `data`, or null. */
+function currentOf(data: Rec, p: Patch): Rec | null {
+  const list = data['section' in p ? p.section : 'views']
+  if (!Array.isArray(list)) return null
+  const id = touchedId(p)
+  const found = (list as unknown[]).find((x) => isRec(x) && String(x.id) === id)
+  return isRec(found) ? found : null
 }
 
 /** The resume's locales, primary first. */
@@ -83,6 +92,8 @@ export function submitChanges(
   const { primary, locales } = localesOf(full.data, full.meta.primary_locale)
   const own = db.agents.ownUnreviewedIds(resumeId, grant.tokenId)
   let working: Rec = full.data
+  /** Ids whose recorded value this call moves forward: its own additions and their edits. */
+  const agentTouched = new Set<string>()
   const resolved: ResolvedOp[] = []
   const errors: Array<{ index: number; error: string }> = []
 
@@ -93,15 +104,42 @@ export function submitChanges(
     // Later ops see earlier ones: "add a project, then fill its Norwegian
     // description" works in one call, and an item created in this call counts
     // as the agent's own unreviewed addition.
+    // Which items this op touches were the agent's own BEFORE it, judged
+    // against the document as it stands — so a person's edit is never folded
+    // into the agent's record by the agent's next op.
+    const ownedBefore = new Set<string>()
+    for (const p of r.resolved.patches) {
+      const cur = currentOf(working, p)
+      if (cur && agentOwns(ctx, cur)) ownedBefore.add(touchedId(p))
+    }
     const applied = applyPatches(working, r.resolved.patches)
     if (applied.stale.length) { errors.push({ index, error: 'conflicts with an earlier op in this call' }); return }
     working = applied.data
-    for (const p of r.resolved.patches) for (const id of createdIds(p)) own.add(id)
+    for (const p of r.resolved.patches) {
+      const id = touchedId(p)
+      if (!createdIds(p).includes(id) && !ownedBefore.has(id)) continue
+      const cur = currentOf(working, p)
+      if (cur) { own.set(id, cur); agentTouched.add(id) }
+    }
     resolved.push(r.resolved)
   })
   if (errors.length) {
     db.agents.audit({ token_id: grant.tokenId, resume_id: resumeId, tool: `${mode}_changes`, outcome: 'error', ops: 0, detail: `${errors.length} invalid of ${ops.length}` })
     return { ok: false, error: 'no changes were made; fix the listed ops and resend', op_errors: errors }
+  }
+
+  /** What the agent left each of its own items at, from the document as saved. */
+  const agentValuesOf = (saved: Rec, landed: ResolvedOp[]): AgentValues => {
+    const out: AgentValues = {}
+    for (const r of landed) {
+      for (const p of r.patches) {
+        const id = touchedId(p)
+        if (!agentTouched.has(id)) continue
+        const cur = currentOf(saved, p)
+        if (cur) out[id] = cur
+      }
+    }
+    return out
   }
 
   const toApply: number[] = []
@@ -129,6 +167,7 @@ export function submitChanges(
       resume_id: resumeId, token_id: grant.tokenId, token_name: grant.tokenName, summary,
       status: 'applied',
       entries: toApply.map((i, k) => entry(resolved[i], appliedSet.has(k) ? 'applied' : 'stale')),
+      agent_values: agentValuesOf(outcome.data, toApply.filter((_, k) => appliedSet.has(k)).map((i) => resolved[i])),
     })
     result.applied = {
       changeset_id: cs.id,

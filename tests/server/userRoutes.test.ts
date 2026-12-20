@@ -54,12 +54,8 @@ beforeAll(async () => {
   const db = await import('../../server/persistence/db')
   const pw = await import('../../server/auth/passwords')
   const { createUsersRouter } = await import('../../server/routes/users')
-  const auth = await import('../../server/auth/auth')
   hashPassword = pw.hashPassword
   accounts = db.getAccounts()
-  // Without this the module has no store, `authMode()` reports `open`, and
-  // every request resolves to a service viewer with owner rights.
-  auth.setAccountsStore(accounts)
 
   app = express()
   app.use(express.json())

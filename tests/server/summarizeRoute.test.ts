@@ -16,7 +16,8 @@ vi.mock('../../server/ai/summarize', async (importOriginal) => {
   }
 })
 
-const { default: router } = await import('../../server/routes/summarize')
+const { createSummarizeRouter } = await import('../../server/routes/summarize')
+const router = createSummarizeRouter()
 const { LlmError } = await import('../../server/ai/llm')
 
 function app() {

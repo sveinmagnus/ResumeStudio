@@ -22,7 +22,17 @@ function ctx(over: Partial<OpContext> = {}): OpContext {
   s.key_qualifications = [makeKQ({ id: 'k1' }), makeKQ({ id: 'k2' })]
   s.courses = [makeCourse({ id: 'c1' })]
   s.views = [makeView({ id: 'v1', name: 'Base' })]
-  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Set(), ...over }
+  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Map(), ...over }
+}
+
+/** The agent's record of `ids`: each exactly as it stands now, so untouched since. */
+function asLeft(data: Rec, ids: string[]): Map<string, Rec> {
+  const out = new Map<string, Rec>()
+  for (const v of Object.values(data)) {
+    if (!Array.isArray(v)) continue
+    for (const x of v as Rec[]) if (x && ids.includes(String(x.id))) out.set(String(x.id), x)
+  }
+  return out
 }
 
 function ok(c: OpContext, op: Rec) {
@@ -66,12 +76,33 @@ describe('classification — what may land without a person', () => {
   }
 
   it("editing the agent's own unreviewed addition stays an addition", () => {
-    const c2 = ctx({ ownUnreviewed: new Set(['p1', 'v1']) })
+    const c2 = ctx()
+    c2.ownUnreviewed = asLeft(c2.data, ['p1', 'v1'])
     expect(ok(c2, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'New', expect_rev: rev('<p>Existing</p>') }).cls).toBe('add')
     expect(ok(c2, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { end: null } }).cls).toBe('add')
     expect(ok(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev((c2.data.views as Rec[])[0]), name: 'Y' }).cls).toBe('add')
     // A removal never is, even of its own item.
     expect(ok(c2, { op: 'remove_item', section: 'projects', item_id: 'p1', why: 'Added by mistake' }).cls).toBe('replace')
+  })
+
+  it("a person's edit ends the claim, even unreviewed: the item's text is theirs again", () => {
+    const c2 = ctx()
+    c2.ownUnreviewed = asLeft(c2.data, ['p1', 'v1'])
+    const projects = c2.data.projects as Rec[]
+    projects[0] = { ...projects[0], long_description: { en: '<p>Corrected by hand</p>' } }
+    const views = c2.data.views as Rec[]
+    views[0] = { ...views[0], name: 'Renamed by hand' }
+    expect(ok(c2, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'New', expect_rev: rev('<p>Corrected by hand</p>') }).cls).toBe('replace')
+    expect(ok(c2, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { end: null } }).cls).toBe('replace')
+    expect(ok(c2, { op: 'update_view', view_id: 'v1', expect_rev: rev(views[0]), name: 'Y' }).cls).toBe('replace')
+  })
+
+  it('a reorder alone does not end the claim — a drag renumbers the whole section', () => {
+    const c2 = ctx()
+    c2.ownUnreviewed = asLeft(c2.data, ['p1'])
+    const projects = c2.data.projects as Rec[]
+    projects[0] = { ...projects[0], sort_order: 99 }
+    expect(ok(c2, { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { end: null } }).cls).toBe('add')
   })
 })
 

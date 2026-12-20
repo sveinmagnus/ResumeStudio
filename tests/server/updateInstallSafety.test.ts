@@ -80,6 +80,7 @@ describe('the Windows swap script records what it did', () => {
     stagingVersionDir: 'C:\\Users\\a\\AppData\\Roaming\\ResumeStudio\\updates\\2.0.0',
     pid: 1,
     platform: 'win32' as const,
+    manifest: { path: 'C:\\Users\\a\\AppData\\Roaming\\ResumeStudio\\updates\\2.0.0\\update-manifest.txt', sha256: 'b'.repeat(64) },
   }
 
   it('writes to the log OUTSIDE staging, which the script deletes', () => {
@@ -96,7 +97,7 @@ describe('the Windows swap script records what it did', () => {
       "folder(s) need administrator rights')",
       "Write-Log 'coordinator: asking Windows for administrator rights'",
       "Write-Log ('coordinator: administrator rights not granted",
-      "Write-Log ('worker: copy finished'",
+
       "Write-Log ('coordinator: relaunching",
     ]) expect(s.contents).toContain(step)
     // The relaunch is logged BEFORE it happens: a relaunch that fails must
@@ -107,9 +108,13 @@ describe('the Windows swap script records what it did', () => {
 
   it('never lets logging stop the update', () => {
     const s = buildSwapScript({ ...input })
-    expect(s.contents).toContain("$logFile = ''")
-    expect(s.contents).toContain('  if (-not $logFile) { return }')
-    expect(s.contents).toMatch(/Add-Content[^\n]*-ErrorAction Stop \} catch \{ \}/)
+    const worker = s.extra!.find((f) => f.path.endsWith('apply-update-worker.ps1'))!.contents
+    for (const text of [s.contents, worker]) {
+      expect(text).toContain("$logFile = ''")
+      expect(text).toContain('  if (-not $logFile) { return }')
+      expect(text).toMatch(/Add-Content[^\n]*-ErrorAction Stop \} catch \{ \}/)
+    }
+    expect(worker).toContain("Write-Log ('worker: copy finished'")
   })
 })
 
@@ -217,7 +222,7 @@ describe('the install dir reaches the script without a trailing separator', () =
   // backslash and failed, so the one-time grant never happened.
   for (const given of ['C:\\Program Files\\ResumeStudio\\', 'C:\\Program Files\\ResumeStudio\\.', 'C:\\Program Files\\ResumeStudio']) {
     it(`normalises ${JSON.stringify(given)}`, () => {
-      const s = buildSwapScript({ installDir: given, stagedDir: 'C:\\d\\u\\1\\x', stagingVersionDir: 'C:\\d\\u\\1', pid: 1, platform: 'win32' })
+      const s = buildSwapScript({ installDir: given, stagedDir: 'C:\\d\\u\\1\\x', stagingVersionDir: 'C:\\d\\u\\1', pid: 1, platform: 'win32', manifest: { path: 'C:\\d\\u\\1\\m.txt', sha256: 'c'.repeat(64) } })
       expect(s.contents).toContain("$dst = 'C:\\Program Files\\ResumeStudio'\r\n")
     })
   }

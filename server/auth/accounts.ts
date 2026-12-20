@@ -11,10 +11,10 @@
  *    login can present either without the caller saying which it is.
  *  - **sessions** — what a cookie means. The cookie carries an opaque random
  *    id; this table stores its SHA-256, so a database leak yields no usable
- *    session. Sessions do NOT expire on a timer: they end when something makes
- *    them untrustworthy (logout, a password change, an account disabled).
- *    `expires_at` is kept nullable — `null` is "never" — so a future policy is
- *    a config change rather than a migration.
+ *    session. A session ends when something makes it untrustworthy (logout, a
+ *    password change, an account disabled) and when it has gone unused for
+ *    `RESUME_SESSION_IDLE_DAYS` (30 by default, 0 = never). There is still no
+ *    absolute lifetime: `expires_at` stays nullable, `null` meaning never.
  *  - **grants** — one table behind every invite and every password reset. Four
  *    things can mint one (an owner's link, a recovery code, recovery mode, a
  *    reset email) and they differ only in who calls `mintGrant` and how the
@@ -32,6 +32,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { SqliteDatabase } from '../persistence/sqlite.js'
 import { AGENT_TOKENS_DDL } from '../agents/agentTokens.js'
+import { runtimeConfig } from '../platform/runtimeConfig.js'
 import type { Role } from '../../shared/contracts.js'
 export type { Role }
 
@@ -118,6 +119,12 @@ const RECOVERY_CODE_COUNT = 10
 
 /** How stale `last_seen_at` must be before a request refreshes it. */
 const TOUCH_AFTER_MS = 5 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The configured idle limit in ms; 0 = sessions never idle out. */
+function idleLimitMs(): number {
+  return runtimeConfig.sessionIdleDays() * DAY_MS
+}
 
 /**
  * Crockford-ish base32 without the characters people transcribe wrongly (I, L,
@@ -213,6 +220,8 @@ export interface AccountsStore {
   touchSession(raw: string): void
   deleteSession(raw: string): void
   deleteUserSessions(userId: string): number
+  /** Delete every session idle past the limit. Returns how many went. */
+  pruneIdleSessions(): number
 
   mintGrant(kind: GrantKind, opts?: { userId?: string; role?: Role; email?: string }): string
   peekGrant(raw: string): GrantRow | null
@@ -311,6 +320,7 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     touchSession: db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?'),
     deleteSession: db.prepare('DELETE FROM sessions WHERE id_hash = ?'),
     deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+    pruneIdle: db.prepare('DELETE FROM sessions WHERE last_seen_at < ?'),
 
     insertGrant: db.prepare(`
       INSERT INTO grants (token_hash, kind, user_id, role, email, created_at, expires_at)
@@ -343,7 +353,17 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
 
   const now = (): string => new Date().toISOString()
 
+  function pruneIdleSessions(): number {
+    const limit = idleLimitMs()
+    if (limit <= 0) return 0
+    return Number(stmt.pruneIdle.run(new Date(Date.now() - limit).toISOString()).changes)
+  }
+
   function createSession(userId: string): string {
+    // A sign-in is rare next to every other request, so it carries the sweep:
+    // an idle session is refused on sight below, and this removes the rows of
+    // the ones nobody ever presents again.
+    pruneIdleSessions()
     const raw = newToken()
     stmt.insertSession.run(tokenHash(raw), userId, now(), now())
     return raw
@@ -369,6 +389,11 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     if (!row) return null
     if (row.disabled_at) return null
     if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return null
+    const idle = idleLimitMs()
+    if (idle > 0 && Date.now() - Date.parse(row.last_seen_at) > idle) {
+      stmt.deleteSession.run(tokenHash(raw))
+      return null
+    }
     // Throttled hard: auto-save fires about once a second per open editor, and
     // a write per request against a single-writer SQLite file would be the most
     // expensive thing this app does.
@@ -612,6 +637,7 @@ export function createAccountsStore(db: SqliteDatabase): AccountsStore {
     touchSession: (raw: string) => { stmt.touchSession.run(now(), tokenHash(raw)) },
     deleteSession: (raw: string) => { stmt.deleteSession.run(tokenHash(raw)) },
     deleteUserSessions: (userId: string) => stmt.deleteUserSessions.run(userId).changes,
+    pruneIdleSessions,
 
     mintGrant,
     peekGrant,

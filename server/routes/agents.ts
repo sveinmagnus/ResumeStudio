@@ -37,7 +37,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
   function issuer(res: Response): Viewer | null {
     const v = viewerOf(res)
     if (v.grant) return null
-    if (v.userId === null && authMode() !== 'open') return null
+    if (v.userId === null && authMode(getDb().accounts) !== 'open') return null
     return v
   }
 

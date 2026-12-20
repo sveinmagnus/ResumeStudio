@@ -151,9 +151,12 @@ needs no credential:
 curl -s https://cv.example.com/api/auth/status
 ```
 
-`{"mode":"accounts",…}` is the destination. `"token"` means the env arrived but
-nobody has created an account yet (§4). `"open"` means neither, and the instance
-is serving every CV to anyone who asks.
+`{"mode":"accounts",…}` is the destination. `"setup"` is a fresh production
+instance waiting for its owner (§4): it refuses everything else until then.
+`"token"` means the env arrived but nobody has created an account yet (§4).
+`"open"` means neither and `RESUME_REQUIRE_ACCOUNTS=0` was set: the instance
+serves every CV to anyone who can reach it, so it listens on 127.0.0.1 only
+(unless `RESUME_HOST` says otherwise) and refuses settings changes.
 
 ---
 
@@ -588,7 +591,9 @@ can refuse agents on it altogether. CLAUDE.md §17 has the design.
 
 ## 10. Rate limiting
 
-Three limiters, all keyed by IP (which is why §6 matters).
+Three limiters, keyed by IP (which is why §6 matters) — except that the API
+limiter keys a request carrying a valid session by its user, so one person's
+failures never throttle a colleague behind the same office address.
 
 **The API limiter** — `RESUME_RATE_LIMIT_MAX` (default `50`) per
 `RESUME_RATE_LIMIT_WINDOW_MS` (default `900000`, 15 minutes). It runs on every
@@ -821,7 +826,9 @@ AI-assist providers in more detail.
 | `NODE_ENV` | Must be `production` to serve the built client (§3). Does not decide the cookies' `Secure` flag — the connection does (§3, §6) | unset |
 | `PORT` | Listen port | `3001` |
 | `RESUME_SETUP` | `1` issues a bootstrap code on an instance still authenticating with `RESUME_API_TOKEN` (§4) | unset |
-| `RESUME_REQUIRE_ACCOUNTS` | `1` refuses every API request on an instance with no accounts and no token, until the owner is created (`setup` mode). Recommended on any public address; the web-host build sets it by default | unset |
+| `RESUME_REQUIRE_ACCOUNTS` | Refuses every API request on an instance with no accounts and no token, until the owner is created (`setup` mode). On by default when `NODE_ENV=production`; `0` turns it off, `1` turns it on in development | production: on |
+| `RESUME_HOST` | Interface to listen on. Unset: every interface, or `127.0.0.1` while the instance is open (no accounts, no token) | unset |
+| `RESUME_SESSION_IDLE_DAYS` | Days a sign-in session may go unused before it ends; `0` = never | `30` |
 | `RESUME_BOOTSTRAP_CODE` | A bootstrap code you choose (at least 20 letters or digits) instead of the generated one — for hosts where you cannot read the console, or that run several processes. Remove it once the owner exists | unset |
 | `RESUME_API_TOKEN` | Service credential for scripts and cron: Bearer only, owner-level, owns nothing. **Empty means no authentication until the first account exists** (§1) | empty |
 | `RESUME_API_TOKENS` | Retired. Authenticates only until the first account exists; bootstrap converts each name into a locked account (§4) | empty |

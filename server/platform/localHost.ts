@@ -31,6 +31,7 @@ import os from 'os'
 import path from 'path'
 import dns from 'dns'
 import { spawn } from 'child_process'
+import { createHash } from 'crypto'
 import { runtimeConfig } from './runtimeConfig.js'
 
 /** Offered by default: needs no setup at all. */
@@ -261,52 +262,75 @@ export function hostnameStatus(hostname: string): HostnameStatus {
 }
 
 /**
+ * The elevated command that replaces `file` with the bytes staged at `tmp`,
+ * but only if they still hash to `sha256`.
+ *
+ * The staged copy sits in the person's temp folder, which anything running as
+ * them can rewrite between staging and the click on the elevation prompt. So
+ * the privileged side never runs a script from disk and never copies unchecked
+ * bytes: on Windows its code travels inline (`-EncodedCommand`), reads the
+ * staged bytes once, hashes them and writes those same bytes; on macOS and
+ * Linux it first copies them into a root-owned temp file, checks that, and
+ * installs it. Every argument is a path or digest we generated ourselves.
+ */
+export function elevatedHostsCommand(
+  platform: NodeJS.Platform, tmp: string, file: string, sha256: string,
+): { cmd: string; args: string[] } {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('sha256 must be a hex digest')
+  if (platform === 'win32') {
+    const q = (s: string) => `'${s.replace(/'/g, "''")}'`
+    const code = `$b=[IO.File]::ReadAllBytes(${q(tmp)});`
+      + `if((-join([Security.Cryptography.SHA256]::Create().ComputeHash($b)|%{$_.ToString('x2')}))-ne'${sha256}'){exit 3};`
+      + `[IO.File]::WriteAllBytes(${q(file)},$b);`
+      // Already elevated, and a cached negative lookup would otherwise make a
+      // freshly-added name look like it did not work.
+      + 'ipconfig /flushdns|Out-Null;exit 0'
+    const encoded = Buffer.from(code, 'utf16le').toString('base64')
+    const outer = `Start-Process -FilePath powershell -Verb RunAs -WindowStyle Hidden -Wait `
+      + `-ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','${encoded}'`
+    return { cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', outer] }
+  }
+  if (platform === 'darwin') {
+    // The paths and digest arrive as argv and reach the shell through
+    // `quoted form of`, so none of them is parsed as script.
+    const doShell = 'do shell script "t=$(/usr/bin/mktemp) && /bin/cat " & quoted form of item 1 of argv & " > \\"$t\\" && '
+      + '[ \\"$(/usr/bin/shasum -a 256 \\"$t\\" | /usr/bin/cut -d \' \' -f 1)\\" = " & quoted form of item 3 of argv & " ] && '
+      + '/bin/cp \\"$t\\" " & quoted form of item 2 of argv & "; r=$?; /bin/rm -f \\"$t\\"; exit $r" with administrator privileges'
+    return { cmd: 'osascript', args: ['-e', 'on run argv', '-e', doShell, '-e', 'end run', tmp, file, sha256] }
+  }
+  const sh = 't=$(mktemp) && cat "$1" > "$t" && [ "$(sha256sum "$t" | cut -d " " -f 1)" = "$3" ] && cp "$t" "$2"; r=$?; rm -f "$t"; exit $r'
+  return { cmd: 'pkexec', args: ['/bin/sh', '-c', sh, 'resume-studio-hosts', tmp, file, sha256] }
+}
+
+/**
  * Replace the hosts file with `next`, asking the OS for elevation.
  *
- * The new content goes to a temp file first and the elevated step only COPIES
- * it over the target: the privileged command then contains nothing but two
- * paths we generated ourselves, so no user-supplied text is ever interpolated
- * into a command line. (The hostname reaches the temp file's contents, and it
- * has already passed `isValidLocalHostname`.)
+ * The new content goes to a temp file first and the elevated step only
+ * installs it, after checking it still hashes to what we wrote: the privileged
+ * command contains nothing but paths and a digest we generated ourselves, so
+ * no user-supplied text is ever interpolated into a command line. (The
+ * hostname reaches the temp file's contents, and it has already passed
+ * `isValidLocalHostname`.)
  */
 async function elevatedReplace(file: string, next: string): Promise<{ ok: boolean; message: string }> {
   const tmp = path.join(os.tmpdir(), `resume-studio-hosts-${process.pid}-${Date.now()}.txt`)
+  const bytes = Buffer.from(next, 'utf8')
   try {
-    fs.writeFileSync(tmp, next)
+    fs.writeFileSync(tmp, bytes)
   } catch (err) {
     return { ok: false, message: `Could not stage the change: ${(err as Error).message}` }
   }
 
   try {
-    if (process.platform === 'win32') {
-      // A .ps1 the elevated shell runs, so the outer command carries only its
-      // path. Single quotes make both embedded paths literal to PowerShell.
-      const ps = path.join(os.tmpdir(), `resume-studio-hosts-${process.pid}-${Date.now()}.ps1`)
-      const q = (s: string) => `'${s.replace(/'/g, "''")}'`
-      fs.writeFileSync(ps, [
-        `Copy-Item -LiteralPath ${q(tmp)} -Destination ${q(file)} -Force`,
-        // Already elevated, and a cached negative lookup would otherwise make a
-        // freshly-added name look like it did not work.
-        'ipconfig /flushdns | Out-Null',
-      ].join('\r\n'))
-      const outer = `Start-Process -FilePath powershell -Verb RunAs -WindowStyle Hidden -Wait `
-        + `-ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',${q(ps)}`
-      const r = await run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', outer])
-      try { fs.rmSync(ps, { force: true }) } catch { /* best effort */ }
-      if (!r.ok) return { ok: false, message: 'The administrator prompt was refused or failed.' }
-    } else if (process.platform === 'darwin') {
-      // One -e argument, so nothing is parsed by a shell on the way in.
-      const script = `do shell script "/bin/cp '${tmp}' '${file}'" with administrator privileges`
-      const r = await run('osascript', ['-e', script])
-      if (!r.ok) return { ok: false, message: 'The administrator prompt was refused or failed.' }
-    } else {
-      const r = await run('pkexec', ['/bin/cp', tmp, file])
-      if (!r.ok) {
-        return {
-          ok: false,
-          message: 'Could not get administrator rights (pkexec unavailable or refused). '
+    const { cmd, args } = elevatedHostsCommand(process.platform, tmp, file, createHash('sha256').update(bytes).digest('hex'))
+    const r = await run(cmd, args)
+    if (!r.ok) {
+      return {
+        ok: false,
+        message: process.platform === 'win32' || process.platform === 'darwin'
+          ? 'The administrator prompt was refused or failed.'
+          : 'Could not get administrator rights (pkexec unavailable or refused). '
             + 'Run the command shown below in a terminal instead.',
-        }
       }
     }
   } finally {

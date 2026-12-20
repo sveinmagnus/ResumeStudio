@@ -27,7 +27,7 @@
 import express, { Router, type Request, type Response, type RequestHandler } from 'express'
 import { createHash } from 'node:crypto'
 import type { ResumeDb } from '../persistence/db.js'
-import { authMiddleware, viewerOf, authMode } from '../auth/auth.js'
+import { createAuthMiddleware, viewerOf, authMode } from '../auth/auth.js'
 import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS } from '../agents/agentTokens.js'
 import type { AgentTier } from '../auth/accounts.js'
 import type { CodeGrant } from '../agents/oauthStore.js'
@@ -89,6 +89,7 @@ function oauthError(res: Response, status: number, error: string, description?: 
 
 export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler): Router {
   const router = Router()
+  const authMiddleware = createAuthMiddleware(() => getDb().accounts)
   const off = (res: Response): boolean => {
     if (isMcpEnabled()) return false
     res.status(404).json({ error: 'Not found' })
@@ -171,7 +172,7 @@ export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler
       client_name: client.name,
       redirect_host: (() => { try { return new URL(redirect).host || redirect } catch { return redirect } })(),
       suggested_tier: tierFromScope(req.query.scope),
-      can_issue: !(v.userId === null && authMode() !== 'open'),
+      can_issue: !(v.userId === null && authMode(getDb().accounts) !== 'open'),
       resumes: getDb().listResumes(v).map((m) => ({ id: m.id, name: m.name, own: v.userId === null || m.owner_id === v.userId })),
     })
   })
@@ -197,7 +198,7 @@ export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler
       res.json({ redirect: u.toString() })
     }
     if (b.approve !== true) { back({ error: 'access_denied' }); return }
-    if (v.userId === null && authMode() !== 'open') { res.status(403).json({ error: 'Sign in as a person to connect an agent.' }); return }
+    if (v.userId === null && authMode(getDb().accounts) !== 'open') { res.status(403).json({ error: 'Sign in as a person to connect an agent.' }); return }
     if (b.code_challenge_method !== 'S256' || typeof b.code_challenge !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(b.code_challenge)) {
       back({ error: 'invalid_request', error_description: 'PKCE S256 is required' })
       return
@@ -237,7 +238,7 @@ export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler
     if (code.grant.userId !== null) {
       const user = db.accounts.getUser(code.grant.userId)
       if (!user || user.disabled_at) { oauthError(res, 400, 'invalid_grant'); return }
-    } else if (authMode() !== 'open') {
+    } else if (authMode(getDb().accounts) !== 'open') {
       oauthError(res, 400, 'invalid_grant'); return
     }
     const { raw, token } = db.agentTokens.mint({

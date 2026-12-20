@@ -118,10 +118,10 @@ export function createAuthRouter(db: () => ResumeDb): Router {
 
   /** GET /api/auth/status — what the login screen needs. Leaks no secret. */
   router.get('/status', (_req: Request, res: Response): void => {
-    const mode = authMode()
+    const mode = authMode(db().accounts)
     res.json({
       mode,
-      auth_required: isAuthRequired(),
+      auth_required: isAuthRequired(db().accounts),
       // Only true on a server with no accounts AND a code waiting to be spent, so
       // the setup screen cannot be summoned on an instance that already has one.
       bootstrap_available: mode !== 'accounts' && hasBootstrapCode(),
@@ -208,7 +208,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
    */
   router.post('/login', (req: Request, res: Response): void => {
     void (async () => {
-      const mode = authMode()
+      const mode = authMode(db().accounts)
       // Auth disabled → nothing to log into; report success so the client proceeds.
       if (mode === 'open') {
         res.json({ ok: true, auth_required: false })
@@ -217,7 +217,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
       const body = bodyOf(req)
 
       if (mode === 'token') {
-        if (typeof body.token !== 'string' || !tokenIsValid(body.token)) {
+        if (typeof body.token !== 'string' || !tokenIsValid(body.token, db().accounts)) {
           res.status(401).json({ error: 'Unauthorized' })
           return
         }
@@ -282,7 +282,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
   /** POST /api/auth/logout — end this session and clear the cookie. */
   router.post('/logout', (req: Request, res: Response): void => {
     const sid = presentedSession(req)
-    if (sid && authMode() === 'accounts') {
+    if (sid && authMode(db().accounts) === 'accounts') {
       try {
         db().accounts.deleteSession(sid)
       } catch {
@@ -300,7 +300,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
    * existing UnauthorizedError path handles it.
    */
   router.get('/me', (req: Request, res: Response): void => {
-    const viewer = resolveViewer(req)
+    const viewer = resolveViewer(req, db().accounts)
     if (!viewer) {
       res.status(401).json({ error: 'Unauthorized' })
       return
@@ -312,7 +312,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
       // A service credential is not a person; the client uses this to decide
       // whether to offer a profile at all.
       service: viewer.userId === null,
-      mode: authMode(),
+      mode: authMode(db().accounts),
     })
   })
 

@@ -56,6 +56,9 @@ export default defineConfig({
       NODE_ENV: 'production',
       PORT: String(PORT),
       RESUME_DB_PATH: ':memory:', // fresh, isolated DB per run; nothing touches data/
+      // The smoke and a11y suites drive an open instance; production would
+      // otherwise start in setup mode and answer 401 until an owner exists.
+      RESUME_REQUIRE_ACCOUNTS: '0',
     },
   },
 })

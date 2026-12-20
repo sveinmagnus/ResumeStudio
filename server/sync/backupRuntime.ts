@@ -14,7 +14,7 @@
 
 import { BackupScheduler } from './backupScheduler.js'
 import { BackupWatcher } from './backupWatcher.js'
-import { getDefaultDb } from '../persistence/db.js'
+import { getDefaultDb, type ResumeDb } from '../persistence/db.js'
 
 let active: BackupScheduler | null = null
 let watcher: BackupWatcher | null = null
@@ -41,14 +41,17 @@ export function initBackupRuntime(log: (msg: string) => void): void {
 /**
  * Restart the periodic backup writer AND the inbound file watcher for a new
  * folder/interval. Passing a null or empty dir tears both down (sync turned
- * off). Idempotent and safe to call repeatedly; reuses the singleton DB handle.
+ * off). Idempotent and safe to call repeatedly.
  *
  * The scheduler writes our edits OUT to the sync folder; the watcher pulls other
  * machines' edits IN whenever a sync service updates the file (so a
  * long-running background server doesn't only merge at launch). Both are gated
  * so they never chase each other's writes — see BackupWatcher's feedback guard.
+ *
+ * `db` is the database both read and merge into: the app's own, so an app
+ * built over a test database never opens the default one.
  */
-export function reconfigureBackup(dir: string | null, intervalMs: number): void {
+export function reconfigureBackup(dir: string | null, intervalMs: number, db: () => ResumeDb = getDefaultDb): void {
   if (active) {
     active.stop()
     active = null
@@ -59,10 +62,9 @@ export function reconfigureBackup(dir: string | null, intervalMs: number): void 
   }
   const target = dir?.trim()
   if (target) {
-    const db = getDefaultDb()
-    active = new BackupScheduler({ db, dir: target, intervalMs, log: logFn })
+    active = new BackupScheduler({ db: db(), dir: target, intervalMs, log: logFn })
     active.start()
-    watcher = new BackupWatcher({ db, dir: target, intervalMs, log: logFn })
+    watcher = new BackupWatcher({ db: db(), dir: target, intervalMs, log: logFn })
     watcher.start()
   }
 }
