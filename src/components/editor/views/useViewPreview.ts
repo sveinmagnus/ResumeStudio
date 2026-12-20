@@ -13,12 +13,13 @@
  *   exact    — pdfmake's real pagination (lazy, debounced, ~2 MB the first
  *              time). The truth, and what the page limit + AI advice run on.
  * The estimate paints immediately and is labelled "≈"; the exact count
- * replaces it when it lands.
+ * replaces it when it lands — and is only computed when the view has a page
+ * limit or a spill fit to feed (lib/views/pageBreaks → wantsExactPages).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewHtml } from '../../../lib/export/viewHtml'
-import { NO_FIT, sameFit, type SpillFit } from '../../../lib/views/pageBreaks'
+import { NO_FIT, sameFit, wantsExactPages, type SpillFit } from '../../../lib/views/pageBreaks'
 import type { GlobalFonts } from '../../../lib/views/fonts'
 
 /** A4 height at 96 dpi — rough; web fonts shift things slightly. */
@@ -144,7 +145,16 @@ export function useViewPreview(
   // pdfmake and lays the whole document out, so it must never run per
   // keystroke. Stale replies are dropped — a fast edit after a slow layout
   // would otherwise show the previous view's count.
+  //
+  // Only when something reads it (wantsExactPages): a page limit or a spill
+  // fit. Otherwise the toolbar shows the estimate and no layout runs.
+  const exactWanted = wantsExactPages(view)
   useEffect(() => {
+    if (!exactWanted) {
+      setExactPages(null)
+      setFit(NO_FIT)
+      return
+    }
     let alive = true
     const t = window.setTimeout(() => {
       // Dynamic import: pdfExporter pulls in pdfmake, which must never join the
@@ -163,7 +173,7 @@ export function useViewPreview(
         .catch(() => { if (alive) setExactPages(null) })
     }, EXACT_PAGES_MS)
     return () => { alive = false; window.clearTimeout(t) }
-  }, [data, view, exportLocale, globalFonts])
+  }, [data, view, exportLocale, globalFonts, exactWanted])
 
   const popOut = (): boolean => {
     const win = window.open('', 'rs-view-preview', 'width=900,height=1200')

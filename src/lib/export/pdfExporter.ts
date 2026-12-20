@@ -872,8 +872,27 @@ async function layoutPdf(
  * few more when it does — one per fit step tried, plus the final count.
  * The fit is what the preview and the Word export apply too.
  */
-export async function fitPdfLayout(
+export function fitPdfLayout(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
+): Promise<{ pages: number; fit: SpillFit }> {
+  // The view editor measures this behind the preview, and the export asks for
+  // the same fit a moment later: answer from the last layout while its inputs
+  // are the very same objects (the store is replaced, never mutated, on edit).
+  const last = lastLayout
+  if (last && last.store === store && last.view === view && last.locale === locale && last.fonts === globalFonts) return last.result
+  const result = measureLayout(store, view, locale, globalFonts)
+  lastLayout = { store, view, locale, fonts: globalFonts, result }
+  result.catch(() => { if (lastLayout?.result === result) lastLayout = null })
+  return result
+}
+
+let lastLayout: {
+  store: ResumeStore; view: ResumeView; locale: string; fonts: GlobalFonts | undefined
+  result: Promise<{ pages: number; fit: SpillFit }>
+} | null = null
+
+async function measureLayout(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts | undefined,
 ): Promise<{ pages: number; fit: SpillFit }> {
   const blocks = spillBlocks(view)
   if (!blocks.length) return { pages: (await layoutPdf(store, view, locale, globalFonts, NO_FIT)).pages, fit: NO_FIT }
