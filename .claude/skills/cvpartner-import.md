@@ -130,3 +130,21 @@ own LLM with the generated instructions and pastes the JSON back
   name), so a bulk add reuses skills/roles instead of duplicating them.
 - Apply through **`replaceData`** (never `loadStore`), so the batch is one undo step
   and auto-saves.
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §9, Imports
+
+> Read `.claude/skills/cvpartner-import.md` before touching `importer.ts` or `migrate.ts`.
+
+- CVpartner localized values come in two shapes (object AND interleaved array;
+  `localized()` handles both; `int` → `en`), and `language_codes` is unreliable, so
+  locales are detected by content scan. **Never change that detection casually.**
+- Changing the importer means adding a row to `tests/lib/import/importer.test.ts`.
+- **Bulk add** (`lib/import/bulkImport.ts`) adds items to ONE section: one spec per
+  section drives everything; the file names its section and is checked against the
+  current one; content sections only; apply through `replaceData`.

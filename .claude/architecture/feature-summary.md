@@ -114,3 +114,59 @@ The full catalog with per-feature design detail is in
   token (or OAuth) and reads, searches and changes resumes through typed ops.
   An agent may only ADD on its own; rewrites and removals wait in the in-app
   Agent inbox, and applied additions stay flagged until reviewed (§17).
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §1, What this is
+
+A web app for keeping **one master resume across languages** and extracting
+**targeted variants** (Resume Views) for different audiences. The consultant edits
+once, sees any field in two languages side by side, and exports `.docx`, `.pdf`,
+ATS text/Markdown, Europass, JSON Resume or HTML through a view.
+
+One line of everything else: multi-resume, 15 locales with dual-column editing,
+shared registries, cover letters, BYO-LLM assists in two tiers (§15), imports, a
+desktop build with sync and auto-update (§14), accounts (§16) and external agents
+over MCP (§17).
+
+- **Router:** hand-rolled History API hook (`src/lib/core/router.ts`, no dependency).
+  The URL is canonical; `EditorRoute` syncs URL→store, then store→URL (the order is
+  load-bearing).
+- **Back restores where you were:** each history entry carries a UI snapshot (scroll +
+  expanded card), stamped CONTINUOUSLY, never at `navigate()` time, because
+  `setActiveSection` clears `expandedItemId` before navigation runs. Restore uses
+  `openItem`, not the toggling `setExpandedItem`.
+- **A resume's URL is derived from the header email, never stored**
+  (`lib/core/resumeSlug.ts`): `sveins@gmail.com` → `/r/sveins-gmail`, the TLD added
+  on collision, the UUID when there is no usable email. The UUID stays a working
+  address and is rewritten in place (replace, never push). **An ambiguous slug
+  resolves to nothing** (the picker), never to a guess: the wrong person's CV is
+  worse than a bounce.
+- **Navigation is real links:** every sidebar item is an `<a href>` via `<Link>`, so
+  Ctrl/Cmd-click and middle-click open a new tab. `<Link>` intercepts only the plain
+  left-click; anything a nav item does besides navigating (closing the mobile drawer)
+  must check `isPlainLeftClick` first, or opening a second tab also moves this one.
+  Nav items never call `setActiveSection`: the URL⇄store effect owns that.
+
+**Detail:** `.claude/architecture/feature-summary.md` (features, AI wire protocols);
+`.claude/feature-map.md` (what exists, by area).
+
+### CLAUDE.md §5, Multi-language UI: the dual-view pattern
+
+The most important UX requirement: **every translatable field renders as two inputs
+side by side**, primary left, secondary right.
+
+- **Every component that touches a `LocalizedString` uses `DualField`** (or `RichField`).
+  Never a single input bound to one locale.
+- `primaryLocale` / `secondaryLocale` (null = one column) live in the store; `DualField`
+  reads them, callers pass only the value and a setter.
+- The visible pair is independent of `resume.supported_locales`; the switcher (one
+  header button, a popover) can swap, hide the secondary, and re-detect locales.
+- The secondary column has a cyan tint (`--secondary-tint`) and the translation assists:
+  **Copy** (no network) and, when a backend is configured, **Draft** (review required;
+  editing clears the annotation).
+- In two-language mode the open card widens (`.ec-wide` on `EditorCard`).

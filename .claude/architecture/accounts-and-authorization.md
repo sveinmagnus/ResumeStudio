@@ -197,3 +197,78 @@ and an owner corrects it afterwards via `POST /api/resumes/:id/owner`. That
 route is what makes the import rule safe to keep.
 
 ---
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §11, Operations
+
+```
+npm run dev            # client (Vite, 5173) + server (Express, 3001)
+npm run build          # production build to dist/      npm start   # production server
+npm test               # vitest run                     npm run test:e2e  # build + Playwright
+npm run typecheck      # client + server + shared + tests
+npm run lint           # eslint (CI gate)
+npm run check:text     # raw control characters anywhere git tracks
+npm run check:arch     # the architecture map + every path and § in the agent docs
+npm run check:bundle   # initial-payload budget (needs a build first)
+npm run check:env      # every env variable server/ reads is in .env.example
+npm run verify         # every gate above, in CI order, the suite under coverage
+npm run clean          # every generated folder, Stryker sandboxes included
+npm run test:coverage  # coverage ratchet
+npm run test:mutation  # Stryker, pre-release audit (flags after --)
+npm run desktop        # build client + run the desktop launcher from source
+npm run build:desktop  # the portable release/ folder
+npm run gen:icons      # section-icon SVGs       npm run gen:taxonomy  # skill-taxonomy JSON
+```
+
+**Verifying a change:** `npm run verify` (lint → check:text → check:arch → check:env →
+typecheck → test:coverage → build → check:bundle), then click through the affected UI. Before committing anything touching
+HTML/string templating, the server, auth, persistence, imports or exports, run the
+security skill (`.claude/skills/security-review.md`).
+
+- Copy `.env.example` to `.env`. An injected `PORT` is the CLIENT's port; move the API
+  with `RESUME_SERVER_PORT`, never `PORT` (`scripts/dev-server.mjs`).
+- `data/resume.db` is gitignored, WAL and foreign keys on (snapshot CASCADE needs them);
+  a file DB is chmodded `0600`, `data/` `0700` (no-op on Windows).
+- Every response carries CSP and the security headers (`server/app.ts`); fonts and
+  scripts are `'self'`. The auth-gated API has a failure-counting rate limiter
+  (`RESUME_RATE_LIMIT_MAX`, `RESUME_RATE_LIMIT_WINDOW_MS`), keyed by user for a signed-in
+  request and by IP otherwise. `RESUME_API_TOKEN` protects a
+  deployed instance without accounts; empty disables it (fine for local dev only). A
+  production server runs open only with `RESUME_REQUIRE_ACCOUNTS=0`, and then on loopback
+  unless `RESUME_HOST` says otherwise. `RESUME_SESSION_IDLE_DAYS` (30; `0` = never) ends
+  an unused sign-in.
+- Translation is optional and not part of `npm run dev` (`npm run dev:translate`).
+- CVpartner project skills may have proficiency 0 throughout; don't assume non-zero.
+
+**Do not change without good reason:** the dual-view pattern (§5), the shared registry
+design, the CVpartner locale detection, the `loadStore`/`replaceData` split (§7), the
+lazy export chunks.
+
+### CLAUDE.md §16, Accounts and authorization
+
+Read **`.claude/architecture/accounts-and-authorization.md`** before touching
+`server/auth/`, the query layer in `server/persistence/db.ts`, or any route returning
+resume data.
+
+- **Auth mode is derived from state, never declared**: open / token / accounts / setup.
+  The desktop build is `open` and must stay so. **A production server starts in `setup`**
+  (accounts required unless `RESUME_REQUIRE_ACCOUNTS=0`); an open SERVER refuses settings
+  writes (`notOnOpenServer`) and listens on loopback. Owner-only routes use `ownerOnly`.
+- **The accounts store is per app**: `createApp` builds its own auth from its own
+  database, and `authMode(accounts)` takes the store it is asked about. Never reintroduce a
+  module-level one.
+- **`server/auth/access.ts` is the ONE place that decides read/write.** Every `ResumeDb`
+  method takes a `Viewer`; a row that exists but is not visible answers like a missing
+  one (404, never 403). `tests/server/scoping.test.ts` is the matrix: never weaken it.
+- Four reset triggers, **one redemption** (`POST /api/users/reset`), which ends every session.
+- `/forgot` answers identically in every case and has its own success-counting limiter.
+- The `Secure` cookie flag follows the CONNECTION (`server/auth/cookies.ts`), never `NODE_ENV`.
+- scrypt is async-only; the bootstrap check and insert share one transaction; a locked
+  hash costs what a real one does; a password change clears recovery codes.
+- Mail is optional; addresses are rejected, not sanitised; no CV content is ever
+  emailed. `author` on an import is descriptive, never authorising.

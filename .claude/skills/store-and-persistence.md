@@ -261,3 +261,82 @@ CLIENT only and Vite's `/api` proxy still finds the server.
 
 Which means a save 500 there is a real finding, not the harness. Move the API
 with `RESUME_SERVER_PORT`, never `PORT` — `PORT` is the client's.
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §7, The store
+
+> Before changing `src/store/**`, `lib/sync/localCache.ts`, or the auto-save / boot /
+> undo flow, read `.claude/skills/store-and-persistence.md`.
+
+- **Use the generic CRUD actions**, never a custom mutation per section: `addItem`,
+  `updateItem` (shallow merge), `removeItem` (no-op on an unknown id), `moveItem`,
+  `reorderItem`. They are typed per section.
+- `addItem` puts the new item at the top of custom order and opens its card; pass
+  `{ open: false }` for a registry entry created from inside another editor.
+- **`loadStore(store, locales?)` is I/O** (server/file load): resets `mutationCount`,
+  runs `migrateStore()`. **`replaceData(store)` is an in-app rewrite** (undo, merges,
+  restores, bulk add): bumps `mutationCount`, never migrates. Using `loadStore` for an
+  in-app rewrite silently skips undo and may never save.
+- **Every mutating action goes through the private `mutate()` helper**; auto-save and
+  undo key off `mutationCount`, so a raw `set()` is invisible to both. Return `null`
+  from the updater for a no-op. **The undo stack clears whenever `mutationCount` goes
+  backwards** (a load) **or a document merges in another side's changes**
+  (`replaceData(doc, { rebase: true })`), so undo never writes their work away.
+- **The editor's sort mode is a display preference that persists**: never in `data`
+  (no save, snapshot, version bump or undo), stored per resume with the server row as
+  authority and localStorage as cache. A save writes ONE section, never the tab's whole
+  map, or it erases sorts chosen in other tabs.
+- **A reorder that cannot move anything changes nothing** (no rewrite, no mode flip, no
+  `mutationCount` bump).
+- **A reorder index is a position in the list the user is LOOKING at** (sorted, filtered,
+  expanded card pinned): pass `visibleIds` to `moveItem`/`reorderItem`, so a hidden item
+  keeps its absolute position.
+
+**Detail:** the store skill above; `.claude/architecture/editor-sort-and-reorder.md`.
+
+#### Adding a new section
+1. Add the array to `ResumeStore` in `shared/types/store.ts`.
+2. Add the empty array to `emptyStore()` and `freshStore()` in `lib/core/freshStore.ts`,
+   and its empty item to `shared/itemTemplates.ts`: every new item is built with
+   `newItem(section, id)`, never an inline literal.
+3. Add an entry to `SECTIONS` in `lib/core/sections.ts` (sidebar groups follow
+   `GROUP_ORDER`; SECTIONS order is the view editor's default). If it is edited on
+   another section's page, extend `canonicalSectionKey()`.
+4. Add its icon to `Sidebar.tsx`'s `ICON_MAP`.
+5. Create the editor and wire it into `App.tsx`'s `EditorRoute` switch. New `lib/`,
+   `store/`, `server/` or `scripts/` modules also need their map bullet (§3).
+6. Sortable by `sort_order`: wrap the cards in `<SortableList section="…" ids={…}>`;
+   otherwise pass `sortable={false}` to each `EditorCard`.
+7. Exportable: add **one descriptor** to `lib/views/sectionCatalog.ts`. Descriptors
+   return **data only** and never know which adapter renders them; adapters escape
+   (`shared/plainText.ts → escapeHtml`). Optional facts are per view, in
+   `lib/views/sectionExtras.ts`. What a section prints is decided once
+   (`lib/views/sectionBody.ts`); each adapter serialises it with an exhaustive switch.
+   A synthetic section is declared once in `lib/views/viewSectionPlan.ts`, never as a
+   `key === '…'` check in a renderer. Read the export-pipeline and security skills.
+8. A configurable style/header field on a view is untrusted-import surface: sanitise it
+   at the render boundary (`viewStyle.ts → deriveTokens`, `viewHeader.ts →
+   withHeaderDefaults`) and add a breakout regression test.
+9. Sortable by something other than `sort_order`: wire it into `lib/editor/sectionSort.ts`.
+
+#### Exports: one set of facts, one set of looks
+Optional facts are chosen per VIEW, never per target; a style control reaches every
+target that can express it; an item is a list of PARTS whose defaults derive from the
+older settings; page breaks and the spill fit measure on the real PDF layout.
+**Detail:** `.claude/architecture/views-and-exports.md` (read it before changing a renderer).
+
+### CLAUDE.md §13, Working in this repo
+
+- **Read the file before editing it.** `shared/types/` is the answer to "what fields exist".
+- `knowledge.yaml` is a KCP manifest of every doc (intent, triggers, dependencies). It
+  has no hand-kept dates or versions; `check:arch` verifies every unit path and that
+  every agent doc is declared. Add a unit when you add a doc.
+- **Don't reach for `loadStore` to apply an in-app computed store**; use `replaceData`.
+- `useSortable` is a no-op outside a `<SortableContext>`, but `<EditorCard>` still shows
+  a drag handle: pass `sortable={false}` for cards that cannot be reordered.
+- A large or many-file request: propose a plan first.

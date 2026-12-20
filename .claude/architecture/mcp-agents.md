@@ -199,3 +199,29 @@ The MCP endpoint is hand-rolled (stateless JSON-RPC, no SSE), not the SDK: five
 methods did not justify an HTTP framework, a JWT library and a schema validator
 in the desktop bundle. `scripts/mcp-bridge.mjs` (shipped in the desktop build)
 bridges stdio-only clients; it holds no logic.
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §17, External agents over MCP
+
+Read **`.claude/architecture/mcp-agents.md`** before touching `server/mcp/`,
+`server/agents/`, `server/routes/agents.ts` or the inbox.
+
+- **An agent may ADD; only a person may REPLACE or REMOVE.** `server/mcp/ops.ts` classes
+  every op; the token tier decides (`read` / `propose` default / `apply`); a replacement
+  always waits in the person's inbox. An item counts as the agent's own only while it
+  is as the agent left it (`agent_values`); once a person edits it, it is theirs.
+- **What is absent is the point**: no tool deletes a resume or an item outright, changes
+  ownership/visibility/opt-out, restores a snapshot or changes settings. Removing an item
+  and removing or merging a registry entry are proposal-only. `tests/server/mcp.test.ts`
+  pins the tool list.
+- No whole-document writes; every patch is compare-and-swap (`shared/agentPatches.ts`,
+  one applier for server and browser); plain text in, never markup.
+- `/mcp` takes agent tokens only (hashed, expiring, revoked with the issuer's password);
+  off unless `mcp_enabled`. A grant narrows, never widens (intersected in `access.ts`).
+- Applied-but-unreviewed additions stay flagged until a person looks, including a
+  warning on any view that would export one.

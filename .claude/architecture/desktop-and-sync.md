@@ -110,3 +110,45 @@ Full end-user + build docs in **`DESKTOP.md`**. Load-bearing invariants for work
 - **Never spawn `powershell.exe` straight from node, and never shut down before the updater is running.** The app spawns its updater `detached`, which on Windows means a process with NO console, and Windows PowerShell 5.1 started that way exits at once, code 0, without running a line. 1.2.14 to 1.3.0 did exactly that: the app shut down for an update that never began, nothing relaunched it, and it was reported for weeks as a crash (first wrongly blamed on a hidden UAC prompt — a rehearsal that started the script from PowerShell, not from node, could not see it). The coordinator is started through `wscript.exe` running `apply-update.vbs` (`Run …, 0, False`: hidden, with a console of its own); 1.2.13 got its console from `cmd /c start`, with a window. And the script's FIRST act writes `coordinator-started` in staging: `applyStaged` waits for it (`waitForMarker`, 15 s) and only then calls `requestShutdown`; without it the install fails as an `UpdateFailure` and the app stays up. **Rehearse an updater change the way the app runs it** — spawned from node, detached, `stdio: 'ignore'`. Every swap also leaves a log: `<data>/update-apply.log` (outside staging, which the script deletes), copied into `resume-studio.log` (marked `[updater]`) by the next launch. `installNeedsElevation` feeds `needsElevation` in the status so the banner and Version tab say an admin prompt is coming. The launcher writes an uncaught exception to the log synchronously before exiting (a GUI launch has no console). Tray progress refreshes once per whole percent.
 
 ---
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §14, Desktop build and cross-computer sync
+
+Read **`.claude/architecture/desktop-and-sync.md`** before touching `server/desktop/`,
+`server/sync/`, `server/update/`, `server/webhost/` or `server/platform/settings.ts`.
+User docs: `DESKTOP.md`, `WEBHOSTING.md`.
+
+- **Two server entries, one app**: `server/index.ts` and `server/desktop/launcher.ts`
+  both call `createApp()`; they differ only in env and wiring.
+- **The launcher is bundled to CJS**: no `import.meta`/`__dirname` in launcher code; keep
+  the `import.meta.url ? … : process.cwd()` guards in app.ts/db.ts.
+- **Sync = one JSON file per resume; identity is the id INSIDE the file**, newest wins by
+  `saved_at`; every inbound path merges by id; deletions travel as tombstones, kept in
+  SQLite too; a write pass pulls first, writes only what differs, never over a newer or
+  unreadable file, and never deletes a file for an id it does not hold. `saved_at` is
+  stamped monotonically and inbound stamps are clamped (`server/persistence/stamps.ts`). **Never put the live SQLite DB
+  in a sync folder.**
+- Live sync runs in both directions while the app runs (`backupScheduler` out,
+  `backupWatcher` in); the open editor offers a reload (`RemoteUpdateNotice`) when a
+  merge moved its resume and it has no local edits; with local edits the next save
+  409s into the conflict path instead.
+- **Machine settings are desktop-only**; a hosted owner edits `OWNER_EDITABLE_KEYS`. On a
+  server `settings.json` is a sparse overlay: read presence from the RAW parse.
+- **Settings reach code through the environment** (`applyToEnv`), read at call time
+  through `server/platform/runtimeConfig.ts`.
+- **Every update is signed** (Ed25519 over the `.sha256` sidecar); an unsigned release
+  installs nowhere. A staged build must be the advertised version and newer than the
+  running one, and nothing run elevated is read from disk without a hash check. Each
+  build installs through its own `UpdateInstaller`; never branch the runtime per build.
+- **A release is published only when complete**: it is built as a draft, signed in one
+  job that holds the key and runs no `npm ci`, and published after every asset checks
+  out. A failed job is re-run, never re-tagged (`RELEASING.md`).
+- **A published version is the git tag**; only CI may set `RESUME_BUILD_CHANNEL=release`.
+  Display sites render the server's version label verbatim.
+- Shutdown order: `tray.kill()` → `flushBackup()` → `closeDefaultDb()` → `server.close()`.
+  Tray Quit is the only quit control.

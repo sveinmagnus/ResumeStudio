@@ -234,3 +234,25 @@ brief** (Run stays disabled without one) because the CV cannot say which career
 you want to be read as having next.
 
 ---
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §15, The advanced assists
+
+Read **`.claude/architecture/advanced-assists.md`** before adding or changing an assist.
+
+- **The gate is declared, never sniffed** (`llm_high_end`): enforced in
+  `AdvancedAssistCard` and by a 403 on `POST /api/llm/complete` with `advanced: true`.
+  Without it the Run button is absent (never disabled); copy-prompt / paste-reply remains.
+- Build advisors on `shared/cvFields.ts` (prose vs identity; identity is never rewritten)
+  and `lib/ai/advanced/cvDigest.ts` (raw locale slots, never `resolve()`).
+- **Drafts never save**: review, tick, apply through `replaceData` as one undo step;
+  re-check at apply time and skip a field edited since the run.
+- **No invented facts**: unknown references are dropped with a note; quotes are evidence.
+- Runs live in `store/useAdvisors.ts` (never saved, synced or undone), keep the RAW reply,
+  and are read through `store/useAdvisorRun.ts`.
+- Registry hygiene is proposal-only by construction; the ATS audit's pass 1 needs no model.

@@ -96,3 +96,95 @@ config before adding to it; a rule that is OFF carries its reason there.
   snapshots stay image-free. Read the printed number before changing a budget.
 - **Not covered**: the live LibreTranslate round-trip (proxy paths are unit-tested with
   a mocked `fetch`).
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §2, Stack and conventions
+
+| Layer | Choice | Rule |
+|---|---|---|
+| Runtime | **Node 24+**, hard floor | `node:sqlite` is flagged on 22 and below; `engines`, CI and `build-desktop.mjs` enforce it |
+| Build | Vite 8 (Rolldown) | run `npm run build` after substantial changes: it catches what tsc misses |
+| UI | React 19 + TypeScript strict | |
+| State | Zustand, one store | `src/store/useStore.ts` (§7) |
+| Persistence | Express + `node:sqlite` | `server/persistence/sqlite.ts` is the only module that touches it (§8) |
+| Tests | Vitest (+ jsdom), Playwright | §10 |
+| Icons | lucide-react | import each icon by name, never `import * as` (~700 kB) |
+| DOCX / PDF | `docx` / `pdfmake` | **lazy-loaded**; never import `lib/export/exporter` or `lib/export/pdfExporter` statically |
+| Drag-and-drop | `@dnd-kit/core` + `sortable` | pointer + keyboard sensors |
+| Styling | inline `<style>` per component + CSS custom properties | no Tailwind, no CSS-in-JS (§6) |
+
+#### Code rules
+- **No `any`** except at truly unknown shapes (raw imported JSON): use `unknown`, then narrow.
+- **No default exports** in `components/`, `lib/`, `store/` (ESLint); `main.tsx` and `App.tsx` are the entry points.
+- **No `process.env` in client code.** Server code reads env only through `server/platform/runtimeConfig.ts`.
+- **A map lookup on a key that came from DATA goes through `shared/lookup.ts`**, never
+  `MAP[key] ?? fallback`: `toString`/`constructor` return a function, which `??` passes
+  through. The server uses `Object.hasOwn` (it targets ES2022).
+- **No raw control character in a string literal**: write `\u0000`. A raw NUL makes git
+  and grep treat the whole file as binary, hiding the change from review.
+- **Never regenerate `package-lock.json` with `--legacy-peer-deps` or `--force`**: `npm ci`
+  rejects the result and CI fails at Install. The jsx-a11y peer is pinned in `overrides`.
+- **Comments are sparse, WHY-only, never narrate the edit**, no commented-out code, no
+  end-of-line comments. Full rules: `.claude/skills/code-comments.md`.
+- **Lucide icons:** check the icon exists before using it (`IdCard` does not; use `SquareUser`).
+- **The `docx` library uses `italics: true`**, not `italic`.
+- **Before adding a dependency**, check the bundle size; if it is used in one place, lazy-load it.
+
+#### Accessibility (hold these when touching UI)
+- Every form control has a programmatic name (`htmlFor`/`useId` or `aria-label`).
+  `DualField`/`RichField` name each column `"<label> (<locale name>)"` and set `lang`.
+- Async status is a live region: `role="status"` for progress, `role="alert"` for
+  failures. Never conditionally unmount a live region (`SaveStatus` stays mounted).
+- A titled dialog is `components/ui/ModalShell` and goes through
+  `components/ui/useDialog.ts` (initial focus, Tab trap, Esc, focus restore) +
+  `aria-modal` + `overscroll-behavior: contain`.
+- No `transition: all`; list properties. Reduced motion, the focus ring and the
+  `forced-colors` outline are global in `index.css`; never add a per-component copy.
+
+#### Gates
+All must be clean before a commit: `npm run lint`, `check:text`, `check:arch`,
+`check:env`, `typecheck`, `test`, `build`, `check:bundle` (§11 has the order;
+`npm run verify` runs them all, the suite under coverage). Lint fails on any warning and
+on a disable directive that suppresses nothing; `tests/lintRules.test.ts` proves each
+custom rule still fires. The bundle check weighs everything `dist/index.html` loads.
+`check:env` fails on an environment variable `server/` reads that `.env.example` does not
+document. ESLint is not a
+style guide: every rule enforces a rule in this file or a bug class the type system
+cannot see, and a rule that is OFF carries its reason in `eslint.config.js`.
+`check:arch` checks the architecture map (§3) and that every path and § in the agent
+docs exists. Mutation testing is a pre-release audit, not a gate.
+
+**Detail:** `.claude/architecture/quality-gates.md` (what each lint rule, gate and
+suite guards).
+
+#### Naming
+- Files: `PascalCase.tsx` components, `camelCase.ts` libraries. Types `PascalCase`, no `I` prefix.
+- Store actions are imperative verbs (`addItem`, `moveItem`, `replaceData`).
+- Locale codes follow CVpartner where compatible (`en`, `no`, `se`, `dk`); `int` becomes `en` on import.
+
+### CLAUDE.md §10, Testing
+
+> Before writing tests or doing QA, read `.claude/skills/software-testing.md`.
+
+- Pure logic → `tests/lib/<area>/`; store → `tests/store.test.ts` (include a no-op
+  assertion); component → `tests/components/<Name>.test.tsx`; server → `tests/server/<area>/`.
+- Default env is `node`; component tests opt in with `// @vitest-environment jsdom`.
+  `tests/setup-rtl.ts` (jest-dom matchers, `afterEach(cleanup)`) loads under jsdom only.
+- **Component `<style>` blocks are inert under jsdom** unless the file calls
+  `enableComponentCss()` (`tests/helpers/componentCss.ts`); only assertions on what CSS
+  hides need it, because the cascade was most of the suite's CPU.
+- **A test that times out only under load: profile it before touching any timeout.**
+- The store is a singleton: `resetStore()` (`tests/helpers/store-reset.ts`) in
+  `beforeEach`, seed with `useStore.setState(...)`.
+- **Use the fixtures in `tests/fixtures.ts`**, including `makeProjectSkill()` /
+  `makeProjectRole()` / `makeProjectIndustry()`, never inline link literals.
+- Server tests: `createResumeDb(':memory:')`, `vi.stubEnv`, supertest over `createApp()`;
+  server modules read env lazily, so `createApp()` has no import-time side effects.
+- Keep E2E thin: happy paths only.
+
+**Detail:** `.claude/architecture/quality-gates.md` (what each suite guards).

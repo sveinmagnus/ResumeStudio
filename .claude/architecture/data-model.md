@@ -167,3 +167,96 @@ its header comment is the full version history. Rules:
 - **Bump only for structural migrations.** Additive optional fields are covered by
   the `with*Defaults` render tolerance.
 - Do not write the current shape number into docs; read it from the code.
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §4, The data model
+
+`shared/types/` is the source of truth. Do not change a shape without reading the
+detail doc.
+
+- **Every translatable field is a `LocalizedString`** (`Record<locale, string>`).
+  **Never read `value[locale]` in a component; go through `resolve()`**
+  (`lib/core/locales.ts`): requested → fallback (`en`) → first non-empty.
+- **Dates:** `YearMonth = { year, month | null }`; `end: null` = ongoing. Courses and
+  Presentations use `start`/`end` ranges like the other ranged sections.
+- **Editor-only fields are never exported:** `category` on Course / Certification /
+  Presentation / Publication is ONE shared vocabulary (`lib/editor/courseCategories.ts`),
+  orthogonal to the exported `Publication.publication_type`. Every section's type
+  **Filter** hides rows in the editor only, never in views or exports.
+- **Rich text has ONE kind of line break:** after `sanitizeRich` the root holds only
+  `<p>`, `<ul>`, `<ol>`; every break becomes a paragraph boundary, except inside an
+  `<li>`, where it stays a `<br>`. Enter and Shift+Enter both go through
+  `exec('insertParagraph')`, because Chrome ignores the paragraph-separator command at
+  focus time and its `<div>` gets unwrapped, merging lines. The paragraph gap is one
+  number, `PARA_GAP_LINES`, used by editor, HTML, DOCX and PDF.
+- **Registries** (`skills`, `roles`, `industries`, `skill_categories`) are shared per
+  resume and referenced by id. **Deleting an entry removes every reference in one undo
+  step** (`merge.ts → removeRegistryEntry`). Link names (`ProjectSkill.name` etc.) are
+  snapshots taken at link time, so a rename does not rewrite history. Skill category =
+  showcase group: one concept, never split.
+- **A profile (`KeyQualification`) is one package:** title (`tag_line`), introduction
+  (`summary_short`), description (`summary`) and an ordered competency bundle
+  (`competency_ids`; a competency may be in several bundles). **A view presents exactly
+  ONE profile** — the first in the profiles' sort order that is neither disabled nor
+  excluded (`shared/viewProfile.ts → selectedMasterOf`, never subject to the star filter) —
+  and renders its bundle in bundle order. The profile section never prints
+  the introduction.
+- **A view overrides its profile part by part** (`ResumeView.profile`): a present part
+  is the view's own (empty included), an absent part follows the profile; each override
+  keeps its `base` so profile changes are shown, never applied silently. There is no
+  other per-view title or introduction. Read it through `shared/viewProfile.ts`.
+- **Resume Views** select, order and exclude; they never rewrite text.
+  `lib/views/viewFilter.ts → applyView()` produces the filtered store every renderer uses.
+- **Sub-collections bound to a parent are embedded arrays**; do not promote them to
+  tables. Competencies are the exception: a shared library referenced by id.
+- **`disabled: true`** excludes from all exports (soft delete); **`starred: true`** is
+  featured ordering (`starred_only`).
+
+**Detail:** `.claude/architecture/data-model.md`.
+
+### CLAUDE.md §8, Persistence
+
+> The store skill carries the route grammar, the boot and save sequences and the
+> offline/conflict machinery.
+
+- **Source of truth is SQLite** (`server/persistence/db.ts`): `resumes` (one row per CV,
+  with a `version` concurrency token) + `resume_snapshots`. **localStorage** holds one
+  pending record per resume (`lib/sync/localCache.ts`): offline fallback and outbound
+  queue. The Zustand store holds one resume at a time.
+- **A 409 is not a conflict by itself.** It first tries a three-way merge
+  (`lib/sync/threeWayMerge.ts`); non-overlapping edits apply via `replaceData` and
+  re-save silently. Only a value both sides changed differently reaches `ConflictModal`, whose
+  choices apply per contested value on top of the merged document.
+- **One save is in flight at a time**: an edit during a save is sent after it, never by
+  aborting it (an aborted PUT can still land and the next save then conflicts with
+  itself). A 409 merges against the store as it is NOW; a successful save clears the
+  pending record only if nothing changed since it was sent; failed saves retry with
+  backoff, a 413 never. The resume routes take a larger body (`shared/payloadLimits.ts`).
+- **The merge base is held in memory only**: persisting it would double a pending
+  record that already carries images, against a ~5 MB cap. No base → whole-document diff.
+- **Array order is not merged**: sections display by `sort_order`, so merging position
+  would invent conflicts nobody can see.
+- Sync decisions are pure functions in `lib/sync/syncEngine.ts`; reconnection is
+  health-poll-confirmed (`lib/sync/connectivity.ts`).
+- **Snapshots** are stored image-free: one per author per 10-minute window (50 kept per
+  resume), plus up to 20 states that something REPLACED (a sync merge, the other side of a
+  409, a History restore) under their own cap. A restore re-attaches current images and goes through `replaceData`, so it is undoable.
+- **A backup download carries no identity**: loading it creates a new resume. The sync
+  folder's files carry identity and merge by id (§14).
+- **Shape versioning:** `migrateStore()` (`shared/migrate.ts`) is the single choke point
+  for data from outside: the editor runs it in `loadStore`, the server in `getResume`. It
+  is total: structure is repaired first and a throwing step is skipped; the server
+  answers a malformed write with 422 (`shared/documentShape.ts`); migrations are idempotent shape-sniffers; newer-build data loads best-effort
+  and the stamp is never downgraded; **bump the shape only for structural migrations**.
+  The version history is the migration module's header; never copy the number into docs.
+- **Translation:** the client never calls a backend directly (`POST /api/translate`
+  proxies; keys stay server-side; drafts are review-required). Per-provider locale maps
+  must track all 15 locales. In the `llm` provider, pin the target in the user turn and
+  in the target language, and **never name the wrong language in the prompt**.
+
+**Detail:** `.claude/architecture/data-model.md` (shapes), `.claude/architecture/translation.md`.

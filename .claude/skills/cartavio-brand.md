@@ -149,3 +149,34 @@ Quick-start alternative (prototypes only — it leaks visitor IPs to Google):
 7. Ensure backgrounds are pure white — not warm paper or blue-gray
 8. Status colours (ok/warn/err) come as ink+wash pairs (above) — keep the
    pairs together so contrast stays AA
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §6, Design tokens and styling
+
+- **Tokens are CSS custom properties in `src/index.css`**; use them, do not introduce
+  colours casually. Brand: white paper, navy `--accent` (#002E6E), cyan `--secondary-*`
+  (#00B8DE), Open Sans Condensed 300 headings, Ubuntu body. Brand skill:
+  `.claude/skills/cartavio-brand.md`.
+- **Each component owns its CSS in an inline `<style>` block** (copy the pattern from
+  `DualField.tsx`). The only shared utility
+  classes are in `index.css`: `.check-row`, `.skip-link`, `.sr-only`, `.pf-*`, `.ta-*`.
+- **`.pf-*` must stay in `index.css`**: a component `<style>` exists only while that
+  component is mounted, so a page using a bare `.pf-input` elsewhere renders unstyled.
+- **Text colours come from AA-verified tokens.** Never `--secondary-ink` (cyan, 2.4:1)
+  for text; use `--secondary-ink-text`. Status text uses `--ok/warn/err-ink` on its `-wash`.
+- **Contrast is verified on all three surfaces** (`--paper`, `--paper-raised`,
+  `--paper-sunken`), not just white. **Never dim text with `opacity`**: the real ratio
+  becomes whatever the blend lands on. `--gold` is an indicator colour only (fails 4.5:1).
+  Only `e2e/a11y.spec.ts` enforces contrast; jsdom has no layout.
+- **Minimum text size is 11px** (ESLint).
+- **Fonts are self-hosted** (`public/fonts/*.woff2`); never reintroduce a fonts CDN.
+- **View fonts** (`lib/views/fonts.ts`): a catalog id or `'inherit'` (the app-wide
+  default in `lib/core/appPrefs.ts`), resolved at each export boundary by
+  `viewStyle.withResolvedFonts`. PDF maps each family to a standard-14 font, and any
+  text outside Windows-1252 falls back to the embedded Roboto (`lib/export/pdfFontFallback.ts`);
+  Word only names it. **Do not bundle new font binaries** without asking the owner.

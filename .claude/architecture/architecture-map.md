@@ -489,3 +489,37 @@ Router factories taking the db.
 Not gated here. `tests/` mirrors the source tree (`tests/lib/<area>/`, `tests/server/<area>/`,
 `tests/components/`, `tests/shared/`, helpers in `tests/helpers/`); `e2e/` holds the Playwright
 smoke and accessibility suites. See CLAUDE.md §10.
+
+## The CLAUDE.md rules in full
+
+CLAUDE.md keeps each rule in a line or two. This is the fuller wording, with
+the reason for each, as it stood before that file was tightened (December 2026).
+When the two disagree, CLAUDE.md is current.
+
+### CLAUDE.md §3, Architecture
+
+Read **`.claude/architecture/architecture-map.md`** before adding or looking for a
+module: one heading per folder, one bullet per module. A new module under `shared/`,
+`src/lib/`, `src/store/`, `server/`, `scripts/` or the top of `src/` needs a bullet
+under its own folder, or `npm run check:arch` fails.
+
+```
+shared/          imported by BOTH browser and server: ES2020, no DOM, no Node; types/ is the data model,
+                 migrate (the shape chain), itemTemplates (every new item), plainText (the one escaper)
+src/lib/         pure logic: core, editor, insights, sync (+ api/), views, export, import, skills,
+                 ai (+ advanced/), agents
+src/store/       the Zustand store and hooks: the only place data lives
+src/components/  shell, account/, layout/, ui/, settings/, editor/ (sections/, registries/, views/)
+server/          app + index + version; auth/, persistence/, sync/, platform/, ai/, agents/, mcp/,
+                 update/, desktop/, webhost/, http/, routes/
+scripts/         build, gates, codegen, recovery
+```
+
+#### Layers (ESLint enforces them)
+1. **`shared/types/`** has zero runtime imports.
+2. **`shared/`** imports neither `src/` nor `server/`, and no DOM or Node API.
+3. **`lib/`** is pure logic, no React (`core/router` excepted); it may not import
+   `components/` or `store/`. A few modules touch browser APIs but stay jsdom-testable.
+4. **`store/`** owns mutable state; it may not import `components/` except `ui/ConfirmDialog`.
+5. **`components/`** read the store and call actions. **A computation longer than one
+   line goes in `lib/`.**
