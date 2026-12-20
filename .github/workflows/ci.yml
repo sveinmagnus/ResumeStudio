@@ -213,11 +213,13 @@ jobs:
       - name: Check for unused / missing dependencies
         shell: bash
         run: |
-          echo '## depcheck (advisory)' >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Flags unused dependencies and phantom (undeclared) imports. Advisory only — does not block merge.' >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '## depcheck (advisory)'
+            echo ''
+            echo 'Flags unused dependencies and phantom (undeclared) imports. Advisory only — does not block merge.'
+            echo ''
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           # Pinned to the version validated locally. `|| true` keeps the step
           # green: depcheck exits non-zero on any finding, but this is advisory.
           npx --yes depcheck@1.4.7 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
