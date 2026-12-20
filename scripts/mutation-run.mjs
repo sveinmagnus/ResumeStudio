@@ -322,7 +322,25 @@ function rereadTree() {
  */
 let importedBy = null
 /** Entry points: importing one of these says nothing about which module a suite is for. */
-const APP_ENTRIES = new Set(['server/app', 'server/index', 'server/desktop/launcher'])
+const APP_ENTRIES = new Set(['server/app', 'server/index', 'server/desktop/launcher', 'server/webhost/webhost', 'server/webhost/webhostLoader'])
+/**
+ * Entry points that only wire other modules together and start them. They hold
+ * no logic of their own to mutate (server/app does, and is measured), so they
+ * are named apart from the modules no test reaches rather than among them.
+ */
+const NOTHING_TO_MEASURE = new Set(['server/index', 'server/desktop/launcher', 'server/webhost/webhost', 'server/webhost/webhostLoader'])
+
+/**
+ * Suites that drive a module no scan can pair them with: a module imported by
+ * SEVERAL others (so it inherits no parent's suites) and exercised only through
+ * them. Each entry names the suites that assert on its behaviour.
+ */
+const EXERCISED_BY = {
+  // What each section prints, decided once and serialised by every adapter.
+  'lib/views/sectionBody': ['tests/exportParity.test.ts', 'tests/exportIntegrity.test.ts', 'tests/exportCapabilities.test.ts'],
+  // The one reasoning stripper, re-exported by both reply boundaries.
+  'shared/llmReply': ['tests/reasoningReply.test.ts'],
+}
 function sourceImporters(key) {
   if (!importedBy) {
     importedBy = new Map()
@@ -458,9 +476,10 @@ function testsFor(key) {
   // Tests are grouped in folders that mirror the source, so the same-name test
   // is found by name: under tests/server/ for a server module, elsewhere for lib.
   const wanted = key.startsWith('server/routes/') ? [`${base}Routes.test.ts`] : [`${base}.test.ts`, `${base}.test.tsx`]
-  const own = allTestFiles().map((t) => t.path)
+  const own = [...allTestFiles().map((t) => t.path)
     .filter((p) => wanted.includes(p.slice(p.lastIndexOf('/') + 1)))
-    .filter((p) => p.startsWith('tests/server/') === key.startsWith('server/'))
+    .filter((p) => p.startsWith('tests/server/') === key.startsWith('server/')),
+  ...(Object.hasOwn(EXERCISED_BY, key) ? EXERCISED_BY[key] : [])]
   // The key IS the tail of the import specifier, so one pattern serves all
   // three shapes: '…/src/lib/richText', '…/server/access', '…/server/routes/
   // users'. The closing quote is what stops `server/sync/backup` also matching
@@ -966,7 +985,7 @@ function summarise(report) {
  * These are worse than a low score — nothing exercises them at all.
  */
 function reportUnmeasurable() {
-  const orphans = moduleKeys().filter((key) => testsFor(key).length === 0)
+  const orphans = moduleKeys().filter((key) => !NOTHING_TO_MEASURE.has(key) && testsFor(key).length === 0)
   if (orphans.length) {
     console.log(`\n${orphans.length} module(s) have NO test that reaches them — not measurable,`
       + ` and not in the numbers above:\n  ${orphans.join(' ')}`)

@@ -1,0 +1,66 @@
+/**
+ * The web-host defaults run at import, change the working directory and write
+ * process.env, so each test imports a fresh copy and puts both back.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+
+const KEYS = [
+  'NODE_ENV', 'RESUME_CLIENT_DIR', 'RESUME_DATA_DIR', 'RESUME_DB_PATH', 'RESUME_TRUST_PROXY',
+  'RESUME_REQUIRE_ACCOUNTS', 'RESUME_APP_VERSION', 'RESUME_BUILD_CHANNEL', 'RESUME_BUILD_COMMIT', 'RESUME_WEBHOST_ROOT',
+]
+const BUILD = { __RS_VERSION__: '9.9.9', __RS_CHANNEL__: 'release', __RS_COMMIT__: 'abc1234' }
+const g = globalThis as Record<string, unknown>
+
+describe('webhostEnv — defaults a hosted bundle needs, under the environment and .env', () => {
+  let saved: Record<string, string | undefined>
+  let cwd: string
+  let root: string
+
+  beforeEach(() => {
+    vi.resetModules()
+    cwd = process.cwd()
+    saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]))
+    for (const k of KEYS) delete process.env[k]
+    Object.assign(g, BUILD)
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-webhost-'))
+    process.env.RESUME_WEBHOST_ROOT = root
+  })
+
+  afterEach(() => {
+    process.chdir(cwd)
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k]
+      else process.env[k] = saved[k]
+    }
+    for (const k of Object.keys(BUILD)) delete g[k]
+    try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* Windows may hold it */ }
+  })
+
+  it('fills in production, a data folder outside the app, a proxy and required accounts', async () => {
+    process.env.RESUME_DATA_DIR = path.join(root, 'data')
+    await import('../../../server/webhost/webhostEnv')
+    expect(fs.realpathSync(process.cwd())).toBe(fs.realpathSync(root))
+    expect(process.env.NODE_ENV).toBe('production')
+    expect(process.env.RESUME_DB_PATH).toBe(path.join(root, 'data', 'resume.db'))
+    expect(fs.existsSync(path.join(root, 'data'))).toBe(true)
+    expect(process.env.RESUME_TRUST_PROXY).toBe('1')
+    expect(process.env.RESUME_REQUIRE_ACCOUNTS).toBe('1')
+    expect(process.env.RESUME_APP_VERSION).toBe('9.9.9')
+    expect(process.env.RESUME_BUILD_CHANNEL).toBe('release')
+    expect(process.env.RESUME_BUILD_COMMIT).toBe('abc1234')
+    expect(process.env.RESUME_CLIENT_DIR?.endsWith('dist')).toBe(true)
+  })
+
+  it('leaves alone what the environment or the .env beside app.js already says', async () => {
+    process.env.NODE_ENV = 'development'
+    fs.writeFileSync(path.join(root, '.env'), `RESUME_TRUST_PROXY=\nRESUME_DATA_DIR=${path.join(root, 'mine')}\n`)
+    await import('../../../server/webhost/webhostEnv')
+    expect(process.env.NODE_ENV).toBe('development')
+    expect(process.env.RESUME_TRUST_PROXY).toBeUndefined()
+    expect(process.env.RESUME_DATA_DIR).toBeUndefined()
+    expect(process.env.RESUME_DB_PATH).toBe(path.join(root, 'mine', 'resume.db'))
+  })
+})
