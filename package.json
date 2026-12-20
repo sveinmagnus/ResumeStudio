@@ -12,7 +12,7 @@
     "build": "vite build",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:text": "node scripts/check-control-chars.mjs",
-    "check:arch": "node scripts/check-arch-map.mjs",
+    "check:arch": "node scripts/check-arch-map.mjs && node scripts/check-doc-paths.mjs",
     "recover": "tsx scripts/recover.mjs",
     "start": "tsx scripts/start.mjs",
     "desktop": "npm run build && tsx server/desktop/launcher.ts",

@@ -7,9 +7,9 @@ and scopes what that person can see. Read this before touching `server/auth/auth
 `server/auth/accounts.ts`, `server/auth/access.ts`, `db.ts`'s query layer, or any route
 that returns resume data.
 
-### Three modes, derived from state — never declared
+### Four modes, derived from state — never declared
 
-`authMode()` (`server/auth/auth.ts`) answers `open` / `token` / `accounts` by looking
+`authMode()` (`server/auth/auth.ts`) answers `open` / `token` / `accounts` / `setup` by looking
 at what exists, not at configuration:
 
 - **accounts** — any user row exists. A session cookie is the way in.

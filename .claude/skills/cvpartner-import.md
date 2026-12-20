@@ -85,7 +85,7 @@ as a key source.
 
 ## 5. Test discipline
 
-`tests/importer.test.ts` is **table-driven** — one case per documented behavior
+`tests/lib/import/importer.test.ts` is **table-driven** — one case per documented behavior
 above. When you change the importer:
 
 1. Add/adjust a row for the behavior you touched (both localized shapes,
@@ -103,7 +103,31 @@ above. When you change the importer:
 1. New CVpartner field? Route localized values through `localized()`; dates
    through `yearMonth()`.
 2. New cross-entity link? Build the id map of the *target* collection before the
-   loop that references it (the §2 work-experience lesson).
+   loop that references it (the work-experience lesson in section 2 above).
 3. Changed a model shape the importer fills? Update `freshStore.ts`, the
    importer, and consider a `migrate.ts` step for already-persisted data.
 4. Add the table-test row before you call it done.
+
+## 7. Per-section bulk add (`src/lib/import/bulkImport.ts`)
+
+The narrow sibling of `aiImport.ts`: it ADDS ITEMS TO ONE SECTION of the open
+resume instead of building a new one. The user pastes source material into their
+own LLM with the generated instructions and pastes the JSON back
+(`resumestudio-bulk/v1`). Invariants (CLAUDE.md §9 keeps the short form):
+
+- **One `BulkSectionSpec` per section drives everything**: generated instructions,
+  validation, mapping, preview label, duplicate keys. Adding a section = adding a
+  spec, nothing else. Content sections only: **not** Languages, **not** the
+  registries (`isBulkSection`).
+- **`section` is carried in the file** and checked against the section the user is
+  standing in, so a Projects file cannot land in Courses.
+- **Text fields take `string | { locale: text }`**: a plain string lands in the
+  primary locale; an object fills several language columns at once.
+  `bulkInstructions` names the resume's actual locales so the model knows which.
+- **`dupKeys` returns one key per locale** and a match on ANY of them flags a
+  duplicate: an incoming NO+EN item must match an existing NO-only one, which a
+  single representative name missed (regression-tested).
+- Registries intern against what the resume **already** has (all locales of each
+  name), so a bulk add reuses skills/roles instead of duplicating them.
+- Apply through **`replaceData`** (never `loadStore`), so the batch is one undo step
+  and auto-saves.

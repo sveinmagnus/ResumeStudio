@@ -156,7 +156,7 @@ touch undo, change `UndoHistory` and its tests, not the timing glue.
 4. Touched the save/boot effects? Re-verify the cache-vs-server debounce, the
    not-found-vs-offline distinction (§5), and the dirty-queue-wins boot rule —
    these are easy to invert. The boot/drain matrix is unit-tested in
-   `tests/syncEngine.test.ts`; change the pure functions, not the glue.
+   `tests/lib/sync/syncEngine.test.ts`; change the pure functions, not the glue.
 5. Run `npm test` — `tests/store.test.ts` is the contract net:
    - every mutator bumps exactly once,
    - **no-ops do NOT bump** (the assertion that catches over-eager mutation),
