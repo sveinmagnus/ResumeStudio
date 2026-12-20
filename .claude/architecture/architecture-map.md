@@ -27,6 +27,7 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 │                      title/introduction fields (exports, migrate, MCP view scope + ops)
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
+├── payloadLimits.ts ← the resume body limit: the server's parser and the editor's weight readout
 ├── updateProgress.ts ← an install in progress: its label (no "0%" before a reading) and how
 │                      often a page follows it — the tray, banner and Version tab alike
 └── lookup.ts        ← lookup — the ONLY safe read of a map keyed by DATA; see §2
@@ -82,9 +83,10 @@ src/
 │   │ — persistence/sync: api (the one `api` object, composed from api/: http —
 │   │     fetch, CSRF and the error types — types, and accountApi / resumesApi /
 │   │     assistApi / adminApi by area), localCache (per-id fallback+queue), connectivity,
-│   │   syncEngine (PURE boot/drain decisions), diffResume, threeWayMerge (base/mine/
-│   │   theirs reconciliation so a 409 over non-overlapping edits never asks the user),
-│   │   storage (weight thresholds), backup (per-resume JSON), snapshotDiff, snapshotImages
+│   │   syncEngine (PURE boot/drain/409/resolve/retry decisions), diffResume, threeWayMerge
+│   │   (base/mine/theirs reconciliation so a 409 over non-overlapping edits never asks the
+│   │   user; per-side preference for the modal; orphaned-reference sweep),
+│   │   storage (weight thresholds, under the shared save limit), backup (per-resume JSON), snapshotDiff, snapshotImages
 │   │ — render/export: exportStrings (localized EXPORT chrome + xs/xt/fmtYears;
 │   │   export-only by design — see §12), sectionCatalog (one descriptor feeds ALL render adapters),
 │   │   sectionExtras (the OPTIONAL fact groups a view switches on — links/metrics/
