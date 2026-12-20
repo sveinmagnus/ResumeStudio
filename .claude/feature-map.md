@@ -809,8 +809,8 @@ design is deleted (it shipped); the invariants are CLAUDE.md §16.
 
 - **Identity** — `server/auth/accounts.ts` (users, sessions, grants, recovery codes),
   `server/auth/passwords.ts` (scrypt from `node:crypto`, no dependency and no native
-  addon). Login takes a username OR an email. Sessions never expire on a timer;
-  they end on logout, a password change, or disable. The cookie carries an
+  addon). Login takes a username OR an email. Sessions end on logout, a password
+  change, disable, or `RESUME_SESSION_IDLE_DAYS` without use (30 by default). The cookie carries an
   opaque id and the table stores its SHA-256.
 - **Authorization** — `server/auth/access.ts` is the ONE place the rule lives, and
   every `ResumeDb` method takes a required `Viewer` so an unscoped call site is

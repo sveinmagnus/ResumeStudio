@@ -16,10 +16,13 @@ at what exists, not at configuration:
 - **token** — no users, but `RESUME_API_TOKEN` is set. The pre-accounts
   behaviour, so an existing server survives the upgrade untouched.
 - **open** — neither. The desktop build and local dev.
-- **setup** — neither, but `RESUME_REQUIRE_ACCOUNTS=1`: every API request is
-  refused until the owner is created with the bootstrap code. The web-host
-  build sets it by default, because on a public address `open` means the first
-  stranger to find the URL can read and write everything.
+- **setup** — neither, but accounts are required: every API request is
+  refused until the owner is created with the bootstrap code. Required when
+  `RESUME_REQUIRE_ACCOUNTS=1`, and by DEFAULT on a production server
+  (`NODE_ENV=production`, not the desktop build) unless
+  `RESUME_REQUIRE_ACCOUNTS=0` — on a public address `open` means the first
+  stranger to find the URL can read and write everything. The web-host build
+  sets `1` explicitly as well.
   `RESUME_BOOTSTRAP_CODE` lets the operator CHOOSE the code (≥ 20 letters or
   digits) for hosts whose console cannot be read or that run several processes
   (each would otherwise hold a different generated code); it is never echoed
@@ -29,6 +32,20 @@ Derived rather than declared because an env var can disagree with the database,
 and the failure of that disagreement is either a lockout or an open server. The
 desktop build is `open` and **must stay that way** — one person on loopback
 gains nothing from a login screen.
+
+The mode is computed from the accounts store it is HANDED (`authMode(accounts)`),
+never one held in a module variable: `createApp` builds its own auth middleware
+over its own database, so two apps in one process never answer from each
+other's.
+
+**An open SERVER configures nothing.** On the desktop, open means the person at
+the keyboard; on a server it means whoever found the address. Instance settings
+written there persist in `settings.json` and outlive the owner's bootstrap —
+mail relay and `app_base_url` included, which is how a visitor would receive
+every later reset link. So `notOnOpenServer` refuses settings writes on a
+non-desktop open instance, and `server/index.ts` listens on 127.0.0.1 when the
+instance is open at boot (`RESUME_HOST` overrides, e.g. `0.0.0.0` for an open
+container behind its own gate).
 
 `RESUME_API_TOKEN` survives as a **service credential**: `userId: null`,
 `role: 'owner'`. It authenticates but is nobody, so resumes it creates are left
@@ -63,6 +80,13 @@ Two invariants that are easy to break and silent when broken:
 negative-controlled: strip a guard and it goes red. Do not weaken it to make a
 change pass.
 
+Owner-only routes say so with the `ownerOnly` middleware rather than an
+inline `requireOwner(res)` at the top of each handler. What a MEMBER may read
+of the instance configuration is narrower than what an owner reads:
+`GET /api/settings` shows them which providers and model are in use, never
+hosts, URLs, the mail account or the sync folder, and `/api/backup/status`
+gives them no path.
+
 ### Four reset triggers, ONE redemption
 
 An owner-issued link, a recovery code, `npm run recover` on the machine, and the
@@ -79,6 +103,12 @@ old credential may be in someone else's hands.
 - Because it always answers 200, the general limiter (which skips successes)
   never fires on it — hence the separate, success-inclusive recovery limiter in
   `app.ts`. Do not fold them back together.
+- The general (failure-counting) limiter keys a request that carries a LIVE
+  session by its user, and everything else by address. Colleagues behind one
+  office address used to share one bucket, so one person's bad logins stopped
+  the office saving. Only a session that resolves earns a bucket of its own; a
+  forged cookie counts against the address, or minting cookies would mint
+  budgets.
 - The bootstrap code is held **in memory**, so a restart re-issues it and it
   cannot be recovered from disk. Never ship "first visitor becomes the owner".
 
@@ -114,9 +144,16 @@ login upgrades a stale hash through `rehashPassword`, which deliberately does
 NOT end sessions (it runs during a successful login).
 
 Sessions are a table; the cookie carries an opaque id and the row stores its
-SHA-256. **They do not expire on a timer** — they end on logout, a password
-change, or disable. `last_seen_at` is refreshed at most once per five minutes,
-because auto-save fires about once a second per open editor.
+SHA-256. They end on logout, a password change, or disable, and after
+`RESUME_SESSION_IDLE_DAYS` without use (30 by default, `0` = never). There is
+no absolute lifetime: a session in daily use lives on. The original design
+(multi-user plan D2) had no idle limit either, but kept `expires_at` nullable
+precisely so a policy could arrive as configuration; the limit was added after
+review because a session id lifted from a profile backup otherwise worked for
+as long as the account existed. An idle session is deleted when presented, and
+each sign-in sweeps the rows of those never presented again.
+`last_seen_at` is refreshed at most once per five minutes, because auto-save
+fires about once a second per open editor.
 
 ### Four things an adversarial review found, and the rules they left behind
 

@@ -73,6 +73,16 @@ export const runtimeConfig = {
   },
   /** The interface the dev/VPS entry listens on; '' = decided from the auth mode. */
   listenHost: (): string => text('RESUME_HOST'),
+  /**
+   * Days a session may go unused before it ends; 0 = never. Thirty by default:
+   * long enough that nobody who opens the app monthly is signed out, short
+   * enough that a session id lifted from an old profile backup is dead.
+   */
+  sessionIdleDays: (): number => {
+    const raw = text('RESUME_SESSION_IDLE_DAYS')
+    const n = raw === '' ? NaN : Number(raw)
+    return Number.isFinite(n) && n >= 0 ? n : 30
+  },
   /** The service credential; '' = none. */
   apiToken: (): string => text('RESUME_API_TOKEN'),
   /** The retired `name:token,…` list, read only to convert it into accounts. */
