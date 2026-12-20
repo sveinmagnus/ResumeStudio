@@ -24,18 +24,12 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import { execFile } from 'child_process'
+import type { DesktopIntegration } from '../../shared/contracts.js'
 
 export type IntegrationKind = 'menu' | 'login'
 
-export interface IntegrationStatus {
-  supported: boolean
-  platform: NodeJS.Platform
-  menuEntry: boolean
-  launchAtLogin: boolean
-  /** Where each entry lives, for the Settings text. */
-  menuPath: string | null
-  loginPath: string | null
-}
+/** What the Settings screen reads (`shared/contracts.ts`). */
+export type IntegrationStatus = DesktopIntegration
 
 /** The env var a sign-in launch carries; the launcher reads and drops it. */
 export const BACKGROUND_ENV = 'RESUME_BACKGROUND'

@@ -45,6 +45,7 @@ import {
   hasBootstrapCode,
 } from '../auth/bootstrap.js'
 import { bodyOf } from '../http/body.js'
+import type { AuthStatus, BootstrapResult, MeInfo } from '../../shared/contracts.js'
 
 export function createAuthRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -130,7 +131,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
       // behind authentication. A bare boolean: it says a transport exists, never
       // which one or where it points.
       mail_configured: isMailConfigured(),
-    })
+    } satisfies AuthStatus)
   })
 
   /**
@@ -196,7 +197,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
         // Named tokens stop authenticating from here on, so the owner needs to
         // know which accounts now exist and are waiting for a reset link.
         converted_tokens: convertedTokens,
-      })
+      } satisfies BootstrapResult & { ok: true })
     })().catch(() => {
       res.status(500).json({ error: 'Could not create the first account.' })
     })
@@ -313,7 +314,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
       // whether to offer a profile at all.
       service: viewer.userId === null,
       mode: authMode(),
-    })
+    } satisfies MeInfo)
   })
 
   return router

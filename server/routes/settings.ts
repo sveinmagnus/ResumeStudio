@@ -29,6 +29,7 @@ import {
 import { viewerOf, requireOwner } from '../auth/auth.js'
 import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
 import { bodyOf } from '../http/body.js'
+import type { SettingsStatus } from '../../shared/contracts.js'
 
 const router = Router()
 
@@ -39,7 +40,7 @@ function writableKeys(res: Response): readonly string[] | null {
   return viewerOf(res).role === 'owner' ? OWNER_EDITABLE_KEYS : []
 }
 
-function payload(res?: Response) {
+function payload(res: Response): SettingsStatus {
   return {
     // Unchanged meaning: does the APP own the whole settings surface? Only the
     // desktop build does. A hosted owner can write a subset, which is what
@@ -50,7 +51,7 @@ function payload(res?: Response) {
      * Which keys this caller may write: null on desktop (all of them), a short
      * list for a hosted owner, empty for anyone else.
      */
-    editable_keys: isDesktop() ? null : (res ? writableKeys(res) : []),
+    editable_keys: writableKeys(res),
     settings: toView(currentSettings()),
     translate: { configured: isTranslationConfigured() },
     llm: { configured: isLlmConfigured() },
@@ -93,7 +94,7 @@ router.put('/', (req: Request, res: Response): void => {
   const updated = saveSettings(patch)
   // Apply the (possibly) new sync folder/interval to the running scheduler live.
   reconfigureBackup(updated.backup_dir || null, updated.backup_interval_ms)
-  res.json(payload())
+  res.json(payload(res))
 })
 
 /**

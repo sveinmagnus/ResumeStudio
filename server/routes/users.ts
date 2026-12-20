@@ -30,6 +30,7 @@ import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
 import { sessionCookie } from '../auth/cookies.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 import { bodyOf, trimmedString as str } from '../http/body.js'
+import type { AccountProfile } from '../../shared/contracts.js'
 
 export function createUsersRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -310,7 +311,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       role: user.role,
       recovery_codes_left: accounts.countRecoveryCodes(user.id),
       mail_configured: isMailConfigured(),
-    })
+    } satisfies AccountProfile)
   })
 
   /**

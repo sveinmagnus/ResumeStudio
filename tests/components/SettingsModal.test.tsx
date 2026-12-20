@@ -14,6 +14,7 @@ import { resolveConfirm } from '../helpers/confirm'
 
 const managedStatus = (over: Partial<SettingsStatus['settings']> = {}): SettingsStatus => ({
   managed: true,
+  editable_keys: null,
   settings: {
     translate_provider: 'off',
     libretranslate_url: '',
@@ -83,6 +84,7 @@ describe('<SettingsModal>', () => {
   it('shows a read-only note when settings are env-managed (server build)', async () => {
     vi.spyOn(api, 'getSettings').mockResolvedValue({
       managed: false,
+      editable_keys: [],
       settings: managedStatus().settings,
       translate: { configured: true },
       llm: { configured: false },

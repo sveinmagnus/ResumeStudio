@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express'
 import { timingSafeEqual } from 'crypto'
 import type { AccountsStore, Viewer } from './accounts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import type { AuthMode } from '../../shared/contracts.js'
 
 /**
  * Authentication — turning a request into a `Viewer`, or a 401.
@@ -50,7 +51,7 @@ export const SESSION_COOKIE = 'rs_session'
 /** The pre-accounts cookie. Only ever cleared, never read. */
 export const LEGACY_COOKIE = 'rs_token'
 
-export type AuthMode = 'open' | 'token' | 'accounts' | 'setup'
+export type { AuthMode } from '../../shared/contracts.js'
 
 /**
  * RESUME_REQUIRE_ACCOUNTS=1 closes the `open` state: an instance with no accounts

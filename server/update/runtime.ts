@@ -29,9 +29,9 @@ import { ChecksumError, UpdateFailure } from './verify.js'
 import { APP_VERSION, APP_VERSION_LABEL } from '../version.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 import { downloadingLabel } from '../../shared/updateProgress.js'
+import type { UpdateState, UpdateStatus } from '../../shared/contracts.js'
 
-export type UpdateState =
-  | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
+export type { UpdateState }
 
 /** How one kind of build puts a new version in place. */
 export interface UpdateInstaller {
@@ -86,39 +86,8 @@ export interface UpdateTrayView {
   installEnabled: boolean
 }
 
-/** The JSON the `/api/update/status` route returns. */
-export interface UpdateStatusView {
-  supported: boolean
-  state: UpdateState
-  /** The bare semver, compared against the latest release. */
-  currentVersion: string
-  /** The same thing formatted for a human: `v0.10.2` from the release build,
-   *  `Dev-<commit>` from anything else. The client renders it verbatim. */
-  versionLabel: string
-  latestVersion: string | null
-  updateAvailable: boolean
-  /** True only when a per-platform asset exists to install in place. An update
-   *  can be available (newer version) yet not downloadable (no matching asset on
-   *  the release) — then the UI points the user at the release page instead. */
-  downloadable: boolean
-  /** The version Install puts in place. Usually `latestVersion`; an OLDER one
-   *  when the latest has no build here yet but a release in between does, so
-   *  the UI offers that in one click beside the manual download of the latest. */
-  installVersion: string | null
-  progress: number
-  lastCheckedAt: string | null
-  notes: string
-  htmlUrl: string | null
-  error: string | null
-  /** Why this build cannot install updates itself, when it is one that could. */
-  unavailableReason: string | null
-  /** The automatic-install choice, where this build offers one; else null. */
-  autoInstall: { enabled: boolean } | null
-  /** The version "go back" restores, where this build offers that; else null. */
-  rollbackVersion: string | null
-  /** True when installing will ask for administrator rights (desktop, protected folder). */
-  needsElevation: boolean
-}
+/** The JSON the `/api/update/status` route returns: every field the contract leaves optional for older servers is always sent. */
+export type UpdateStatusView = Required<UpdateStatus>
 
 let cfg: UpdateRuntimeConfig | null = null
 let unavailableReason: string | null = null

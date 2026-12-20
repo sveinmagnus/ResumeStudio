@@ -64,7 +64,7 @@ export function AgentsTab() {
   const [audit, setAudit] = useState<AuditEntry[]>([])
 
   const editable = (status?.managed === true)
-    || ((status as unknown as { editable_keys?: string[] | null } | null)?.editable_keys ?? []).includes('mcp_enabled')
+    || (status?.editable_keys ?? []).includes('mcp_enabled')
 
   const load = useCallback(async () => {
     try {
