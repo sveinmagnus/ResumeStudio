@@ -9,22 +9,7 @@
 
 import { RESUME_BODY_LIMIT_BYTES } from '../../../shared/payloadLimits'
 
-/** Server shape from GET /api/resumes/storage (see server/persistence/db.ts StorageStats). */
-export interface ResumeStorageStats {
-  id: string
-  name: string
-  /** UTF-8 size of the live data JSON. */
-  bytes: number
-  /** Share of `bytes` held by embedded base64 images. */
-  image_bytes: number
-  snapshot_count: number
-  snapshot_bytes: number
-}
-
-export interface StorageStats {
-  db_bytes: number
-  resumes: ResumeStorageStats[]
-}
+export type { ResumeStorageStats, StorageStats } from '../../../shared/contracts'
 
 /** Above this a resume is flagged as heavy (every save re-sends all of it). */
 export const LARGE_RESUME_BYTES = 1_000_000

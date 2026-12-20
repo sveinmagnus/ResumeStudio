@@ -22,6 +22,7 @@
 import type { SqliteDatabase } from './sqlite.js'
 import { randomUUID } from 'crypto'
 import { skillKey, normalizeKey } from '../../shared/skillKey.js'
+import type { RegistryEntryRecord } from '../../shared/contracts.js'
 
 export type RegistryKind = 'skill' | 'role' | 'industry' | 'category'
 const KINDS: readonly RegistryKind[] = ['skill', 'role', 'industry', 'category']
@@ -29,16 +30,8 @@ const KINDS: readonly RegistryKind[] = ['skill', 'role', 'industry', 'category']
 /** A localized name, matching the client's `LocalizedString`. */
 export type Localized = Record<string, string>
 
-export interface RegistryEntry {
-  id: string
-  kind: RegistryKind
-  name: Localized
-  key: string
-  /** Kind-specific canonical extras. Skill: `{ classification?, category_id? }`. Others: `{}`. */
-  extra: Record<string, unknown>
-  version: number
-  updated_at: string
-}
+/** `extra` holds the kind-specific canonical extras (skill: `{ classification?, category_id? }`, others `{}`), stored as written. */
+export type RegistryEntry = RegistryEntryRecord
 
 export interface RegistryUpsert {
   /** Omit to create; supply to update an existing entry. */

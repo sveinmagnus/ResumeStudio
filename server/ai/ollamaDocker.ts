@@ -15,9 +15,9 @@
  */
 
 import { DEFAULT_OLLAMA_URL } from './llm.js'
-import { composeFile, run, dockerAvailable, type DockerActionResult } from './dockerCli.js'
+import { composeFile, run, dockerAvailable, type DockerRunResult } from './dockerCli.js'
 
-export { dockerAvailable, type DockerActionResult }
+export { dockerAvailable, type DockerRunResult }
 
 export const DOCKER_OLLAMA_URL = DEFAULT_OLLAMA_URL
 
@@ -34,7 +34,7 @@ export function isValidModelName(model: string): boolean {
  * `docker compose up -d ollama`, then `ollama pull <model>` inside the
  * container so the chosen model is ready. The pull can take a long time (GBs).
  */
-export async function startOllama(model: string): Promise<DockerActionResult> {
+export async function startOllama(model: string): Promise<DockerRunResult> {
   const file = composeFile()
   if (!file) return { ok: false, available: false, message: 'No docker-compose file is configured for this build.' }
   const trimmedModel = model.trim()
@@ -62,7 +62,7 @@ export async function startOllama(model: string): Promise<DockerActionResult> {
   }
 }
 
-export async function stopOllama(): Promise<DockerActionResult> {
+export async function stopOllama(): Promise<DockerRunResult> {
   const file = composeFile()
   if (!file) return { ok: false, available: false, message: 'No docker-compose file is configured for this build.' }
   if (!(await dockerAvailable())) return { ok: false, available: false, message: 'Docker is not available.' }

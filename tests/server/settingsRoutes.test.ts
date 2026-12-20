@@ -6,7 +6,7 @@ import path from 'path'
 import type { Express } from 'express'
 import { TranslateError, type TranslateConfig } from '../../server/ai/translate'
 import { LlmError, type LlmConfig } from '../../server/ai/llm'
-import type { DockerActionResult, ReachResult } from '../../server/ai/translateDocker'
+import type { DockerRunResult, ReachResult } from '../../server/ai/translateDocker'
 import type { LlmModel } from '../../server/ai/llmModels'
 import { DOCKER_TRANSLATE_URL, DOCKER_OLLAMA_URL, OWNER_EDITABLE_KEYS } from '../../server/platform/settings'
 
@@ -23,12 +23,12 @@ const boundary = vi.hoisted(() => ({
   translate: null as ((text: string, source: string, target: string, cfg?: TranslateConfig) => Promise<string>) | null,
   summarize: null as ((text: string, locale: string, context: readonly string[], cfg?: LlmConfig) => Promise<string>) | null,
   listModels: null as ((cfg: LlmConfig) => Promise<LlmModel[]>) | null,
-  startTranslate: null as (() => Promise<DockerActionResult>) | null,
-  stopTranslate: null as (() => Promise<DockerActionResult>) | null,
+  startTranslate: null as (() => Promise<DockerRunResult>) | null,
+  stopTranslate: null as (() => Promise<DockerRunResult>) | null,
   translateDockerAvailable: null as (() => Promise<boolean>) | null,
   translateReachable: null as ((url: string) => Promise<ReachResult>) | null,
-  startOllama: null as ((model: string) => Promise<DockerActionResult>) | null,
-  stopOllama: null as (() => Promise<DockerActionResult>) | null,
+  startOllama: null as ((model: string) => Promise<DockerRunResult>) | null,
+  stopOllama: null as (() => Promise<DockerRunResult>) | null,
   ollamaDockerAvailable: null as (() => Promise<boolean>) | null,
   ollamaReachable: null as ((url: string) => Promise<ReachResult>) | null,
   /** Every reconfigureBackup the routes issue — the scheduler contract is the CALL. */

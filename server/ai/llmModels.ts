@@ -21,13 +21,9 @@
 
 import { resolveEndpoint, type LlmConfig } from './llm.js'
 import { listOllamaModels } from './ollamaDocker.js'
+import type { LlmModel } from '../../shared/contracts.js'
 
-export interface LlmModel {
-  /** The id to put in the model field. */
-  id: string
-  /** Optional human label (Anthropic gives one; sizes for Ollama). */
-  label?: string
-}
+export type { LlmModel }
 
 const TIMEOUT_MS = 8_000
 /** Providers can list hundreds; the picker only needs a usable set. */

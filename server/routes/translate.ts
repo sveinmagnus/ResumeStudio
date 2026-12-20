@@ -7,13 +7,14 @@ import {
 } from '../ai/translate.js'
 import { parseGlossary } from '../ai/glossary.js'
 import { bodyOf } from '../http/body.js'
+import type { TranslateResult, TranslateStatusResponse } from '../../shared/contracts.js'
 
 export function createTranslateRouter(): Router {
   const router = Router()
 
   /** GET /api/translate/status — does this server have translation configured? */
   router.get('/status', (_req: Request, res: Response): void => {
-    res.json({ configured: isTranslationConfigured() })
+    res.json({ configured: isTranslationConfigured() } satisfies TranslateStatusResponse)
   })
 
   /**
@@ -59,7 +60,7 @@ export function createTranslateRouter(): Router {
 
       try {
         const translation = await translate(text, source, target, undefined, parseGlossary(body.glossary))
-        res.json({ translation })
+        res.json({ translation } satisfies TranslateResult)
       } catch (err) {
         if (err instanceof TranslateError) {
           res.status(err.status).json({ error: err.message })

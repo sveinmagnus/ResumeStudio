@@ -6,6 +6,9 @@ import type {
   AcceptResult, InviteInfo, ProfileUpdate, BackupStatus, SettingsStatus,
   SettingsUpdate, TranslateTestResult, DockerActionResult, HostnameStatus, HostnameActionResult,
   UpdateState, DesktopIntegration, UpdateStatus, UpdateCheck,
+  DockerRunResult, DockerStatusResult, DesktopIntegrationUpdate, BackupNowResult, BackupRestoreResult,
+  BackupImportResult, RecoveryCodesResult, UserListResponse, InviteLinkResult, ResetLinkResult,
+  LlmStatusResponse,
 } from '../../../../shared/contracts'
 
 // Every response shape lives in shared/contracts.ts; re-exported so callers keep one import path.
@@ -16,6 +19,9 @@ export type {
   AcceptResult, InviteInfo, ProfileUpdate, BackupStatus, SettingsStatus,
   SettingsUpdate, TranslateTestResult, DockerActionResult, HostnameStatus, HostnameActionResult,
   UpdateState, DesktopIntegration, UpdateStatus, UpdateCheck,
+  DockerRunResult, DockerStatusResult, DesktopIntegrationUpdate, BackupNowResult, BackupRestoreResult,
+  BackupImportResult, RecoveryCodesResult, UserListResponse, InviteLinkResult, ResetLinkResult,
+  LlmStatusResponse,
 }
 
 /**

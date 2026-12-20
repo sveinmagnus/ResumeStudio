@@ -30,7 +30,9 @@ import { newCsrfToken, csrfCookie } from '../auth/csrf.js'
 import { sessionCookie } from '../auth/cookies.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 import { bodyOf, trimmedString as str } from '../http/body.js'
-import type { AccountProfile } from '../../shared/contracts.js'
+import type {
+  AcceptResult, AccountProfile, InviteInfo, InviteLinkResult, RecoveryCodesResult, ResetLinkResult, UserListResponse,
+} from '../../shared/contracts.js'
 
 export function createUsersRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -193,7 +195,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
        * Safe at the same trust level as the flow itself: whoever is here proved
        * they hold a code and has just set the password.
        */
-      res.json({ ok: true, recovery_codes: accounts.issueRecoveryCodes(user.id) })
+      res.json({ ok: true, recovery_codes: accounts.issueRecoveryCodes(user.id) } satisfies RecoveryCodesResult & { ok: true })
     })().catch(() => {
       res.status(500).json({ error: 'Could not use that recovery code.' })
     })
@@ -253,7 +255,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
         ok: true,
         user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role },
         recovery_codes: codes,
-      })
+      } satisfies AcceptResult & { ok: true })
     })().catch(() => {
       res.status(500).json({ error: 'Could not create that account.' })
     })
@@ -266,7 +268,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'That invitation has expired or has already been used.' })
       return
     }
-    res.json({ ok: true, role: grant.role ?? 'member', email: grant.email })
+    res.json({ ok: true, role: grant.role ?? 'member', email: grant.email } satisfies InviteInfo & { ok: true })
   })
 
   /** POST /verify-email — { token }. Confirms an address can receive resets (D5). */
@@ -401,7 +403,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
         res.status(403).json({ error: 'Enter your current password to replace your recovery codes.' })
         return
       }
-      res.json({ ok: true, recovery_codes: accounts.issueRecoveryCodes(id) })
+      res.json({ ok: true, recovery_codes: accounts.issueRecoveryCodes(id) } satisfies RecoveryCodesResult & { ok: true })
     })().catch(() => {
       res.status(500).json({ error: 'Could not replace your recovery codes.' })
     })
@@ -434,7 +436,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
 
   /** GET / — the user list. */
   router.get('/', ownerOnly, (_req: Request, res: Response): void => {
-    res.json({ users: db().accounts.listUsers() })
+    res.json({ users: db().accounts.listUsers() } satisfies UserListResponse)
   })
 
   /** POST /invite — { role?, email? }. Returns the link for the owner to pass on. */
@@ -454,7 +456,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
       // Absolute when the server knows its own address, relative otherwise — an
       // owner copying a link is better served by a path than by a wrong host.
       url: base ? `${base}/accept?token=${encodeURIComponent(token)}` : `/accept?token=${encodeURIComponent(token)}`,
-    })
+    } satisfies InviteLinkResult & { ok: true })
   })
 
   /**
@@ -489,7 +491,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
     res.json({
       ok: true,
       url: base ? `${base}/reset?token=${encodeURIComponent(token)}` : `/reset?token=${encodeURIComponent(token)}`,
-    })
+    } satisfies ResetLinkResult & { ok: true })
   })
 
   /** POST /:id/disabled — { disabled }. Ends their sessions when switching on. */

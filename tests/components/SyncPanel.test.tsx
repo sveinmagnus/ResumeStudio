@@ -50,7 +50,7 @@ describe('<SyncPanel>', () => {
 
   it('"Back up now" calls the API and re-reads status', async () => {
     const statusSpy = vi.spyOn(api, 'backupStatus').mockResolvedValue(configured({ upToDate: false }))
-    const nowSpy = vi.spyOn(api, 'backupNow').mockResolvedValue({ bytes: 100, resumeCount: 2, removed: 0 })
+    const nowSpy = vi.spyOn(api, 'backupNow').mockResolvedValue({ bytes: 100, resumeCount: 2, removed: 0, fileCount: 3, saved_at: '2026-01-01T00:00:00.000Z' })
     render(<SyncPanel onRestored={() => {}} onUnauthorized={() => {}} />)
 
     const btn = await screen.findByRole('button', { name: /back up now/i })
@@ -64,7 +64,7 @@ describe('<SyncPanel>', () => {
 
   it('"Restore from folder" merges and notifies the parent when confirmed', async () => {
     vi.spyOn(api, 'backupStatus').mockResolvedValue(configured())
-    const restoreSpy = vi.spyOn(api, 'restoreBackup').mockResolvedValue({ inserted: 1, updated: 1, skipped: 0, deleted: 0 })
+    const restoreSpy = vi.spyOn(api, 'restoreBackup').mockResolvedValue({ mode: 'merge', inserted: 1, updated: 1, skipped: 0, deleted: 0 })
     const onRestored = vi.fn()
     render(<SyncPanel onRestored={onRestored} onUnauthorized={() => {}} />)
 
@@ -112,7 +112,7 @@ describe('<SyncPanel>', () => {
 
     it('keeps both manual controls usable in manual-only mode', async () => {
       vi.spyOn(api, 'backupStatus').mockResolvedValue(configured({ continuous: false }))
-      const nowSpy = vi.spyOn(api, 'backupNow').mockResolvedValue({ bytes: 100, resumeCount: 2, removed: 0 })
+      const nowSpy = vi.spyOn(api, 'backupNow').mockResolvedValue({ bytes: 100, resumeCount: 2, removed: 0, fileCount: 3, saved_at: '2026-01-01T00:00:00.000Z' })
       render(<SyncPanel onRestored={() => {}} onUnauthorized={() => {}} />)
 
       // They are the only thing that ever moves the folder here — hiding or

@@ -1,5 +1,8 @@
 import type { LiveModel } from '../../ai/modelPicker'
 import type { GlossaryPayload } from '../../ai/glossary'
+import type {
+  LlmCompleteResult, LlmModelsResponse, LlmStatusResponse, SummarizeResult, TranslateResult, TranslateStatusResponse,
+} from '../../../../shared/contracts'
 import { UnauthorizedError, fail, request, safe, serverMessage } from './http'
 import type { AssistStatus, DockerActionResult, SettingsUpdate, TranslateTestResult } from './types'
 import { ASSIST_OFF } from './types'
@@ -16,7 +19,7 @@ export const assistApi = {
     return safe(async () => {
       const res = await request('GET', '/api/translate/status')
       if (!res.ok) return false
-      const json = await res.json() as { configured?: boolean }
+      const json = await res.json() as Partial<TranslateStatusResponse>
       return json.configured === true
     }, false)
   },
@@ -32,7 +35,7 @@ export const assistApi = {
     if (!res.ok) {
       await fail(res, 'Translation failed')
     }
-    const json = await res.json() as { translation: string }
+    const json = await res.json() as TranslateResult
     return json.translation
   },
 
@@ -47,7 +50,7 @@ export const assistApi = {
     return safe(async () => {
       const res = await request('GET', '/api/llm/status')
       if (!res.ok) return ASSIST_OFF
-      const json = await res.json() as Partial<AssistStatus> & { high_end?: boolean }
+      const json = await res.json() as Partial<LlmStatusResponse>
       if (json.configured !== true) return ASSIST_OFF
       return {
         configured: true,
@@ -76,7 +79,7 @@ export const assistApi = {
       // directly and don't branch on the status.
       throw new Error(await serverMessage(res, `The AI model could not complete that request (${res.status})`))
     }
-    const json = await res.json() as { text?: string }
+    const json = await res.json() as Partial<LlmCompleteResult>
     if (typeof json.text !== 'string' || !json.text.trim()) throw new Error('The AI model returned no text')
     return json.text
   },
@@ -94,7 +97,7 @@ export const assistApi = {
     if (!res.ok) {
       await fail(res, 'Summarize failed')
     }
-    const json = await res.json() as { summary: string }
+    const json = await res.json() as SummarizeResult
     return json.summary
   },
 
@@ -132,7 +135,7 @@ export const assistApi = {
         ? await request('POST', '/api/settings/llm/models', pending)
         : await request('GET', '/api/llm/models')
       if (!res.ok) return []
-      const json = await res.json() as { models?: LiveModel[] }
+      const json = await res.json() as Partial<LlmModelsResponse>
       return Array.isArray(json.models)
         ? json.models.filter((m): m is LiveModel => typeof m?.id === 'string' && !!m.id)
         : []

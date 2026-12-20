@@ -33,7 +33,10 @@ import { isUnrestricted } from '../auth/access.js'
 import type { ResumeDb } from '../persistence/db.js'
 import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
 import { bodyOf } from '../http/body.js'
-import type { SettingsStatus } from '../../shared/contracts.js'
+import type {
+  DesktopIntegration, DesktopIntegrationUpdate, DockerRunResult, DockerStatusResult, FolderListing,
+  HostnameActionResult, HostnameStatus, LlmModelsResponse, SettingsStatus, TranslateTestResult,
+} from '../../shared/contracts.js'
 
 /**
  * What a member's Settings screen shows: which providers and model are in use,
@@ -90,7 +93,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
 
   /** GET /api/settings — current settings + whether they're editable here. */
   router.get('/', (_req: Request, res: Response): void => {
-    res.json(payload(res))
+    res.json(payload(res) satisfies SettingsStatus)
   })
 
   /** PUT /api/settings — update (desktop only). Body: partial settings. */
@@ -127,7 +130,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     // user's resumes to the folder as the unrestricted system viewer, and a
     // hosted owner cannot set the folder anyway.
     if (isDesktop()) reconfigureBackup(updated.backup_dir || null, updated.backup_interval_ms, db)
-    res.json(payload(res))
+    res.json(payload(res) satisfies SettingsStatus)
   })
 
   /**
@@ -188,16 +191,16 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     void (async () => {
       const cfg = settingsToTranslateConfig(withPending(bodyOf(req), TRANSLATE_PENDING))
       if (cfg.provider === 'off') {
-        res.json({ reachable: false, message: 'No translation provider is selected.' })
+        res.json({ reachable: false, message: 'No translation provider is selected.' } satisfies TranslateTestResult)
         return
       }
       try {
         // A short, neutral probe phrase (English → Norwegian).
         const out = await translate('Hello', 'en', 'no', cfg)
-        res.json({ reachable: true, message: `Working — "Hello" → "${out}"` })
+        res.json({ reachable: true, message: `Working — "Hello" → "${out}"` } satisfies TranslateTestResult)
       } catch (err) {
         const message = err instanceof TranslateError ? err.message : 'Translation test failed.'
-        res.json({ reachable: false, message })
+        res.json({ reachable: false, message } satisfies TranslateTestResult)
       }
     })()
   })
@@ -220,7 +223,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     const body = bodyOf(req)
     const dir = typeof body.path === 'string' ? body.path : undefined
     try {
-      res.json(listFolders(dir))
+      res.json(listFolders(dir) satisfies FolderListing)
     } catch (err) {
       if (err instanceof FolderError) { res.status(err.status).json({ error: err.message }); return }
       res.status(500).json({ error: 'Could not list that folder.' })
@@ -233,7 +236,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
    * Answers with the status read back from the OS, plus `error` when it refused.
    */
   router.get('/desktop', (_req: Request, res: Response): void => {
-    res.json(desktopIntegrationStatus())
+    res.json(desktopIntegrationStatus() satisfies DesktopIntegration)
   })
 
   router.put('/desktop', ownerOnly, (req: Request, res: Response): void => {
@@ -254,7 +257,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
       for (const [kind, on] of wanted) {
         try { await setDesktopIntegration(kind, on) } catch (err) { error = (err as Error).message }
       }
-      res.json({ ...desktopIntegrationStatus(), error })
+      res.json({ ...desktopIntegrationStatus(), error } satisfies DesktopIntegrationUpdate)
     })()
   })
 
@@ -285,15 +288,15 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
         res.status(400).json({ error: 'hostname must be a .local or .localhost name' })
         return
       }
-      if (action === 'status') { res.json(hostnameStatus(hostname)); return }
+      if (action === 'status') { res.json(hostnameStatus(hostname) satisfies HostnameStatus); return }
       if (action === 'install') {
         const r = await installHostname(hostname)
-        res.json({ ...r, status: hostnameStatus(hostname) })
+        res.json({ ...r, status: hostnameStatus(hostname) } satisfies HostnameActionResult)
         return
       }
       if (action === 'uninstall') {
         const r = await uninstallHostname(hostname)
-        res.json({ ...r, status: hostnameStatus(hostname) })
+        res.json({ ...r, status: hostnameStatus(hostname) } satisfies HostnameActionResult)
         return
       }
       res.status(400).json({ error: "action must be 'status', 'install' or 'uninstall'" })
@@ -311,12 +314,12 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     }
     void (async () => {
       const action = bodyOf(req).action
-      if (action === 'start') { res.json(await startTranslate()); return }
-      if (action === 'stop') { res.json(await stopTranslate()); return }
+      if (action === 'start') { res.json(await startTranslate() satisfies DockerRunResult); return }
+      if (action === 'stop') { res.json(await stopTranslate() satisfies DockerRunResult); return }
       if (action === 'status') {
         const available = await dockerAvailable()
         const reach = available ? await translateReachable(DOCKER_TRANSLATE_URL) : { reachable: false, message: 'Docker not available.' }
-        res.json({ available, ...reach })
+        res.json({ available, ...reach } satisfies DockerStatusResult)
         return
       }
       res.status(400).json({ error: "action must be 'start', 'stop' or 'status'" })
@@ -341,8 +344,8 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     // Owner-only and rate-limited, for the reason given on /translate/test.
     void (async () => {
       const cfg = settingsToLlmConfig(withPending(bodyOf(req), LLM_PENDING))
-      if (cfg.provider === 'off') { res.json({ models: [] }); return }
-      res.json({ models: await listProviderModels(cfg) })
+      if (cfg.provider === 'off') { res.json({ models: [] } satisfies LlmModelsResponse); return }
+      res.json({ models: await listProviderModels(cfg) } satisfies LlmModelsResponse)
     })()
   })
 
@@ -356,8 +359,8 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     // Owner-only and rate-limited, for the reason given on /translate/test.
     void (async () => {
       const cfg = settingsToLlmConfig(withPending(bodyOf(req), LLM_PENDING))
-      if (cfg.provider === 'off') { res.json({ reachable: false, message: 'No AI provider is selected.' }); return }
-      if (!cfg.model) { res.json({ reachable: false, message: 'Set a model name first (e.g. "llama3.2:3b").' }); return }
+      if (cfg.provider === 'off') { res.json({ reachable: false, message: 'No AI provider is selected.' } satisfies TranslateTestResult); return }
+      if (!cfg.model) { res.json({ reachable: false, message: 'Set a model name first (e.g. "llama3.2:3b").' } satisfies TranslateTestResult); return }
       try {
         // A heading is passed too, so the test exercises the same prompt shape the
         // editor sends rather than a simpler one that could pass while the real
@@ -368,9 +371,9 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
           ['Customer: Nordic Retail AS', 'Project name: Self-service portal'],
           cfg,
         )
-        res.json({ reachable: true, message: `Working — e.g. "${out}"` })
+        res.json({ reachable: true, message: `Working — e.g. "${out}"` } satisfies TranslateTestResult)
       } catch (err) {
-        res.json({ reachable: false, message: err instanceof LlmError ? err.message : 'AI assist test failed.' })
+        res.json({ reachable: false, message: err instanceof LlmError ? err.message : 'AI assist test failed.' } satisfies TranslateTestResult)
       }
     })()
   })
@@ -389,14 +392,14 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
       const action = body.action
       if (action === 'start') {
         const model = typeof body.model === 'string' && body.model.trim() ? body.model : currentSettings().llm_model
-        res.json(await startOllama(model))
+        res.json(await startOllama(model) satisfies DockerRunResult)
         return
       }
-      if (action === 'stop') { res.json(await stopOllama()); return }
+      if (action === 'stop') { res.json(await stopOllama() satisfies DockerRunResult); return }
       if (action === 'status') {
         const available = await ollamaDockerAvailable()
         const reach = available ? await ollamaReachable(DOCKER_OLLAMA_URL) : { reachable: false, message: 'Docker not available.' }
-        res.json({ available, ...reach })
+        res.json({ available, ...reach } satisfies DockerStatusResult)
         return
       }
       res.status(400).json({ error: "action must be 'start', 'stop' or 'status'" })

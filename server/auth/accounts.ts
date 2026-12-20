@@ -33,8 +33,8 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { SqliteDatabase } from '../persistence/sqlite.js'
 import { AGENT_TOKENS_DDL } from '../agents/agentTokens.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
-import type { Role } from '../../shared/contracts.js'
-export type { Role }
+import type { AgentTier, Role } from '../../shared/contracts.js'
+export type { AgentTier, Role }
 
 /**
  * Who is asking. Every authorization decision in `db.ts` takes one of these.
@@ -57,8 +57,6 @@ export interface Viewer {
    */
   grant?: AgentGrant
 }
-
-export type AgentTier = 'read' | 'propose' | 'apply'
 
 /** What an agent token allows. See `server/agents/agentTokens.ts`. */
 export interface AgentGrant {

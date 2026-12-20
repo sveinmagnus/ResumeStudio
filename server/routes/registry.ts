@@ -3,6 +3,9 @@ import { type ResumeDb } from '../persistence/db.js'
 import { ownerOnly } from '../auth/auth.js'
 import type { RegistryKind } from '../persistence/registryDb.js'
 import { objectBody } from '../http/body.js'
+import type {
+  RegistryConflict, RegistryDeleteResult, RegistryEntryResponse, RegistryListResponse,
+} from '../../shared/contracts.js'
 
 /**
  * Instance-level registry API (cross-resume registries, Increment 1).
@@ -38,14 +41,14 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
       res.status(400).json({ error: 'Unknown registry kind' })
       return
     }
-    res.json({ entries: db().listRegistry(kind as RegistryKind | undefined) })
+    res.json({ entries: db().listRegistry(kind as RegistryKind | undefined) } satisfies RegistryListResponse)
   })
 
   /** GET /api/registry/:id — one entry. */
   router.get('/:id', (req: Request<IdParams>, res: Response): void => {
     const entry = db().getRegistryEntry(req.params.id)
     if (!entry) { res.status(404).json({ error: 'Not found' }); return }
-    res.json({ entry })
+    res.json({ entry } satisfies RegistryEntryResponse)
   })
 
   /**
@@ -68,7 +71,7 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
     // Create can't conflict/not-found; narrow for the type. A create whose key
     // already exists REUSES the canonical entry (201 for a fresh insert, 200 for
     // a reuse) rather than 500ing on the UNIQUE(kind, key) index.
-    if (result.ok) res.status(result.created ? 201 : 200).json({ entry: result.entry })
+    if (result.ok) res.status(result.created ? 201 : 200).json({ entry: result.entry } satisfies RegistryEntryResponse)
     else res.status(500).json({ error: 'Could not create entry' })
   })
 
@@ -93,14 +96,14 @@ export function createRegistryRouter(db: () => ResumeDb): Router {
         ? (body.extra as Record<string, unknown>) : existing.extra,
       expectedVersion: typeof base === 'number' ? base : undefined,
     })
-    if (result.ok) { res.json({ entry: result.entry }); return }
-    if (result.reason === 'conflict') { res.status(409).json({ error: 'Version conflict', current: result.current }); return }
+    if (result.ok) { res.json({ entry: result.entry } satisfies RegistryEntryResponse); return }
+    if (result.reason === 'conflict') { res.status(409).json({ error: 'Version conflict', current: result.current } satisfies RegistryConflict & { error: string }); return }
     res.status(404).json({ error: 'Not found' })
   })
 
   /** DELETE /api/registry/:id — owner only; see the note at the top of this file. */
   router.delete('/:id', ownerOnly, (req: Request<IdParams>, res: Response): void => {
-    res.json({ deleted: db().deleteRegistryEntry(req.params.id) })
+    res.json({ deleted: db().deleteRegistryEntry(req.params.id) } satisfies RegistryDeleteResult)
   })
 
   return router

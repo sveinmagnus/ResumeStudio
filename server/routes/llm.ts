@@ -4,6 +4,7 @@ import {
 } from '../ai/llm.js'
 import { listProviderModels } from '../ai/llmModels.js'
 import { bodyOf } from '../http/body.js'
+import type { LlmCompleteResult, LlmModelsResponse, LlmStatusResponse } from '../../shared/contracts.js'
 
 /** Cap on a single assist prompt. Larger than a summarize call — an AI import
  *  carries a whole CV — but still bounded so one request can't pin the model. */
@@ -56,7 +57,7 @@ export function createLlmRouter(): Router {
    * never returned (see settings.ts `toView`).
    */
   router.get('/status', (_req: Request, res: Response): void => {
-    res.json(llmInfo())
+    res.json(llmInfo() satisfies LlmStatusResponse)
   })
 
   /**
@@ -73,7 +74,7 @@ export function createLlmRouter(): Router {
    */
   router.get('/models', (_req: Request, res: Response): void => {
     void (async () => {
-      res.json({ models: await listProviderModels(resolveConfig()) })
+      res.json({ models: await listProviderModels(resolveConfig()) } satisfies LlmModelsResponse)
     })()
   })
 
@@ -123,7 +124,7 @@ export function createLlmRouter(): Router {
           [{ role: 'user', content: prompt }],
           { maxTokens, temperature: 0, ...(advanced ? { timeoutMs: ADVANCED_TIMEOUT_MS } : {}) },
         )
-        res.json({ text })
+        res.json({ text } satisfies LlmCompleteResult)
       } catch (err) {
         if (err instanceof LlmError) { res.status(err.status).json({ error: err.message }); return }
         res.status(500).json({ error: 'The AI model could not complete that request' })

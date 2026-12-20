@@ -17,20 +17,11 @@
 
 import { randomUUID } from 'node:crypto'
 import type { SqliteDatabase } from '../persistence/sqlite.js'
-import type { Changeset, ChangesetEntry, ChangesetStatus, EntryState } from '../../shared/contracts.js'
+import type { AuditEntry, Changeset, ChangesetEntry, ChangesetStatus, EntryState } from '../../shared/contracts.js'
 import { touchedId as touched } from '../../shared/agentPatches.js'
 
-export type { Changeset, ChangesetEntry, ChangesetStatus, EntryState }
+export type { AuditEntry, Changeset, ChangesetEntry, ChangesetStatus, EntryState }
 
-export interface AuditEntry {
-  at: string
-  token_id: string
-  resume_id: string | null
-  tool: string
-  outcome: 'ok' | 'error' | 'denied'
-  ops: number
-  detail: string
-}
 
 export const AUDIT_RETENTION_DAYS = 90
 

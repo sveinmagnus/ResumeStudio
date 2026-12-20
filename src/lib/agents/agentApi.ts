@@ -8,47 +8,16 @@
  * double-submit CSRF token (server/auth/csrf.ts).
  */
 
-import type { Changeset, ChangesetEntry, ChangesetStatus, EntryState } from '../../../shared/contracts'
+import type {
+  AgentStatus, AgentTier, AgentToken, AgentTokenList, AuditEntry, AuditList, Changeset, ChangesetEntry,
+  ChangesetStatus, ConsentInfo, ConsentRedirect, EntryState, IssuedAgentToken, ResumeAgentState,
+} from '../../../shared/contracts'
 import { UnauthorizedError } from '../sync/api'
 
-export type AgentTier = 'read' | 'propose' | 'apply'
-
-export interface AgentToken {
-  id: string
-  name: string
-  tier: AgentTier
-  resume_ids: string[] | 'own'
-  view_id: string | null
-  locales: string[] | null
-  created_at: string
-  expires_at: string
-  last_used_at: string | null
-  revoked_at: string | null
-  via_oauth: boolean
-  active: boolean
-}
-
-export interface AgentStatus {
-  enabled: boolean
-  endpoint: string
-  can_issue: boolean
-}
-
-export type { Changeset, ChangesetEntry, ChangesetStatus, EntryState }
-
-export interface AuditEntry {
-  at: string
-  resume_id: string | null
-  tool: string
-  outcome: string
-  ops: number
-  detail: string
-}
-
-export interface ResumeAgentState {
-  agents: 'allowed' | 'blocked'
-  can_write: boolean
-  changesets: Changeset[]
+// The response shapes live in shared/contracts.ts; re-exported so callers keep one import path.
+export type {
+  AgentStatus, AgentTier, AgentToken, AgentTokenList, AuditEntry, AuditList, Changeset, ChangesetEntry,
+  ChangesetStatus, ConsentInfo, ConsentRedirect, EntryState, IssuedAgentToken, ResumeAgentState,
 }
 
 export interface IssueTokenInput {
@@ -57,14 +26,6 @@ export interface IssueTokenInput {
   resume_ids: string[] | 'own'
   view_id?: string | null
   ttl_days: number
-}
-
-export interface ConsentInfo {
-  client_name: string
-  redirect_host: string
-  suggested_tier: AgentTier
-  can_issue: boolean
-  resumes: Array<{ id: string; name: string; own: boolean }>
 }
 
 function csrfToken(): string {
@@ -101,12 +62,12 @@ export const agentApi = {
   status: () => send<AgentStatus>('GET', '/api/agents/status'),
   /** Turn the instance-wide switch on or off (a setting; owner/desktop only). */
   setEnabled: (enabled: boolean) => send<unknown>('PUT', '/api/settings', { mcp_enabled: enabled }),
-  tokens: () => send<{ tokens: AgentToken[] }>('GET', '/api/agents/tokens').then((r) => r.tokens),
+  tokens: () => send<AgentTokenList>('GET', '/api/agents/tokens').then((r) => r.tokens),
   issue: (input: IssueTokenInput) =>
-    send<{ token: string; info: AgentToken; endpoint: string }>('POST', '/api/agents/tokens', input),
+    send<IssuedAgentToken>('POST', '/api/agents/tokens', input),
   revoke: (id: string) => send<unknown>('DELETE', `/api/agents/tokens/${encodeURIComponent(id)}`),
   audit: (id: string) =>
-    send<{ entries: AuditEntry[] }>('GET', `/api/agents/tokens/${encodeURIComponent(id)}/audit`).then((r) => r.entries),
+    send<AuditList>('GET', `/api/agents/tokens/${encodeURIComponent(id)}/audit`).then((r) => r.entries),
   resumeState: (resumeId: string) =>
     send<ResumeAgentState>('GET', `/api/agents/resumes/${encodeURIComponent(resumeId)}/changesets`),
   setResumeAccess: (resumeId: string, agents: 'allowed' | 'blocked') =>
@@ -118,5 +79,5 @@ export const agentApi = {
     send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/revert`, body),
   consentInfo: (q: { client_id: string; redirect_uri: string; scope: string }) =>
     send<ConsentInfo>('GET', `/api/oauth/authorize/info?${new URLSearchParams(q).toString()}`),
-  consent: (body: Record<string, unknown>) => send<{ redirect: string }>('POST', '/api/oauth/authorize', body),
+  consent: (body: Record<string, unknown>) => send<ConsentRedirect>('POST', '/api/oauth/authorize', body),
 }

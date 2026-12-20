@@ -1,5 +1,7 @@
 import { downloadBlob } from '../../core/download'
-import type { RestoreSummary } from '../../../../shared/contracts'
+import type {
+  BackupImportResult, BackupNowResult, BackupRestoreResult, DesktopIntegrationUpdate,
+} from '../../../../shared/contracts'
 import { ServerError, UnauthorizedError, fail, headersFor, request, safe, send, serverMessage } from './http'
 import type { BackupStatus, DesktopIntegration, DockerActionResult, FolderListing, HostnameActionResult, HostnameStatus, SettingsStatus, SettingsUpdate, TranslateTestResult, UpdateCheck, UpdateStatus } from './types'
 
@@ -27,12 +29,12 @@ export const adminApi = {
   },
 
   /** Publish every resume to the sync folder now. Throws ServerError on failure. */
-  async backupNow(): Promise<{ bytes: number; resumeCount: number; removed: number }> {
+  async backupNow(): Promise<BackupNowResult> {
     const res = await request('POST', '/api/backup/now')
     if (!res.ok) {
       await fail(res, 'Backup failed')
     }
-    return await res.json() as { bytes: number; resumeCount: number; removed: number }
+    return await res.json() as BackupNowResult
   },
 
   /**
@@ -40,12 +42,12 @@ export const adminApi = {
    * newest-wins per resume and never deletes; 'replace' also drops local
    * resumes absent from the backup. Throws ServerError on failure.
    */
-  async restoreBackup(mode: 'merge' | 'replace' = 'merge'): Promise<RestoreSummary> {
+  async restoreBackup(mode: 'merge' | 'replace' = 'merge'): Promise<BackupRestoreResult> {
     const res = await request('POST', '/api/backup/restore', { mode })
     if (!res.ok) {
       await fail(res, 'Restore failed')
     }
-    return await res.json() as RestoreSummary
+    return await res.json() as BackupRestoreResult
   },
 
   // ── Manual backup (every build) — the same per-resume files, in one zip ───
@@ -75,7 +77,7 @@ export const adminApi = {
    * creating copies of them. That is the whole reason this exists rather than
    * routing our own backups through `createResume`.
    */
-  async importBackupFile(file: File): Promise<RestoreSummary & { unreadable?: string[] }> {
+  async importBackupFile(file: File): Promise<BackupImportResult> {
     const isZip = /\.zip$/i.test(file.name)
     const res = await fetch('/api/backup/import', {
       method: 'POST',
@@ -89,7 +91,7 @@ export const adminApi = {
     if (!res.ok) {
       await fail(res, 'Import failed')
     }
-    return await res.json() as RestoreSummary & { unreadable?: string[] }
+    return await res.json() as BackupImportResult
   },
 
   // ── Settings (desktop build) ─────────────────────────────────────────────
@@ -166,9 +168,9 @@ export const adminApi = {
   /** Turn either entry on or off; the answer is the status read back from the OS. */
   async setDesktopIntegration(
     patch: { menuEntry?: boolean; launchAtLogin?: boolean },
-  ): Promise<DesktopIntegration & { error: string | null }> {
+  ): Promise<DesktopIntegrationUpdate> {
     const res = await request('PUT', '/api/settings/desktop', patch)
-    const json = await res.json() as (DesktopIntegration & { error?: string | null })
+    const json = await res.json() as DesktopIntegrationUpdate
     if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`)
     return { ...json, error: json.error ?? null }
   },

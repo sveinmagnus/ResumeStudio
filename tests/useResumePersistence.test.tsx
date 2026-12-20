@@ -68,7 +68,7 @@ afterEach(() => {
 })
 
 async function boot(server: ResumeStore | null = baseStore(), version = 1) {
-  vi.spyOn(api, 'loadResume').mockResolvedValue(server ? { data: clone(server), meta: meta(version) } : null)
+  vi.spyOn(api, 'loadResume').mockResolvedValue(server ? { data: clone(server), meta: meta(version), section_sort: null } : null)
   const view = renderHook(() => useResumePersistence(ID))
   await act(async () => { await Promise.resolve() })
   return view
@@ -493,7 +493,7 @@ describe('the remote-update poll', () => {
     await advance(20_100)
     const newer = baseStore()
     newer.projects[0].customer = { en: 'From elsewhere' }
-    vi.spyOn(api, 'loadResume').mockResolvedValue({ data: newer, meta: meta(2) })
+    vi.spyOn(api, 'loadResume').mockResolvedValue({ data: newer, meta: meta(2), section_sort: null })
     await act(async () => { view.result.current.reloadFromServer(); await Promise.resolve() })
     expect(view.result.current.remoteUpdate).toBe(false)
     expect(customer(useStore.getState().data, 'a')).toBe('From elsewhere')

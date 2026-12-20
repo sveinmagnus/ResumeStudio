@@ -13,14 +13,14 @@
  */
 
 import { DOCKER_TRANSLATE_URL } from '../platform/settings.js'
-import { composeFile, run, dockerAvailable, type DockerActionResult } from './dockerCli.js'
+import { composeFile, run, dockerAvailable, type DockerRunResult } from './dockerCli.js'
 
-export { dockerAvailable, type DockerActionResult }
+export { dockerAvailable, type DockerRunResult }
 
 const SERVICE = 'libretranslate'
 
 /** `docker compose up -d libretranslate` using the bundled compose file. */
-export async function startTranslate(): Promise<DockerActionResult> {
+export async function startTranslate(): Promise<DockerRunResult> {
   const file = composeFile()
   if (!file) {
     return { ok: false, available: false, message: 'No docker-compose file is configured for this build.' }
@@ -43,7 +43,7 @@ export async function startTranslate(): Promise<DockerActionResult> {
 }
 
 /** `docker compose stop libretranslate`. */
-export async function stopTranslate(): Promise<DockerActionResult> {
+export async function stopTranslate(): Promise<DockerRunResult> {
   const file = composeFile()
   if (!file) return { ok: false, available: false, message: 'No docker-compose file is configured for this build.' }
   if (!(await dockerAvailable())) return { ok: false, available: false, message: 'Docker is not available.' }

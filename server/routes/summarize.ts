@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { LlmError } from '../ai/llm.js'
 import { summarize, MAX_SUMMARIZE_CHARS, MAX_CONTEXT_LINES, MAX_CONTEXT_LINE_CHARS } from '../ai/summarize.js'
 import { bodyOf } from '../http/body.js'
+import type { SummarizeResult } from '../../shared/contracts.js'
 
 /**
  * The Summarize FEATURE endpoint. Backend status and the model list moved to
@@ -53,7 +54,7 @@ export function createSummarizeRouter(): Router {
         // Anything but the one known alternative is the ordinary summary.
         const mode = body.mode === 'extract' ? 'extract' : 'summary'
         const summary = await summarize(trimmed, locale, cleanContext(body.context), undefined, mode)
-        res.json({ summary })
+        res.json({ summary } satisfies SummarizeResult)
       } catch (err) {
         if (err instanceof LlmError) {
           if (err.retryAfterMs !== undefined) res.setHeader('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)))

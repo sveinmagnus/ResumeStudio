@@ -35,7 +35,7 @@
  */
 
 import { REASONING_TAGS, stripReasoning } from '../../shared/llmReply.js'
-import type { LlmProvider } from '../../shared/contracts.js'
+import type { LlmProvider, LlmStatusResponse } from '../../shared/contracts.js'
 
 export type { LlmProvider }
 
@@ -223,17 +223,8 @@ export function isLocalEndpoint(config?: LlmConfig): boolean {
   }
 }
 
-/** What the client needs to describe the backend honestly (provenance line). */
-export interface LlmInfo {
-  configured: boolean
-  /** '' when nothing is configured. */
-  provider: LlmProvider | ''
-  model: string
-  /** True only when the endpoint is on this machine — see isLocalEndpoint. */
-  local: boolean
-  /** True when the user declared this model high-end — gates the advanced assists. */
-  high_end: boolean
-}
+/** What the client needs to describe the backend honestly (provenance line); `local` comes from isLocalEndpoint. */
+export type LlmInfo = LlmStatusResponse
 
 export function llmInfo(config?: LlmConfig): LlmInfo {
   const c = config ?? resolveConfig()

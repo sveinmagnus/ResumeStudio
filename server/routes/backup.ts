@@ -46,6 +46,9 @@ import {
 import { buildBackupZip, readBackupZip, zipFileName } from '../sync/backupZip.js'
 import { isBackupRuntimeActive } from '../sync/backupRuntime.js'
 import { bodyOf } from '../http/body.js'
+import type {
+  BackupImportResult, BackupNowResult, BackupRestoreResult, BackupStatus, RestoreSummary,
+} from '../../shared/contracts.js'
 
 export function createBackupRouter(db: () => ResumeDb): Router {
   const router = Router()
@@ -54,7 +57,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
   router.get('/status', (_req: Request, res: Response): void => {
     const dir = configuredBackupDir()
     if (!dir) {
-      res.json({ configured: false })
+      res.json({ configured: false } satisfies BackupStatus)
       return
     }
     const localEntries = db().dumpResumes(viewerOf(res))
@@ -103,7 +106,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
           unreadable: scan.unreadable,
         }
         : { backupResumeCount: null, fileCount: null, legacyFile: null, unreadable: [] }),
-    })
+    } satisfies BackupStatus)
   })
 
   /** POST /api/backup/now — publish every resume to the sync folder. */
@@ -121,7 +124,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
         ok: true, bytes, removed: removed.length,
         resumeCount: written, fileCount: written + 1,
         saved_at: new Date().toISOString(),
-      })
+      } satisfies BackupNowResult & { ok: true })
     } catch (err) {
       // Don't echo the raw message — it can carry a filesystem path.
       console.error('[backup] write failed:', err)
@@ -138,7 +141,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
    * only ever reachable from the explicit "make this machine match" action, never
    * from a background sync.
    */
-  function mergeScanned(viewer: Viewer, scan: ScannedFolder, mode: 'merge' | 'replace') {
+  function mergeScanned(viewer: Viewer, scan: ScannedFolder, mode: 'merge' | 'replace'): RestoreSummary {
     const summary = db().restoreResumes(viewer, scan.resumes, { mode })
     const registry = db().mergeRegistry(scan.registry)
     // Honour erasures: a tombstone deletes a local resume only when the deletion
@@ -187,7 +190,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
         res.status(404).json({ error: 'No resume files found in the sync folder yet.' })
         return
       }
-      res.json({ ok: true, mode, ...mergeScanned(viewerOf(res), scan, mode) })
+      res.json({ ok: true, mode, ...mergeScanned(viewerOf(res), scan, mode) } satisfies BackupRestoreResult & { ok: true })
     } catch (err) {
       console.error('[backup] restore failed:', err)
       res.status(500).json({ error: 'Restore failed' })
@@ -268,7 +271,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
         })
         return
       }
-      res.json({ ok: true, mode: 'merge', ...mergeScanned(viewerOf(res), scan, 'merge'), unreadable: scan.unreadable })
+      res.json({ ok: true, mode: 'merge', ...mergeScanned(viewerOf(res), scan, 'merge'), unreadable: scan.unreadable } satisfies BackupImportResult & { ok: true })
     } catch (err) {
       console.error('[backup] import failed:', err)
       res.status(500).json({ error: 'Import failed' })

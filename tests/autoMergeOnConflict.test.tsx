@@ -48,7 +48,7 @@ afterEach(() => {
 
 /** Mount the hook on a loaded resume and settle the boot promises. */
 async function bootEditor(base: ResumeStore) {
-  vi.spyOn(api, 'loadResume').mockResolvedValue({ data: clone(base), meta: meta(1) })
+  vi.spyOn(api, 'loadResume').mockResolvedValue({ data: clone(base), meta: meta(1), section_sort: null })
   vi.spyOn(api, 'listRegistry').mockResolvedValue([])
   const view = renderHook(() => useResumePersistence('r1'))
   await act(async () => { await Promise.resolve() })

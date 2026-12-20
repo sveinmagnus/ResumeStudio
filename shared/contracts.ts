@@ -7,6 +7,7 @@
  */
 
 import type { Patch } from './agentPatches'
+import type { RegistryEntry, ResumeStore } from './types'
 
 /** Who else may read a resume. See `server/auth/access.ts`. */
 export type Visibility = 'private' | 'instance'
@@ -95,6 +96,87 @@ export interface RestoreSummary {
   /** Shared-registry entries added/updated by the same merge. */
   registry?: { added: number; updated: number }
 }
+
+// ─── Resumes, snapshots and the shared registry ───────────────────────────────
+
+/*
+ * `Data` is the resume document. The server holds it as opaque JSON (it checks
+ * the shape, `shared/documentShape.ts`, but never types it), so its routes
+ * check the envelope with `Record<string, unknown>`; the browser reads a
+ * `ResumeStore`.
+ */
+
+/** GET /api/resumes. */
+export interface ResumeListResponse { resumes: ResumeMeta[] }
+
+/** POST /api/resumes (201). */
+export interface ResumeCreated { resume: ResumeMeta }
+
+/** GET /api/resumes/:id. `section_sort` is null until a sort was ever saved. */
+export interface ResumeDocument<Data = ResumeStore> {
+  data: Data
+  meta: ResumeMeta
+  section_sort: SectionSortRecord | null
+}
+
+/** GET /api/resumes/:id/version — the cheap poll an open editor makes. */
+export interface ResumeVersionResponse { version: number }
+
+/** PUT /api/resumes/:id. */
+export interface ResumeSaveResult { saved_at: string; version: number }
+
+/** PUT /api/resumes/:id on 409: the live server state to merge against. */
+export interface ResumeSaveConflict<Data = ResumeStore> {
+  current: { data: Data; meta: ResumeMeta }
+}
+
+/** PUT /api/resumes/:id/sort — the whole stored record after the change. */
+export interface SectionSortResponse { section_sort: SectionSortRecord }
+
+/** GET /api/resumes/:id/snapshots. */
+export interface SnapshotListResponse { snapshots: SnapshotMeta[] }
+
+/** GET /api/resumes/:id/snapshots/:sid. Snapshots are stored as written, never migrated. */
+export interface SnapshotDocument<Data = ResumeStore> { data: Data }
+
+/** Per-resume payload weight, so storage limits are decided on measurements. */
+export interface ResumeStorageStats {
+  id: string
+  name: string
+  /** UTF-8 size of the live `data` JSON — what every auto-save PUT and localStorage pending record carries. */
+  bytes: number
+  /** Share of `bytes` held by embedded base64 images. */
+  image_bytes: number
+  snapshot_count: number
+  /** Total bytes across this resume's (image-free) snapshots. */
+  snapshot_bytes: number
+}
+
+/** GET /api/resumes/storage. */
+export interface StorageStats {
+  /** Size of the SQLite database (page_count × page_size). */
+  db_bytes: number
+  resumes: ResumeStorageStats[]
+}
+
+/**
+ * A canonical registry entry as the server stores and sends it. `extra` is
+ * kept as written, unvalidated, so the browser narrows it to
+ * `RegistryEntry['extra']` when it reads one.
+ */
+export type RegistryEntryRecord = Omit<RegistryEntry, 'extra'> & { extra: Record<string, unknown> }
+
+/** GET /api/registry. */
+export interface RegistryListResponse { entries: RegistryEntryRecord[] }
+
+/** GET/POST/PUT /api/registry(/:id). */
+export interface RegistryEntryResponse { entry: RegistryEntryRecord }
+
+/** PUT /api/registry/:id on 409: the entry as it is now. */
+export interface RegistryConflict { current: RegistryEntryRecord }
+
+/** DELETE /api/registry/:id. */
+export interface RegistryDeleteResult { deleted: boolean }
 
 /** `llm` reuses the app's configured AI model — see server/ai/translate.ts. */
 export type TranslateProvider = 'off' | 'libretranslate' | 'deepl' | 'google' | 'azure' | 'llm'
@@ -295,6 +377,21 @@ export interface ProfileUpdate {
   current_password?: string
 }
 
+/**
+ * POST /api/users/recover and POST /api/users/me/recovery-codes. Shown ONCE:
+ * the codes are stored hashed and this is the only readable copy.
+ */
+export interface RecoveryCodesResult { recovery_codes: string[] }
+
+/** GET /api/users — owner only. */
+export interface UserListResponse { users: TeamUser[] }
+
+/** POST /api/users/invite. `url` is absolute when the server knows its own address, a path otherwise. */
+export interface InviteLinkResult { url: string; token: string }
+
+/** POST /api/users/:id/reset-link. `url` is absolute or a path, as for an invitation. */
+export interface ResetLinkResult { url: string }
+
 /** Sync-folder status. The folder holds one file per resume. */
 export type BackupStatus =
   | { configured: false }
@@ -322,8 +419,8 @@ export type BackupStatus =
       resumeCount: number
       /** Resumes across the folder's files, or null when the folder is empty. */
       backupResumeCount: number | null
-      /** Resume files found in the folder. */
-      fileCount: number
+      /** Resume files found in the folder; null for a member, who is not told about other people's files. */
+      fileCount: number | null
       /**
        * Name of the pre-split combined backup file, when the folder still has
        * one. It is retired automatically on the next write.
@@ -374,7 +471,49 @@ export interface SettingsUpdate {
   llm_high_end?: boolean
 }
 
+/** POST /api/backup/now. `fileCount` is one more than `resumeCount`: the registry file. */
+export interface BackupNowResult {
+  bytes: number
+  resumeCount: number
+  removed: number
+  fileCount: number
+  saved_at: string
+}
+
+/** POST /api/backup/restore — the sync folder merged into this machine. */
+export interface BackupRestoreResult extends RestoreSummary {
+  mode: 'merge' | 'replace'
+}
+
+/** POST /api/backup/import — an uploaded backup, always merged. */
+export interface BackupImportResult extends BackupRestoreResult {
+  /** Files in the upload that could not be read. */
+  unreadable: string[]
+}
+
+/** POST /api/settings/translate/test and /api/settings/llm/test. */
 export interface TranslateTestResult { reachable: boolean; languages?: number; message: string }
+
+/** POST /api/settings/docker and /api/settings/llm/docker, `start` or `stop`. */
+export interface DockerRunResult {
+  ok: boolean
+  /** Whether Docker itself is available (false → user must install it). */
+  available: boolean
+  message: string
+}
+
+/** The same routes, `status`: whether the managed service answers. */
+export interface DockerStatusResult {
+  available: boolean
+  reachable: boolean
+  message: string
+  /** LibreTranslate: languages loaded. */
+  languages?: number
+  /** Ollama: models pulled. */
+  models?: number
+}
+
+/** What the browser reads from either Docker action: either result above. */
 export interface DockerActionResult { ok?: boolean; available: boolean; reachable?: boolean; message: string }
 
 /** What the server knows about one candidate local name for this machine. */
@@ -405,6 +544,11 @@ export interface DesktopIntegration {
   launchAtLogin: boolean
   menuPath: string | null
   loginPath: string | null
+}
+
+/** PUT /api/settings/desktop — the status read back from the OS, plus why it refused. */
+export interface DesktopIntegrationUpdate extends DesktopIntegration {
+  error: string | null
 }
 
 export interface UpdateStatus {
@@ -456,3 +600,116 @@ export interface UpdateCheck {
   /** Whether this build can apply it itself. False on every hosted instance. */
   installable: boolean
 }
+
+// ─── Translation and the AI model ─────────────────────────────────────────────
+
+/** GET /api/translate/status. */
+export interface TranslateStatusResponse { configured: boolean }
+
+/** POST /api/translate — a draft, review required. */
+export interface TranslateResult { translation: string }
+
+/**
+ * GET /api/llm/status. No secrets: `local` and `high_end` are what the privacy
+ * line and the advanced assists are built on, so a reader trusts them only
+ * when they are literally `true`.
+ */
+export interface LlmStatusResponse {
+  configured: boolean
+  /** '' when nothing is configured. */
+  provider: LlmProvider | ''
+  model: string
+  /** True only when the endpoint is on this machine. */
+  local: boolean
+  /** True when the operator declared this model high-end. */
+  high_end: boolean
+}
+
+/** POST /api/llm/complete. */
+export interface LlmCompleteResult { text: string }
+
+/** POST /api/summarize. */
+export interface SummarizeResult { summary: string }
+
+/** One model a provider offers. */
+export interface LlmModel {
+  /** The id to put in the model field. */
+  id: string
+  /** Optional human label (Anthropic gives one; sizes for Ollama). */
+  label?: string
+}
+
+/** GET /api/llm/models and POST /api/settings/llm/models. Empty when the provider cannot be asked. */
+export interface LlmModelsResponse { models: LlmModel[] }
+
+// ─── External agents (MCP) ────────────────────────────────────────────────────
+
+/** What an agent token allows. See `server/agents/agentTokens.ts`. */
+export type AgentTier = 'read' | 'propose' | 'apply'
+
+/** One agent token as its issuer sees it; the secret itself is shown only once, at issue. */
+export interface AgentToken {
+  id: string
+  name: string
+  tier: AgentTier
+  resume_ids: string[] | 'own'
+  view_id: string | null
+  locales: string[] | null
+  created_at: string
+  expires_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+  via_oauth: boolean
+  active: boolean
+}
+
+/** GET /api/agents/status. */
+export interface AgentStatus {
+  enabled: boolean
+  endpoint: string
+  can_issue: boolean
+}
+
+/** GET /api/agents/tokens — the caller's own tokens. */
+export interface AgentTokenList { tokens: AgentToken[] }
+
+/** POST /api/agents/tokens (201). */
+export interface IssuedAgentToken {
+  /** The secret, shown once. */
+  token: string
+  info: AgentToken
+  endpoint: string
+}
+
+/** One audited agent call. */
+export interface AuditEntry {
+  at: string
+  token_id: string
+  resume_id: string | null
+  tool: string
+  outcome: 'ok' | 'error' | 'denied'
+  ops: number
+  detail: string
+}
+
+/** GET /api/agents/tokens/:id/audit. */
+export interface AuditList { entries: AuditEntry[] }
+
+/** GET /api/agents/resumes/:id/changesets — the inbox and the applied history for one resume. */
+export interface ResumeAgentState {
+  agents: 'allowed' | 'blocked'
+  can_write: boolean
+  changesets: Changeset[]
+}
+
+/** GET /api/oauth/authorize/info — what the consent page shows. */
+export interface ConsentInfo {
+  client_name: string
+  redirect_host: string
+  suggested_tier: AgentTier
+  can_issue: boolean
+  resumes: Array<{ id: string; name: string; own: boolean }>
+}
+
+/** POST /api/oauth/authorize — where to send the browser next. */
+export interface ConsentRedirect { redirect: string }

@@ -14,7 +14,10 @@ import {
 import { createAgentTokenStore, type AgentTokenStore } from '../agents/agentTokens.js'
 import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
-import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
+import type {
+  ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord,
+  ResumeStorageStats, StorageStats,
+} from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 import { CHECKOUT_DATA_DIR, resolvePaths } from '../platform/config.js'
 import { clampInboundStamp, nextSavedAt, TOMBSTONE_TTL_MS } from './stamps.js'
@@ -223,24 +226,7 @@ export type SaveResult =
   | { status: 'conflict'; current: ResumeFull }
   | { status: 'not-found' }
 
-/** Per-resume payload weight, so storage limits are decided on measurements. */
-export interface ResumeStorageStats {
-  id: string
-  name: string
-  /** UTF-8 size of the live `data` JSON — what every auto-save PUT and localStorage pending record carries. */
-  bytes: number
-  /** Share of `bytes` held by embedded base64 images. */
-  image_bytes: number
-  snapshot_count: number
-  /** Total bytes across this resume's (image-free) snapshots. */
-  snapshot_bytes: number
-}
-
-export interface StorageStats {
-  /** Size of the SQLite database (page_count × page_size). */
-  db_bytes: number
-  resumes: ResumeStorageStats[]
-}
+export type { ResumeStorageStats, StorageStats }
 
 export interface CreateResumeInput {
   name: string

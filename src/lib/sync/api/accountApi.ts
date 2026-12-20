@@ -1,4 +1,6 @@
-import type { Role } from '../../../../shared/contracts'
+import type {
+  InviteLinkResult, RecoveryCodesResult, ResetLinkResult, Role, UserListResponse,
+} from '../../../../shared/contracts'
 import { ServerError, fail, headersFor, request, safe, send, serverMessage } from './http'
 import type { AcceptResult, AccountProfile, AuthStatus, BootstrapResult, InviteInfo, MeInfo, ProfileUpdate, TeamUser } from './types'
 
@@ -155,7 +157,7 @@ export const accountApi = {
       throw new ServerError(res.status, await serverMessage(res, 'Could not use that recovery code.'))
     }
     forgetIdentity()
-    const json = await res.json() as { recovery_codes?: string[] }
+    const json = await res.json() as Partial<RecoveryCodesResult>
     return json.recovery_codes ?? []
   },
 
@@ -232,7 +234,7 @@ export const accountApi = {
       current_password: currentPassword,
     })
     if (!res.ok) await fail(res, 'Could not generate recovery codes')
-    const json = await res.json() as { recovery_codes: string[] }
+    const json = await res.json() as RecoveryCodesResult
     return json.recovery_codes
   },
 
@@ -248,7 +250,7 @@ export const accountApi = {
   async listUsers(): Promise<TeamUser[]> {
     const res = await request('GET', '/api/users')
     if (!res.ok) await fail(res, 'Could not load the user list')
-    const json = await res.json() as { users: TeamUser[] }
+    const json = await res.json() as UserListResponse
     return json.users
   },
 
@@ -256,10 +258,10 @@ export const accountApi = {
    * Mint an invitation. The returned `url` is absolute when the server knows
    * its own address and a path otherwise — the owner passes it on themselves.
    */
-  async inviteUser(input: { role: Role; email?: string }): Promise<{ url: string; token: string }> {
+  async inviteUser(input: { role: Role; email?: string }): Promise<InviteLinkResult> {
     const res = await request('POST', '/api/users/invite', input)
     if (!res.ok) await fail(res, 'Could not create an invitation')
-    const json = await res.json() as { url: string; token: string }
+    const json = await res.json() as InviteLinkResult
     return { url: json.url, token: json.token }
   },
 
@@ -273,7 +275,7 @@ export const accountApi = {
   async userResetLink(id: string): Promise<string> {
     const res = await request('POST', `/api/users/${encodeURIComponent(id)}/reset-link`)
     if (!res.ok) await fail(res, 'Could not create a reset link')
-    const json = await res.json() as { url: string }
+    const json = await res.json() as ResetLinkResult
     return json.url
   },
 

@@ -6,6 +6,7 @@
 
 import { spawn } from 'child_process'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import type { DockerRunResult } from '../../shared/contracts.js'
 
 /** docker-compose file location (set by the launcher shim / dev fallback). */
 export function composeFile(): string | null {
@@ -42,9 +43,4 @@ export async function dockerAvailable(): Promise<boolean> {
   return r.code === 0 && r.stdout.trim().length > 0
 }
 
-export interface DockerActionResult {
-  ok: boolean
-  /** Whether Docker itself is available (false → user must install it). */
-  available: boolean
-  message: string
-}
+export type { DockerRunResult }

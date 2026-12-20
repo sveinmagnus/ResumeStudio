@@ -438,13 +438,19 @@ describe('registry client', () => {
   })
 
   it('unwraps the entries array rather than returning the envelope', async () => {
-    const entry = { id: 'e1', kind: 'skill', name: { en: 'Go' }, version: 1 }
+    const entry = { id: 'e1', kind: 'skill', name: { en: 'Go' }, extra: {}, version: 1 }
     fetchMock.mockResolvedValue(mockRes({ body: { entries: [entry] } }))
     expect(await api.listRegistry()).toEqual([entry])
   })
 
+  it('keeps only the well-typed skill extras, since the server stores extra as written', async () => {
+    const entry = { id: 'e1', kind: 'skill', name: { en: 'Go' }, version: 1, extra: { classification: 5, category_id: 'c1', note: 'x' } }
+    fetchMock.mockResolvedValue(mockRes({ body: { entries: [entry] } }))
+    expect(await api.listRegistry()).toEqual([{ ...entry, extra: { category_id: 'c1' } }])
+  })
+
   it('POSTs a create and returns the created entry', async () => {
-    const entry = { id: 'e1', kind: 'skill', name: { en: 'Go' }, version: 1 }
+    const entry = { id: 'e1', kind: 'skill', name: { en: 'Go' }, extra: {}, version: 1 }
     fetchMock.mockResolvedValue(mockRes({ body: { entry } }))
     expect(await api.createRegistryEntry({ kind: 'skill', name: { en: 'Go' } })).toEqual(entry)
     const [url, init] = callArgs()
@@ -456,7 +462,7 @@ describe('registry client', () => {
   it('PUTs an update to the entry’s own URL, encoded', async () => {
     // An id is opaque; one containing a slash would otherwise address a
     // different route entirely.
-    const entry = { id: 'a/b', kind: 'skill', name: { en: 'Go' }, version: 2 }
+    const entry = { id: 'a/b', kind: 'skill', name: { en: 'Go' }, extra: {}, version: 2 }
     fetchMock.mockResolvedValue(mockRes({ body: { entry } }))
     await api.updateRegistryEntry('a/b', { name: { en: 'Go' } })
     expect(callArgs()[0]).toBe('/api/registry/a%2Fb')
@@ -466,7 +472,7 @@ describe('registry client', () => {
   it('turns a 409 into a RegistryConflictError CARRYING the server’s entry', async () => {
     // The current row is what the UI needs to show "someone renamed this" —
     // dropping it leaves a conflict the user cannot act on.
-    const current = { id: 'e1', kind: 'skill', name: { en: 'Golang' }, version: 7 }
+    const current = { id: 'e1', kind: 'skill', name: { en: 'Golang' }, extra: {}, version: 7 }
     fetchMock.mockResolvedValue(mockRes({ status: 409, body: { current } }))
     await expect(api.updateRegistryEntry('e1', { name: { en: 'Go' }, base_version: 1 }))
       .rejects.toMatchObject({ current })

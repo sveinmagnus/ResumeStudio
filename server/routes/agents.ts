@@ -23,6 +23,9 @@ import type { AgentTier, Viewer } from '../auth/accounts.js'
 import type { Changeset, EntryState } from '../agents/agentStore.js'
 import { isMcpEnabled, publicBase } from '../mcp/protocol.js'
 import { bodyOf } from '../http/body.js'
+import type {
+  AgentStatus, AgentToken, AgentTokenList, AuditList, IssuedAgentToken, ResumeAgentState,
+} from '../../shared/contracts.js'
 
 export function createAgentsRouter(getDb: () => ResumeDb): Router {
   const router = Router()
@@ -41,7 +44,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     return v
   }
 
-  function tokenView(t: AgentTokenRow): Rec {
+  function tokenView(t: AgentTokenRow): AgentToken {
     return {
       id: t.id, name: t.name, tier: t.tier, resume_ids: t.resume_ids, view_id: t.view_id,
       locales: t.locales, created_at: t.created_at, expires_at: t.expires_at,
@@ -60,14 +63,14 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
       enabled: isMcpEnabled(),
       endpoint: `${publicBase(req)}/mcp`,
       can_issue: issuer(res) !== null,
-    })
+    } satisfies AgentStatus)
   })
 
   /** GET /api/agents/tokens — the caller's own agent tokens. */
   router.get('/tokens', (_req: Request, res: Response): void => {
     const v = issuer(res)
-    if (!v) { res.json({ tokens: [] }); return }
-    res.json({ tokens: getDb().agentTokens.list(v.userId).map(tokenView) })
+    if (!v) { res.json({ tokens: [] } satisfies AgentTokenList); return }
+    res.json({ tokens: getDb().agentTokens.list(v.userId).map(tokenView) } satisfies AgentTokenList)
   })
 
   /**
@@ -130,7 +133,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const { raw, token } = db.agentTokens.mint({
       userId: v.userId, name, tier, resumeIds, viewId, locales, ttlDays: ttl,
     })
-    res.status(201).json({ token: raw, info: tokenView(token), endpoint: `${publicBase(req)}/mcp` })
+    res.status(201).json({ token: raw, info: tokenView(token), endpoint: `${publicBase(req)}/mcp` } satisfies IssuedAgentToken)
   })
 
   /** DELETE /api/agents/tokens/:id — revoke. Your own, or any as an instance owner. */
@@ -151,7 +154,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const db = getDb()
     const t = db.agentTokens.get(req.params.id)
     if (!v || !t || !ownsToken(v, t)) { res.status(404).json({ error: 'Not found' }); return }
-    res.json({ entries: db.agents.listAudit(t.id, 200) })
+    res.json({ entries: db.agents.listAudit(t.id, 200) } satisfies AuditList)
   })
 
   /** The changeset, if the caller may act on its resume (`write` for decisions). */
@@ -182,7 +185,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
       agents: full.meta.agents,
       can_write: canWrite(v, { ...full.meta, id: full.meta.id }),
       changesets: db.agents.listChangesets(full.meta.id, { limit: 200 }),
-    })
+    } satisfies ResumeAgentState)
   })
 
   /** PUT /api/agents/resumes/:id/access — allow or refuse agents on this resume. */

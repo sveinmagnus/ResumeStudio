@@ -31,6 +31,7 @@ import { createAuthMiddleware, viewerOf, authMode } from '../auth/auth.js'
 import { AGENT_TIERS, DEFAULT_TTL_DAYS, MAX_TTL_DAYS } from '../agents/agentTokens.js'
 import type { AgentTier } from '../auth/accounts.js'
 import type { CodeGrant } from '../agents/oauthStore.js'
+import type { ConsentInfo, ConsentRedirect } from '../../shared/contracts.js'
 import { isMcpEnabled, publicBase } from './protocol.js'
 
 type Rec = Record<string, unknown>
@@ -174,7 +175,7 @@ export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler
       suggested_tier: tierFromScope(req.query.scope),
       can_issue: !(v.userId === null && authMode(getDb().accounts) !== 'open'),
       resumes: getDb().listResumes(v).map((m) => ({ id: m.id, name: m.name, own: v.userId === null || m.owner_id === v.userId })),
-    })
+    } satisfies ConsentInfo)
   })
 
   /**
@@ -195,7 +196,7 @@ export function createOAuthRouter(getDb: () => ResumeDb, limiter: RequestHandler
       const u = new URL(redirect)
       for (const [k, val] of Object.entries(params)) u.searchParams.set(k, val)
       if (state) u.searchParams.set('state', state)
-      res.json({ redirect: u.toString() })
+      res.json({ redirect: u.toString() } satisfies ConsentRedirect)
     }
     if (b.approve !== true) { back({ error: 'access_denied' }); return }
     if (v.userId === null && authMode(getDb().accounts) !== 'open') { res.status(403).json({ error: 'Sign in as a person to connect an agent.' }); return }

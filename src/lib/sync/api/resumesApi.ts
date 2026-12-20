@@ -1,8 +1,21 @@
 import type { LocalizedString, RegistryEntry, RegistryKind, ResumeStore } from '../../../../shared/types'
-import type { StorageStats } from '../storage'
-import type { LocaleUpdate, ResumeMeta, SectionSortRecord, SnapshotMeta, Visibility } from '../../../../shared/contracts'
+import type {
+  LocaleUpdate, RegistryConflict, RegistryDeleteResult, RegistryEntryRecord, RegistryEntryResponse,
+  RegistryListResponse, ResumeCreated, ResumeDocument, ResumeListResponse, ResumeMeta, ResumeSaveConflict,
+  ResumeSaveResult, ResumeVersionResponse, SectionSortRecord, SectionSortResponse, SnapshotDocument,
+  SnapshotListResponse, SnapshotMeta, StorageStats, Visibility,
+} from '../../../../shared/contracts'
 import { ConflictError, NotFoundError, RegistryConflictError, ServerError, fail, request, safe } from './http'
 import type { CreateResumeInput } from './types'
+
+/** The server keeps `extra` as written; only the skill facts the editor reads, well-typed, survive. */
+function readRegistryEntry(record: RegistryEntryRecord): RegistryEntry {
+  const { classification, category_id } = record.extra
+  const extra: RegistryEntry['extra'] = {}
+  if (typeof classification === 'string') extra.classification = classification
+  if (typeof category_id === 'string' || category_id === null) extra.category_id = category_id
+  return { ...record, extra }
+}
 
 /** Resumes, their snapshot history, and the instance-wide shared registries. Part of `api` (../api.ts); call it through there. */
 export const resumesApi = {
@@ -12,7 +25,7 @@ export const resumesApi = {
   async listResumes(): Promise<ResumeMeta[]> {
     const res = await request('GET', '/api/resumes')
     if (!res.ok) throw new ServerError(res.status, `Could not list resumes: ${res.statusText}`)
-    const json = await res.json() as { resumes: ResumeMeta[] }
+    const json = await res.json() as ResumeListResponse
     return json.resumes
   },
 
@@ -20,7 +33,7 @@ export const resumesApi = {
   async createResume(input: CreateResumeInput): Promise<ResumeMeta> {
     const res = await request('POST', '/api/resumes', input)
     if (!res.ok) throw new ServerError(res.status, `Could not create resume: ${res.statusText}`)
-    const json = await res.json() as { resume: ResumeMeta }
+    const json = await res.json() as ResumeCreated
     return json.resume
   },
 
@@ -28,14 +41,11 @@ export const resumesApi = {
    * Load one resume's full data + metadata. Returns null if the id doesn't
    * exist (server 404). Throws UnauthorizedError if the token is missing/wrong.
    */
-  async loadResume(id: string): Promise<
-    { data: ResumeStore; meta: ResumeMeta; section_sort?: SectionSortRecord | null } | null
-  > {
+  async loadResume(id: string): Promise<ResumeDocument | null> {
     const res = await request('GET', `/api/resumes/${encodeURIComponent(id)}`)
     if (res.status === 404) return null
     if (!res.ok) throw new ServerError(res.status, `Load failed: ${res.statusText}`)
-    const json = await res.json() as { data: ResumeStore; meta: ResumeMeta; section_sort?: SectionSortRecord | null }
-    return json
+    return await res.json() as ResumeDocument
   },
 
   /**
@@ -46,7 +56,7 @@ export const resumesApi = {
     const res = await request('GET', `/api/resumes/${encodeURIComponent(id)}/version`)
     if (res.status === 404) return null
     if (!res.ok) throw new ServerError(res.status, `Version check failed: ${res.statusText}`)
-    const json = await res.json() as { version: number }
+    const json = await res.json() as ResumeVersionResponse
     return json.version
   },
 
@@ -58,7 +68,7 @@ export const resumesApi = {
     const res = await request('PUT', `/api/resumes/${encodeURIComponent(id)}/sort`, { section, mode })
     if (res.status === 404) throw new NotFoundError('Resume not found')
     if (!res.ok) throw new ServerError(res.status, `Sort save failed: ${res.statusText}`)
-    const json = await res.json() as { section_sort: SectionSortRecord }
+    const json = await res.json() as SectionSortResponse
     return json.section_sort
   },
 
@@ -83,7 +93,7 @@ export const resumesApi = {
     locales?: LocaleUpdate,
     baseVersion?: number,
     signal?: AbortSignal,
-  ): Promise<{ saved_at: string; version: number }> {
+  ): Promise<ResumeSaveResult> {
     const body: Record<string, unknown> = { data }
     if (locales) {
       body.primary_locale = locales.primary_locale
@@ -94,14 +104,14 @@ export const resumesApi = {
     const res = await request('PUT', `/api/resumes/${encodeURIComponent(id)}`, body, signal)
     if (res.status === 404) throw new NotFoundError('Resume not found')
     if (res.status === 409) {
-      const json = await res.json() as { current: { data: ResumeStore; meta: ResumeMeta } }
+      const json = await res.json() as ResumeSaveConflict
       throw new ConflictError(json.current)
     }
     if (res.status === 413) {
       throw new ServerError(413, 'This resume is too large to save. Remove or shrink an image, then edit again.')
     }
     if (!res.ok) throw new ServerError(res.status, `Save failed: ${res.statusText}`)
-    const json = await res.json() as { saved_at: string; version: number }
+    const json = await res.json() as ResumeSaveResult
     return { saved_at: json.saved_at, version: json.version }
   },
 
@@ -167,7 +177,7 @@ export const resumesApi = {
   async listSnapshots(resumeId: string): Promise<SnapshotMeta[]> {
     const res = await request('GET', `/api/resumes/${encodeURIComponent(resumeId)}/snapshots`)
     if (!res.ok) throw new ServerError(res.status, `Could not list snapshots: ${res.statusText}`)
-    const json = await res.json() as { snapshots: SnapshotMeta[] }
+    const json = await res.json() as SnapshotListResponse
     return json.snapshots
   },
 
@@ -178,7 +188,7 @@ export const resumesApi = {
       `/api/resumes/${encodeURIComponent(resumeId)}/snapshots/${snapshotId}`,
     )
     if (!res.ok) throw new ServerError(res.status, `Could not load snapshot: ${res.statusText}`)
-    const json = await res.json() as { data: ResumeStore }
+    const json = await res.json() as SnapshotDocument
     return json.data
   },
 
@@ -200,16 +210,16 @@ export const resumesApi = {
     const q = kind ? `?kind=${encodeURIComponent(kind)}` : ''
     const res = await request('GET', `/api/registry${q}`)
     if (!res.ok) throw new ServerError(res.status, `Could not list registry: ${res.statusText}`)
-    const json = await res.json() as { entries: RegistryEntry[] }
-    return json.entries
+    const json = await res.json() as RegistryListResponse
+    return json.entries.map(readRegistryEntry)
   },
 
   /** Create a canonical registry entry. Returns the created entry (version 1). */
   async createRegistryEntry(input: { kind: RegistryKind; name: LocalizedString; extra?: RegistryEntry['extra'] }): Promise<RegistryEntry> {
     const res = await request('POST', '/api/registry', input)
     if (!res.ok) throw new ServerError(res.status, `Could not create registry entry: ${res.statusText}`)
-    const json = await res.json() as { entry: RegistryEntry }
-    return json.entry
+    const json = await res.json() as RegistryEntryResponse
+    return readRegistryEntry(json.entry)
   },
 
   /**
@@ -223,19 +233,19 @@ export const resumesApi = {
   ): Promise<RegistryEntry> {
     const res = await request('PUT', `/api/registry/${encodeURIComponent(id)}`, input)
     if (res.status === 409) {
-      const json = await res.json().catch(() => ({})) as { current?: RegistryEntry }
-      throw new RegistryConflictError(json.current ?? null)
+      const json = await res.json().catch(() => ({})) as Partial<RegistryConflict>
+      throw new RegistryConflictError(json.current ? readRegistryEntry(json.current) : null)
     }
     if (!res.ok) throw new ServerError(res.status, `Could not update registry entry: ${res.statusText}`)
-    const json = await res.json() as { entry: RegistryEntry }
-    return json.entry
+    const json = await res.json() as RegistryEntryResponse
+    return readRegistryEntry(json.entry)
   },
 
   /** Delete a canonical entry. Returns whether a row was removed. */
   async deleteRegistryEntry(id: string): Promise<boolean> {
     const res = await request('DELETE', `/api/registry/${encodeURIComponent(id)}`)
     if (!res.ok) throw new ServerError(res.status, `Could not delete registry entry: ${res.statusText}`)
-    const json = await res.json() as { deleted: boolean }
+    const json = await res.json() as RegistryDeleteResult
     return json.deleted
   },
 

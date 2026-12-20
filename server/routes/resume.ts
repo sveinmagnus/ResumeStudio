@@ -4,6 +4,12 @@ import { viewerOf } from '../auth/auth.js'
 import { configuredBackupDir, recordDeletion } from '../sync/backupFiles.js'
 import { bodyOf, objectBody } from '../http/body.js'
 import { documentShapeIssues } from '../../shared/documentShape.js'
+import type {
+  ResumeCreated, ResumeDocument, ResumeListResponse, ResumeSaveConflict, ResumeSaveResult,
+  ResumeVersionResponse, SectionSortResponse, SnapshotDocument, SnapshotListResponse, StorageStats,
+} from '../../shared/contracts.js'
+
+type StoredDocument = Record<string, unknown>
 
 /**
  * Every handler passes `viewerOf(res)` into the db layer rather than deciding
@@ -37,7 +43,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
 
   /** GET /api/resumes — list every resume's metadata, newest saved_at first. */
   router.get('/', (_req: Request, res: Response): void => {
-    res.json({ resumes: db().listResumes(viewerOf(res)) })
+    res.json({ resumes: db().listResumes(viewerOf(res)) } satisfies ResumeListResponse)
   })
 
   /**
@@ -61,7 +67,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
           ? (body.secondary_locale as string | null)
           : undefined,
     })
-    res.status(201).json({ resume: meta })
+    res.status(201).json({ resume: meta } satisfies ResumeCreated)
   })
 
   /**
@@ -69,7 +75,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
    * storage limits are decided on measurements. Registered BEFORE `/:id` so 'storage' isn't matched as an id.
    */
   router.get('/storage', (_req: Request, res: Response): void => {
-    res.json(db().storageStats(viewerOf(res)))
+    res.json(db().storageStats(viewerOf(res)) satisfies StorageStats)
   })
 
   // ─── Single-resume snapshot history ───────────────────────────────────────────
@@ -84,7 +90,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Resume not found' })
       return
     }
-    res.json({ snapshots: db().listSnapshots(viewer, req.params.id) })
+    res.json({ snapshots: db().listSnapshots(viewer, req.params.id) } satisfies SnapshotListResponse)
   })
 
   /**
@@ -112,7 +118,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Snapshot not found' })
       return
     }
-    res.json({ data })
+    res.json({ data } satisfies SnapshotDocument<StoredDocument>)
   })
 
   // ─── Single resume ────────────────────────────────────────────────────────────
@@ -129,7 +135,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       return
     }
     res.setHeader('Cache-Control', 'no-store')
-    res.json({ version })
+    res.json({ version } satisfies ResumeVersionResponse)
   })
 
   /** GET /api/resumes/:id — return one resume's full data + metadata. */
@@ -142,7 +148,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
     // ETag mirrors meta.version — the optimistic-concurrency token the client
     // echoes back as base_version on the next save.
     res.setHeader('ETag', `"${full.meta.version}"`)
-    res.json({ data: full.data, meta: full.meta, section_sort: full.section_sort ?? null })
+    res.json({ data: full.data, meta: full.meta, section_sort: full.section_sort ?? null } satisfies ResumeDocument<StoredDocument>)
   })
 
   /**
@@ -208,11 +214,11 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(409).json({
         error: 'Resume changed elsewhere',
         current: { data: result.current.data, meta: result.current.meta },
-      })
+      } satisfies ResumeSaveConflict<StoredDocument> & { error: string })
       return
     }
     res.setHeader('ETag', `"${result.version}"`)
-    res.json({ ok: true, saved_at: result.saved_at, version: result.version })
+    res.json({ ok: true, saved_at: result.saved_at, version: result.version } satisfies ResumeSaveResult & { ok: true })
   })
 
   /**
@@ -257,7 +263,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(404).json({ error: 'Resume not found' })
       return
     }
-    res.json({ section_sort: record })
+    res.json({ section_sort: record } satisfies SectionSortResponse)
   })
 
   /**
