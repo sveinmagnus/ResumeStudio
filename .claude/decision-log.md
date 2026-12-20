@@ -1,0 +1,163 @@
+# Decision log
+
+Why the rules in `CLAUDE.md` and the skills are what they are: the incident or
+measurement behind each. **Load this only when you are about to change or remove
+one of those rules**, or when a symptom looks like one already recorded here. The
+always-loaded docs keep the rule, one sentence on what it prevents, and the guard.
+
+## How to add an entry
+
+- One entry per rule, under the area heading. Lead with the rule, then what
+  happened, then the guard (test, lint rule, gate) if there is one.
+- **A stated cause must say how it was measured** (a profile, a reproduction, a
+  bisect, a count). If it was not measured, write "cause not measured" and say
+  what was observed. An unmeasured diagnosis gains authority by being written
+  down: the test-timeout entry below is a diagnosis that was written three times,
+  wrongly, before anyone profiled.
+- Long commentary that would otherwise grow `CLAUDE.md` or a code comment
+  belongs here or in the commit message.
+
+---
+
+## Tests and tooling
+
+### Profile a load-dependent timeout before touching any budget
+A test that passes alone and times out in the full run was answered three times
+by raising budgets: `testTimeout` to 15 s, then a 40 s budget per block, then per
+file, plus `maxWorkers: 4`, each with a confident written cause ("contention, not
+a bad test"), none measured. It kept coming back. Profiling (2026-12-19,
+`63fddf00`; a `node:inspector` session in `tests/setup-rtl.ts`, self time summed
+by package) found two harness causes: jsdom resolving the full CSS cascade on
+every role query (74 % of the slowest file's CPU), and fake timers with
+`shouldAdvanceTime` running on real time so a call-count mock ran ahead on a slow
+runner. Guard: `enableComponentCss()` is opt-in (CLAUDE.md §10). The `maxWorkers`
+comment in `vite.config.ts` still states the contention diagnosis as fact; read it
+with this entry in mind.
+
+### Tests are type-checked (`tsconfig.tests.json`)
+Tests went unchecked for a long time. Fixtures named fields the types do not have
+(`proficiency` on `ProjectSkill`), calls passed arguments the function had stopped
+taking (`importFromEuropassXml(xml, 'en')`, an extra options object to
+`buildViewHtml`), and two section arrays were misspelled (`work_experience`,
+`honors_awards`), so two suites believed they exercised employment and awards
+while both were empty. Guard: `npm run typecheck` covers tests.
+
+### Build project-link fixtures with the makers
+Inline `ProjectSkill`/`ProjectRole`/`ProjectIndustry` literals were where fixture
+drift lived: each missed the `id` and `sort_order` the real link carries, and
+several named a `proficiency` field that never existed. Guard: the makers in
+`tests/fixtures.ts`.
+
+### No raw control character in tracked text
+A raw NUL makes git and grep treat the whole file as binary: `git diff` shows only
+"Binary files differ" and grep prints no line, so an edit escapes review. Three
+instances existed in source when the ESLint rule was added; the next stray NUL
+landed in `CLAUDE.md`, outside ESLint's reach. Guards: the ESLint `Literal[raw=…]`
+rule, `npm run check:text`, `.gitattributes`.
+
+### Never regenerate the lockfile with `--legacy-peer-deps` or `--force`
+`eslint-plugin-jsx-a11y` declares a peer of `eslint@<=9`; the `overrides` entry pins
+it to `$eslint`. A lockfile written with `--legacy-peer-deps` carried peer
+conflicts that `npm ci` rejected, and CI failed at Install before any gate ran
+(`216f9e1`).
+
+### The architecture map is a gate
+When the completeness check was written, the map was missing 48 of the ~100
+modules in `src/lib` (the whole advanced-assist family among them) and named an
+editor component that had not existed for several releases. The first version of
+the check matched basenames anywhere in a region, so the map kept listing server
+files flat (`auth.ts`, `db.ts`) after they moved into subfolders, with CI green
+(principal review, 2026-12-20). Guard: `scripts/check-arch-map.mjs` checks per
+folder, both directions.
+
+### Agent docs are path-checked
+A December 2026 reorganisation moved tests and modules into subfolders and left at
+least 17 dead test paths in the skills (the importer suite, for one, had moved
+to `tests/lib/import/importer.test.ts`); 25 code comments cited roadmap codes (F#/A#)
+from deleted plans, two of which were reused with new meanings in
+`plans/open-items.md`. Guard: `scripts/check-doc-paths.mjs`.
+
+### `knowledge.yaml` keeps no hand-maintained dates or versions
+Nothing read the file, and its hand-kept fields drifted: it said version 1.0.2,
+updated 2026-08-26 and shape version 14 when the app was 1.3.3 at shape 15, and 15
+of about 40 `validated` dates were older than the file they vouched for. The KCP
+spec allows omitting `validated` ("agents MUST NOT treat the unit as stale").
+Guard: `check-doc-paths` verifies every unit path and that every agent doc is a unit.
+
+## Data model
+
+### `resolve()` skips empty strings
+An empty string in the requested locale used to win over a real value in the
+fallback, so a field showed blank (fixed in `3da1b99`).
+
+### Profiles own an ordered competency bundle (shape v12)
+v11 shipped an editor-only `KeyCompetency.profile_id` grouping plus a "By profile"
+facet. It was inert: nothing rendered it, and a competency could belong to only one
+profile. v12 moved membership onto the profile (`competency_ids`), which views
+render in order and which allows reuse. See `migrate.ts → migrateBundleMembership`.
+
+### One kind of line break in rich text
+A value could encode "new line" three ways, invisible in the editor, each rendered
+differently: `<p>` got spacing, `<br>` a tight break, and a raw newline was a break
+in the editor and the PDF but a plain SPACE in the HTML preview and in Word. Chrome
+ignores `defaultParagraphSeparator` at focus time and inserts a `<div>`, which the
+allowlist unwraps, silently merging two lines; hence `exec('insertParagraph')` with
+the caret live. Guard: `tests/paragraphSpacing.test.ts`.
+
+### Map lookups on data keys go through `shared/lookup.ts`
+Both failure shapes were live: `presentLabel('toString')` wrote a function body
+into an exported date, and `slotsFor('toString').map(…)` threw, so a crafted view
+crashed the exporter. Guard: `tests/lookup.test.ts` pins the helper and its callers.
+
+### Deleting a registry entry removes every reference
+A link left behind kept printing in exports from its snapshot name with nothing
+left to edit it from.
+
+## UI and styling
+
+### `.pf-*` lives in `index.css`
+A component-scoped `<style>` exists only while that component is mounted. The
+registry `CategoryField` used a bare `.pf-input` without mounting `TextField` and
+rendered a browser-default textbox.
+
+### Contrast on all three paper surfaces
+`--ink-faint` cleared AA on white (4.83:1) but failed on `--paper-sunken` (4.37:1),
+where field labels sit inside an expanded card. jsdom's axe contrast rule is inert
+(no layout), so only `e2e/a11y.spec.ts` catches this.
+
+## Store, sort and reorder
+
+### The sort mode persists, per resume, server-authoritative
+It lived only in Zustand memory, so every reload, remote-update reload and snapshot
+restore dropped the user back to Custom. localStorage alone failed too: the desktop
+app opens at different addresses (port 80 vs 1923, the configured name vs
+127.0.0.1), and each is a separate localStorage. Then a tab that wrote its whole
+in-memory map erased every sort chosen in other tabs since it opened. Details:
+`.claude/architecture/editor-sort-and-reorder.md`.
+
+### A reorder index means a position in the visible list
+Dragging the second of two visible (filtered) rows above the first sent it to the
+top of the whole section, past every filtered-out item. Hence `visibleIds`.
+
+## Persistence
+
+### A 409 tries a three-way merge before it asks
+One drag in another window presented as "48 projects differ": `moveItem` renumbers
+`sort_order` across a section, and a whole-document diff counted every renumbered
+item. The whole-document conflict modal had become the most-complained-about
+surface. The three-way merge only auto-applies when it finds zero contested values.
+
+### The merge base lives in memory only
+Persisting it beside the queued edit would double a pending record that already
+carries base64 images, against a ~5 MB localStorage cap.
+
+## Translation
+
+### Pin the target language in the user turn, in the target language
+en→no coming back Swedish was reported twice. Naming "Norwegian Bokmål" more often
+in the system prompt did not fix it (observed, two reports). What did: restating the
+target in the USER turn above and below the source, a closing `languageDirective()`
+written in the target language, temperature 0, and one retry when
+`looksWrongLanguage()` sees two neighbouring-language markers. Naming the wrong
+language ("not Swedish") puts it in the context, the opposite of the goal. Details:
+`.claude/architecture/translation.md`.
