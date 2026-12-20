@@ -63,7 +63,7 @@ function seed() {
 }
 
 /**
- * Per-test budget for this file, replacing the global 15s.
+ * Per-test budget for this file, replacing the global 8s.
  *
  * Every test here mounts the whole view editor including the LIVE PREVIEW —
  * the largest tree in the app, and timer-driven on top: a debounced rebuild of
@@ -73,21 +73,21 @@ function seed() {
  * there).
  *
  * It stays the suite's slowest file by a wide margin, and v8 coverage
- * instrumentation multiplies it. Its slowest test measures ~1s alone, ~5s in
- * a full parallel run and ~8s under coverage on a 12-core desktop; a 4-vCPU CI
- * runner is slower again. 40s is headroom for that, not an estimate of it.
+ * instrumentation multiplies it. Its slowest test, measured 2026-12-20: 1.82s
+ * under coverage (1.09s without) on the 4-vCPU Linux CI runner, but 9.4s under
+ * coverage on the 12-core Windows desktop, where jsdom is several times
+ * slower. 20s is twice the desktop figure: headroom, not an estimate.
  *
- * The budget was never the fault when these tests timed out at it. Each role
- * query was also paying for jsdom's CSS cascade over every style block the
- * editor mounts (tests/helpers/componentCss.ts) — 74% of this file's CPU. If
- * the numbers above drift back toward the budget, profile before raising it.
+ * It was 40s while each role query also paid for jsdom's CSS cascade over
+ * every style block the editor mounts (tests/helpers/componentCss.ts), 74% of
+ * this file's CPU. If the numbers above drift back toward the budget, profile
+ * before raising it.
  *
- * Applied to the WHOLE FILE this time. It was previously scoped to the pop-out
- * block, whose note predicted exactly what then happened: raising it for the
- * slowest tests only moves the failure to the next-slowest sibling. Left at the
- * global 15s everywhere else, so a real hang elsewhere still fails fast.
+ * Applied to the WHOLE FILE. It was once scoped to the pop-out block, whose
+ * note predicted exactly what then happened: raising it for the slowest tests
+ * only moves the failure to the next-slowest sibling.
  */
-const FILE_TIMEOUT_MS = 40_000
+const FILE_TIMEOUT_MS = 20_000
 
 describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
   beforeEach(() => resetStore())

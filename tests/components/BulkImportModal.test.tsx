@@ -241,7 +241,8 @@ describe('SortBar — the bulk button', () => {
     seedCourses(0)
     render(<SortBar section="courses" />)
     await userEvent.click(screen.getByRole('button', { name: /Bulk add/ }))
-    expect(screen.getByRole('dialog', { name: 'Bulk add to Courses' })).toBeInTheDocument()
+    // The dialog is lazy (src/components/lazyModals.tsx); it mounts a tick later.
+    expect(await screen.findByRole('dialog', { name: 'Bulk add to Courses' })).toBeInTheDocument()
   })
 
   it('has no bulk button on Languages or the registries', () => {

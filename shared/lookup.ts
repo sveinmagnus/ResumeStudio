@@ -37,5 +37,5 @@
 export function lookup<T>(
   map: Readonly<Record<string, T>>, key: string, fallback: NoInfer<T>,
 ): T {
-  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : fallback
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] as T : fallback
 }

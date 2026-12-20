@@ -432,7 +432,7 @@ Router factories taking the db.
 - `buildInfo` — the version/channel/commit both builds bake in; only CI declares `release`
 - `smoke-webhost` — starts that package as a host would, incl. the rollback path
 - `sign-release` — signs each .sha256 in CI
-- `check-bundle-size` · `check-control-chars` — CI gates
+- `check-bundle-size` · `check-control-chars` — CI gates; the bundle check weighs everything `dist/index.html` loads
 - `check-arch-map` — this map is complete and true
 - `check-doc-paths` — every repo path and § reference in the agent docs exists (CLAUDE.md §2)
 - `start` — `npm start`: sets NODE_ENV in-process

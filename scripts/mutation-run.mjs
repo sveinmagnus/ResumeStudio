@@ -198,6 +198,9 @@ function sourceModules() {
 }
 
 const moduleKeys = () => sourceModules().map((m) => m.key)
+let keySet = null
+/** moduleKeys() as a set, cached until the next rereadTree (testsFor asks once per module). */
+const moduleKeySet = () => (keySet ??= new Set(moduleKeys()))
 const fileFor = (key) => sourceModules().find((m) => m.key === key)?.file
 const baseOf = (key) => key.slice(key.lastIndexOf('/') + 1)
 
@@ -220,24 +223,55 @@ const baseOf = (key) => key.slice(key.lastIndexOf('/') + 1)
  * factories (2026-12-14) and a default-import-only pattern stopped seeing them:
  * routes/agents and routes/resume were reported as having no test at all, and
  * four others lost every suite that reaches them by URL.
+ *
+ * Not only `/api/…`, and not only the mounted file. The MCP endpoint is mounted
+ * at `/mcp`, and the modules behind it (tools, submit, registryOps, ops, …) are
+ * reached by every MCP suite through that URL and imported by almost none, so
+ * the scan paired them with nothing: registryOps scored 0% and submit.ts, which
+ * holds the agent tier table, was reported as untested. So a mount also covers
+ * what its module imports from ITS OWN folder, transitively — the router's
+ * private helpers. Shared infrastructure in other folders (persistence, auth)
+ * is left to the suites that import it, or every supertest file would land on
+ * every server module.
  */
 let mounts = null
 function routeMounts() {
   if (mounts) return mounts
   const text = readFileSync(path.join(ROOT, 'server', 'app.ts'), 'utf8')
   const byIdent = new Map()
-  for (const m of text.matchAll(/import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+'\.\/routes\/([\w-]+)\.js'/g)) {
+  for (const m of text.matchAll(/import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+'\.\/([\w/-]+)\.js'/g)) {
     const idents = m[1] ? [m[1]] : m[2].split(',').map((s) => s.trim().split(/\s+as\s+/).pop()).filter(Boolean)
-    for (const ident of idents) byIdent.set(ident, `server/routes/${m[3]}`)
+    for (const ident of idents) byIdent.set(ident, `server/${m[3]}`)
   }
   mounts = new Map()
-  for (const m of text.matchAll(/app\.use\(\s*'(\/api\/[\w-]*)'([^\n]*)/g)) {
+  // `/api/<name>` or a top-level prefix such as `/mcp` — never the bare `/api`,
+  // which is middleware for every route and would pair csrf with every suite.
+  for (const m of text.matchAll(/app\.use\(\s*'(\/api\/[\w-]+|\/(?!api')[\w-]+)'([^\n]*)/g)) {
     const idents = new Set(m[2].split(/[^\w]+/))
     for (const [ident, key] of byIdent) {
       if (idents.has(ident)) mounts.set(key, m[1])
     }
   }
+  for (const [key, prefix] of [...mounts]) {
+    for (const dep of sameFolderClosure(key)) if (!mounts.has(dep)) mounts.set(dep, prefix)
+  }
   return mounts
+}
+
+/** Server modules `key` imports from its own folder, directly or through each other. */
+function sameFolderClosure(key) {
+  const folder = path.posix.dirname(key)
+  const seen = new Set()
+  const visit = (k) => {
+    let text
+    try { text = readFileSync(path.join(ROOT, `${k}.ts`), 'utf8') } catch { return }
+    for (const m of text.matchAll(/from\s+'\.\/([\w-]+)\.js'/g)) {
+      const dep = `${folder}/${m[1]}`
+      if (!seen.has(dep) && dep !== key) { seen.add(dep); visit(dep) }
+    }
+  }
+  visit(key)
+  return seen
 }
 
 /**
@@ -274,6 +308,7 @@ function rereadTree() {
   testFiles = null
   mounts = null
   importedBy = null
+  keySet = null
 }
 
 /**
@@ -426,12 +461,19 @@ function testsFor(key) {
   const own = allTestFiles().map((t) => t.path)
     .filter((p) => wanted.includes(p.slice(p.lastIndexOf('/') + 1)))
     .filter((p) => p.startsWith('tests/server/') === key.startsWith('server/'))
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // The key IS the tail of the import specifier, so one pattern serves all
   // three shapes: '…/src/lib/richText', '…/server/access', '…/server/routes/
   // users'. The closing quote is what stops `server/sync/backup` also matching
   // server/sync/backupFiles, backupZip, backupWatcher and the rest.
-  const spec = new RegExp(`['"][^'"]*${escaped}['"]`, 'g')
+  //
+  // A module inside a folder named after a module (`lib/sync/api/http` beside
+  // `lib/sync/api.ts`) sits behind that facade, and the suites import the
+  // facade: matching only its own path reported all six `lib/sync/api/*`
+  // modules as having no test. The facade's specifier counts as theirs.
+  const facade = path.posix.dirname(key)
+  const alternatives = [key, ...(moduleKeySet().has(facade) ? [facade] : [])]
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const spec = new RegExp(`['"][^'"]*(?:${alternatives.join('|')})['"]`, 'g')
   /**
    * Does this test file import the module AT RUNTIME?
    *
@@ -618,6 +660,10 @@ function writeScopedConfigs(key, tests) {
     '  ...baseConfig,',
     '  test: {',
     '    ...baseConfig.test,',
+    '    // The base config splits the suite into projects that each carry their',
+    '    // OWN include, which would replace this one and turn every dry run back',
+    '    // into the whole suite. One project, these files.',
+    '    projects: undefined,',
     `    include: [${tests.map((t) => `'${t}'`).join(', ')}],`,
     '    // Replaces the base coverage block entirely, thresholds included: a',
     '    // one-file run can never meet whole-suite thresholds, and the non-zero',
@@ -651,8 +697,15 @@ function writeScopedConfigs(key, tests) {
     // rather than by races: Playwright leaves ~40 MB of traces there, and
     // this config is used once per module, so copying it is gigabytes of
     // pointless I/O across a whole-tree run.
+    // `corpus` holds real people's CVs (gitignored for that reason): a copy in
+    // every sandbox spread them across .stryker-tmp, which a killed run never
+    // cleaned. The one suite that reads it skips when it is absent.
     ignorePatterns: ['dist', 'release', 'release-dist', 'coverage', 'reports', '.stryker-tmp',
-      '.claude', 'data', 'test-results', 'playwright-report'],
+      '.claude', 'data', 'test-results', 'playwright-report', 'corpus'],
+    // This module's sandbox lives under a directory named for THIS process, so
+    // runOne can delete it whether Stryker finished, crashed or was killed at
+    // the timeout, and a later run can tell an orphan from a live sandbox.
+    tempDirName: path.relative(ROOT, tempDirFor(key)).replace(/\\/g, '/'),
     concurrency: 2,
     timeoutMS: 60000,
     // A CEILING, not a delay — it costs nothing when the dry run is quick.
@@ -726,6 +779,72 @@ function runOne(key, tests) {
   } finally {
     rmSync(vitestFile, { force: true })
     rmSync(strykerFile, { force: true })
+    // Stryker cleans its sandbox only when it exits normally. A module killed
+    // at the per-file timeout left a full copy of the project behind, every
+    // time: 41 of them, 1.3 GB, in the 2026-12 sweep. A killed run's workers
+    // can still hold files for a moment (EBUSY on Windows); whatever cannot go
+    // now is removed by the next run once this process has exited.
+    try {
+      rmSync(tempDirFor(key), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+    } catch { /* see above */ }
+  }
+}
+
+/**
+ * Where one module's Stryker sandbox goes: `.stryker-tmp/run-<pid>/<module>`.
+ *
+ * The pid is what makes cleanup safe. Several checkouts and sessions run this
+ * script at once, each against its own `.stryker-tmp`, and a sweep can run for
+ * a day; deleting by age or by name alone would sooner or later take a sandbox
+ * out from under a run that is still using it.
+ */
+function tempDirFor(key) {
+  return path.join(ROOT, '.stryker-tmp', `run-${process.pid}`, reportName(key))
+}
+
+/** Whether a process with this pid is still running (signal 0 tests, it does not kill). */
+function alive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    // EPERM: it exists, it just is not ours to signal.
+    return e.code === 'EPERM'
+  }
+}
+
+/**
+ * Remove what earlier runs of THIS script left in `.stryker-tmp`: the `run-<pid>`
+ * directories of processes that are gone (an interrupted run never reaches the
+ * per-module cleanup above).
+ *
+ * Bare `sandbox-*` directories are left alone and only reported. They predate
+ * per-run directories, or belong to a plain `npx stryker run`, and nothing about
+ * them says whether a run is still using one.
+ */
+function cleanOrphanedSandboxes() {
+  const tmp = path.join(ROOT, '.stryker-tmp')
+  let entries
+  try { entries = readdirSync(tmp, { withFileTypes: true }) } catch { return }
+  let removed = 0
+  const legacy = []
+  for (const e of entries) {
+    if (!e.isDirectory()) continue
+    const own = /^run-(\d+)$/.exec(e.name)
+    if (own && Number(own[1]) !== process.pid && !alive(Number(own[1]))) {
+      try {
+        rmSync(path.join(tmp, e.name), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+        removed++
+      } catch { /* still locked; the next run tries again */ }
+    } else if (e.name.startsWith('sandbox-')) {
+      legacy.push(e.name)
+    }
+  }
+  if (removed) console.log(`Removed ${removed} sandbox director${removed === 1 ? 'y' : 'ies'} left by interrupted runs.`)
+  if (legacy.length) {
+    console.log(`${legacy.length} older sandbox(es) in .stryker-tmp/ (sandbox-*) were not made by this script's`
+      + ' per-run layout and are left alone. When no mutation run is going in this checkout,'
+      + ' delete .stryker-tmp/ to reclaim the space.\n')
   }
 }
 
@@ -957,6 +1076,7 @@ function main() {
     reportUnmeasurable()
     return
   }
+  cleanOrphanedSandboxes()
   console.log(`Measuring ${todo.length} file(s); results are saved after each one.\n`)
 
   for (const [i, key] of todo.entries()) {
@@ -1003,6 +1123,10 @@ function main() {
       ? `ERROR — ${result.error} [${result.seconds}s]`
       : `${result.score}% (${result.killed} killed, ${result.survived} survived, ${result.noCoverage} no-cov) [${result.seconds}s]`)
   }
+
+  try {
+    rmSync(path.dirname(tempDirFor('x')), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  } catch { /* the next run removes it */ }
 
   // Close the sweep HERE, not only when the next run starts. Deciding it on
   // entry meant the run that finished the last module still left the sweep

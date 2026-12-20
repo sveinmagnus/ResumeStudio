@@ -10,6 +10,11 @@ import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResumeMeta } from '../fixtures'
 import { SECTIONS } from '../../src/lib/core/sections'
 import { api } from '../../src/lib/sync/api'
+// The header opens these through lazy wrappers (src/components/lazyModals.tsx).
+// Loaded here, with the file, so opening one resolves from the module cache
+// instead of transforming its whole tree inside a test's query timeout.
+import '../../src/components/SettingsModal'
+import '../../src/components/ui/AgentInbox'
 
 const projectsSection = SECTIONS.find((s) => s.key === 'projects')
 

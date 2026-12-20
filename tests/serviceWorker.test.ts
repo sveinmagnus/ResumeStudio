@@ -366,6 +366,50 @@ describe('shellUrls — what the build tells the worker to precache', () => {
     expect(shellUrls(mixed, FONTS)).toContain('/assets/pdfmake-eee.js')
   })
 
+  it('precaches a lazy page, but not the export chunks that page loads', () => {
+    // The view editor is lazy for the bundle budget only; offline it must
+    // still open. pdfmake, which it imports dynamically in turn, must not.
+    const lazyPage = {
+      ...bundle(),
+      'assets/index-aaa.js': {
+        type: 'chunk', fileName: 'assets/index-aaa.js', isEntry: true,
+        imports: ['assets/shared-ddd.js'], dynamicImports: ['assets/ResumeViewsEditor-ggg.js'],
+      },
+      'assets/ResumeViewsEditor-ggg.js': {
+        type: 'chunk', fileName: 'assets/ResumeViewsEditor-ggg.js', isEntry: false,
+        facadeModuleId: 'C:\\repo\\src\\components\\editor\\ResumeViewsEditor.tsx',
+        imports: ['assets/viewParts-hhh.js'], dynamicImports: ['assets/pdfmake-eee.js'],
+      },
+      'assets/viewParts-hhh.js': {
+        type: 'chunk', fileName: 'assets/viewParts-hhh.js', isEntry: false, imports: [],
+      },
+      'assets/pdfmake-eee.js': {
+        type: 'chunk', fileName: 'assets/pdfmake-eee.js', isEntry: false,
+        facadeModuleId: '/repo/src/lib/export/pdfExporter.ts', imports: ['assets/Roboto-fff.js'],
+      },
+    }
+    const urls = shellUrls(lazyPage, FONTS)
+    expect(urls).toContain('/assets/ResumeViewsEditor-ggg.js')
+    expect(urls).toContain('/assets/viewParts-hhh.js')
+    expect(urls.some((u) => u.includes('pdfmake'))).toBe(false)
+    expect(urls.some((u) => u.includes('Roboto'))).toBe(false)
+  })
+
+  it('does not follow a dynamic import into a package module', () => {
+    const fromPackage = {
+      ...bundle(),
+      'assets/index-aaa.js': {
+        type: 'chunk', fileName: 'assets/index-aaa.js', isEntry: true,
+        imports: [], dynamicImports: ['assets/pdfmake-eee.js'],
+      },
+      'assets/pdfmake-eee.js': {
+        type: 'chunk', fileName: 'assets/pdfmake-eee.js', isEntry: false,
+        facadeModuleId: '/repo/node_modules/pdfmake/build/pdfmake.js', imports: [],
+      },
+    }
+    expect(shellUrls(fromPackage, FONTS).some((u) => u.includes('pdfmake'))).toBe(false)
+  })
+
   it('is order-independent, so an unchanged build keeps its version hash', () => {
     const forward = bundle()
     const reversed = Object.fromEntries(Object.entries(forward).reverse())
