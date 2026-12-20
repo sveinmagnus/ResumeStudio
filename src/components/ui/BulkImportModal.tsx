@@ -116,10 +116,14 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
       for (const link of (item['roles'] ?? []) as { role_id?: string }[]) {
         if (link.role_id) usedIds.add(link.role_id)
       }
+      for (const link of (item['industries'] ?? []) as { industry_id?: string }[]) {
+        if (link.industry_id) usedIds.add(link.industry_id)
+      }
     }
     const additions: BulkRegistryAdditions = {
       skills: staged.additions.skills.filter((s) => usedIds.has(s.id)),
       roles: staged.additions.roles.filter((r) => usedIds.has(r.id)),
+      industries: (staged.additions.industries ?? []).filter((i) => usedIds.has(i.id)),
     }
     replaceData(appendBulkItems(data, spec, picked, additions))
     onClose()

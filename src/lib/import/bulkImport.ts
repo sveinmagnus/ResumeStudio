@@ -35,7 +35,7 @@ import { uuidv4 } from '../core/uuid'
 import { itemTemplate, newRole, newSkill } from '../../../shared/itemTemplates'
 import type {
   ResumeStore, LocalizedString, YearMonth, Skill, Role,
-  Project, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
+  Industry, Project, ProjectIndustry, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
   Course, Certification, Presentation, Publication, HonorAward,
   Recommendation, Reference, KeyQualification, KeyCompetency,
 } from '../../../shared/types'
@@ -88,6 +88,11 @@ export interface BulkContext {
   internSkill: (name: string) => string
   /** Find-or-create a role in the existing registry; returns its id. */
   internRole: (name: string) => string
+  /**
+   * Find-or-create an industry from a localized name; returns its id. Matches
+   * on ANY of the name's locales, as the registry lookups above do.
+   */
+  internIndustry?: (name: LocalizedString) => string
 }
 
 export interface BulkSectionSpec {
@@ -220,12 +225,15 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
       }
-      // Free-text industry rides along as the legacy field; migrateStore interns
-      // it into the registry + industries[] on load (shape v4), exactly as the
-      // AI import does.
+      // Interned here rather than left as the legacy free-text field: the batch
+      // lands through replaceData, which never migrates, so nothing downstream
+      // would ever turn that field into a registry link.
       const industry = toLocalized(raw['industry'], ctx.defaultLocale)
-      if (Object.keys(industry).length) {
-        ;(project as unknown as { industry: LocalizedString }).industry = industry
+      if (Object.keys(industry).length && ctx.internIndustry) {
+        const link: ProjectIndustry = {
+          id: uuidv4(), industry_id: ctx.internIndustry(industry), name: industry, sort_order: 0,
+        }
+        project.industries = [link]
       }
       // Carried for employer linking; stripped before the item lands.
       ;(project as unknown as { _employer?: string })._employer = str(raw['employer'])
@@ -795,6 +803,7 @@ export function validateBulkImport(json: unknown, expectedSection: BulkSectionKe
 export interface BulkRegistryAdditions {
   skills: Skill[]
   roles: Role[]
+  industries?: Industry[]
 }
 
 export interface BulkMapResult {
@@ -838,6 +847,15 @@ export function mapBulkItems(
     }
   }
 
+  const industryByName = new Map<string, string>()
+  for (const ind of store.industries ?? []) {
+    for (const v of Object.values(ind.name ?? {})) {
+      const k = norm(str(v))
+      if (k && !industryByName.has(k)) industryByName.set(k, ind.id)
+    }
+  }
+  const newIndustries: Industry[] = []
+
   const ctx: BulkContext = {
     resumeId,
     defaultLocale,
@@ -859,6 +877,20 @@ export function mapBulkItems(
       const id = uuidv4()
       roleByName.set(key, id)
       newRoles.push(newRole(id, resumeId, { [defaultLocale]: name }, store.roles.length + newRoles.length))
+      return id
+    },
+    internIndustry: (name) => {
+      const keys = Object.values(name).map((v) => norm(str(v))).filter(Boolean)
+      for (const k of keys) {
+        const existing = industryByName.get(k)
+        if (existing) return existing
+      }
+      const id = uuidv4()
+      for (const k of keys) industryByName.set(k, id)
+      newIndustries.push({
+        id, resume_id: resumeId, name: { ...name },
+        sort_order: (store.industries?.length ?? 0) + newIndustries.length, disabled: false,
+      })
       return id
     },
   }
@@ -883,7 +915,7 @@ export function mapBulkItems(
     }
   }
 
-  return { items, additions: { skills: newSkills, roles: newRoles } }
+  return { items, additions: { skills: newSkills, roles: newRoles, industries: newIndustries } }
 }
 
 // ─── Duplicate detection ─────────────────────────────────────────────────────
@@ -946,6 +978,8 @@ export function appendBulkItems(
     [spec.key]: [...existing, ...placed],
     skills: additions.skills.length ? [...store.skills, ...additions.skills] : store.skills,
     roles: additions.roles.length ? [...store.roles, ...additions.roles] : store.roles,
+    industries: additions.industries?.length
+      ? [...(store.industries ?? []), ...additions.industries] : store.industries,
   } as ResumeStore
 }
 
