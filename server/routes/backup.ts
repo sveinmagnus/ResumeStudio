@@ -35,7 +35,7 @@
 import { Router, type Request, type Response } from 'express'
 import express from 'express'
 import { type ResumeDb } from '../persistence/db.js'
-import { requireOwner, viewerOf } from '../auth/auth.js'
+import { ownerOnly, viewerOf } from '../auth/auth.js'
 import { isUnrestricted } from '../auth/access.js'
 import type { Viewer } from '../auth/accounts.js'
 import { backupSignature } from '../sync/backup.js'
@@ -62,9 +62,12 @@ export function createBackupRouter(db: () => ResumeDb): Router {
     const scan = scanBackupDir(dir)
     const exists = scan.resumes.length > 0 || scan.filesByResumeId.size > 0
 
+    // The folder's path is the operator's filesystem layout; a member's
+    // panel needs only whether their own resumes are in it.
+    const unrestricted = isUnrestricted(viewerOf(res))
     res.json({
       configured: true,
-      dir,
+      dir: unrestricted ? dir : '',
       exists,
       /**
        * Whether anything is polling to push edits out and watching to pull other
@@ -91,7 +94,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
        * An owner still sees the folder as it is, because reconciling it is their
        * job.
        */
-      ...(isUnrestricted(viewerOf(res))
+      ...(unrestricted
         ? {
           backupResumeCount: exists ? scan.resumes.length : null,
           fileCount: scan.filesByResumeId.size,
@@ -159,8 +162,7 @@ export function createBackupRouter(db: () => ResumeDb): Router {
    * Owner-only: it rewrites resumes across the whole instance from a folder no
    * individual member controls.
    */
-  router.post('/restore', (req: Request, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.post('/restore', ownerOnly, (req: Request, res: Response): void => {
     const dir = configuredBackupDir()
     if (!dir) {
       res.status(400).json({ error: 'No backup folder configured (set RESUME_BACKUP_DIR).' })

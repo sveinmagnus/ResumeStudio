@@ -108,6 +108,9 @@ function bootServer(opts: StartServerOptions): Promise<ServerHandle> {
         PORT: String(opts.port),
         RESUME_DB_PATH: ':memory:',
         RESUME_DATA_DIR: dataDir,
+        // The suites start from an open instance and bootstrap from there;
+        // production would otherwise start in setup mode.
+        RESUME_REQUIRE_ACCOUNTS: '0',
         ...opts.env,
       },
     })

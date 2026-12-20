@@ -105,14 +105,16 @@ export default defineConfig({
         // the same variable. Deliberately NOT `PORT`: launchers inject that to
         // choose the CLIENT's port, and having both processes read it is what
         // made the dev API unreachable from the in-app browser preview.
-        target: `http://localhost:${process.env.RESUME_SERVER_PORT ?? 3001}`,
+        // 127.0.0.1, not localhost: an open dev API listens on IPv4 loopback only,
+        // and `localhost` may resolve to ::1 first.
+        target: `http://127.0.0.1:${process.env.RESUME_SERVER_PORT ?? 3001}`,
         changeOrigin: true,
       },
       // External agents (MCP + its OAuth). The Host is kept as the CLIENT's, so
       // the discovery links the server builds point back here, where the
       // consent page (an SPA route) is actually served in dev.
       ...Object.fromEntries(['/mcp', '/.well-known/oauth-', '/oauth/register', '/oauth/token'].map((p) => [p, {
-        target: `http://localhost:${process.env.RESUME_SERVER_PORT ?? 3001}`,
+        target: `http://127.0.0.1:${process.env.RESUME_SERVER_PORT ?? 3001}`,
         changeOrigin: false,
       }])),
     },

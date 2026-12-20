@@ -61,7 +61,7 @@ export function resolveAgentViewer(db: ResumeDb, req: Request): Viewer | null {
   const token = db.agentTokens.resolve(raw)
   if (!token) return null
   if (token.user_id === null) {
-    if (authMode() !== 'open') return null
+    if (authMode(db.accounts) !== 'open') return null
     return { userId: null, role: 'owner', name: token.name, grant: grantOf(token) }
   }
   const user = db.accounts.getUser(token.user_id)

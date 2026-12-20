@@ -153,3 +153,46 @@ describe('an owner', () => {
     expect(raw.mail_from).toBe('noreply@example.no')
   })
 })
+
+describe('what a member reads of the instance configuration', () => {
+  // Members could read the SMTP host and account, the internal LLM and
+  // translation URLs and the sync folder path. Their read-only Settings screen
+  // needs which providers are in use, not where the operator's machines live.
+  const INFRA: Record<string, string> = {
+    SMTP_HOST: 'smtp.internal.example',
+    SMTP_USER: 'relay-account',
+    LIBRETRANSLATE_URL: 'http://10.0.0.5:5000',
+    LLM_COMPAT_URL: 'http://10.0.0.6:8080/v1',
+    LLM_PROVIDER: 'compat',
+    LLM_MODEL: 'local-model',
+    RESUME_BACKUP_DIR: '/srv/resume-sync',
+  }
+  beforeAll(() => { for (const [k, v] of Object.entries(INFRA)) process.env[k] = v })
+  afterAll(() => { for (const k of Object.keys(INFRA)) delete process.env[k] })
+
+  it('GET /api/settings leaves out hosts, URLs, the mail account and the folder', async () => {
+    const res = await request(app).get('/api/settings').set('Cookie', memberCookie).expect(200)
+    const s = res.body.settings as Record<string, unknown>
+    const body = JSON.stringify(res.body)
+    for (const secret of Object.values(INFRA).filter((v) => v !== 'compat' && v !== 'local-model')) {
+      expect(body).not.toContain(secret)
+    }
+    // What the screen does show: the provider and model in use.
+    expect(s.llm_provider).toBe('compat')
+    expect(s.llm_model).toBe('local-model')
+  })
+
+  it('an owner still reads the whole configuration', async () => {
+    const res = await request(app).get('/api/settings').set('Cookie', ownerCookie).expect(200)
+    expect(res.body.settings.smtp_host).toBe('smtp.internal.example')
+    expect(res.body.settings.llm_compat_url).toBe('http://10.0.0.6:8080/v1')
+  })
+
+  it('GET /api/backup/status does not tell a member where the folder is', async () => {
+    const member = await request(app).get('/api/backup/status').set('Cookie', memberCookie).expect(200)
+    expect(member.body.configured).toBe(true)
+    expect(member.body.dir).toBe('')
+    const owner = await request(app).get('/api/backup/status').set('Cookie', ownerCookie).expect(200)
+    expect(owner.body.dir).toBe('/srv/resume-sync')
+  })
+})

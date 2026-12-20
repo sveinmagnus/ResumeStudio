@@ -133,7 +133,7 @@ export type BackupStatus =
   | { configured: false }
   | {
       configured: true
-      /** The configured sync folder (e.g. a Google Drive path). */
+      /** The configured sync folder (e.g. a Google Drive path); '' for a member, who is not told where it is. */
       dir: string
       /**
        * Whether anything is polling to push edits out and watching to pull

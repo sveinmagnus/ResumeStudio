@@ -59,8 +59,20 @@ export const runtimeConfig = {
   },
 
   // ── Identity and access ──────────────────────────────────────────────────
-  /** Refuse every request until the owner exists (the web-host default). */
-  requireAccounts: (): boolean => text('RESUME_REQUIRE_ACCOUNTS') === '1',
+  /**
+   * Refuse every request until the owner exists. `1`/`0` decide; unset means
+   * yes for a production server and no everywhere else. The desktop build is
+   * never asked to — one person on loopback gains nothing from a lock with no
+   * key yet — and dev keeps its open loop.
+   */
+  requireAccounts: (): boolean => {
+    const v = text('RESUME_REQUIRE_ACCOUNTS')
+    if (v === '1') return true
+    if (v === '0') return false
+    return process.env.NODE_ENV === 'production' && !process.env.RESUME_DESKTOP?.trim()
+  },
+  /** The interface the dev/VPS entry listens on; '' = decided from the auth mode. */
+  listenHost: (): string => text('RESUME_HOST'),
   /** The service credential; '' = none. */
   apiToken: (): string => text('RESUME_API_TOKEN'),
   /** The retired `name:token,…` list, read only to convert it into accounts. */

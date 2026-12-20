@@ -46,24 +46,24 @@ describe('localIdentity', () => {
 
 describe('the unauthenticated viewer carries a name', () => {
   it('is anonymous when Settings is empty', () => {
-    expect(resolveViewer(req())?.name).toBeNull()
+    expect(resolveViewer(req(), null)?.name).toBeNull()
   })
 
   it('stamps the display name, which is what saved_by shows', () => {
     setIdentity('kari', 'Kari Nordmann', 'kari@example.no')
-    expect(resolveViewer(req())?.name).toBe('Kari Nordmann')
+    expect(resolveViewer(req(), null)?.name).toBe('Kari Nordmann')
   })
 
   it('falls back to the username when no display name is set', () => {
     setIdentity('kari', '', '')
-    expect(resolveViewer(req())?.name).toBe('kari')
+    expect(resolveViewer(req(), null)?.name).toBe('kari')
   })
 
   it('still owns nothing and still sees everything', () => {
     // The desktop viewer must keep behaving exactly as it did: a name is a
     // label, not an account, so resumes stay unowned and scoping stays open.
     setIdentity('kari', 'Kari Nordmann', '')
-    const v = resolveViewer(req())
+    const v = resolveViewer(req(), null)
     expect(v?.userId).toBeNull()
     expect(v?.role).toBe('owner')
   })

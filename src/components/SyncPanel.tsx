@@ -108,9 +108,11 @@ export function SyncPanel({ onRestored, onUnauthorized, standalone }: SyncPanelP
         )}
       </div>
 
-      <div className="sp-folder" title={status.dir}>
-        Folder: <code>{status.dir}</code>
-      </div>
+      {status.dir && (
+        <div className="sp-folder" title={status.dir}>
+          Folder: <code>{status.dir}</code>
+        </div>
+      )}
       <div className={continuous ? 'sp-mode' : 'sp-mode sp-mode-manual'}>
         {continuous ? (
           <>

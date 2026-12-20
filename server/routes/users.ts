@@ -19,7 +19,7 @@
  */
 
 import { Router, type Request, type Response } from 'express'
-import { authMiddleware, viewerOf, requireOwner, SESSION_COOKIE } from '../auth/auth.js'
+import { createAuthMiddleware, viewerOf, ownerOnly, SESSION_COOKIE } from '../auth/auth.js'
 import { type ResumeDb } from '../persistence/db.js'
 import { hashPassword, verifyPassword, passwordProblem } from '../auth/passwords.js'
 import { usernameProblem, normaliseLogin, type AccountsStore, type Role } from '../auth/accounts.js'
@@ -289,7 +289,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
 
   // ─── Signed in: your own account ─────────────────────────────────────────────
 
-  router.use(authMiddleware)
+  router.use(createAuthMiddleware(() => db().accounts))
 
   /** GET /me — the profile behind the current session. */
   router.get('/me', (_req: Request, res: Response): void => {
@@ -432,14 +432,12 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   // ─── Owner only: everyone else's accounts ────────────────────────────────────
 
   /** GET / — the user list. */
-  router.get('/', (_req: Request, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.get('/', ownerOnly, (_req: Request, res: Response): void => {
     res.json({ users: db().accounts.listUsers() })
   })
 
   /** POST /invite — { role?, email? }. Returns the link for the owner to pass on. */
-  router.post('/invite', (req: Request, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.post('/invite', ownerOnly, (req: Request, res: Response): void => {
     const body = bodyOf(req)
     const role: Role = body.role === 'owner' ? 'owner' : 'member'
     const email = str(body.email).toLowerCase() || undefined
@@ -467,8 +465,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
    * leaves it UNVERIFIED — an owner may type a colleague's address, but only the
    * colleague clicking the link proves it reaches them (D5).
    */
-  router.put('/:id', (req: Request<{ id: string }>, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.put('/:id', ownerOnly, (req: Request<{ id: string }>, res: Response): void => {
     const accounts = db().accounts
     const target = accounts.getUser(req.params.id)
     if (!target) {
@@ -480,8 +477,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   })
 
   /** POST /:id/reset-link — mint a reset the owner hands over out of band. */
-  router.post('/:id/reset-link', (req: Request<{ id: string }>, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.post('/:id/reset-link', ownerOnly, (req: Request<{ id: string }>, res: Response): void => {
     const accounts = db().accounts
     if (!accounts.getUser(req.params.id)) {
       res.status(404).json({ error: 'Not found' })
@@ -496,8 +492,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   })
 
   /** POST /:id/disabled — { disabled }. Ends their sessions when switching on. */
-  router.post('/:id/disabled', (req: Request<{ id: string }>, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.post('/:id/disabled', ownerOnly, (req: Request<{ id: string }>, res: Response): void => {
     const accounts = db().accounts
     const target = accounts.getUser(req.params.id)
     if (!target) {
@@ -520,8 +515,7 @@ export function createUsersRouter(db: () => ResumeDb): Router {
   })
 
   /** POST /:id/role — { role }. */
-  router.post('/:id/role', (req: Request<{ id: string }>, res: Response): void => {
-    if (!requireOwner(res)) return
+  router.post('/:id/role', ownerOnly, (req: Request<{ id: string }>, res: Response): void => {
     const accounts = db().accounts
     const target = accounts.getUser(req.params.id)
     if (!target) {

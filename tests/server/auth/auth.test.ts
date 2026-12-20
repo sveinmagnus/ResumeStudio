@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { Request, Response, NextFunction } from 'express'
-import { authMiddleware } from '../../../server/auth/auth'
+import { createAuthMiddleware } from '../../../server/auth/auth'
+
+// No accounts store: these cases are the token and open modes, which never consult one.
+const authMiddleware = createAuthMiddleware(() => null)
 
 afterEach(() => vi.unstubAllEnvs())
 

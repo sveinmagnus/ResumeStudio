@@ -119,3 +119,50 @@ describe('Translation rate limiting — successful (billable) calls ARE counted'
     expect(blocked.body).toEqual({ error: 'Too many translation requests' })
   })
 })
+
+describe('the failure limiter keys a signed-in person apart from their address', () => {
+  // One bucket per address covered every colleague behind one office NAT, so
+  // one person's wrong passwords (or a burst of 404s and 409s) stopped everyone
+  // saving. A live session gets its own bucket; anything else counts against
+  // the address, so a made-up cookie cannot mint a fresh budget.
+  let app: Express
+  let kari = ''
+  let ola = ''
+  const GHOST = '/api/resumes/11111111-2222-3333-4444-555555555555'
+
+  beforeAll(async () => {
+    process.env.RESUME_DB_PATH = ':memory:'
+    delete process.env.RESUME_API_TOKEN
+    process.env.RESUME_RATE_LIMIT_MAX = String(MAX)
+    const { createResumeDb } = await import('../../server/persistence/db')
+    const db = createResumeDb(':memory:')
+    const { createApp } = await import('../../server/app')
+    app = createApp({ db: () => db })
+    const a = db.accounts.createUser({ username: 'kari', displayName: 'Kari', pwHash: 'x', role: 'member' })
+    const b = db.accounts.createUser({ username: 'ola', displayName: 'Ola', pwHash: 'x', role: 'member' })
+    kari = `rs_session=${encodeURIComponent(db.accounts.createSession(a.id))}`
+    ola = `rs_session=${encodeURIComponent(db.accounts.createSession(b.id))}`
+  })
+  afterAll(() => {
+    delete process.env.RESUME_DB_PATH
+    delete process.env.RESUME_RATE_LIMIT_MAX
+  })
+
+  it("one person's failures do not throttle a colleague on the same address", async () => {
+    for (let i = 0; i < MAX; i++) {
+      expect((await request(app).get(GHOST).set('Cookie', kari)).status).toBe(404)
+    }
+    expect((await request(app).get(GHOST).set('Cookie', kari)).status).toBe(429)
+    // Same address, different person: still served.
+    expect((await request(app).get(GHOST).set('Cookie', ola)).status).toBe(404)
+    expect((await request(app).get('/api/resumes').set('Cookie', ola)).status).toBe(200)
+  })
+
+  it('a cookie that resolves to no session shares the address bucket', async () => {
+    for (let i = 0; i < MAX; i++) {
+      expect((await request(app).get('/api/resumes').set('Cookie', `rs_session=forged-${i}`)).status).toBe(401)
+    }
+    expect((await request(app).get('/api/resumes').set('Cookie', 'rs_session=forged-new')).status).toBe(429)
+    expect((await request(app).get('/api/resumes')).status).toBe(429)
+  })
+})

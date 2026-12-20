@@ -1,8 +1,8 @@
 import express, { type Express } from 'express'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import rateLimit from 'express-rate-limit'
-import { authMiddleware, setAccountsStore } from './auth/auth.js'
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
+import { createAuthMiddleware, authMode, presentedSession } from './auth/auth.js'
 import { getDefaultDb, type ResumeDb } from './persistence/db.js'
 import { isDesktop } from './platform/settings.js'
 import { isLoopbackHostname } from './platform/localHost.js'
@@ -12,12 +12,12 @@ import { createAuthRouter } from './routes/auth.js'
 import { createUsersRouter } from './routes/users.js'
 import { createResumeRouter } from './routes/resume.js'
 import { createRegistryRouter } from './routes/registry.js'
-import translateRouter from './routes/translate.js'
-import summarizeRouter from './routes/summarize.js'
-import llmRouter from './routes/llm.js'
+import { createTranslateRouter } from './routes/translate.js'
+import { createSummarizeRouter } from './routes/summarize.js'
+import { createLlmRouter } from './routes/llm.js'
 import { createBackupRouter } from './routes/backup.js'
-import settingsRouter from './routes/settings.js'
-import updateRouter from './routes/update.js'
+import { createSettingsRouter } from './routes/settings.js'
+import { createUpdateRouter } from './routes/update.js'
 import { noteWriteActivity } from './update/activity.js'
 import { createAgentsRouter } from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
@@ -87,11 +87,10 @@ export interface AppDeps {
 }
 
 export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
-  // The auth middleware resolves session cookies against the accounts store but
-  // does not build one: this file is the only place that knows how the database
-  // is opened. Until a user exists this changes nothing — `authMode()` still
-  // reports token or open — so an install without accounts behaves as it did.
-  setAccountsStore(db().accounts)
+  // Sessions resolve against THIS app's accounts store, handed in rather than
+  // set on a module: the auth layer never learns how the database is opened,
+  // and two apps in one process never answer from each other's.
+  const authMiddleware = createAuthMiddleware(() => db().accounts)
 
   const isProd = runtimeConfig.isProduction()
   const app = express()
@@ -241,10 +240,29 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // WITHOUT throttling a consultant's legitimate auto-save traffic, which is a
   // steady stream of 2xx PUTs (~1/s while editing) that never accumulates.
   // Runs BEFORE authMiddleware so 401s are counted. Env-tunable for ops/tests.
+  //
+  // Keyed by the signed-in PERSON when the request carries a live session, and
+  // by address otherwise. Colleagues behind one office address used to share
+  // one bucket, so one person's mistyped passwords (or a burst of 409 save
+  // conflicts) stopped everyone else from saving. Only a session that resolves
+  // earns its own bucket — a made-up cookie is anonymous and counts against
+  // the address, or minting cookies would mint fresh budgets for a guesser.
+  const limiterKey = (req: express.Request): string => {
+    const sid = presentedSession(req)
+    if (sid) {
+      const accounts = db().accounts
+      if (authMode(accounts) === 'accounts') {
+        const user = accounts.resolveSession(sid)
+        if (user) return `user:${user.id}`
+      }
+    }
+    return ipKeyGenerator(req.ip ?? '')
+  }
   const { max: limitMax, windowMs: limitWindowMs } = runtimeConfig.rateLimit('api')
   const apiLimiter = rateLimit({
     windowMs: limitWindowMs,
     limit: limitMax,
+    keyGenerator: limiterKey,
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
@@ -367,16 +385,16 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // ── Translation proxy (auth-gated) — drafts via self-hosted LibreTranslate ─
   // Both limiters: apiLimiter brakes failure-floods (401s), translateLimiter
   // caps successful (billable) calls too.
-  app.use('/api/translate', apiLimiter, translateLimiter, authMiddleware, translateRouter)
+  app.use('/api/translate', apiLimiter, translateLimiter, authMiddleware, createTranslateRouter())
 
   // ── Summarize feature (auth-gated) — one-line short descriptions via the LLM ─
   // Same limiter shape as translate: these calls hit a billable/heavy backend.
-  app.use('/api/summarize', apiLimiter, translateLimiter, authMiddleware, summarizeRouter)
+  app.use('/api/summarize', apiLimiter, translateLimiter, authMiddleware, createSummarizeRouter())
 
   // ── The LLM itself (auth-gated) — backend status, model list, and the
   // completions behind every "Run with my AI" button. Same limiter shape: it
   // hits the same billable/heavy model.
-  app.use('/api/llm', apiLimiter, translateLimiter, authMiddleware, llmRouter)
+  app.use('/api/llm', apiLimiter, translateLimiter, authMiddleware, createLlmRouter())
 
   // ── Store backup / sync (auth-gated) — desktop build's Drive-folder sync ───
   app.use('/api/backup', apiLimiter, authMiddleware, createBackupRouter(db))
@@ -391,10 +409,10 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   for (const path of ['/api/settings/llm/test', '/api/settings/llm/models', '/api/settings/translate/test']) {
     app.use(path, translateLimiter)
   }
-  app.use('/api/settings', apiLimiter, authMiddleware, settingsRouter)
+  app.use('/api/settings', apiLimiter, authMiddleware, createSettingsRouter(db))
 
   // ── Updates (auth-gated): installed by the desktop and the web-host package ─
-  app.use('/api/update', apiLimiter, authMiddleware, updateRouter)
+  app.use('/api/update', apiLimiter, authMiddleware, createUpdateRouter())
 
   // ── External agents (MCP) ─────────────────────────────────────────────────
   // The person's side — tokens, inbox, decisions — is ordinary session-auth API.
