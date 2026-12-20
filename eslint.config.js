@@ -89,6 +89,14 @@ export default tseslint.config(
    * because the reason travels with it.
    */
   {
+    /**
+     * A disable that suppresses nothing is an error, not a warning. It is
+     * either dead (the code it excused is gone) or the sign of a rule that
+     * stopped matching, which is the one way this config can rot silently:
+     * tests/lintRules.test.ts shows each custom rule a breach, and this
+     * reports the excuses left behind for one that no longer fires.
+     */
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
       '@eslint-community/eslint-comments/require-description': ['error', {
         ignore: ['eslint-enable'],
@@ -431,6 +439,13 @@ export default tseslint.config(
   {
     files: ['shared/**/*.ts'],
     plugins: { 'import-x': importX },
+    // The zones below compare RESOLVED paths, and an import the resolver cannot
+    // follow is skipped without a word. Without the TypeScript resolver here an
+    // extensionless `../src/lib/…` never resolved, so this block reported
+    // nothing at all until tests/lintRules.test.ts showed it a breach.
+    settings: {
+      'import-x/resolver': { typescript: true, node: true },
+    },
     rules: {
       'import-x/no-restricted-paths': ['error', {
         zones: [

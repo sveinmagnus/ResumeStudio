@@ -21,7 +21,7 @@
     "gen:icons": "node scripts/gen-section-icons.mjs",
     "gen:taxonomy": "node scripts/build-skill-taxonomy.mjs",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.shared.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
     "test": "vitest run",
@@ -29,7 +29,8 @@
     "test:coverage": "vitest run --coverage",
     "test:mutation": "node scripts/mutation-run.mjs",
     "test:e2e": "npm run build && playwright test",
-    "test:mutation:report": "node scripts/mutation-run.mjs --report"
+    "test:mutation:report": "node scripts/mutation-run.mjs --report",
+    "verify": "npm run lint && npm run check:text && npm run check:arch && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle"
   },
   "engines": {
     "node": ">=24"

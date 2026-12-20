@@ -16,10 +16,19 @@ change actually do what it's supposed to, and will I know if it later breaks?**
 
 Order matters; each step catches what the previous one misses, and this is the
 same order `.github/workflows/ci.yml` runs, so a local pass predicts a green CI.
+**`npm run verify` runs steps 1–7 in this order** and stops at the first
+failure; it runs the tests under coverage (`npm run test:coverage`) instead of
+`npm test`, so the ratchet is checked in the same pass for about the same time.
 
 1. **Lint** (`npm run lint`) — not a style pass. Every rule in
    `eslint.config.js` either encodes a CLAUDE.md invariant or catches a bug the
-   type system can't see, so a lint failure is usually a real defect.
+   type system can't see, so a lint failure is usually a real defect. Warnings
+   fail it too (`--max-warnings 0`), and so does a disable directive that no
+   longer suppresses anything. `tests/lintRules.test.ts` shows every custom
+   rule a breach and fails if it stops firing: a green lint only proves nothing
+   matched, and the `shared/` layering rule had in fact matched nothing for a
+   week because the import resolver was not configured for that block. Adding a
+   custom rule means adding its breach there.
 2. **Control characters** (`npm run check:text`) — a raw NUL makes git and grep
    treat the whole file as binary, which is how an edit escapes review.
 3. **Architecture map** (`npm run check:arch`) — every module under `src/lib`,
@@ -32,16 +41,26 @@ same order `.github/workflows/ci.yml` runs, so a local pass predicts a green CI.
    missing exports from third-party packages, broken dynamic imports, lazy-chunk
    problems. *Never skip the build because typecheck was clean.*
 7. **Bundle budget** (`npm run check:bundle`, needs step 6's output) — asserts
-   the initial payload and that the heavy chunks are still lazy. A static import
-   of `lib/export/exporter` or `lib/export/pdfExporter` fails here, not earlier.
+   the initial payload and that the heavy chunks are still lazy. The payload is
+   read off `dist/index.html`: every module script, `modulepreload` and
+   stylesheet it loads, gzipped, so weight that lands in a preloaded side chunk
+   counts. A static import of `lib/export/exporter` or `lib/export/pdfExporter`
+   fails here, not earlier. Over budget: find what moved into the first paint
+   and make it lazy (`src/components/lazyModals.tsx` is the pattern for a
+   dialog, `React.lazy` in `App.tsx` for a page); the service worker precaches
+   lazy chunks whose module is a component, so they still open offline.
 
 For user-facing changes, add an **8th step: live verification** (§5). "Tests
 pass" ≠ "the feature works."
 
-CI additionally runs the coverage ratchet, the Playwright suites on three
-engines, CodeQL and gitleaks in parallel jobs — those are worth reaching for
-when you've touched coverage-sensitive logic or anything security-shaped, but
-they are not part of the fast local loop.
+CI additionally runs the Playwright suites on three engines, CodeQL and
+gitleaks in parallel jobs. Those are worth reaching for when you've touched UI
+or anything security-shaped, but they are not part of the fast local loop.
+
+The coverage ratchet measures the client, `src/store`, `server/` and `shared/`
+(not only `src/lib` and components, as it once did), with a floor per area set
+just under the last measurement. A failing test no longer hides the table
+(`reportOnFailure`), so a per-area figure can always be re-read.
 
 Run the gate **before declaring done and before committing**, not just at the
 end of a long edit.
@@ -187,6 +206,30 @@ To find out which it is, profile instead of guessing: start
 `node:inspector`'s `Profiler` in a temporary `beforeAll` in the setup file and
 write the profile in `afterAll` (Vitest's `--cpu-prof` exec flag loses it when
 the worker is torn down).
+
+The budgets are tight on purpose: 8s per test (`vite.config.ts`), 10s for the
+two files that mount the whole view editor, against a slowest test of 1.8s
+under coverage on the 4-vCPU CI runner. A budget eight times the need hides a
+test that has really become slow. The flip side: on a desktop that is also
+running other heavy work (several sessions' gates at once), tests DO time out
+at these budgets, a different one each run. That is the machine, not the
+suite; re-run when it is quiet, or measure with `--testTimeout=60000` on the
+command line and leave the config alone.
+
+### The two Vitest projects
+
+`vite.config.ts` splits the suite into `isolated` (every file gets a fresh
+environment, as Vitest does by default) and `shared-dom`: jsdom files outside
+`tests/components/` that share one window per worker (`isolate: false`), so
+jsdom is loaded once per worker rather than once per file. Membership is
+computed from each file's text (`sharedDomTests`): a jsdom pragma and none of
+`vi.mock`, the store, Web Storage, Testing Library, fake timers, a stubbed or
+assigned global, history navigation or `enableComponentCss`. A file that
+passes only in isolation, or that breaks the file after it, is touching state
+that pattern missed; add the pattern rather than special-casing the file.
+`tests/setup-rtl.ts` runs once per FILE in both projects, which is why its
+`createElement` patch is installed once and the component-CSS flag reset each
+time.
 
 ---
 
