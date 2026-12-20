@@ -240,7 +240,8 @@ side by side**, primary left, secondary right.
 - **Every mutating action goes through the private `mutate()` helper**; auto-save and
   undo key off `mutationCount`, so a raw `set()` is invisible to both. Return `null`
   from the updater for a no-op. **The undo stack clears whenever `mutationCount` goes
-  backwards** (a load), so undo never writes a pre-reload document over newer state.
+  backwards** (a load) **or a document merges in another side's changes**
+  (`replaceData(doc, { rebase: true })`), so undo never writes their work away.
 - **The editor's sort mode is a display preference that persists**: never in `data`
   (no save, snapshot, version bump or undo), stored per resume with the server row as
   authority and localStorage as cache. A save writes ONE section, never the tab's whole

@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useResumePersistence } from '../src/store/useResumePersistence'
+import { useUndoRedo } from '../src/store/useUndoRedo'
 import { useStore } from '../src/store/useStore'
 import { api, ConflictError, NotFoundError, ServerError, UnauthorizedError } from '../src/lib/sync/api'
 import { loadPending, savePending } from '../src/lib/sync/localCache'
@@ -326,6 +327,53 @@ describe('the local queue', () => {
     const e = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(e)
     expect(e.defaultPrevented).toBe(false)
+  })
+})
+
+// ─── Undo across a merge ─────────────────────────────────────────────────────
+
+describe('undo after the other side\'s changes were merged in', () => {
+  it('a clean merge ends the undo history, so Ctrl+Z cannot write their work away', async () => {
+    const base = baseStore()
+    await boot(base)
+    const undo = renderHook(() => useUndoRedo())
+    const theirs = clone(base)
+    theirs.projects[1].customer = { en: 'Beta, theirs' }
+    vi.spyOn(api, 'saveResume')
+      .mockRejectedValueOnce(new ConflictError({ data: theirs, meta: meta(2) }))
+      .mockResolvedValue({ saved_at: 'y', version: 3 })
+
+    setCustomer('a', 'Acme, mine')
+    await advance(600)
+    expect(undo.result.current.canUndo).toBe(true)
+    await advance(600)
+    expect(customer(useStore.getState().data, 'b')).toBe('Beta, theirs')
+    expect(undo.result.current.canUndo).toBe(false)
+
+    act(() => { undo.result.current.undo() })
+    expect(customer(useStore.getState().data, 'a')).toBe('Acme, mine')
+    expect(customer(useStore.getState().data, 'b')).toBe('Beta, theirs')
+  })
+
+  it('a resolved conflict ends it too', async () => {
+    const base = baseStore()
+    const view = await boot(base)
+    const undo = renderHook(() => useUndoRedo())
+    const theirs = clone(base)
+    theirs.projects[0].customer = { en: 'Acme, theirs' }
+    theirs.projects.push(makeProject({ id: 'c', customer: { en: 'Theirs only' } }))
+    vi.spyOn(api, 'saveResume')
+      .mockRejectedValueOnce(new ConflictError({ data: theirs, meta: meta(2) }))
+      .mockResolvedValue({ saved_at: 'y', version: 3 })
+    setCustomer('a', 'Acme, mine')
+    await advance(1100)
+    expect(view.result.current.conflict).not.toBeNull()
+
+    act(() => view.result.current.resolveConflict('keep'))
+    await advance(10)
+    expect(undo.result.current.canUndo).toBe(false)
+    act(() => { undo.result.current.undo() })
+    expect(useStore.getState().data.projects.map((p) => p.id)).toEqual(['a', 'b', 'c'])
   })
 })
 

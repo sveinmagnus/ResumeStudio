@@ -223,6 +223,15 @@ discard, a resume switch. Every snapshot then predates the document on screen,
 and one Ctrl+Z wrote it back at the NEW version, silently erasing the other
 machine's work (`tests/useUndoRedo.test.tsx`).
 
+**A rebase clears it too.** A clean three-way merge after a 409 and a resolved
+conflict go in with `replaceData(doc, { rebase: true })`: a mutation like any
+other (it saves), but it bumps `undoBarrier`, and `useUndoRedo` clears its stack
+when that moves. Every earlier snapshot lacks the other side's merged-in changes,
+so undoing past the merge would save it over them at the new version. A plain
+`replaceData` (a registry merge, a History restore, an applied assist) stays
+undoable (`tests/useResumePersistence.test.tsx`, "undo after the other side's
+changes were merged in").
+
 ## 9. When you touch this — checklist
 
 1. New data action? Route it through `mutate()`; return `null` for no-ops.

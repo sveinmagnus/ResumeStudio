@@ -409,10 +409,12 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
             // mutationCount, which is what schedules that).
             //
             // replaceData, never loadStore: this is an in-app rewrite, so it must
-            // stay on the undo stack and must reach auto-save (CLAUDE.md §7).
+            // reach auto-save (CLAUDE.md §7). As a rebase it also ends the undo
+            // history: undoing past it would write the pre-merge document, minus
+            // the other side's changes, at the server's new version.
             baseVersion.current = version
             baseData.current = theirs
-            replaceData(decision.merged)
+            replaceData(decision.merged, { rebase: true })
             setSaveState('saving')
             return
           case 'ask':
@@ -777,8 +779,9 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     baseVersion.current = conflict.meta.version
     baseData.current = conflict.data
     unacknowledged.current = []
-    // replaceData: an in-app rewrite, so it stays undoable and reaches the save.
-    if (doc !== live) replaceData(doc)
+    // replaceData so the result reaches the save; a rebase, because it carries
+    // the server copy's uncontested changes, which no earlier snapshot has.
+    if (doc !== live) replaceData(doc, { rebase: true })
     void flushToServer()
   }, [conflict, adoptServerCopy, flushToServer, replaceData])
 

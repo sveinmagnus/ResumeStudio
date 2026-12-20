@@ -147,6 +147,16 @@ One drag in another window presented as "48 projects differ": `moveItem` renumbe
 item. The whole-document conflict modal had become the most-complained-about
 surface. The three-way merge only auto-applies when it finds zero contested values.
 
+### Undo ends where another side's changes were merged in
+The review of 2026-12-20 found the reload case (D2: undo after Reload wrote the
+pre-reload document over the other machine's work) and fixed it by clearing the
+stack when `mutationCount` goes backwards. The same write survived through the
+in-app path: a clean 409 merge applied with `replaceData` kept the pre-merge
+snapshot on the stack, and one Ctrl+Z saved it at the server's new version.
+Reproduced in `tests/useResumePersistence.test.tsx` (both tests fail with the
+`rebase` flag removed). Guard: `replaceData(…, { rebase: true })` and the tests
+named in the store skill §8.
+
 ### The merge base lives in memory only
 Persisting it beside the queued edit would double a pending record that already
 carries base64 images, against a ~5 MB localStorage cap.

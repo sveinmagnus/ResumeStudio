@@ -48,20 +48,25 @@ export function useUndoRedo(): {
   useEffect(() => {
     let prevMutation = useStore.getState().mutationCount
     let prevData     = useStore.getState().data
+    let prevBarrier  = useStore.getState().undoBarrier
 
     const unsub = useStore.subscribe((st) => {
       const advanced = st.mutationCount > prevMutation
       const reloaded = st.mutationCount < prevMutation
+      const rebased = st.undoBarrier !== prevBarrier
       const preMutation = prevData
       prevMutation = st.mutationCount
       prevData     = st.data
+      prevBarrier  = st.undoBarrier
 
       // The counter only goes backwards through `loadStore`/`unloadStore`: the
       // document was replaced from outside (a reload of a newer server copy,
       // "discard mine", a resume switch). Every snapshot on the stack predates
       // that document, and undoing to one would save it over the newer state
       // at the new version — no conflict, the other side's work just gone.
-      if (reloaded) {
+      // A rebase (a merged-in or conflict-resolved document) is the same case
+      // reached in-app: the snapshots lack the other side's changes.
+      if (reloaded || rebased) {
         if (pendingTimer.current) { clearTimeout(pendingTimer.current); pendingTimer.current = null }
         suppressNext.current = false
         history.current.clear()

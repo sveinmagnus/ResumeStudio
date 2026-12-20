@@ -72,6 +72,12 @@ interface AppState {
    * future should funnel through it rather than writing raw `set(...)`.
    */
   mutationCount: number
+  /**
+   * Bumped by `replaceData(…, { rebase: true })`: the document now carries
+   * another side's changes, so no earlier snapshot may be restored over it.
+   * `useUndoRedo` clears its stack when this moves.
+   */
+  undoBarrier: number
 
   // ── Load actions (do NOT bump mutationCount) ──────────────────────────────
   /**
@@ -97,8 +103,12 @@ interface AppState {
    * The distinction from `loadStore` matters: `loadStore` is for I/O (server
    * load, file open) where we want to start a fresh editing session.
    * `replaceData` is for in-app rewrites where we want continuity.
+   *
+   * `rebase` marks a document that merged in another side's changes (a clean
+   * three-way merge, a resolved conflict): it still saves, but it ends the undo
+   * history, because every earlier snapshot lacks those changes.
    */
-  replaceData: (data: ResumeStore) => void
+  replaceData: (data: ResumeStore, opts?: { rebase?: boolean }) => void
 
   // ── Cross-resume registry (shared canonical layer) ─────────────────────────
   /**
@@ -265,6 +275,7 @@ export const useStore = create<AppState>((set, get) => {
     sectionSort: {},
     sectionTypeFilter: {},
     mutationCount: 0,
+    undoBarrier: 0,
     registryNotice: null,
     readOnly: false,
 
@@ -323,7 +334,7 @@ export const useStore = create<AppState>((set, get) => {
 
     // ── In-app wholesale data replacement ──────────────────────────────────
 
-    replaceData: (data) => mutate(() => ({ data })),
+    replaceData: (data, opts) => mutate((st) => (opts?.rebase ? { data, undoBarrier: st.undoBarrier + 1 } : { data })),
 
     // ── Cross-resume registry ────────────────────────────────────────────────
 
