@@ -70,6 +70,9 @@ let memberPage: Page
 /** Read off the server's console in `beforeAll`, spent by the first test. */
 let bootstrapCode = ''
 
+/** The picker's rename button for a fresh resume, before or after it took the person's name. */
+const renameButton = (person: string) => new RegExp(`^Rename (My resume|${person})$`)
+
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000)
   // No token and no `RESUME_SETUP`: an empty database with neither is what a
@@ -151,7 +154,9 @@ test('a resume the owner creates is private until they say otherwise', async () 
   await expect(ownerPage.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 })
 
   await ownerPage.goto('/')
-  await ownerPage.getByRole('button', { name: 'Rename My resume' }).click()
+  // The record follows the person's name once one is entered, but that rename is
+  // its own write and may land after this navigation: either name is the record.
+  await ownerPage.getByRole('button', { name: renameButton(FULL_NAME) }).click()
   const nameField = ownerPage.getByLabel('Resume name')
   await nameField.fill(RESUME_NAME)
   await nameField.press('Enter')
