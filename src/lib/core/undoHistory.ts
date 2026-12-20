@@ -70,6 +70,18 @@ export class UndoHistory<T> {
     return snap
   }
 
+  /**
+   * Forget everything — past, future and any open burst. For when the document
+   * the snapshots were taken of has been replaced from outside (a load), so
+   * restoring one would write a stale whole document over the new one.
+   */
+  clear(): void {
+    this.past = []
+    this.future = []
+    this.burstSnapshot = null
+    this.burstActive = false
+  }
+
   get canUndo(): boolean { return this.past.length > 0 }
   get canRedo(): boolean { return this.future.length > 0 }
 }

@@ -51,10 +51,23 @@ export function useUndoRedo(): {
 
     const unsub = useStore.subscribe((st) => {
       const advanced = st.mutationCount > prevMutation
+      const reloaded = st.mutationCount < prevMutation
       const preMutation = prevData
       prevMutation = st.mutationCount
       prevData     = st.data
 
+      // The counter only goes backwards through `loadStore`/`unloadStore`: the
+      // document was replaced from outside (a reload of a newer server copy,
+      // "discard mine", a resume switch). Every snapshot on the stack predates
+      // that document, and undoing to one would save it over the newer state
+      // at the new version — no conflict, the other side's work just gone.
+      if (reloaded) {
+        if (pendingTimer.current) { clearTimeout(pendingTimer.current); pendingTimer.current = null }
+        suppressNext.current = false
+        history.current.clear()
+        sync()
+        return
+      }
       if (!advanced) return
       if (suppressNext.current) { suppressNext.current = false; return }
 
