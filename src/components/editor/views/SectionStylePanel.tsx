@@ -133,6 +133,18 @@ export function SectionStylePanel({
               />
               <span>Start on a new page</span>
             </label>
+            {/* The matrix has no part list, so its last-used column keeps the
+                one switch older views stored for dates. */}
+            {matrix && (
+              <label className="rv-toggle">
+                <input
+                  type="checkbox"
+                  checked={!s.hide_dates}
+                  onChange={(e) => onChange({ hide_dates: e.target.checked ? undefined : true })}
+                />
+                <span>Show the “last used” column</span>
+              </label>
+            )}
           </div>
           <div className="rv-sel">
             <span>Section icon</span>

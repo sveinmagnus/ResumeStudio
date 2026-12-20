@@ -155,3 +155,27 @@ describe('<SectionStylePanel> — controls that do something', () => {
     expect(screen.getAllByPlaceholderText(/Professional summary/).length).toBeGreaterThan(0)
   })
 })
+
+describe('<SectionStylePanel> — the skill matrix’s last-used column (E6)', () => {
+  const matrix = (style: SectionStyle | undefined) => {
+    const onChange = vi.fn()
+    render(
+      <SectionStylePanel sectionKey="skill_matrix" detail="full" style={style} onChange={onChange}
+        onReset={() => {}} hasStyle={!!style} sort="custom" onSortChange={() => {}} viewStyle={DEFAULT_VIEW_STYLE} />,
+    )
+    return onChange
+  }
+
+  it('lets an older view with "Hide dates" turn the column back on', async () => {
+    const onChange = matrix({ hide_dates: true })
+    const box = screen.getByRole('checkbox', { name: /last used/i })
+    expect(box).not.toBeChecked()
+    await userEvent.click(box)
+    expect(onChange).toHaveBeenLastCalledWith({ hide_dates: undefined })
+  })
+
+  it('is offered only on the matrix — elsewhere the Dates part decides', () => {
+    setup(undefined)
+    expect(screen.queryByRole('checkbox', { name: /last used/i })).toBeNull()
+  })
+})

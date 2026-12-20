@@ -5,15 +5,27 @@ import {
 } from '../../../src/lib/views/sectionCatalog'
 import { summaryTitleMeta } from '../../helpers/summaryTitleMeta'
 import { extrasFor } from '../../../src/lib/views/sectionExtras'
-import { quoteRich } from '../../../src/lib/views/itemParts'
+import { quoteRich, defaultFullParts, defaultSummaryParts } from '../../../src/lib/views/itemParts'
 import { attributionRuns } from '../../../src/lib/views/itemLayout'
 import {
   makeProject, makeWork, makeEducation, makeKQ, makeReference,
   makeSpokenLanguage, makeKeyCompetency, makeRecommendation,
 } from '../../fixtures'
 
-const html: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
-const docx: CatalogCtx = { locale: 'en', hideDates: false, target: 'docx' }
+// Descriptors no longer know which adapter asks (E6); the two names stay so
+// the suites still read as "every target gets the same data".
+const html: CatalogCtx = { locale: 'en' }
+const docx: CatalogCtx = { locale: 'en' }
+/**
+ * The context a section gets from an older view with "Hide dates" on and no
+ * arranged part list: the derived lists hide the Dates part. Descriptors no
+ * longer blank dates themselves, so re-enabling the part prints them (E6).
+ */
+const withoutDates = (key: string, base: CatalogCtx = html): CatalogCtx => ({
+  ...base,
+  fullParts: defaultFullParts(key, { hideDates: true, extras: base.extras })!,
+  summaryParts: defaultSummaryParts(key, { hideDates: true, extras: base.extras })!,
+})
 const item = (over: Record<string, unknown>) => over as Record<string, unknown>
 
 describe('SECTION_CATALOG — coverage', () => {
@@ -251,7 +263,7 @@ describe('projects — the optional groups, and what stays per-target', () => {
   }) as unknown as Record<string, unknown>
 
   const withGroups = (target: 'html' | 'docx', ...extras: string[]): CatalogCtx =>
-    ({ locale: 'en', hideDates: false, target, extras: new Set(extras) })
+    ({ locale: 'en', extras: new Set(extras) })
 
   it('leaves team size and highlights out until the view asks — on both targets', () => {
     for (const ctx of [html, docx]) {
@@ -272,9 +284,9 @@ describe('projects — the optional groups, and what stays per-target', () => {
     }
   })
 
-  it('keeps the paged heading larger than the preview one', () => {
+  it('carries the paged heading size for every target (only PDF and Word draw it)', () => {
     expect(SECTION_CATALOG.projects.full!(p, docx)!.titleStyle).toBe('large')
-    expect(SECTION_CATALOG.projects.full!(p, html)!.titleStyle).toBe('body')
+    expect(SECTION_CATALOG.projects.full!(p, html)!.titleStyle).toBe('large')
   })
 
   it('declares no per-target sort — item order is one decision for all of them', () => {
@@ -361,9 +373,9 @@ describe('key_qualifications — Summary vs Full mode', () => {
   })
 })
 
-describe('hideDates blanks all date output', () => {
-  it('range and date fields go empty when hideDates is set', () => {
-    const noDates: CatalogCtx = { ...html, hideDates: true }
+describe('an older view\'s "Hide dates" hides the Dates part', () => {
+  it('range and date fields go empty when the derived list hides dates', () => {
+    const noDates = withoutDates('work_experiences')
     const w = makeWork({ start: { year: 2020, month: 1 }, end: null }) as unknown as Record<string, unknown>
     const v = SECTION_CATALOG.work_experiences.full!(w, noDates)!
     expect(v.meta.join(' ')).not.toContain('2020')
@@ -374,7 +386,7 @@ describe('hideDates blanks all date output', () => {
   it('emits no date slots at all, not blank ones', () => {
     // A blank slot still occupies a column in the tabulated HTML layout, so a
     // dateless view would render a ragged empty column down the page.
-    const noDates: CatalogCtx = { ...html, hideDates: true }
+    const noDates = withoutDates('work_experiences')
     const w = makeWork({ start: { year: 2020, month: 1 }, end: { year: 2022, month: 6 } }) as unknown as Record<string, unknown>
     const s = SECTION_CATALOG.work_experiences.summary!(w, noDates)!
     expect(s.parts.map((p) => p.key)).not.toContain('start')
@@ -406,8 +418,8 @@ describe('references — include_in_exports gate', () => {
     const ref = makeReference({
       include_in_exports: true, name: 'Kari', email: 'kari@x.no', phone: '999',
     }) as unknown as Record<string, unknown>
-    const withContact = (target: 'html' | 'docx'): CatalogCtx =>
-      ({ locale: 'en', hideDates: false, target, extras: new Set(['contact']) })
+    const withContact = (_target: 'html' | 'docx'): CatalogCtx =>
+      ({ locale: 'en', extras: new Set(['contact']) })
     expect(SECTION_CATALOG.references.full!(ref, html)!.extraLines).toEqual([])
     expect(SECTION_CATALOG.references.full!(ref, docx)!.extraLines).toEqual([])
     for (const target of ['html', 'docx'] as const) {
@@ -612,7 +624,7 @@ describe('editor titles and subtitles (parity with the old switches)', () => {
  * contract that anonymized views rely on.
  */
 describe('the simple sections', () => {
-  const noDates: CatalogCtx = { locale: 'en', hideDates: true, target: 'docx' }
+  const noDates = (key: string, base: CatalogCtx = docx) => withoutDates(key, base)
   /** Same target, with the section's optional groups switched on. */
   const withAll = (base: CatalogCtx, ...keys: string[]): CatalogCtx =>
     ({ ...base, extras: new Set(keys) })
@@ -654,7 +666,7 @@ describe('the simple sections', () => {
     it('drops the expiry along with the issue date when the view hides dates', () => {
       // hideDates blanks the issue date; the expiry is appended to it and must
       // go with it, or an anonymized export still prints a year.
-      expect(SECTION_CATALOG.certifications.full!(cert, withAll(noDates, 'expiry'))!.date).toBe('')
+      expect(SECTION_CATALOG.certifications.full!(cert, noDates('certifications', withAll(docx, 'expiry')))!.date).toBe('')
     })
 
     it('falls back to a generic label rather than an empty summary title', () => {
@@ -692,8 +704,8 @@ describe('the simple sections', () => {
     })
 
     it('blanks the range when the view hides dates', () => {
-      expect(SECTION_CATALOG.courses.full!(course, noDates)!.date).toBe('')
-      const s = SECTION_CATALOG.courses.summary!(course, noDates)!
+      expect(SECTION_CATALOG.courses.full!(course, noDates('courses'))!.date).toBe('')
+      const s = SECTION_CATALOG.courses.summary!(course, noDates('courses'))!
       expect(s.parts.find((p) => p.key === 'start')?.value ?? '').toBe('')
     })
   })
@@ -744,7 +756,7 @@ describe('the simple sections', () => {
     })
 
     it('blanks the date when the view hides dates', () => {
-      expect(SECTION_CATALOG.honor_awards.full!(award, noDates)!.date).toBe('')
+      expect(SECTION_CATALOG.honor_awards.full!(award, noDates('honor_awards'))!.date).toBe('')
     })
   })
 
@@ -1116,7 +1128,7 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
   const allExtras = (key: string): ReadonlySet<string> => new Set(extrasFor(key).map((g) => g.key))
 
   const ctxFor = (target: 'html' | 'docx', key: string): CatalogCtx => ({
-    locale: 'en', hideDates: false, dateFormat: 'month-year', target,
+    locale: 'en', dateFormat: 'month-year',
     extras: allExtras(key), kq: { tagline: true },
   })
 
@@ -1132,50 +1144,30 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
     expect(contentOf(html)).toEqual(contentOf(docx))
   })
 
-  it('still lets the targets differ in title sizing and spacing', () => {
-    // Parity is about FACTS, not layout: a paged export gives a project a
-    // larger heading and room above it, and should keep doing so.
-    const project = POPULATED[0][1]
-    const docx = SECTION_CATALOG.projects.full!(project as never, ctxFor('docx', 'projects'))!
-    const html = SECTION_CATALOG.projects.full!(project as never, ctxFor('html', 'projects'))!
-    expect(docx.titleStyle).toBe('large')
-    expect(docx.spacingBefore).toBeGreaterThan(0)
-    expect(html.titleStyle).toBe('body')
-    expect(html.spacingBefore).toBe(0)
-  })
-
-  it('applies that per-target layout in EVERY descriptor that branches on it', () => {
-    // Three descriptors read `ctx.target`, and only Projects was checked. An
-    // inverted test in either of the others gives the Word file body-sized
-    // headings and the preview large ones — the exact defect `ctx.target`
-    // exists to keep contained to layout, silently reversed.
-    for (const key of ['projects', 'work_experiences', 'educations']) {
-      const item = POPULATED.find(([k]) => k === key)![1]
-      const docx = SECTION_CATALOG[key].full!(item as never, ctxFor('docx', key))!
-      const html = SECTION_CATALOG[key].full!(item as never, ctxFor('html', key))!
-      expect(docx.spacingBefore, `${key} docx`).toBeGreaterThan(0)
-      expect(html.spacingBefore, `${key} html`).toBe(0)
+  it('carries the paged layout hints whichever adapter asks (E6: no ctx.target)', () => {
+    // Projects and employment get a larger heading and room above it in the
+    // paged exports, education room only. The values are the descriptor's own;
+    // the preview and the text never read them, so no target has to be named.
+    const hints = (key: string) => {
+      const v = SECTION_CATALOG[key].full!(POPULATED.find(([k]) => k === key)![1] as never, ctxFor('docx', key))!
+      return [v.titleStyle, v.spacingBefore > 0]
     }
-    // Only the two item-heavy sections get the larger heading; Education keeps
-    // the body size, so "docx means large" is not the rule.
-    const eduDocx = SECTION_CATALOG.educations.full!(
-      POPULATED.find(([k]) => k === 'educations')![1] as never, ctxFor('docx', 'educations'))!
-    expect(eduDocx.titleStyle).toBe('body')
-    const workDocx = SECTION_CATALOG.work_experiences.full!(
-      POPULATED.find(([k]) => k === 'work_experiences')![1] as never, ctxFor('docx', 'work_experiences'))!
-    expect(workDocx.titleStyle).toBe('large')
+    expect(hints('projects')).toEqual(['large', true])
+    expect(hints('work_experiences')).toEqual(['large', true])
+    expect(hints('educations')).toEqual(['body', true])
+    expect(hints('courses')).toEqual(['body', false])
   })
 
   it('leaves every declared group with something to switch on', () => {
     // A group that changes no output is a checkbox that lies.
     for (const [key, item] of POPULATED) {
       const off = SECTION_CATALOG[key].full!(item as never, {
-        locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
+        locale: 'en', dateFormat: 'month-year',
         kq: { tagline: true },
       })!
       for (const g of extrasFor(key)) {
         const on = SECTION_CATALOG[key].full!(item as never, {
-          locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
+          locale: 'en', dateFormat: 'month-year',
           extras: new Set([g.key]), kq: { tagline: true },
         })!
         expect(on, `${key}/${g.key}`).not.toEqual(off)
@@ -1186,7 +1178,7 @@ describe('SECTION_CATALOG — every target carries the same facts', () => {
 
 describe('SECTION_CATALOG — optional content groups', () => {
   const ctx = (extras?: string[]): CatalogCtx => ({
-    locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'docx',
+    locale: 'en', dateFormat: 'month-year',
     extras: extras ? new Set(extras) : undefined,
   })
 
@@ -1262,7 +1254,7 @@ describe('SECTION_CATALOG — optional content groups', () => {
       issued: { year: 2024, month: 1 }, expires: { year: 2027, month: 1 },
     }
     const no: CatalogCtx = {
-      locale: 'no', hideDates: false, dateFormat: 'month-year', target: 'docx',
+      locale: 'no', dateFormat: 'month-year',
       extras: new Set(['expiry']),
     }
     expect(SECTION_CATALOG.certifications.full!(cert as never, no)!.date).toContain('utløper')
@@ -1270,7 +1262,7 @@ describe('SECTION_CATALOG — optional content groups', () => {
 })
 
 describe('SECTION_CATALOG — the title a nameless item falls back to', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'html' }
+  const ctx: CatalogCtx = { locale: 'en', dateFormat: 'month-year' }
 
   it('names an untitled item per section rather than showing an empty heading', () => {
     const cases: Array<[string, string]> = [
@@ -1307,7 +1299,7 @@ describe('SECTION_CATALOG — the title a nameless item falls back to', () => {
 })
 
 describe('SECTION_CATALOG — the HTML view carries its own facts', () => {
-  const html: CatalogCtx = { locale: 'en', hideDates: false, dateFormat: 'month-year', target: 'html' }
+  const html: CatalogCtx = { locale: 'en', dateFormat: 'month-year' }
   const full = (key: string, item: Record<string, unknown>) =>
     SECTION_CATALOG[key].full!(item as never, html)!
 
@@ -1372,7 +1364,7 @@ describe('SECTION_CATALOG — the HTML view carries its own facts', () => {
  * call or an inverted title fallback went unnoticed.
  */
 describe('SECTION_CATALOG — every summary line', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+  const ctx: CatalogCtx = { locale: 'en' }
   const summary = (key: string, it: Record<string, unknown>) =>
     SECTION_CATALOG[key].summary!(it as never, ctx)!
   const values = (key: string, it: Record<string, unknown>) =>
@@ -1471,8 +1463,8 @@ describe('SECTION_CATALOG — every summary line', () => {
  * of those filters was asserted.
  */
 describe.each(['html', 'docx'] as const)(
-  'SECTION_CATALOG (%s) — no descriptor emits a blank meta entry', (target) => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target }
+  'SECTION_CATALOG (%s) — no descriptor emits a blank meta entry', (_target) => {
+  const ctx: CatalogCtx = { locale: 'en' }
   const view = (key: string, it: Record<string, unknown>) => SECTION_CATALOG[key].full!(it as never, ctx)!
 
   /** One item per section with SOME meta parts filled and others deliberately empty. */
@@ -1516,7 +1508,7 @@ describe.each(['html', 'docx'] as const)(
 })
 
 describe('SECTION_CATALOG — the descriptors that decline to render', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+  const ctx: CatalogCtx = { locale: 'en' }
   const full = (key: string, it: Record<string, unknown>) => SECTION_CATALOG[key].full!(it as never, ctx)
 
   it('renders a key competency with only ONE of title and body', () => {
@@ -1540,7 +1532,7 @@ describe('SECTION_CATALOG — the descriptors that decline to render', () => {
     // Off by default, like every optional group.
     expect(full('certifications', withExpiry)!.date).not.toMatch(/2023/)
 
-    const hidden = SECTION_CATALOG.certifications.full!(withExpiry as never, { ...wantExpiry, hideDates: true })!
+    const hidden = SECTION_CATALOG.certifications.full!(withExpiry as never, withoutDates('certifications', wantExpiry))!
     expect(hidden.date).toBe('')
 
     const noExpiry = SECTION_CATALOG.certifications.full!(
@@ -1550,7 +1542,7 @@ describe('SECTION_CATALOG — the descriptors that decline to render', () => {
 })
 
 describe('SECTION_CATALOG — the name lists a project draws on', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+  const ctx: CatalogCtx = { locale: 'en' }
   const full = (it: Record<string, unknown>) => SECTION_CATALOG.projects.full!(it as never, ctx)!
   const summary = (it: Record<string, unknown>) => SECTION_CATALOG.projects.summary!(it as never, ctx)!
 
@@ -1619,7 +1611,7 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
 })
 
 describe('SECTION_CATALOG — a profile’s key points', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html', kq: { tagline: false } }
+  const ctx: CatalogCtx = { locale: 'en', kq: { tagline: false } }
   const full = (it: Record<string, unknown>) => SECTION_CATALOG.key_qualifications.full!(it as never, ctx)!
 
   it('keeps a point with only a label or only a body, and drops an empty one', () => {
@@ -1644,7 +1636,7 @@ describe('SECTION_CATALOG — a profile’s key points', () => {
 })
 
 describe('SECTION_CATALOG — co-authors and the date slot', () => {
-  const ctx: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+  const ctx: CatalogCtx = { locale: 'en' }
 
   it('drops a blank co-author name, and says nothing when there are none', () => {
     const line = (co: unknown) =>
@@ -1664,7 +1656,7 @@ describe('SECTION_CATALOG — co-authors and the date slot', () => {
   it('blanks BOTH date parts when dates are hidden', () => {
     const s = SECTION_CATALOG.work_experiences.summary!(
       { employer: { en: 'Acme' }, role_title: { en: 'Architect' }, start: { year: 2020, month: 1 }, end: { year: 2021, month: 1 } } as never,
-      { ...ctx, hideDates: true })!
+      withoutDates('work_experiences', ctx))!
     expect(s.parts.some((p) => p.key === 'start' || p.key === 'end')).toBe(false)
   })
 })
@@ -2047,7 +2039,7 @@ describe('isEmptyItemView', () => {
  */
 describe('the project country code', () => {
   const ctx = (): CatalogCtx => ({
-    locale: 'en', hideDates: false, dateFormat: 'month-year',
+    locale: 'en', dateFormat: 'month-year',
     target: 'html', extras: new Set(['location']),
   })
   const shown = (code: unknown): string[] => {

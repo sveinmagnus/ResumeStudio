@@ -61,6 +61,13 @@ because sections share roles — title, organisation, dates, description — not
 parts: precedence is the section's own list, then the view's role list, then
 the derivation from the old settings. The role list may hide a role
 everywhere but never switches on an optional fact a section keeps off.
+**The old "Hide dates" switch is a derivation input only** (`hide_dates`): it
+starts the Dates part (and a certificate's expiry, glued to it) hidden in a
+derived list, and descriptors never blank dates themselves — they used to, so
+ticking Dates back on an older view stored `show: true` and still printed
+nothing. The skill matrix, which has no part list, keeps it as its "last used"
+column switch. Descriptors also no longer know which adapter asks
+(`ctx.target` is gone): the paged layout hints are carried for every target.
 **A quote is the one shape whose text crosses the fold.** Recommendations
 render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
 detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`

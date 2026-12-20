@@ -53,8 +53,10 @@ list) is driven by a **single section-descriptor catalog**
 `full()` data views returning **data only**). The per-path adapters own
 escaping and layout — there are no per-section switch statements left. So
 "support a section in exports" means **adding one descriptor**, not editing
-four renderers. `ctx.target` carries per-path **layout** differences — never
-per-path CONTENT (see the parity rule below). See CLAUDE.md §7 step 7.
+four renderers. Descriptors do not know which adapter asks — there is no
+`ctx.target` (retired December 2026): the layout hints only the paged exports
+draw (`titleStyle`, `spacingBefore`) are carried for every target and the
+preview and text ignore them. See CLAUDE.md §7 step 7.
 (Europass is the exception — a fixed external schema, not the catalog.)
 
 **Content parity is the rule, and it is mechanically enforced.** Every
@@ -72,7 +74,7 @@ the groups a section offers, `SectionStyle.extras` records which are on
 hold it — `tests/sectionCatalog.test.ts` (descriptor data equal across targets)
 and `tests/exportParity.test.ts` (one view through all five outputs, every fact
 found in each). Adding an optional field means adding a group, never a
-`ctx.target` branch.
+per-target branch.
 
 **Visual parity is the same rule for STYLE, and it broke the same way.** A view
 style control must reach every target that can express it. Seven did not: Skill
@@ -189,9 +191,9 @@ security-review skill for the full rationale (imported content → preview/expor
 1. Add (or extend) the **one descriptor** in `lib/views/sectionCatalog.ts` —
    title/subtitle + `summary()`/`full()` data views. Descriptors return
    **data only**; never build markup in a descriptor (the adapters own
-   escaping). `ctx.target` may change LAYOUT (title sizing, spacing, how a
-   title/meta pair is composed) and nothing else; a field that only some
-   exports should carry is an `extras` group, not a target branch.
+   escaping). A descriptor never knows which adapter asks; a field that only
+   some views should carry is an `extras` group, and an item's arrangement is
+   its part list (`itemParts`).
 2. Confirm the section is in `SECTIONS` with a `storeKey` and reaches views
    via `isExportableSection` + `normalizeViewSections`; give it a
    `defaultViewDetail` if it shouldn't start as `full`.

@@ -23,7 +23,7 @@ import {
 } from '../fixtures'
 import type { ResumeStore, ResumeView } from '../../shared/types'
 
-const html: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+const html: CatalogCtx = { locale: 'en' }
 
 // ─── A2: a profile's competencies print in the bundle's order ────────────────
 

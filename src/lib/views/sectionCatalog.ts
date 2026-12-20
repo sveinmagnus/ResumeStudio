@@ -12,9 +12,10 @@
  * `exporter.ts` (TextRun, which XML-escapes) for DOCX. Do not concatenate
  * markup in this file.
  *
- * The HTML and DOCX paths differ in small ways. Every deliberate difference is
- * made *visible*: descriptors branch on `ctx.target`, so it lives here in one
- * reviewed file rather than drifting between two parallel switch statements.
+ * Descriptors do not know which adapter is asking: what an item says and how
+ * its parts are arranged is the same for every target. Layout hints that only
+ * the paged targets draw (`titleStyle`, `spacingBefore`) are carried for all
+ * of them; the preview and the text simply do not read them.
  */
 
 import type { LocalizedString, SectionDetail } from '../../../shared/types'
@@ -38,19 +39,8 @@ type YM = { year: number; month: number | null } | null
 
 export interface CatalogCtx {
   locale: string
-  /** Section style's hide_dates — blank all date output when true. */
-  hideDates: boolean
   /** Resolved date format for the section (default 'month-year'). */
   dateFormat?: DateFormat
-  /**
-   * Which render pipeline is asking. It selects LAYOUT ONLY — title sizing,
-   * spacing, and how a title/meta pair is composed. It must never select which
-   * FACTS an item carries: that drift is what let the DOCX export print a
-   * project's team size and highlights while the preview and the ATS text
-   * silently dropped them, so the consultant could not see what they were
-   * sending. Optional facts are chosen per view via `extras`, not per target.
-   */
-  target: 'html' | 'docx'
   /**
    * Optional content groups this view switched on for the section
    * (lib/views/sectionExtras). Absent = none: every group is opt-in.
@@ -102,10 +92,10 @@ export interface CatalogCtx {
  * `tabulated` asks for the grid's summaries.
  */
 export function catalogCtx(
-  style: ResolvedSectionStyle, locale: string, detail: SectionDetail, target: CatalogCtx['target'], tabulated = false,
+  style: ResolvedSectionStyle, locale: string, detail: SectionDetail, tabulated = false,
 ): CatalogCtx {
   return {
-    locale, hideDates: !!style.hide_dates, dateFormat: style.date_format, target,
+    locale, dateFormat: style.date_format,
     extras: style.extras, roleSep: style.role_separator, headSep: style.heading_separator,
     teamFormat: style.team_format, ongoing: style.ongoing_label, duration: style.duration,
     ...(tabulated ? { detail: 'tabulated' as const } : {}),
@@ -310,17 +300,15 @@ const ls = (it: AnyItem, field: string, locale: string): string =>
   resolve(it[field] as LocalizedString | undefined, locale)
 
 const range = (it: AnyItem, ctx: CatalogCtx): string => {
-  if (ctx.hideDates) return ''
   const r = fmtRange(it.start as YM, it.end as YM, ctx.dateFormat, ctx.locale, ongoingText(ctx.ongoing, ctx.locale))
   return r ? r + durationSuffix(it.start, it.end, ctx.duration, ctx.locale) : ''
 }
 
 const dateAt = (it: AnyItem, field: string, ctx: CatalogCtx): string =>
-  ctx.hideDates ? '' : fmtDate(it[field] as YM, ctx.dateFormat, ctx.locale)
+  fmtDate(it[field] as YM, ctx.dateFormat, ctx.locale)
 
 /** Split a start/end range into separately-formatted parts (for tabulation). */
 const rangeParts = (it: AnyItem, ctx: CatalogCtx): { start: string; end: string } => {
-  if (ctx.hideDates) return { start: '', end: '' }
   const start = fmtDate(it.start as YM, ctx.dateFormat, ctx.locale)
   const end = it.end ? fmtDate(it.end as YM, ctx.dateFormat, ctx.locale) : (start ? ongoingText(ctx.ongoing, ctx.locale) : '')
   // In columns the duration closes the range, after the end date.
@@ -523,8 +511,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       }
     },
     base: (ctx) => ({
-      titleStyle: ctx.target === 'docx' ? 'large' : 'body',
-      spacingBefore: ctx.target === 'docx' ? 200 : 0,
+      titleStyle: 'large',
+      spacingBefore: 200,
       // Read by every adapter that writes tags as TEXT (DOCX, PDF, ATS); the
       // HTML renderer draws chips and ignores it. It is a fact about the tags,
       // so it is carried unconditionally — leaving it off one shape printed
@@ -625,10 +613,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
         link: linkOf(it.company_url),
       }
     },
-    base: (ctx) => ({
-      titleStyle: ctx.target === 'docx' ? 'large' : 'body',
-      spacingBefore: ctx.target === 'docx' ? 180 : 0,
-    }),
+    base: () => ({ titleStyle: 'large', spacingBefore: 180 }),
   }),
 
   educations: partsDescriptor('educations', {
@@ -647,7 +632,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       description: ls(it, 'description', ctx.locale),
       grade: it.grade ? `${xs('grade', ctx.locale)}: ${it.grade as string}` : '',
     }),
-    base: (ctx) => ({ spacingBefore: ctx.target === 'docx' ? 140 : 0 }),
+    base: () => ({ spacingBefore: 140 }),
   }),
 
   courses: partsDescriptor('courses', {
@@ -671,7 +656,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       // Localized, unlike the English "(expires …)" this replaced — it lands in
       // a client's PDF, so it is export chrome like any other. Only beside an
       // issue date: on its own it reads as the date the certificate was earned.
-      const expiry = issued && !ctx.hideDates && it.expires
+      const expiry = issued && it.expires
         ? `(${xs('expires', locale).toLocaleLowerCase(bcp47(locale))} ${fmtDate(it.expires as YM, ctx.dateFormat, locale)})`
         : ''
       return {

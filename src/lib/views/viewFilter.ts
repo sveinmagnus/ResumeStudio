@@ -412,7 +412,7 @@ function sectionTabCols(renderKey: string, items: readonly unknown[], ctx: Rende
 
 /** The catalog context for a section, with the view's part lists. */
 const htmlCtx = (ctx: RenderCtx, tabulated = false): CatalogCtx =>
-  catalogCtx(ctx.style, ctx.locale, ctx.detail, 'html', tabulated)
+  catalogCtx(ctx.style, ctx.locale, ctx.detail, tabulated)
 
 /**
  * Render a summary-detail section as an aligned column grid — one column per

@@ -219,7 +219,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     const desc = SECTION_CATALOG[renderKey]
     if (!desc || (!desc.full && !desc.summary)) continue
     const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
-    const cctx = catalogCtx(resolved, locale, s.detail, 'docx')
+    const cctx = catalogCtx(resolved, locale, s.detail)
     const summary = sectionShape(desc, s.detail, false) === 'summary'
 
     const body: string[] = []

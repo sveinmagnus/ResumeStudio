@@ -482,7 +482,7 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
 function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): PdfNode[] {
   const desc = SECTION_CATALOG[key]
   if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
+  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail)
   // Items arrive already ordered by the caller (the view's per-section sort).
   const list = items as CatalogItem[]
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
