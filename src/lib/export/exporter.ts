@@ -370,7 +370,7 @@ function buildIdentityParagraphs(
       })],
     }))
   }
-  const lines = buildHeaderLines(header, r, store, locale)
+  const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   const sz = baseTokens.metaFontSizePt * 2
   lines.forEach((line, li) => {
     const runs: TextRun[] = []

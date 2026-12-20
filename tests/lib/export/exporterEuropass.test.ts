@@ -15,6 +15,7 @@ import { importFromEuropassXml, isEuropassXml } from '../../../src/lib/import/im
 import { emptyStore, makeResume, makeWork, makeView, makeSpokenLanguage,
 } from '../../fixtures'
 import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../../src/lib/views/viewHeader'
 import type { Education, ResumeStore, SpokenLanguage } from '../../../shared/types'
 
 function makeEducation(over: Partial<Education> = {}): Education {
@@ -64,7 +65,12 @@ function fullStore(): ResumeStore {
   }
 }
 
-const view = () => makeView({ sections: buildViewSections() })
+// Contact details leave in the view's header terms (viewContactValue): this
+// suite is about the format, so its view shows every header field.
+const view = () => makeView({
+  sections: buildViewSections(),
+  header: { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields().map((f) => ({ ...f, show: true })) },
+})
 
 describe('exportEuropassXml', () => {
   it('emits a SkillsPassport document the importer recognises', () => {

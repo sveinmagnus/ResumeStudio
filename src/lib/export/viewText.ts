@@ -177,7 +177,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
   out.push(md ? `# ${r.full_name}` : r.full_name.toUpperCase())
   const title = viewTitle(store, view, locale)
   if (title) out.push(md ? `*${title}*` : title)
-  for (const line of buildHeaderLines(header, r, store, locale)) {
+  for (const line of buildHeaderLines(header, r, store, locale, view.excluded_item_ids)) {
     out.push(line.map((s) => `${s.label ?? ''}${s.value}`).join(header.separator))
   }
   out.push('')

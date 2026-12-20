@@ -13,8 +13,17 @@ import { viewPackage,
   makeCertification, makePublication,
 } from '../../fixtures'
 import type { ResumeStore } from '../../../shared/types'
+import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../../src/lib/views/viewHeader'
 
 type Json = Record<string, unknown>
+
+/**
+ * Contact details leave in the view's header terms (viewContactValue): these
+ * tests are about the format, so their view shows every header field.
+ */
+const openView = (over: Parameters<typeof makeView>[0] = {}) => makeView({
+  header: { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields().map((f) => ({ ...f, show: true })) }, ...over,
+})
 
 const basicsOf = (doc: Json): Json => (doc.basics ?? {}) as Json
 const rows = (doc: Json, key: string): Json[] => (doc[key] ?? []) as Json[]
@@ -42,7 +51,7 @@ describe('buildJsonResume — envelope and basics', () => {
         place_of_residence: { en: 'Oslo' },
       }),
     })
-    const basics = basicsOf(buildJsonResume(store, makeView(), 'en'))
+    const basics = basicsOf(buildJsonResume(store, openView(), 'en'))
     expect(basics.name).toBe('Test Person')
     expect(basics.email).toBe('test@example.com')
     expect(basics.phone).toBe('+47 900 00 000')
@@ -56,7 +65,7 @@ describe('buildJsonResume — envelope and basics', () => {
 
   it('names the network from the URL: X for x.com, the detected platform elsewhere', () => {
     const withTwitter = (twitter: string) => basicsOf(buildJsonResume(
-      seeded({ resume: makeResume({ twitter }) }), makeView(), 'en',
+      seeded({ resume: makeResume({ twitter }) }), openView(), 'en',
     )).profiles as Json[]
     // The slot is the generic "other social" field now; the detector names it.
     expect(withTwitter('https://x.com/tp')[0]).toEqual({ network: 'X', url: 'https://x.com/tp' })
@@ -388,7 +397,7 @@ describe('JSON Resume round trip', () => {
     })
     // The matrix is what carries per-skill levels since the registry stopped
     // shipping wholesale — turn it on so the round trip covers proficiency.
-    const view = makeView({ sections: [{ key: 'skill_matrix', detail: 'full', sort_order: 0 }] })
+    const view = openView({ sections: [{ key: 'skill_matrix', detail: 'full', sort_order: 0 }] })
     const back = importFromJsonResume(buildJsonResume(store, view, 'en'))
 
     expect(back.resume?.full_name).toBe('Test Person')
@@ -477,7 +486,7 @@ describe('buildJsonResume — boundaries and filters (mutation audit)', () => {
 
   it('a plain-http link is still a URL, not a username', () => {
     const store = seeded({ resume: makeResume({ twitter: 'http://x.com/tp' }) })
-    expect((basicsOf(buildJsonResume(store, makeView(), 'en')).profiles as Json[])[0])
+    expect((basicsOf(buildJsonResume(store, openView(), 'en')).profiles as Json[])[0])
       .toEqual({ network: 'X', url: 'http://x.com/tp' })
   })
 

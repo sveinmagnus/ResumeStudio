@@ -29,6 +29,7 @@ import { skillMatrixRows } from '../views/skillMatrix'
 import { projectCustomer } from '../views/sectionCatalog'
 import { skillKey } from '../../../shared/skillKey'
 import { socialSiteName } from '../views/socialSite'
+import { viewContactValue } from '../views/viewHeader'
 
 export const JSON_RESUME_SCHEMA =
   'https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json'
@@ -88,25 +89,31 @@ export function buildJsonResume(
     // profile section off (or excludes the profile) exports no summary — the
     // tag-line label above deliberately still resolves, like the PDF header.
     const profile = filtered.key_qualifications[0]
-    const city = resolve(r.place_of_residence, locale)
+    // Contact details as the VIEW gives them out (its header's shown fields and
+    // overrides), never the master record: an agency view that hides or
+    // replaces the consultant's email must not leak it through this format.
+    const contact = (key: Parameters<typeof viewContactValue>[2]) => viewContactValue(store, view, key, locale)
+    const city = contact('location')
+    const linkedin = contact('linkedin')
+    const social = contact('twitter')
     const profiles: Json[] = []
-    if (r.linkedin_url) profiles.push({ network: 'LinkedIn', url: r.linkedin_url })
-    if (r.twitter) {
+    if (linkedin) profiles.push({ network: 'LinkedIn', url: linkedin })
+    if (social) {
       // The slot holds ANY social profile now (the editor's "Other social
       // media URL"): a URL's network is the detected platform name
       // (lib/views/socialSite — the same detector the header label uses), while a
       // bare @handle, which has no other referent, keeps the historical
       // Twitter reading.
-      const isUrl = /^https?:/i.test(r.twitter)
-      const network = isUrl ? socialSiteName(r.twitter) ?? 'Social' : 'Twitter'
-      profiles.push({ network, ...(isUrl ? { url: r.twitter } : { username: r.twitter }) })
+      const isUrl = /^https?:/i.test(social)
+      const network = isUrl ? socialSiteName(social) ?? 'Social' : 'Twitter'
+      profiles.push({ network, ...(isUrl ? { url: social } : { username: social }) })
     }
     const basics = compact({
       name: r.full_name,
       label,
-      email: r.email,
-      phone: r.phone ?? '',
-      url: r.website_url ?? '',
+      email: contact('email'),
+      phone: contact('phone'),
+      url: contact('website'),
       summary: profile ? plain(profile.summary, locale) : '',
       ...(city ? { location: { city } } : {}),
       profiles,

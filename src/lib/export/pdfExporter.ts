@@ -630,7 +630,7 @@ function buildIdentity(
     })
   }
   const contact: PdfNode[] = []
-  const lines = buildHeaderLines(header, r, store, locale)
+  const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   lines.forEach((line, li) => {
     const runs: PdfNode[] = []
     line.forEach((seg, i) => {
