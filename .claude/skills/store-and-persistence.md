@@ -26,12 +26,19 @@ silently (a) never enters the undo stack and (b) may never auto-save —
 exactly the bug that made registry merges non-undoable until they were switched
 to `replaceData`.
 
-`loadStore` also runs the data-shape migration chain (`lib/core/migrate.ts →
+`loadStore` also runs the data-shape migration chain (`shared/migrate.ts →
 migrateStore()` — the single choke point for data entering from outside; the
 snapshot-restore site calls it manually before `replaceData`) and seeds
 primary/secondary locale (from the caller's `locales` arg, else from
 `supported_locales`). `replaceData` never migrates — in-app computed data is
-current by construction.
+current by construction. The same chain runs on the server at its read
+boundary (`db.getResume`), so the GET, the 409's `current` and every MCP read
+hand out the current shape; the stored row only changes on the next real save.
+`migrateStore` is TOTAL: it repairs the document's structure first
+(`shared/documentShape.ts` — missing collections seeded, non-object rows
+dropped) and skips a step that still throws, so a malformed document still
+loads into the editor where History can recover it. The server refuses a
+structurally malformed document on PUT/POST with 422.
 
 Other loads (also reset `mutationCount`): `startFresh`, `unloadStore`. (The
 old `loadFromCVPartner` action is gone — CVpartner import goes through

@@ -25,6 +25,13 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 ├── viewProfile.ts   ← a view's profile PACKAGE (title, introduction, description, competencies),
 │                      overrides per part laid over its master; the v15 lift of the old
 │                      title/introduction fields (exports, migrate, MCP view scope + ops)
+├── migrate.ts      ← THE migration chain (CURRENT_SHAPE_VERSION; single choke point): the
+│                      editor runs it in loadStore, the server in getResume, so nothing
+│                      reads a document in an old shape. Golden fixtures in tests/fixtures/shapes
+├── documentShape.ts ← the stored document's STRUCTURE: the server's write check
+│                      (documentShapeIssues → 422) and the repair that makes migrateStore total
+├── uuid.ts          ← the one id generator (crypto.randomUUID with a non-secure-context
+│                      fallback; no `uuid` package); src/lib/core/uuid re-exports it
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
 ├── updateProgress.ts ← an install in progress: its label (no "0%" before a reading) and how
@@ -49,8 +56,7 @@ src/
 │   │   canonicalSectionKey), router (hand-rolled History API), resumeSlug (the
 │   │     readable /r/ address DERIVED from the person's email — never stored;
 │   │     uuid stays a valid alias forever, ambiguity resolves to nothing, not
-│   │     to a guess), freshStore, migrate
-│   │   (CURRENT_SHAPE_VERSION; single migration choke point), usage, merge (generic
+│   │     to a guess), freshStore, usage, merge (generic
 │   │   mergeRegistry + removeRegistryEntry — a delete takes every reference along), completeness (+ shared collectTrackedFields), drift
 │   │   (cross-language divergence; reuses collectTrackedFields), wipeLocale,
 │   │   contentSearch, careerTimeline, experience (months/years arithmetic),
@@ -62,8 +68,7 @@ src/
 │   │   readThrough (read-through mode's flags: per-(resume,view) localStorage
 │   │     annotations — deliberately NOT store data, so they never sync/undo),
 │   │   undoHistory (the pure burst-undo rule), download (blob → file),
-│   │   coerce (defensive JSON narrowing), settingsBus, uuid (the one id generator —
-│   │   crypto.randomUUID with a non-secure-context fallback; no `uuid` package),
+│   │   coerce (defensive JSON narrowing), settingsBus, uuid (re-exports shared/uuid),
 │   │   localeDate (day-precision dates shown/typed in the PRIMARY locale's order —
 │   │     a native type=date follows the browser, not the CV; stored ISO),
 │   │   countries (ISO codes + Intl names for the project country picker)

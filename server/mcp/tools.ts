@@ -21,7 +21,7 @@ import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'
 import { submitChanges, localesOf } from './submit.js'
 import { OP_NAMES, VIEW_SECTION_KEYS, LINK_SITES } from './ops.js'
-import { liftLegacyViewFields, resolveViewPackage } from '../../shared/viewProfile.js'
+import { resolveViewPackage } from '../../shared/viewProfile.js'
 import { isRec, str, items, type Rec } from './rec.js'
 
 export interface ToolContext {
@@ -380,7 +380,7 @@ export const TOOLS: readonly ToolDef[] = [
         name: view.name,
         purpose: view.purpose ?? '',
         ...(() => {
-          const pkg = resolveViewPackage(r.data, liftLegacyViewFields(view, r.data))
+          const pkg = resolveViewPackage(r.data, view)
           return { title: pkg.tag_line, introduction: pkg.summary_short }
         })(),
         sections: Array.isArray(view.sections) ? (view.sections as Rec[]).map((s) => ({ key: s.key, detail: s.detail })) : [],

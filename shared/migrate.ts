@@ -15,9 +15,10 @@
 import type {
   ResumeStore, LocalizedString, ProjectRole, ProjectIndustry, KeyCompetency, KeyPoint,
   WorkExperience, Industry, Project, Skill, SkillCategory, ViewStyle, Course, Presentation, YearMonth, ResumeView,
-} from '../../../shared/types'
+} from './types'
 import { uuidv4 } from './uuid'
-import { liftLegacyViewFields } from '../../../shared/viewProfile'
+import { liftLegacyViewFields } from './viewProfile'
+import { normaliseCollections } from './documentShape'
 
 // ─── Shape versioning ─────────────────────────────────────────────────────────
 
@@ -121,11 +122,30 @@ export function isNewerShape(store: ResumeStore): boolean {
  *  - newer than this build → returned as-is, stamp untouched (never
  *    downgrade — see `isNewerShape`);
  *  - older / unstamped → idempotent migration chain, then stamped.
+ *
+ * TOTAL, whatever arrives: the structure is repaired first, whatever the
+ * stamp (`shared/documentShape.ts`), and a step that still throws on a
+ * malformed item is skipped rather than allowed to fail the load — the data
+ * that loads is recoverable from inside the editor, and data that does not
+ * load is not. `onStepError` lets a caller log the skip.
  */
-export function migrateStore(store: ResumeStore): ResumeStore {
-  const stored = store.shape_version ?? 1
-  if (stored >= CURRENT_SHAPE_VERSION) return store
-  const migrated = MIGRATIONS.reduce((s, step) => step(s), store)
+export function migrateStore(
+  store: ResumeStore,
+  onStepError?: (step: string, error: unknown) => void,
+): ResumeStore {
+  const input = typeof store === 'object' && store !== null && !Array.isArray(store)
+    ? store : ({} as ResumeStore)
+  const repaired = normaliseCollections(input)
+  const stored = typeof repaired.shape_version === 'number' ? repaired.shape_version : 1
+  if (stored >= CURRENT_SHAPE_VERSION) return repaired
+  const migrated = MIGRATIONS.reduce((s, step) => {
+    try {
+      return step(s)
+    } catch (error) {
+      onStepError?.(step.name, error)
+      return s
+    }
+  }, repaired)
   return { ...migrated, shape_version: CURRENT_SHAPE_VERSION }
 }
 

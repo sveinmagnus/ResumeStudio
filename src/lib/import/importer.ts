@@ -7,7 +7,7 @@ import type {
   SkillCategory, Position, Presentation, HonorAward,
   LocalizedString, YearMonth, ProjectRole, ProjectSkill,
 } from '../../../shared/types'
-import { appendLocalized, buildRoleParagraph } from '../core/migrate'
+import { appendLocalized, buildRoleParagraph } from '../../../shared/migrate'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

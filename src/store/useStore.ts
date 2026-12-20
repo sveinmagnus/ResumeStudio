@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { uuidv4 } from '../lib/core/uuid'
 import type { ResumeStore, Resume, RegistryEntry } from '../../shared/types'
 import { detectLocalesInData, sortLocales } from '../lib/core/locales'
-import { migrateStore, isNewerShape } from '../lib/core/migrate'
+import { migrateStore, isNewerShape } from '../../shared/migrate'
 import { emptyStore as makeEmpty, freshStore as makeFresh } from '../lib/core/freshStore'
 import { sortItems, type SortMode } from '../lib/editor/sectionSort'
 import { loadSortPrefs, saveSortPref } from '../lib/editor/sortPrefs'
@@ -23,7 +23,7 @@ interface AppState {
   hasData: boolean
   /**
    * True when the loaded resume was last saved by a build with a NEWER data
-   * shape than this one (see `lib/core/migrate.ts → isNewerShape`). The editor
+   * shape than this one (see `shared/migrate.ts → isNewerShape`). The editor
    * shows a best-effort warning; editing stays enabled. Reset on unload.
    */
   dataFromNewerApp: boolean

@@ -67,7 +67,7 @@ Write the constraint, not its history.
 
 **The exceptions — code whose SUBJECT is the old thing:**
 
-- **A migration** (`lib/core/migrate.ts`) has to say what the previous shape was,
+- **A migration** (`shared/migrate.ts`) has to say what the previous shape was,
   because that shape is its input. It describes the data, not the commit.
 - **A regression test** has to name the bug it pins, because the bug is what the
   test is *about*. "HTML used to leak the real name" earns its place in

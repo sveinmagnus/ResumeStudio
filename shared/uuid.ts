@@ -16,9 +16,15 @@
  * v4 out of `getRandomValues`, which has no such restriction.
  */
 
+/** The slice of Web Crypto used here; shared/ compiles without the DOM lib. */
+interface RandomSource {
+  randomUUID?: () => string
+  getRandomValues?: (bytes: Uint8Array) => Uint8Array
+}
+
 /** RFC 4122 version 4, from the platform CSPRNG. */
 export function uuidv4(): string {
-  const c: Crypto | undefined = globalThis.crypto
+  const c = (globalThis as { crypto?: RandomSource }).crypto
   if (c && typeof c.randomUUID === 'function') return c.randomUUID()
 
   // Non-secure context: same entropy source, assembled by hand.

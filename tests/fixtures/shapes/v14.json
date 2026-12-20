@@ -1,0 +1,22 @@
+{
+  "$comment": "Frozen: a resume as a shape-v14 build stored it. Synthetic person. Never edit to match a new shape; add a new file instead.",
+  "shape_version": 14,
+  "resume": { "id": "res-v14", "name": "Cy Placeholder", "title": { "en": "Designer" }, "supported_locales": ["en"] },
+  "skills": [], "skill_categories": [], "roles": [], "industries": [],
+  "key_qualifications": [
+    { "id": "kq1", "resume_id": "res-v14", "label": { "en": "Main" }, "tag_line": { "en": "Product designer" },
+      "summary": { "en": "<p>Profile.</p>" }, "summary_short": { "en": "<p>Intro.</p>" }, "key_points": [],
+      "competency_ids": [], "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "key_competencies": [], "recommendations": [], "projects": [], "work_experiences": [], "educations": [],
+  "courses": [], "certifications": [], "spoken_languages": [], "positions": [], "presentations": [],
+  "honor_awards": [], "publications": [], "references": [], "cover_letters": [],
+  "views": [
+    { "id": "v1", "resume_id": "res-v14", "name": "Agencies",
+      "sections": [{ "key": "key_qualifications", "detail": "full", "sort_order": 0 }],
+      "excluded_item_ids": [], "starred_only": false,
+      "style": { "heading_font": "inherit", "body_font": "inherit" },
+      "introduction": { "en": "Hello agencies." },
+      "header": { "title_override": { "en": "Design lead" } } }
+  ]
+}

@@ -3,6 +3,7 @@ import { type ResumeDb } from '../persistence/db.js'
 import { viewerOf } from '../auth/auth.js'
 import { configuredBackupDir, recordDeletion } from '../sync/backupFiles.js'
 import { bodyOf, objectBody } from '../http/body.js'
+import { documentShapeIssues } from '../../shared/documentShape.js'
 
 /**
  * Every handler passes `viewerOf(res)` into the db layer rather than deciding
@@ -15,6 +16,18 @@ import { bodyOf, objectBody } from '../http/body.js'
  */
 export function createResumeRouter(db: () => ResumeDb): Router {
   const router = Router()
+
+  /**
+   * A document the editor could not load is refused before it is stored: once
+   * in, every later load threw inside the migration chain. 422 with the issues,
+   * so a client bug names itself. True when the response has been sent.
+   */
+  const refuseMalformed = (data: unknown, res: Response): boolean => {
+    const issues = documentShapeIssues(data)
+    if (!issues.length) return false
+    res.status(422).json({ error: 'The resume document is malformed', issues })
+    return true
+  }
 
   // Local param shapes — `req.params` would otherwise widen to string | string[].
   type IdParams = { id: string }
@@ -38,6 +51,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(400).json({ error: 'name must be a non-empty string' })
       return
     }
+    if (body.data !== undefined && refuseMalformed(body.data, res)) return
     const meta = db().createResume(viewerOf(res), {
       name: body.name.trim(),
       data: body.data,
@@ -122,6 +136,7 @@ export function createResumeRouter(db: () => ResumeDb): Router {
       res.status(400).json({ error: 'data must be a JSON object' })
       return
     }
+    if (refuseMalformed(data, res)) return
 
     // Locales are optional; if either is supplied, both must be (so we never
     // half-update the pair).

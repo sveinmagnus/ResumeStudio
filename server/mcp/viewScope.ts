@@ -12,7 +12,7 @@
  * each section ends up with.
  */
 
-import { liftLegacyViewFields, withViewProfile } from '../../shared/viewProfile.js'
+import { withViewProfile } from '../../shared/viewProfile.js'
 import { isRec, type Rec } from './rec.js'
 
 /** Sections a view's detail defaults to 'off' for when it does not list them. */
@@ -48,11 +48,10 @@ function stripNotes(item: Rec): Rec {
 
 /** The store as the view exports it, or null when the view does not exist. */
 export function scopeToView(data: Rec, viewId: string): Rec | null {
-  const stored = itemsOf(data, 'views').find((v) => v.id === viewId)
-  if (!stored) return null
-  // A resume no browser has opened since shape v15 still holds the old title
-  // and introduction fields: read it as the editor will migrate it.
-  const view = liftLegacyViewFields(stored, data)
+  // `data` is in the current shape: `getResume` migrates every document it
+  // reads, so an old view's title and introduction are already in its package.
+  const view = itemsOf(data, 'views').find((v) => v.id === viewId)
+  if (!view) return null
   const excluded = new Set(Array.isArray(view.excluded_item_ids) ? (view.excluded_item_ids as unknown[]).map(String) : [])
   const out: Rec = { ...data }
 

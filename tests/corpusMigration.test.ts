@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { migrateStore, CURRENT_SHAPE_VERSION } from '../src/lib/core/migrate'
+import { migrateStore, CURRENT_SHAPE_VERSION } from '../shared/migrate'
 import { parseStoreBackup } from '../server/sync/backup'
 import { importFromCVPartner, isCVPartnerFormat } from '../src/lib/import/importer'
 import { applyView, buildViewHtml, buildViewSections } from '../src/lib/views/viewFilter'

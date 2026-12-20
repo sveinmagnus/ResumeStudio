@@ -4,7 +4,7 @@ import {
   extractKeyPointsToCompetencies, migrateEmploymentShape, internProjectIndustries,
   internSkillCategories, unifyShowcaseCategories, localizeRecommenderTitles,
   unpinLegacyHeadingFont, ensureCoverLetters, migrateCourseDates, migrateBundleMembership, migratePresentationDates, migrateStore, isNewerShape, CURRENT_SHAPE_VERSION,
-} from '../../../src/lib/core/migrate'
+} from '../../../shared/migrate'
 import { emptyStore, makeProject, makeWork, makeSkill, makeSkillCategory, makeView, makeCoverLetter, makeRecommendation, makeCourse, makeKQ, makeKeyCompetency, makePresentation, makePosition } from '../../fixtures'
 import type { ProjectRole, KeyQualification, KeyPoint, WorkExperience, Project, LocalizedString, Skill, SkillCategory, ResumeStore } from '../../../shared/types'
 
@@ -2023,16 +2023,17 @@ describe('migrateStore — stripping skill_tags out of data that is not shaped a
     expect(() => migrateStore(legacyStore(undefined))).not.toThrow()
   })
 
-  it('walks past junk rows in a section that has nothing to strip', () => {
+  // Junk rows are dropped before the chain runs (shared/documentShape.ts): no
+  // section can render one, and a step walking the section would throw on it.
+  it('drops junk rows and keeps the real one', () => {
     const out = migrateStore(legacyStore([null, 'junk', makePosition({ id: 'pos1' })]))
-    expect(out.positions).toHaveLength(3)
+    expect(out.positions.map((p) => p.id)).toEqual(['pos1'])
   })
 
-  it('strips the field off the real row and leaves junk rows as they are', () => {
+  it('strips the field off the real row', () => {
     const rows = [{ ...makePosition({ id: 'pos1' }), skill_tags: ['ignored'] }, null, 'junk']
     const out = migrateStore(legacyStore(rows)) as unknown as { positions: unknown[] }
+    expect(out.positions).toHaveLength(1)
     expect('skill_tags' in (out.positions[0] as object)).toBe(false)
-    expect(out.positions[1]).toBeNull()
-    expect(out.positions[2]).toBe('junk')
   })
 })

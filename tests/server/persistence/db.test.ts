@@ -4,6 +4,7 @@ import os from 'os'
 import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import { createResumeDb, DATA_DIR, MAX_SNAPSHOTS, SYSTEM_VIEWER, type ResumeBackupEntry } from '../../../server/persistence/db'
+import { CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
 // measured before. Scoping has its own suite — tests/server/scoping.test.ts.
@@ -152,7 +153,7 @@ describe('createResumeDb — resume CRUD', () => {
     expect(meta.secondary_locale).toBe('en')
 
     const full = db.getResume(V, meta.id)
-    expect(full?.data).toEqual({ resume: { full_name: 'Astrid' } })
+    expect(full?.data).toMatchObject({ resume: { full_name: 'Astrid' } })
     expect(full?.meta.primary_locale).toBe('no')
   })
 
@@ -191,7 +192,7 @@ describe('createResumeDb — resume CRUD', () => {
     const savedAt = result.status === 'saved' ? result.saved_at : null
     expect(savedAt).not.toBe(meta.saved_at)
     const full = db.getResume(V, meta.id)
-    expect(full?.data).toEqual({ v: 2 })
+    expect(full?.data).toMatchObject({ v: 2 })
     expect(full?.meta.saved_at).toBe(savedAt)
     // created_at is not touched.
     expect(full?.meta.created_at).toBe(meta.created_at)
@@ -274,10 +275,10 @@ describe('createResumeDb — versioning & optimistic concurrency', () => {
     if (r.status === 'conflict') {
       // The conflict carries the live server state for diffing…
       expect(r.current.meta.version).toBe(2)
-      expect(r.current.data).toEqual({ v: 2 })
+      expect(r.current.data).toMatchObject({ v: 2 })
     }
     // …and nothing was written: data + version unchanged.
-    expect(db.getResume(V, id)?.data).toEqual({ v: 2 })
+    expect(db.getResume(V, id)?.data).toMatchObject({ v: 2 })
     expect(db.getResume(V, id)?.meta.version).toBe(2)
   })
 
@@ -300,7 +301,7 @@ describe('createResumeDb — versioning & optimistic concurrency', () => {
     // No expectedVersion
     const r = db.saveResume(V, id, { forced: true })
     expect(r).toEqual(expect.objectContaining({ status: 'saved', version: 3 }))
-    expect(db.getResume(V, id)?.data).toEqual({ forced: true })
+    expect(db.getResume(V, id)?.data).toMatchObject({ forced: true })
   })
 })
 
@@ -334,7 +335,7 @@ describe('createResumeDb — additive version migration', () => {
     // Back-filled default
     expect(full?.meta.version).toBe(1)
     // Data preserved, not dropped
-    expect(full?.data).toEqual({ hello: 'world' })
+    expect(full?.data).toMatchObject({ hello: 'world' })
 
     // And concurrency works from there: base 1 saves, base 1 then conflicts.
     expect(db.saveResume(V, 'old-1', { hello: 'again' }, undefined, 1).status).toBe('saved')
@@ -553,7 +554,7 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     expect(summary).toMatchObject({ inserted: 1, updated: 0, skipped: 0, deleted: 0 })
     const full = dst.getResume(V, a.id)
     expect(full?.meta.name).toBe('A')
-    expect(full?.data).toEqual({ hello: 'world' })
+    expect(full?.data).toMatchObject({ hello: 'world' })
     expect(full?.meta.version).toBe(1)
   })
 
@@ -572,7 +573,7 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     }
     const summary = db.restoreResumes(V, [incoming])
     expect(summary).toMatchObject({ inserted: 0, updated: 0, skipped: 1 })
-    expect(db.getResume(V, a.id)?.data).toEqual({ local: 'newer' })
+    expect(db.getResume(V, a.id)?.data).toMatchObject({ local: 'newer' })
   })
 
   it('merge takes the incoming copy when it is newer (update + snapshot)', () => {
@@ -592,7 +593,7 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     const summary = db.restoreResumes(V, [incoming])
     expect(summary).toMatchObject({ inserted: 0, updated: 1, skipped: 0 })
     const full = db.getResume(V, a.id)!
-    expect(full.data).toEqual({ v: 'new' })
+    expect(full.data).toMatchObject({ v: 'new' })
     expect(full.meta.name).toBe('A (edited elsewhere)')
     // Preserves source timestamp
     expect(full.meta.saved_at).toBe('2026-01-01T12:00:00.000Z')
@@ -754,7 +755,8 @@ describe('createResumeDb — upgrading an existing database file', () => {
       saved_at: '2026-01-01', created_at: '2026-01-01', version: 1, saved_by: null,
       owner_id: null, visibility: 'private', agents: 'allowed', email: null,
     }])
-    expect(db.getResume(V, 'r1')?.data).toEqual({ shape_version: 9 })
+    // Read through the migration chain: an old stamp comes out current.
+    expect(db.getResume(V, 'r1')?.data.shape_version).toBe(CURRENT_SHAPE_VERSION)
     expect(db.listSnapshots(V, 'r1')).toHaveLength(1)
 
     // The migrated file is writable, and versioning starts from the default.

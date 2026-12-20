@@ -5,10 +5,11 @@
  * migration is only worth its risk if nobody's exports change under them.
  */
 import { describe, it, expect } from 'vitest'
-import { migrateStore, CURRENT_SHAPE_VERSION } from '../../../src/lib/core/migrate'
+import { migrateStore, CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 import { viewIntroParagraphs, viewTitle, buildViewHtml } from '../../../src/lib/views/viewFilter'
 import { liftLegacyViewFields } from '../../../shared/viewProfile'
 import { scopeToView } from '../../../server/mcp/viewScope'
+import { createResumeDb, SYSTEM_VIEWER } from '../../../server/persistence/db'
 import { emptyStore, makeKQ, makeResume, makeView } from '../../fixtures'
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 
@@ -121,7 +122,13 @@ describe('shape v15 — title and introduction join the profile package', () => 
 
   it('a server read of an unmigrated resume sees the lifted package', () => {
     const s = legacy({ header: { ...makeView().header, title_override: { en: 'Board member' } } })
-    const scoped = scopeToView(s as unknown as Rec, 'v1')!
+    // Stored in the old shape, as a resume no browser has opened since v15 is;
+    // the MCP tools read through getResume, which migrates.
+    const db = createResumeDb(':memory:')
+    const meta = db.createResume(SYSTEM_VIEWER, { name: 'Old', data: s })
+    const read = db.getResume(SYSTEM_VIEWER, meta.id)!
+    expect(read.data.shape_version).toBe(CURRENT_SHAPE_VERSION)
+    const scoped = scopeToView(read.data, 'v1')!
     const view = (scoped.views as Rec[])[0]
     expect((view.profile as Rec).tag_line).toEqual({ en: 'Board member' })
   })

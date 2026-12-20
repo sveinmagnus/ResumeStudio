@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore'
 import { api, type SnapshotMeta, UnauthorizedError } from '../lib/sync/api'
 import { fmtRelativeTime } from '../lib/core/locales'
 import { reattachImages } from '../lib/sync/snapshotImages'
-import { migrateStore } from '../lib/core/migrate'
+import { migrateStore } from '../../shared/migrate'
 import { describeSnapshotChanges, type SnapshotChange } from '../lib/sync/snapshotDiff'
 import type { ResumeStore } from '../../shared/types'
 

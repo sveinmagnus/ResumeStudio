@@ -7,7 +7,7 @@ import type {
 } from '../shared/types'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../src/lib/views/viewHeader'
-import { CURRENT_SHAPE_VERSION } from '../src/lib/core/migrate'
+import { CURRENT_SHAPE_VERSION } from '../shared/migrate'
 import type { ResumeMeta, SnapshotMeta } from '../shared/contracts'
 
 export function emptyStore(): ResumeStore {

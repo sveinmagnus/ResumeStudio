@@ -19,6 +19,8 @@ import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
 import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 import { clampInboundStamp, nextSavedAt } from './stamps.js'
+import { migrateStore } from '../../shared/migrate.js'
+import type { ResumeStore } from '../../shared/types/index.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
 // See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
@@ -623,6 +625,20 @@ export function createResumeDb(dbPath: string): ResumeDb {
     }
   }
 
+  /**
+   * Every document leaves the DB in the current shape. A resume no browser has
+   * opened since an upgrade is still stored in its old one, and without this
+   * the MCP tools read it as such and a 409 handed the editor an un-migrated
+   * "theirs" to merge into a migrated base. Read-time only: the stored row
+   * changes on the next real save. Ids a migration mints (an interned industry,
+   * a competency lifted out of a key point) are therefore fresh on each read
+   * until then — the same as two browsers each migrating it on load.
+   */
+  const currentShape = (id: string, data: Record<string, unknown>): Record<string, unknown> =>
+    migrateStore(data as unknown as ResumeStore, (step, err) => {
+      console.warn(`[db] resume ${id}: migration ${step} skipped — ${(err as Error)?.message ?? String(err)}`)
+    }) as unknown as Record<string, unknown>
+
   const getResume = (viewer: Viewer, id: string): ResumeFull | null => {
     const row = selectResumeFull.get(id) as FullRow | undefined
     if (!row) return null
@@ -636,7 +652,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       // returns a clean 500 rather than the client silently losing the resume.
       throw new Error(`Corrupt data for resume ${id}: ${(err as Error).message}`, { cause: err })
     }
-    return { meta: metaOf(row), data, section_sort: sortOf(row) }
+    return { meta: metaOf(row), data: currentShape(id, data), section_sort: sortOf(row) }
   }
 
   /**
