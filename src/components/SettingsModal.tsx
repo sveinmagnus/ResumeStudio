@@ -28,20 +28,22 @@ import { DefaultFontsSection } from './settings/sections'
 import { updatePollMs } from '../../shared/updateProgress'
 
 /**
- * In the order people come for them. AI assist leads and is the default: every
- * "No AI model" hint in the editor sends people here, and it is the setting a
- * new install is most likely missing. Version, which used to open the dialog,
- * is a glance, not a task, so it goes last.
+ * Version first, and the tab the dialog opens on: "what am I running, is there
+ * a newer one" is what Settings is opened for most, and it is where an update
+ * is installed and diagnostics are copied. The rest runs from the assists
+ * (AI, translation, agents) through how exports look and where the data is kept
+ * to the desktop-only machine settings. The "No AI model" hints open AI assist
+ * by name, so they do not depend on this order.
  */
 const TABS: TabDef[] = [
+  { id: 'version', label: 'Version' },
   { id: 'ai', label: 'AI assist' },
   { id: 'translation', label: 'Translation' },
-  { id: 'sync', label: 'Sync & backup' },
-  { id: 'appearance', label: 'Appearance' },
   { id: 'agents', label: 'AI agents' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'sync', label: 'Sync & backup' },
   { id: 'address', label: 'Local address' },
   { id: 'desktop', label: 'Start & menu' },
-  { id: 'version', label: 'Version' },
 ]
 
 /**
@@ -85,7 +87,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
   const dialogRef = useDialog(onClose)
   const [status, setStatus] = useState<SettingsStatus | null>(null)
   const [loadErr, setLoadErr] = useState<string | null>(null)
-  const [tab, setTab] = useState<string>(initialTab ?? 'ai')
+  const [tab, setTab] = useState<string>(initialTab ?? 'version')
 
   // Form state
   const [provider, setProvider] = useState<UiProvider>('off')
@@ -252,7 +254,12 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
   useEffect(() => {
     if (!installRunning) return
     const t = setInterval(() => {
-      api.updateStatus().then(setUpd).catch(() => { /* the app may be restarting; keep the last reading */ })
+      // The probe, not updateStatus: that one answers "this build does not update
+      // itself" when the server is unreachable, and the server IS unreachable while
+      // the app restarts to apply the update, so the tab told a desktop user the
+      // opposite of what was happening. A server that does not answer keeps the
+      // last reading.
+      void api.updateProbe().then((p) => { if (p.kind === 'status') setUpd(p.status) })
     }, updatePollMs(upd?.state))
     return () => clearInterval(t)
   }, [installRunning, upd?.state])

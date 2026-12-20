@@ -41,9 +41,17 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
     return () => { live = false }
   }, [])
 
+  // While an install runs the app restarts, so a server that does not answer is
+  // expected: keep the "Installing" reading rather than take updateStatus's
+  // "unsupported" stand-in, which would hide the banner mid-install.
+  const followingInstall = status?.state === 'downloading' || status?.state === 'applying'
   const refresh = useCallback(() => {
+    if (followingInstall) {
+      void api.updateProbe().then((p) => { if (p.kind === 'status') setStatus(p.status) })
+      return
+    }
     api.updateStatus().then(setStatus).catch(() => setStatus(null))
-  }, [])
+  }, [followingInstall])
 
   // Poll while mounted so a background (daily) check is reflected without a
   // reload — and every second while an install runs, so the download's

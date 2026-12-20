@@ -59,7 +59,7 @@ const managedStatus = (over: Partial<SettingsStatus['settings']> = {}): Settings
   llm: { configured: false },
 })
 
-/** The settings screen is tabbed and opens on AI assist — most fields need a click first. */
+/** The settings screen is tabbed and opens on Version — most fields need a click first. */
 async function openTab(name: RegExp) {
   await userEvent.click(await screen.findByRole('tab', { name }))
 }
@@ -67,13 +67,19 @@ async function openTab(name: RegExp) {
 describe('<SettingsModal>', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('opens on AI assist, the tab every "No AI model" hint points at', async () => {
+  it('opens on Version, with the tabs in their reading order', async () => {
     vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
     render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    expect(await screen.findByRole('tab', { name: /version/i })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Version', 'AI assist', 'Translation', 'AI agents', 'Appearance', 'Sync & backup', 'Local address', 'Start & menu',
+    ])
+  })
+
+  it('opens on AI assist when a "No AI model" hint asks for it', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
+    render(<SettingsModal initialTab="ai" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
     expect(await screen.findByRole('tab', { name: /ai assist/i })).toHaveAttribute('aria-selected', 'true')
-    const order = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(order[0]).toBe('AI assist')
-    expect(order[order.length - 1]).toBe('Version')
   })
 
   it('shows the version on its tab, with no Save button', async () => {
@@ -98,7 +104,7 @@ describe('<SettingsModal>', () => {
       translate: { configured: false },
       llm: { configured: false },
     })
-    render(<SettingsModal onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    render(<SettingsModal initialTab="ai" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
     expect(await screen.findByRole('tab', { name: /ai assist/i })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('tab', { name: /local address/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: /start & menu/i })).not.toBeInTheDocument()
@@ -612,6 +618,7 @@ describe('<SettingsModal> — following an install', () => {
     // into any await and a list consumed per call skips the reading asserted on.
     let server = upd({})
     vi.spyOn(api, 'updateStatus').mockImplementation(() => Promise.resolve(server))
+    vi.spyOn(api, 'updateProbe').mockImplementation(() => Promise.resolve({ kind: 'status' as const, status: server }))
     vi.spyOn(api, 'installUpdate').mockImplementation(() => {
       server = upd({ state: 'downloading', progress: 0 })
       return Promise.resolve(undefined as never)
@@ -626,5 +633,24 @@ describe('<SettingsModal> — following an install', () => {
     server = upd({ state: 'applying', progress: 1 })
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText(/Installing — the app will restart/)).toBeInTheDocument()
+  })
+
+  it('keeps showing the install while the app restarts and does not answer', async () => {
+    // A desktop owner saw "This build doesn't update itself" right after the
+    // download reached 100%: updateStatus answers an unreachable server with an
+    // unsupported stand-in, and the server is down while the update is applied.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
+    let up = true
+    vi.spyOn(api, 'updateStatus').mockImplementation(() =>
+      Promise.resolve(up ? upd({ state: 'applying', progress: 1 }) : { ...upd({}), supported: false }))
+    vi.spyOn(api, 'updateProbe').mockImplementation(() =>
+      Promise.resolve(up ? { kind: 'status' as const, status: upd({ state: 'applying', progress: 1 }) } : { kind: 'down' as const }))
+    render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
+    expect(await screen.findByText(/Installing — the app will restart/)).toBeInTheDocument()
+    up = false
+    await vi.advanceTimersByTimeAsync(3_500)
+    expect(screen.getByText(/Installing — the app will restart/)).toBeInTheDocument()
+    expect(screen.queryByText(/doesn.t update itself/)).not.toBeInTheDocument()
   })
 })

@@ -115,6 +115,8 @@ describe('<UpdateBanner> — following a download', () => {
     let progress = 0
     vi.spyOn(api, 'updateStatus').mockImplementation(() =>
       Promise.resolve(status({ state: 'downloading', progress })))
+    vi.spyOn(api, 'updateProbe').mockImplementation(() =>
+      Promise.resolve({ kind: 'status' as const, status: status({ state: 'downloading', progress }) }))
     render(<UpdateBanner onUnauthorized={() => {}} />)
     expect(await screen.findByText('Starting the download…')).toBeInTheDocument()
     progress = 0.3
@@ -123,5 +125,19 @@ describe('<UpdateBanner> — following a download', () => {
     progress = 0.75
     await vi.advanceTimersByTimeAsync(1_100)
     expect(await screen.findByText('Downloading update… 75%')).toBeInTheDocument()
+  })
+
+  it('stays on "Installing" while the restarting app does not answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let up = true
+    vi.spyOn(api, 'updateStatus').mockImplementation(() =>
+      Promise.resolve(up ? status({ state: 'applying', progress: 1 }) : status({ supported: false })))
+    vi.spyOn(api, 'updateProbe').mockImplementation(() =>
+      Promise.resolve(up ? { kind: 'status' as const, status: status({ state: 'applying', progress: 1 }) } : { kind: 'down' as const }))
+    render(<UpdateBanner onUnauthorized={() => {}} />)
+    expect(await screen.findByText('Installing update…')).toBeInTheDocument()
+    up = false
+    await vi.advanceTimersByTimeAsync(3_500)
+    expect(screen.getByText('Installing update…')).toBeInTheDocument()
   })
 })
