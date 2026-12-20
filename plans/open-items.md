@@ -212,6 +212,24 @@ class with its own lifecycle", then built anyway as their own view-referencing
 entity (`CoverLettersEditor`, `lib/export/coverLetter.ts`, shape v10). Nothing to do —
 listed so the old "don't build this" note doesn't resurface.
 
+### Decisions on the review of 2026-12-20 — **accepted by the owner**
+The fixes below shipped with the review and the owner accepted each as built
+(December 2026). Do not reopen them as findings.
+- **Sessions end after `RESUME_SESSION_IDLE_DAYS` idle days** (default 30;
+  `0` = never), instead of never expiring (review S9).
+- **English dates are day-first** (en-GB order), and the date the editor parsed
+  is echoed back beside the field (U5).
+- **"Add a language" opens the new language as the second column**, so adding
+  one always shows it (U2).
+- **JSON Resume and Europass leave out LinkedIn, website and nationality**
+  unless the view's header shows them, as every other export already did (E2).
+
+### Sidebar group names — **provisional, the owner will review them**
+The groups were renamed (U11): About you, Experience, Education & credentials,
+More sections, Shared lists, Tailored CVs (`GROUP_LABELS` in
+`src/lib/core/sections.ts`). Accepted for now, NOT closed: the owner means to
+revisit the wording. Do not re-propose the old names; do not treat these as final.
+
 ### Automatic field-level merge — **was out of scope, now built**
 The offline-editing plan explicitly excluded it: "a three-way merge over the
 registries / embedded arrays / sort_order is its own project and risks silent
