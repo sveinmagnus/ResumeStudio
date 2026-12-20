@@ -17,11 +17,10 @@ type Rec = Record<string, unknown>
 const keys = (o: object) => Object.keys(o).sort()
 
 describe('newItem', () => {
-  it.each(TEMPLATE_SECTIONS)('%s: the template plus id and resume_id, nothing else', (section) => {
+  it.each(TEMPLATE_SECTIONS)('%s: the template plus its id, nothing else', (section) => {
     const item = newItem(section, 'i1') as unknown as Rec
     expect(item.id).toBe('i1')
-    expect(item.resume_id).toBe('r1')
-    expect(keys(item)).toEqual(keys({ id: 0, resume_id: 0, ...itemTemplate(section) }))
+    expect(keys(item)).toEqual(keys({ id: 0, ...itemTemplate(section) }))
   })
 
   it('hands out fresh arrays and objects, never the template\'s own', () => {
@@ -69,7 +68,6 @@ describe('an agent\'s add_item builds the same item as newItem', () => {
     if (!r.ok) throw new Error(r.error)
     const insert = r.resolved.patches.find((p) => p.kind === 'insert_item')
     if (!insert || insert.kind !== 'insert_item') throw new Error('no insert_item patch')
-    expect(insert.item.resume_id).toBe('r1')
     expect(keys(insert.item)).toEqual(keys(newItem(section as TemplateSection, 'i')))
   })
 })

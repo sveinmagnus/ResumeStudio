@@ -682,7 +682,7 @@ describe('a hosted owner may write a subset', () => {
     // The Settings screen re-seeds from the save's response; an empty list there
     // locked a hosted owner's agent-access toggle after any save.
     await hosted(async () => {
-      const res = await request(app).put('/api/settings').send({ smtp_host: 'smtp.example.no' })
+      const res = await asOwner.put('/api/settings').send({ smtp_host: 'smtp.example.no' })
       expect(res.status).toBe(200)
       expect(res.body.editable_keys).toEqual([...OWNER_EDITABLE_KEYS])
     })

@@ -74,7 +74,6 @@ describe('a new item from a section editor', () => {
   it.each(CASES)('%s has the shared shape', async (section, Editor, label) => {
     const item = await addOne(section, Editor, label)
     expect(keys(item)).toEqual(keys(newItem(section, 'i')))
-    expect((item as { resume_id: string }).resume_id).toBe('r1')
   })
 
   it('industries has the registry shape', async () => {

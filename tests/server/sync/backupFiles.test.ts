@@ -749,7 +749,8 @@ describe('reconcileSources — the newest deletion and registry row win', () => 
   it('keeps the later of two tombstones for one id, from either file order', () => {
     const t = (deleted_at: string) => ({ name: `${deleted_at}.json`, json: { $schema: 'resumestudio-tombstones/v1', tombstones: [{ id: 'r1', deleted_at }] } })
     for (const order of [[t('2026-01-01'), t('2026-06-01')], [t('2026-06-01'), t('2026-01-01')]]) {
-      expect(reconcileSources(order).tombstones).toEqual([{ id: 'r1', deleted_at: '2026-06-01' }])
+      // Inbound stamps come back canonical (server/persistence/stamps.ts).
+      expect(reconcileSources(order).tombstones).toEqual([{ id: 'r1', deleted_at: '2026-06-01T00:00:00.000Z' }])
     }
   })
 
