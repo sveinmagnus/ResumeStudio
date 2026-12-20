@@ -85,16 +85,16 @@ function SortableCompetencyRow({
  * profile (`competency_ids`).
  */
 function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { keyCompetencies, keyQualifications, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ keyCompetencies: s.data.key_competencies, keyQualifications: s.data.key_qualifications, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const [expanded, setExpanded] = useState<string | null>(null)
   const [addingExisting, setAddingExisting] = useState(false)
   // Ids ticked in the "Add existing" multi-select panel (batch add).
   const [picked, setPicked] = useState<Set<string>>(new Set())
 
   const ids = kq.competency_ids ?? []
-  const byId = new Map(data.key_competencies.map((c) => [c.id, c]))
+  const byId = new Map(keyCompetencies.map((c) => [c.id, c]))
   const members = ids.map((id) => byId.get(id)).filter((c): c is KeyCompetency => !!c)
-  const available = data.key_competencies.filter((c) => !c.disabled && !ids.includes(c.id))
+  const available = keyCompetencies.filter((c) => !c.disabled && !ids.includes(c.id))
 
   // A dnd context local to this bundle — reorders `competency_ids`, independent
   // of the outer Profiles SortableList (nested dnd-kit contexts are fine; each
@@ -153,7 +153,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
                 count={members.length}
                 isOpen={expanded === c.id}
                 primaryLocale={primaryLocale}
-                otherBundleLabels={bundlesContaining(data.key_qualifications, c.id)
+                otherBundleLabels={bundlesContaining(keyQualifications, c.id)
                   .filter((q) => q.id !== kq.id)
                   .map((q) => resolve(q.tag_line, primaryLocale) || '(unnamed profile)')}
                 onToggle={() => setExpanded(expanded === c.id ? null : c.id)}
@@ -184,7 +184,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
           </div>
           <ul className="pcb-existing-list">
             {available.map((c) => {
-              const inBundles = bundlesContaining(data.key_qualifications, c.id)
+              const inBundles = bundlesContaining(keyQualifications, c.id)
                 .map((q) => resolve(q.tag_line, primaryLocale) || '(unnamed profile)')
               return (
                 <li key={c.id}>
@@ -265,7 +265,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
 }
 
 export function ProfileEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { views, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ views: s.data.views, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('key_qualifications')
   const add = () => {
     const k = newItem('key_qualifications', newId())
@@ -274,7 +274,7 @@ export function ProfileEditor() {
     // appear in views that already picked a different one — exclude it from
     // every existing view (the user opts a view into it explicitly), so each
     // view's selection stays sticky as the profile library grows.
-    for (const v of data.views) {
+    for (const v of views) {
       if (!v.excluded_item_ids.includes(k.id)) {
         updateItem('views', v.id, { excluded_item_ids: [...v.excluded_item_ids, k.id] })
       }

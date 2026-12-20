@@ -38,7 +38,6 @@ const STATUS_WORD: Record<FitStatus, string> = {
 }
 
 export function JobFitPanel() {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const setActiveSection = useStore((s) => s.setActiveSection)
   const setExpandedItem = useStore((s) => s.setExpandedItem)
@@ -46,7 +45,7 @@ export function JobFitPanel() {
   // The report is parsed from the stored reply on each render, so it survives
   // navigating off to fix one of the gaps it just told you about.
   const { ref, run, result, parseError: error, clear: clearRun, setCollapsed } =
-    useAdvisorRun<JobFitResult>('jobfit', jsonReply((json) => validateJobFit(json, data, locale)))
+    useAdvisorRun<JobFitResult>('jobfit', jsonReply((json) => validateJobFit(json, useStore.getState().data, locale)))
   // Seeded from the stored run so the posting the report is about is still in
   // the box when you come back to it.
   const [posting, setPosting] = useState(run?.input ?? '')
@@ -82,7 +81,7 @@ export function JobFitPanel() {
       />
 
       <AssistRun
-        buildPrompt={() => buildJobFitPrompt(data, locale, posting)}
+        buildPrompt={() => buildJobFitPrompt(useStore.getState().data, locale, posting)}
         label="Check the fit"
         maxTokens={8000}
         advanced

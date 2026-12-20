@@ -32,7 +32,6 @@ interface Props {
 }
 
 export function IntroDraftPanel({ view, intro, onApply }: Props) {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const [focus, setFocus] = useState<IntroFocus>({ audience: '', length: 'paragraph' })
 
@@ -96,7 +95,7 @@ export function IntroDraftPanel({ view, intro, onApply }: Props) {
       </fieldset>
 
       <AssistRun
-        buildPrompt={() => buildIntroPrompt(data, view, locale, focus)}
+        buildPrompt={() => buildIntroPrompt(useStore.getState().data, view, locale, focus)}
         advisor={ref}
         label="Draft the introduction"
         maxTokens={1200}

@@ -1,3 +1,4 @@
+import { fieldRowsNamed } from '../../lib/core/sectionRows'
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { Sparkles, Loader2, CircleStop, Hourglass } from 'lucide-react'
 import { useStore } from '../../store/useStore'
@@ -32,7 +33,10 @@ import {
  * failed pass, so finished work is never thrown away and the pass is one undo.
  */
 export function SummarizeAllButton({ section }: { section: string }) {
-  const data = useStore((s) => s.data)
+  // The targets read only this section's items, so only they re-render the
+  // button; the rest of the document is read when they change.
+  const items = useStore((s) => fieldRowsNamed(s.data, section))
+  const data = useMemo(() => ({ ...useStore.getState().data, [section]: items }), [section, items])
   const resumeId = useStore((s) => s.currentResumeId) ?? ''
   const primaryLocale = useStore((s) => s.primaryLocale)
   const secondaryLocale = useStore((s) => s.secondaryLocale)

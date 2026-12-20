@@ -34,7 +34,6 @@ interface Props {
 }
 
 export function ProfileGeneratorPanel({ target }: Props = {}) {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const replaceData = useStore((s) => s.replaceData)
 
@@ -45,7 +44,7 @@ export function ProfileGeneratorPanel({ target }: Props = {}) {
   // Drafts live in the run store, so going to the Profiles list to look at what
   // you just added doesn't throw away the three alternatives you didn't.
   const { ref, run, result, parseError: error, resolve } = useAdvisorRun<ProfileDraftResult>(
-    'profile', jsonReply((json) => validateProfileDraft(json, data, locale)),
+    'profile', jsonReply((json) => validateProfileDraft(json, useStore.getState().data, locale)),
     target?.scope,
   )
   // "Already added" is a resolution, not component state — same reason.
@@ -53,7 +52,7 @@ export function ProfileGeneratorPanel({ target }: Props = {}) {
 
   const add = (draft: DraftProfile) => {
     if (target) target.onUse(draft)
-    else replaceData(applyProfileDraft(data, draft, locale))
+    else replaceData(applyProfileDraft(useStore.getState().data, draft, locale))
     resolve(draft.key, 'accepted')
   }
 
@@ -98,7 +97,7 @@ export function ProfileGeneratorPanel({ target }: Props = {}) {
       </select>
 
       <AssistRun
-        buildPrompt={() => buildProfilePrompt(data, locale, { brief, count })}
+        buildPrompt={() => buildProfilePrompt(useStore.getState().data, locale, { brief, count })}
         advisor={ref}
         label="Draft profiles"
         maxTokens={8000}

@@ -49,11 +49,10 @@ function ErrorLine({ error }: { error: string | null }) {
 // ── A1 — whole-CV review ─────────────────────────────────────────────────────
 
 function CvReview() {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const {
     resumeId, run, result, parseError, resolve, collapsed, setCollapsed,
-  } = useAdvisorRun<FindingsResult>('review', jsonReply((json) => validateFindings(json, data, locale)))
+  } = useAdvisorRun<FindingsResult>('review', jsonReply((json) => validateFindings(json, useStore.getState().data, locale)))
 
   return (
     <AdvancedAssistCard
@@ -67,7 +66,7 @@ function CvReview() {
       }
     >
       <AssistRun
-        buildPrompt={() => buildCvReviewPrompt(data, locale)}
+        buildPrompt={() => buildCvReviewPrompt(useStore.getState().data, locale)}
         label="Review my CV"
         maxTokens={6000}
         advanced
@@ -91,11 +90,10 @@ function CvReview() {
 // ── A2 — consistency & voice ─────────────────────────────────────────────────
 
 function VoicePass() {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const {
     resumeId, run, result, parseError, resolveMany, collapsed, setCollapsed,
-  } = useAdvisorRun<ProposalsResult>('voice', jsonReply((json) => validateProposals(json, data, locale)))
+  } = useAdvisorRun<ProposalsResult>('voice', jsonReply((json) => validateProposals(json, useStore.getState().data, locale)))
 
   return (
     <AdvancedAssistCard
@@ -110,7 +108,7 @@ function VoicePass() {
       }
     >
       <AssistRun
-        buildPrompt={() => buildVoicePassPrompt(data, locale)}
+        buildPrompt={() => buildVoicePassPrompt(useStore.getState().data, locale)}
         label="Check my writing"
         maxTokens={12000}
         advanced
@@ -133,12 +131,11 @@ function VoicePass() {
 // ── A3 — cross-language meaning ──────────────────────────────────────────────
 
 function SemanticDrift() {
-  const data = useStore((s) => s.data)
   const primary = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
   const {
     resumeId, run, result, parseError, resolve, collapsed, setCollapsed,
-  } = useAdvisorRun<FindingsResult>('drift', jsonReply((json) => validateFindings(json, data, primary)))
+  } = useAdvisorRun<FindingsResult>('drift', jsonReply((json) => validateFindings(json, useStore.getState().data, primary)))
 
   // Nothing to compare with one language on screen. Hidden rather than
   // disabled: the fix is the language switcher, not this panel.
@@ -157,7 +154,7 @@ function SemanticDrift() {
       }
     >
       <AssistRun
-        buildPrompt={() => buildSemanticDriftPrompt(data, primary, secondary)}
+        buildPrompt={() => buildSemanticDriftPrompt(useStore.getState().data, primary, secondary)}
         label="Compare the languages"
         maxTokens={6000}
         advanced
@@ -181,7 +178,6 @@ function SemanticDrift() {
 // ── A4 — achievement mining ──────────────────────────────────────────────────
 
 function AchievementMining() {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
   const replaceData = useStore((s) => s.replaceData)
@@ -189,7 +185,7 @@ function AchievementMining() {
   const [applying, setApplying] = useState(false)
   const {
     resumeId, run, result, parseError, resolveMany, collapsed, setCollapsed,
-  } = useAdvisorRun<MiningResult>('achievements', jsonReply((json) => validateMining(json, data, locale)))
+  } = useAdvisorRun<MiningResult>('achievements', jsonReply((json) => validateMining(json, useStore.getState().data, locale)))
 
   // Only what the user hasn't already dealt with — accepting one suggestion
   // must not discard the other four.
@@ -211,8 +207,8 @@ function AchievementMining() {
       // highlight that lands in one column makes the other version of the CV
       // silently say less. Best-effort: with no translator configured the write
       // is primary-only.
-      const ready = await translateAchievements(data, chosen, locale, secondary)
-      const { data: next } = applyAchievements(data, ready, locale)
+      const ready = await translateAchievements(useStore.getState().data, chosen, locale, secondary)
+      const { data: next } = applyAchievements(useStore.getState().data, ready, locale)
       replaceData(next)
       resolveMany(chosen.map((a) => a.key), 'accepted')
       setAccepted(new Set())
@@ -239,7 +235,7 @@ function AchievementMining() {
       }
     >
       <AssistRun
-        buildPrompt={() => buildMiningPrompt(data, locale)}
+        buildPrompt={() => buildMiningPrompt(useStore.getState().data, locale)}
         label="Find achievements"
         maxTokens={8000}
         advanced

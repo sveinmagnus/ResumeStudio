@@ -19,8 +19,8 @@ import { downloadText } from '../../lib/core/download'
  * (no deep-linking yet — unlike views, which the sidebar links into).
  */
 export function CoverLettersEditor() {
-  const { data, addItem, removeItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
-  const letters = data.cover_letters ?? []
+  const { coverLetters, views, addItem, removeItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ coverLetters: s.data.cover_letters, views: s.data.views, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
+  const letters = coverLetters ?? []
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const createLetter = () => {
@@ -29,7 +29,7 @@ export function CoverLettersEditor() {
       id: newId(),
       name: 'New cover letter',
       // Default to the first view if one exists — most letters accompany a CV.
-      view_id: data.views[0]?.id ?? null,
+      view_id: views[0]?.id ?? null,
       company: {}, recipient: {}, role_applied: {},
       greeting: {}, body: {}, closing: {},
       place_dated: null, posting: '',
@@ -80,7 +80,7 @@ export function CoverLettersEditor() {
       ) : (
         <div className="cl-cards">
           {letters.map((l) => {
-            const view = l.view_id ? data.views.find((v) => v.id === l.view_id) : null
+            const view = l.view_id ? views.find((v) => v.id === l.view_id) : null
             return (
               <div key={l.id} className="cl-card">
                 <div className="cl-card-icon"><Mail size={20} /></div>
@@ -118,26 +118,26 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
   onUpdate: (patch: Partial<CoverLetter>) => void
   primaryLocale: string
 }) {
-  const { data } = useStore(useShallow((s) => ({ data: s.data })))
+  const views = useStore((s) => s.data.views)
   const [editingName, setEditingName] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const globalFonts = getDefaultFonts()
 
   const download = (content: string, ext: string, mime: string) => {
-    downloadText(content, exportFilename(data.resume?.full_name, letter.name || 'cover-letter', ext), mime)
+    downloadText(content, exportFilename(useStore.getState().data.resume?.full_name, letter.name || 'cover-letter', ext), mime)
   }
 
   const onExport = async (kind: 'pdf' | 'docx' | 'txt') => {
     setExportError(null)
     try {
       if (kind === 'txt') {
-        download(buildCoverLetterText(data, letter, primaryLocale), 'txt', 'text/plain;charset=utf-8')
+        download(buildCoverLetterText(useStore.getState().data, letter, primaryLocale), 'txt', 'text/plain;charset=utf-8')
       } else if (kind === 'pdf') {
         const { exportCoverLetterPdf } = await import('../../lib/export/pdfExporter')
-        await exportCoverLetterPdf(data, letter, primaryLocale, globalFonts)
+        await exportCoverLetterPdf(useStore.getState().data, letter, primaryLocale, globalFonts)
       } else {
         const { exportCoverLetterDocx } = await import('../../lib/export/exporter')
-        await exportCoverLetterDocx(data, letter, primaryLocale, globalFonts)
+        await exportCoverLetterDocx(useStore.getState().data, letter, primaryLocale, globalFonts)
       }
     } catch (e) {
       setExportError(`Could not export: ${(e as Error).message}`)
@@ -189,7 +189,7 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
           onChange={(e) => onUpdate({ view_id: e.target.value || null })}
         >
           <option value="">— none (use resume letterhead) —</option>
-          {data.views.map((v) => <option key={v.id} value={v.id}>{v.name || 'Untitled view'}</option>)}
+          {views.map((v) => <option key={v.id} value={v.id}>{v.name || 'Untitled view'}</option>)}
         </select>
         <p className="cl-hint">The letter borrows this view's fonts so it matches the CV you send with it.</p>
       </div>
@@ -220,14 +220,14 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
       {/* AI draft — writes the BODY. Manual path exists (copy the prompt). */}
       <div className="cl-block cl-assist">
         <AssistRun
-          buildPrompt={() => buildCoverLetterPrompt(data, letter, primaryLocale)}
+          buildPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)}
           onResult={(text) => onUpdate({ body: { ...letter.body, [primaryLocale]: text.trim() } })}
           wholeCv
           label="Draft the letter body"
           maxTokens={1200}
           hasManualPath
         >
-          <CopyPromptButton getPrompt={() => buildCoverLetterPrompt(data, letter, primaryLocale)} />
+          <CopyPromptButton getPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)} />
         </AssistRun>
       </div>
 

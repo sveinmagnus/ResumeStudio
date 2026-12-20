@@ -31,7 +31,6 @@ import { sectionLabel } from '../../lib/core/sections'
 
 export function SectionAdviceButton({ section }: { section: string }) {
   const { enabled } = useAdvancedAssist()
-  const data = useStore((s) => s.data)
   const resumeId = useStore((s) => s.currentResumeId)
   const reveal = useAdvisors((s) => s.reveal)
   const clearReveal = useAdvisors((s) => s.clearReveal)
@@ -39,7 +38,7 @@ export function SectionAdviceButton({ section }: { section: string }) {
 
   // Shown without a high-end model too: the modal then offers the prompt for
   // a stronger AI elsewhere instead of a Run button (ExternalAssistContext).
-  const canShow = hasAdvisableContent(data, section)
+  const canShow = useStore((s) => hasAdvisableContent(s.data, section))
 
   // The toast's "Show me" can only navigate; the results here live behind this
   // button's modal, so landing on the section alone showed nothing. A pending
@@ -85,14 +84,13 @@ export function SectionAdviceButton({ section }: { section: string }) {
 }
 
 function SectionAdviceModal({ section, onClose }: { section: string; onClose: () => void }) {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const label = sectionLabel(section)
   // Scoped per section, and held in the run store rather than this modal's
   // state: closing the dialog to go and look at the items it described is the
   // expected next move, and modal state wouldn't survive it.
   const { ref, result, parseError: error, clear } = useAdvisorRun<FindingsResult>(
-    'section', jsonReply((json) => validateFindings(json, data, locale)), section,
+    'section', jsonReply((json) => validateFindings(json, useStore.getState().data, locale)), section,
   )
 
   return (
@@ -107,7 +105,7 @@ function SectionAdviceModal({ section, onClose }: { section: string; onClose: ()
           belongs somewhere else. It reports and asks; it never edits.
         </p>
         <AssistRun
-          buildPrompt={() => buildSectionAdvicePrompt(data, section, locale)}
+          buildPrompt={() => buildSectionAdvicePrompt(useStore.getState().data, section, locale)}
           advisor={ref}
           label={`Check ${label}`}
           maxTokens={4000}

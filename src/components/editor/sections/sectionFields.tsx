@@ -118,10 +118,10 @@ function RegistryLinks({ kind, ids, onChange, label, hint }: {
   label: string
   hint: string
 }) {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { roles, skills, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ roles: s.data.roles, skills: s.data.skills, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const [editingId, setEditingId] = useState<string | null>(null)
   const words = LINK_WORDS[kind]
-  const entries: Array<Role | Skill> = kind === 'roles' ? data.roles : data.skills
+  const entries: Array<Role | Skill> = kind === 'roles' ? roles : skills
   const linked = ids
     .map((id) => entries.find((r) => r.id === id))
     .filter((r): r is Role | Skill => !!r)
@@ -137,7 +137,7 @@ function RegistryLinks({ kind, ids, onChange, label, hint }: {
     // open:false — creating the entry must not steal focus from (and collapse)
     // the parent card. Link the new id immediately (the item's title untouched).
     if (kind === 'roles') {
-      addItem('roles', newRole(id, { [primaryLocale]: text }, data.roles.length), { open: false })
+      addItem('roles', newRole(id, { [primaryLocale]: text }, roles.length), { open: false })
     } else {
       addItem('skills', newSkill(id, { [primaryLocale]: text }, new Date().toISOString()), { open: false })
     }

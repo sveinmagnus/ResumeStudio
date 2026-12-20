@@ -32,7 +32,6 @@ interface Props {
 export function AssistProposalsPanel({
   result, run, onResolve, collapsed, onCollapsedChange,
 }: Props) {
-  const data = useStore((s) => s.data)
   const replaceData = useStore((s) => s.replaceData)
   const [accepted, setAccepted] = useState<Set<string>>(new Set())
   const [note, setNote] = useState<string | null>(null)
@@ -58,7 +57,7 @@ export function AssistProposalsPanel({
   const apply = () => {
     if (!chosen.length) return
     // ONE replaceData for the whole batch: one undo step, one auto-save.
-    const { data: next, applied, skipped } = applyProposals(data, chosen)
+    const { data: next, applied, skipped } = applyProposals(useStore.getState().data, chosen)
     if (applied > 0) replaceData(next)
 
     // Resolve only what actually landed. A skipped rewrite (the field changed

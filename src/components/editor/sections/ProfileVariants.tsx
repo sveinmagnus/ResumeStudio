@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { LayoutList, AlertTriangle } from 'lucide-react'
 import { useStore } from '../../../store/useStore'
 import { Link } from '../../../lib/core/router'
-import { selectedMasterProfile } from '../../../lib/views/viewFilter'
+import { selectedMasterOf } from '../../../../shared/viewProfile'
 import {
   viewVariant, customizedFields, masterChanges, promoteVariant, mergeIntoMaster,
   PROFILE_FIELD_LABELS, type ProfileFieldKey,
@@ -17,10 +17,10 @@ import type { KeyQualification, ResumeView } from '../../../../shared/types'
  * profile in the library, or have chosen fields written back into this one.
  */
 export function ProfileVariants({ kq }: { kq: KeyQualification }) {
-  const { data, resumeId, locale, replaceData } = useStore(useShallow((s) => ({
-    data: s.data, resumeId: s.currentResumeId, locale: s.primaryLocale, replaceData: s.replaceData,
+  const { allViews, profiles, resumeId, locale, replaceData } = useStore(useShallow((s) => ({
+    allViews: s.data.views, profiles: s.data.key_qualifications, resumeId: s.currentResumeId, locale: s.primaryLocale, replaceData: s.replaceData,
   })))
-  const views = data.views.filter((v) => selectedMasterProfile(data, v)?.id === kq.id)
+  const views = allViews.filter((v) => selectedMasterOf(profiles, v.excluded_item_ids)?.id === kq.id)
   if (!views.length) {
     return <p className="pvar-none">No Resume View presents this profile yet — pick it in a view’s “This export”.</p>
   }
@@ -33,9 +33,9 @@ export function ProfileVariants({ kq }: { kq: KeyQualification }) {
             onPromote={() => {
               const variant = viewVariant(v)
               if (!variant) return
-              replaceData(promoteVariant(data, kq, variant, v.name, locale).store)
+              replaceData(promoteVariant(useStore.getState().data, kq, variant, v.name, locale).store)
             }}
-            onMerge={(keys) => replaceData(mergeIntoMaster(data, v.id, keys))}
+            onMerge={(keys) => replaceData(mergeIntoMaster(useStore.getState().data, v.id, keys))}
           />
         ))}
       </ul>

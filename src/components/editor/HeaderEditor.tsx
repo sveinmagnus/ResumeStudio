@@ -22,8 +22,8 @@ import { socialSiteName } from '../../lib/views/socialSite'
  * an always-editable input invites the accidental edit these two never need.
  */
 export function HeaderEditor() {
-  const { data, updateResume } = useStore(useShallow((s) => ({ data: s.data, updateResume: s.updateResume })))
-  const r = data.resume
+  const { resume, updateResume } = useStore(useShallow((s) => ({ resume: s.data.resume, updateResume: s.updateResume })))
+  const r = resume
   if (!r) return null
 
   return (

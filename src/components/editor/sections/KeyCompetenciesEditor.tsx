@@ -29,14 +29,14 @@ import { CompetencyFields, bundlesContaining } from './sectionFields'
  * page performs. Used by both the list-view card and the by-profile lightbox.
  */
 function ProfileMembershipEditor({ competencyId }: { competencyId: string }) {
-  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const { keyQualifications, primaryLocale, updateItem } = useStore(useShallow((s) => ({ keyQualifications: s.data.key_qualifications, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   useDismiss(open, wrapRef, () => setOpen(false))
 
-  const profiles = data.key_qualifications.filter((q) => !q.disabled)
+  const profiles = keyQualifications.filter((q) => !q.disabled)
   const memberLabels = profiles
     .filter((q) => (q.competency_ids ?? []).includes(competencyId))
     .map((q) => resolve(q.tag_line, primaryLocale) || '(unnamed profile)')
@@ -141,17 +141,17 @@ function ProfileDropGroup({ id, label, count, muted, children }: {
  * are left untouched — only the dragged instance's profile changes.
  */
 function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
-  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
-  const byId = new Map(data.key_competencies.map((c) => [c.id, c]))
+  const { keyCompetencies, keyQualifications, primaryLocale, updateItem } = useStore(useShallow((s) => ({ keyCompetencies: s.data.key_competencies, keyQualifications: s.data.key_qualifications, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const byId = new Map(keyCompetencies.map((c) => [c.id, c]))
   const inSome = new Set<string>()
-  const groups = data.key_qualifications.filter((q) => !q.disabled).map((p) => {
+  const groups = keyQualifications.filter((q) => !q.disabled).map((p) => {
     const comps = (p.competency_ids ?? [])
       .map((id) => byId.get(id))
       .filter((c): c is KeyCompetency => !!c && !c.disabled)
     comps.forEach((c) => inSome.add(c.id))
     return { id: p.id, label: resolve(p.tag_line, primaryLocale) || '(unnamed profile)', comps }
   })
-  const unassigned = data.key_competencies.filter((c) => !c.disabled && !inSome.has(c.id))
+  const unassigned = keyCompetencies.filter((c) => !c.disabled && !inSome.has(c.id))
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -165,7 +165,7 @@ function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
     if (!parsed) return
     // Detach from the source profile / attach to the target — one updateItem per
     // touched profile; other profiles holding this competency stay untouched.
-    for (const patch of reassignCompetency(data.key_qualifications, parsed.group, String(over.id), parsed.competencyId)) {
+    for (const patch of reassignCompetency(keyQualifications, parsed.group, String(over.id), parsed.competencyId)) {
       updateItem('key_qualifications', patch.profileId, { competency_ids: patch.competency_ids })
     }
   }
@@ -204,7 +204,7 @@ function CompetenciesByProfile({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 export function KeyCompetenciesEditor() {
-  const { data, primaryLocale, addItem, removeItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, removeItem: s.removeItem })))
+  const { keyCompetencies, keyQualifications, primaryLocale, addItem, removeItem } = useStore(useShallow((s) => ({ keyCompetencies: s.data.key_competencies, keyQualifications: s.data.key_qualifications, primaryLocale: s.primaryLocale, addItem: s.addItem, removeItem: s.removeItem })))
   const items = useSortedItems('key_competencies')
   const [byProfile, setByProfile] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -218,14 +218,14 @@ export function KeyCompetenciesEditor() {
     addItem('key_competencies', k, { open: false })
     setEditingId(k.id)
   }
-  const editing = editingId ? data.key_competencies.find((c) => c.id === editingId) ?? null : null
+  const editing = editingId ? keyCompetencies.find((c) => c.id === editingId) ?? null : null
   // The same delete as the list card's: the library and every bundle, in one
   // undo step (removeItem → removeCompetency), saying the same thing.
   const deleteEditing = () => {
     if (!editing) return
     void confirmDialog({
       title: 'Delete competency?',
-      message: `Delete "${resolve(editing.title, primaryLocale) || 'Untitled competency'}"? ${deleteItemNote(data, 'key_competencies', editing.id)}`,
+      message: `Delete "${resolve(editing.title, primaryLocale) || 'Untitled competency'}"? ${deleteItemNote(useStore.getState().data, 'key_competencies', editing.id)}`,
       confirmLabel: 'Delete', danger: true, undoHint: true,
     }).then((ok) => {
       if (!ok) return
@@ -260,7 +260,7 @@ export function KeyCompetenciesEditor() {
           <SortBar section="key_competencies" />
           <SortableList section="key_competencies" ids={items.map((x) => x.id)} addLabel="Add competency" onAdd={add}>
           {items.map((k) => {
-            const bundles = bundlesContaining(data.key_qualifications, k.id)
+            const bundles = bundlesContaining(keyQualifications, k.id)
             const inLabel = bundles.length
               ? `In: ${bundles.map((q) => resolve(q.tag_line, primaryLocale) || '(unnamed profile)').join(', ')}`
               : 'Not in any profile'

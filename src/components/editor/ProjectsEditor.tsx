@@ -255,21 +255,21 @@ function ProjectContactsEditor({ project }: { project: Project }) {
  * duplicates in the Industry Registry.
  */
 function ProjectIndustriesEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
+  const { industries, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ industries: s.data.industries, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
 
   const remove = (piId: string) =>
     updateItem('projects', project.id, { industries: project.industries.filter((pi) => pi.id !== piId) })
 
   const linkExisting = (industryId: string) => {
     if (project.industries.some((pi) => pi.industry_id === industryId)) return
-    const ind = data.industries.find((i) => i.id === industryId)
+    const ind = industries.find((i) => i.id === industryId)
     if (!ind) return
     const pi: ProjectIndustry = { id: newId(), industry_id: ind.id, name: ind.name, sort_order: project.industries.length }
     updateItem('projects', project.id, { industries: [...project.industries, pi] })
   }
 
   const createAndLink = (text: string) => {
-    const ind = newIndustry(newId(), { [primaryLocale]: text }, data.industries.length)
+    const ind = newIndustry(newId(), { [primaryLocale]: text }, industries.length)
     // open:false so creating the industry doesn't collapse this project card.
     addItem('industries', ind, { open: false })
     const pi: ProjectIndustry = { id: newId(), industry_id: ind.id, name: ind.name, sort_order: project.industries.length }
@@ -286,7 +286,7 @@ function ProjectIndustriesEditor({ project }: { project: Project }) {
       <div className="pill-row">
         <div className="pill-search">
           <Autocomplete
-            options={data.industries
+            options={industries
               .filter((i) => !i.disabled && !project.industries.some((pi) => pi.industry_id === i.id))
               .map((i) => ({ id: i.id, label: resolve(i.name, primaryLocale) || '(unnamed industry)' }))}
             onPick={linkExisting}
@@ -337,8 +337,8 @@ function RegistryLinkChip({ label, onRemove, renderPopover }: {
  * entry it edits the project's local snapshot instead.
  */
 function ProjectIndustryChip({ project, pi, onRemove }: { project: Project; pi: ProjectIndustry; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
-  const industry = data.industries.find((i) => i.id === pi.industry_id)
+  const { industries, primaryLocale, updateItem } = useStore(useShallow((s) => ({ industries: s.data.industries, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const industry = industries.find((i) => i.id === pi.industry_id)
   const label = resolve(industry?.name ?? pi.name, primaryLocale) || '(unnamed industry)'
 
   const onChangeName = (name: LocalizedString) => {
@@ -363,14 +363,14 @@ function ProjectIndustryChip({ project, pi, onRemove }: { project: Project; pi: 
 // ── Project roles ────────────────────────────────────────────────────────────
 
 function ProjectRolesEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
+  const { roles, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ roles: s.data.roles, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
 
   const remove = (rid: string) => updateItem('projects', project.id, { roles: project.roles.filter((r) => r.id !== rid) })
 
   // Link an existing registry role. Skips silently if already attached.
   const linkExisting = (roleId: string) => {
     if (project.roles.some((r) => r.role_id === roleId)) return
-    const reg = data.roles.find((x) => x.id === roleId)
+    const reg = roles.find((x) => x.id === roleId)
     if (!reg) return
     // Snapshot the registry name (both languages) so picking fills both fields.
     const role: ProjectRole = { id: newId(), role_id: roleId, name: reg.name, sort_order: project.roles.length, disabled: false }
@@ -380,7 +380,7 @@ function ProjectRolesEditor({ project }: { project: Project }) {
   // Create a brand-new registry role from typed text, then attach it — mirrors
   // ProjectSkillsEditor.createAndLink so roles and skills behave identically.
   const createAndLink = (text: string) => {
-    const reg = newRole(newId(), { [primaryLocale]: text }, data.roles.length)
+    const reg = newRole(newId(), { [primaryLocale]: text }, roles.length)
     // `open: false` — the default would expand the new role's card and collapse
     // the project card the user is still working in.
     addItem('roles', reg, { open: false })
@@ -396,7 +396,7 @@ function ProjectRolesEditor({ project }: { project: Project }) {
       <div className="pill-row">
         <div className="pill-search">
           <Autocomplete
-            options={data.roles
+            options={roles
               .filter((reg) => !reg.disabled && !project.roles.some((pr) => pr.role_id === reg.id))
               .map((reg) => ({ id: reg.id, label: resolve(reg.name, primaryLocale) || '(unnamed role)' }))}
             onPick={linkExisting}
@@ -419,8 +419,8 @@ function ProjectRolesEditor({ project }: { project: Project }) {
  * registry link edits the project's local snapshot instead.
  */
 function ProjectRoleChip({ project, pr, onRemove }: { project: Project; pr: ProjectRole; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
-  const role = pr.role_id ? data.roles.find((x) => x.id === pr.role_id) : null
+  const { roles, primaryLocale, updateItem } = useStore(useShallow((s) => ({ roles: s.data.roles, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const role = pr.role_id ? roles.find((x) => x.id === pr.role_id) : null
   const label = resolve(role?.name ?? pr.name, primaryLocale) || '(unnamed role)'
 
   const onChangeName = (name: LocalizedString) => {
@@ -445,8 +445,8 @@ function ProjectRoleChip({ project, pr, onRemove }: { project: Project; pr: Proj
 // ── Project skills ───────────────────────────────────────────────────────────
 
 function ProjectSkillsEditor({ project }: { project: Project }) {
-  const { data, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
-  const catNamesById = categoryNameIndex(data.skill_categories ?? [], primaryLocale)
+  const { skills, skillCategories, addItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ skills: s.data.skills, skillCategories: s.data.skill_categories, addItem: s.addItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
+  const catNamesById = categoryNameIndex(skillCategories ?? [], primaryLocale)
 
   const remove = (sid: string) => updateItem('projects', project.id, { skills: project.skills.filter((s) => s.id !== sid) })
 
@@ -454,7 +454,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
   // skill is already attached (same `skill_id` already present).
   const linkExisting = (skillId: string) => {
     if (project.skills.some((s) => s.skill_id === skillId)) return
-    const reg = data.skills.find((x) => x.id === skillId)
+    const reg = skills.find((x) => x.id === skillId)
     if (!reg) return
     const skill: ProjectSkill = {
       id: newId(), skill_id: skillId, name: reg.name,
@@ -496,7 +496,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
       <div className="sub-add-row">
         <div className="sub-add-grow">
           <Autocomplete
-            options={data.skills
+            options={skills
               .filter((reg) => !reg.disabled && !project.skills.some((ps) => ps.skill_id === reg.id))
               .map((reg) => ({
                 id: reg.id,
@@ -535,7 +535,7 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
   /** Beside the skill search field rather than stacked above it. */
   inline?: boolean
 }) {
-  const { data, primaryLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale })))
+  const { skills, primaryLocale } = useStore(useShallow((s) => ({ skills: s.data.skills, primaryLocale: s.primaryLocale })))
   // The run outlives this panel: the card it sits in unmounts the moment you
   // click another project (CLAUDE.md §15 — the same reason the Overview
   // advisors moved here first). The parse re-resolves against the LIVE
@@ -546,10 +546,10 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
     'skills',
     (raw) => {
       const reply = validateSkillExtract(JSON.parse(extractJson(raw)))
-      return resolveSuggestions(reply.skills, project, data.skills, primaryLocale, reply.likely)
+      return resolveSuggestions(reply.skills, project, skills, primaryLocale, reply.likely)
     },
     fieldScope('projects', project.id),
-    `${data.skills.length}:${project.skills.length}`,
+    `${skills.length}:${project.skills.length}`,
   )
 
   // Enough to work from: prose to read, or the roles and customer the
@@ -600,7 +600,7 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
   return (
     <div className={inline ? 'ss-wrap ss-inline' : 'ss-wrap'}>
       <AssistRun
-        buildPrompt={() => buildSkillExtractPrompt(project, primaryLocale, registryVocabulary(data.skills, primaryLocale))}
+        buildPrompt={() => buildSkillExtractPrompt(project, primaryLocale, registryVocabulary(skills, primaryLocale))}
         advisor={ref}
         compact={inline}
         disabled={!hasProse}
@@ -693,8 +693,8 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
  * snapshot is re-derived from the registry name on every render.
  */
 function ProjectSkillChip({ ps, onRemove }: { ps: ProjectSkill; onRemove: () => void }) {
-  const { data, primaryLocale, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
-  const skill = data.skills.find((x) => x.id === ps.skill_id)
+  const { skills, primaryLocale, updateItem } = useStore(useShallow((s) => ({ skills: s.data.skills, primaryLocale: s.primaryLocale, updateItem: s.updateItem })))
+  const skill = skills.find((x) => x.id === ps.skill_id)
   const label = resolve(skill?.name ?? ps.name, primaryLocale) || '(unlinked)'
 
   return (

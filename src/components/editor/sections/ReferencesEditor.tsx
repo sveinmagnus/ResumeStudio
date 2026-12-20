@@ -13,8 +13,8 @@ import { X, Briefcase, FolderKanban, ShieldCheck, ShieldAlert } from 'lucide-rea
 import { RegistryStyles } from '../registries/registryFields'
 
 export function ReferencesEditor() {
-  const { data, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem })))
-  const items = data.references
+  const { references, addItem, updateItem } = useStore(useShallow((s) => ({ references: s.data.references, addItem: s.addItem, updateItem: s.updateItem })))
+  const items = references
   const add = () => {
     addItem('references', newItem('references', newId()))
   }
@@ -144,12 +144,12 @@ function ReferenceConsentRow({ reference }: { reference: Reference }) {
  * and vice versa, so the two never disagree.
  */
 function ReferenceContextLink({ reference }: { reference: Reference }) {
-  const { data, primaryLocale, updateItem, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, updateItem: s.updateItem, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
+  const { projects, workExperiences, primaryLocale, updateItem, setActiveSection, setExpandedItem } = useStore(useShallow((s) => ({ projects: s.data.projects, workExperiences: s.data.work_experiences, primaryLocale: s.primaryLocale, updateItem: s.updateItem, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem })))
 
   const linked = reference.project_id
-    ? data.projects.find((p) => p.id === reference.project_id)
+    ? projects.find((p) => p.id === reference.project_id)
     : reference.work_experience_id
-      ? data.work_experiences.find((w) => w.id === reference.work_experience_id)
+      ? workExperiences.find((w) => w.id === reference.work_experience_id)
       : null
   const linkedKind: 'project' | 'employment' | null = reference.project_id
     ? 'project'
@@ -162,7 +162,7 @@ function ReferenceContextLink({ reference }: { reference: Reference }) {
   // range so the user can disambiguate two projects at the same customer.
   const options = useMemo(() => {
     const out: { id: string; label: string; sublabel?: string; kind: 'project' | 'employment' }[] = []
-    for (const p of data.projects) {
+    for (const p of projects) {
       const customer = resolve(p.customer, primaryLocale)
       const desc = resolve(p.description, primaryLocale)
       const range = fmtRange(p.start, p.end)
@@ -170,7 +170,7 @@ function ReferenceContextLink({ reference }: { reference: Reference }) {
       const subParts = [desc && desc !== label ? desc : null, range].filter(Boolean) as string[]
       out.push({ id: `p:${p.id}`, label: `📁 ${label}`, sublabel: subParts.join(' · ') || undefined, kind: 'project' })
     }
-    for (const w of data.work_experiences) {
+    for (const w of workExperiences) {
       const employer = resolve(w.employer, primaryLocale)
       const title = resolve(w.role_title, primaryLocale)
       const range = fmtRange(w.start, w.end)
@@ -179,7 +179,7 @@ function ReferenceContextLink({ reference }: { reference: Reference }) {
       out.push({ id: `w:${w.id}`, label: `💼 ${label}`, sublabel: subParts.join(' · ') || undefined, kind: 'employment' })
     }
     return out
-  }, [data.projects, data.work_experiences, primaryLocale])
+  }, [projects, workExperiences, primaryLocale])
 
   const pick = (compositeId: string) => {
     const [kind, id] = compositeId.split(':')

@@ -40,7 +40,6 @@ interface Props {
 }
 
 export function LetterAdvicePanel({ letter, onApplyBody }: Props) {
-  const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
 
   const [angles, setAngles] = useState<LetterAngle[] | null>(null)
@@ -90,7 +89,7 @@ export function LetterAdvicePanel({ letter, onApplyBody }: Props) {
       <div className="lap-runs">
         <div className="lap-run">
           <AssistRun
-            buildPrompt={() => buildLetterAnglesPrompt(data, letter, locale)}
+            buildPrompt={() => buildLetterAnglesPrompt(useStore.getState().data, letter, locale)}
             onResult={onAngles}
             label="Draft three angles"
             maxTokens={8000}
@@ -102,7 +101,7 @@ export function LetterAdvicePanel({ letter, onApplyBody }: Props) {
         </div>
         <div className="lap-run">
           <AssistRun
-            buildPrompt={() => buildLetterCritiquePrompt(data, letter, locale)}
+            buildPrompt={() => buildLetterCritiquePrompt(useStore.getState().data, letter, locale)}
             onResult={onCritique}
             label="Critique what I wrote"
             maxTokens={4000}
