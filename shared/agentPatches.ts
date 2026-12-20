@@ -109,6 +109,13 @@ function registryReferenced(data: Rec, section: string, id: string): boolean {
   return false
 }
 
+/** The entry with this id and where it sits, or null when there is none. */
+function locate(list: readonly Rec[] | null | undefined, id: unknown): { idx: number, item: Rec } | null {
+  const idx = list?.findIndex((it) => it.id === id) ?? -1
+  const item = list?.[idx]
+  return item ? { idx, item } : null
+}
+
 /**
  * Apply one patch to `data` (a shallow-copied resume), mutating only copies.
  * Returns false when the resume no longer matches what the patch expects.
@@ -117,9 +124,9 @@ function applyOne(data: Rec, p: Patch): boolean {
   switch (p.kind) {
     case 'set_text': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      const item = list[idx]
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
       if (textOrEmpty(slot(item, p.field, p.locale, p.index)) !== textOrEmpty(p.before)) return false
       // Writing '' (a revert of a fill) removes the slot rather than leaving an
       // empty key behind, so a revert restores the exact shape it found.
@@ -145,9 +152,9 @@ function applyOne(data: Rec, p: Patch): boolean {
     case 'add_list_entry':
     case 'remove_list_entry': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      const item = list[idx]
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
       const entries = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
       if (p.kind === 'add_list_entry') {
         // Already there means already applied (a retried accept): stale, not a duplicate.
@@ -178,9 +185,9 @@ function applyOne(data: Rec, p: Patch): boolean {
     }
     case 'remove_item': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      const current = list[idx]
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item: current } = hit
       const match = p.loose
         ? sameValue(without(current, 'sort_order'), without(p.before, 'sort_order'))
         : sameValue(current, p.before)
@@ -191,9 +198,9 @@ function applyOne(data: Rec, p: Patch): boolean {
     case 'add_link':
     case 'remove_link': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      const item = list[idx]
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
       const links = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
       if (p.kind === 'add_link') {
         if (links.some((l) => l.id === p.link.id)) return false
@@ -223,19 +230,20 @@ function applyOne(data: Rec, p: Patch): boolean {
     }
     case 'set_starred': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      if ((list[idx].starred === true) !== p.before) return false
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
+      if ((item.starred === true) !== p.before) return false
       const copy = [...list]
-      copy[idx] = { ...list[idx], starred: p.after }
+      copy[idx] = { ...item, starred: p.after }
       data[p.section] = copy
       return true
     }
     case 'set_dates': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      const item = list[idx]
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
       for (const k of Object.keys(p.before)) if (!sameValue(item[k] ?? null, p.before[k])) return false
       const copy = [...list]
       copy[idx] = { ...item, ...p.after }
@@ -244,11 +252,12 @@ function applyOne(data: Rec, p: Patch): boolean {
     }
     case 'set_value': {
       const list = arr(data, p.section)
-      const idx = list?.findIndex((it) => it.id === p.itemId) ?? -1
-      if (!list || idx < 0) return false
-      if (!sameValue(valueOrNull(list[idx][p.field]), valueOrNull(p.before))) return false
+      const hit = locate(list, p.itemId)
+      if (!list || !hit) return false
+      const { idx, item } = hit
+      if (!sameValue(valueOrNull(item[p.field]), valueOrNull(p.before))) return false
       const copy = [...list]
-      copy[idx] = { ...list[idx], [p.field]: p.after }
+      copy[idx] = { ...item, [p.field]: p.after }
       data[p.section] = copy
       return true
     }
@@ -260,17 +269,18 @@ function applyOne(data: Rec, p: Patch): boolean {
     }
     case 'remove_view': {
       const views = arr(data, 'views') ?? []
-      const idx = views.findIndex((v) => v.id === p.viewId)
-      if (idx < 0) return false
-      if (!sameValue(without(views[idx], 'updated_at'), without(p.before, 'updated_at'))) return false
+      const hit = locate(views, p.viewId)
+      if (!hit) return false
+      const { idx } = hit
+      if (!sameValue(without(hit.item, 'updated_at'), without(p.before, 'updated_at'))) return false
       data.views = views.filter((_, i) => i !== idx)
       return true
     }
     case 'update_view': {
       const views = arr(data, 'views') ?? []
-      const idx = views.findIndex((v) => v.id === p.viewId)
-      if (idx < 0) return false
-      const view = views[idx]
+      const hit = locate(views, p.viewId)
+      if (!hit) return false
+      const { idx, item: view } = hit
       for (const k of Object.keys(p.before)) if (!sameValue(view[k] ?? null, p.before[k])) return false
       const copy = [...views]
       copy[idx] = { ...view, ...p.after, updated_at: new Date().toISOString() }

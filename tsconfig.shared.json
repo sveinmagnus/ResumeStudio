@@ -1,5 +1,5 @@
 {
-  "//": "The purity check for shared/: code both the browser and the server import. ES2020 (the client target) with no DOM and no Node types, so a module that reaches for document, localStorage, Buffer or process fails here even though both consuming builds would accept it.",
+  "//": "The purity check for shared/: code both the browser and the server import. ES2020 (the client target) with no DOM and no Node types, so a module that reaches for document, localStorage, Buffer or process fails here even though both consuming builds would accept it. isolatedModules because both consuming builds transpile file by file (Vite, tsx, esbuild). noUncheckedIndexedAccess because shared/ is where data from imported files and agent patches is indexed by keys and positions it did not choose, the class of bug shared/lookup.ts exists for: arr[i] and map[key] are typed as possibly undefined until checked.",
   "compilerOptions": {
     "target": "ES2020",
     "lib": ["ES2020"],
@@ -7,6 +7,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "isolatedModules": true,
+    "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true
   },
