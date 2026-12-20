@@ -9,7 +9,10 @@
  * view's existing `excluded_item_ids`, which is the same reversible, per-view
  * mechanism the item checkboxes already use — the master CV is untouched.
  *
- * The input is the item catalog (ids + titles), not the rendered prose: choosing
+ * The input is the catalog of what the VIEW prints — `applyView` first, so a
+ * switched-off section, an excluded item or a starred-only filter is not
+ * offered to the model as something it could cut — and only ids + titles, not
+ * the rendered prose: choosing
  * what to cut needs to know what's there and how relevant it is, not the full
  * text of every description. That keeps the prompt small enough for a local
  * model and sends less of the CV.
@@ -17,6 +20,12 @@
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { buildTailorCatalog } from '../ai/viewTailor'
+import { applyView } from './viewFilter'
+
+/** The items this view prints, as the catalog the prompt and the reply share. */
+function viewCatalog(store: ResumeStore, view: ResumeView, locale: string) {
+  return buildTailorCatalog(applyView(store, view), locale).sections
+}
 
 export const PAGE_FIT_SCHEMA = 'resumestudio-pagefit/v1'
 
@@ -44,7 +53,7 @@ export class InvalidPageFitError extends Error {
 export function buildPageFitPrompt(
   store: ResumeStore, view: ResumeView, locale: string, pages: number, limit: number,
 ): string {
-  const { sections } = buildTailorCatalog(store, locale)
+  const sections = viewCatalog(store, view, locale)
   const over = Math.max(1, Math.round(pages - limit))
 
   return [
@@ -78,7 +87,8 @@ export function validatePageFit(
   const o = json as Record<string, unknown>
   if (!Array.isArray(o.cut)) throw new InvalidPageFitError('The reply has no "cut" array.')
 
-  const { sections } = buildTailorCatalog(store, locale)
+  // An id the view does not print is as useless as an invented one.
+  const sections = viewCatalog(store, view, locale)
   const byId = new Map<string, { title: string; section: string }>()
   for (const s of sections) {
     for (const it of s.items) byId.set(it.id, { title: it.title, section: s.label })

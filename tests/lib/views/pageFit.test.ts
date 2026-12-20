@@ -137,3 +137,28 @@ describe('validatePageFit — what it refuses to pass on', () => {
     expect(validatePageFit({ cut: [{ id: 'p1' }] }, store(), view(), 'en')[0].why).toBe('')
   })
 })
+
+describe('page fit reads the VIEW, not the master CV (E8)', () => {
+  it('offers only the items the view prints', () => {
+    const s = store()
+    const p = buildPageFitPrompt(s, view({ excluded_item_ids: ['p2'] }), 'en', 2, 1)
+    expect(p).toContain('"p1"')
+    expect(p).not.toContain('"p2"')
+    expect(p).not.toContain('Globex')
+  })
+
+  it('offers nothing from a section the view switches off', () => {
+    const off = view({ sections: [{ key: 'projects', detail: 'off', sort_order: 0 }] })
+    const p = buildPageFitPrompt(store(), off, 'en', 2, 1)
+    expect(p).not.toContain('Acme')
+    expect(validatePageFit({ cut: [{ id: 'p1' }] }, store(), off, 'en')).toEqual([])
+  })
+
+  it('leaves out unstarred items when the view prints starred ones only', () => {
+    const s = store()
+    s.projects[0].starred = true
+    const p = buildPageFitPrompt(s, view({ starred_only: true }), 'en', 2, 1)
+    expect(p).toContain('Acme')
+    expect(p).not.toContain('Globex')
+  })
+})
