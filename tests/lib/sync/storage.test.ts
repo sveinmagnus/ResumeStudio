@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  fmtBytes, weightLevel, LARGE_RESUME_BYTES, RISK_RESUME_BYTES,
+  fmtBytes, weightLevel, LARGE_RESUME_BYTES, RISK_RESUME_BYTES, SAVE_LIMIT_BYTES,
 } from '../../../src/lib/sync/storage'
 
 describe('weightLevel', () => {
@@ -10,7 +10,8 @@ describe('weightLevel', () => {
     [LARGE_RESUME_BYTES, 'large'],
     [RISK_RESUME_BYTES - 1, 'large'],
     [RISK_RESUME_BYTES, 'risk'],
-    [10_000_000, 'risk'],
+    [SAVE_LIMIT_BYTES - 1, 'risk'],
+    [SAVE_LIMIT_BYTES, 'over'],
   ] as const)('%i bytes → %s', (bytes, expected) => {
     expect(weightLevel(bytes)).toBe(expected)
   })

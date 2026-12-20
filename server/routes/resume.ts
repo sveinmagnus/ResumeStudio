@@ -90,6 +90,21 @@ export function createResumeRouter(db: () => ResumeDb): Router {
 
   // ─── Single resume ────────────────────────────────────────────────────────────
 
+  /**
+   * GET /api/resumes/:id/version — `{ version }` only. An open editor polls it
+   * to notice a write from another tab or machine; the full list it used to
+   * poll read every document on the instance to answer a one-number question.
+   */
+  router.get('/:id/version', (req: Request<IdParams>, res: Response): void => {
+    const version = db().getResumeVersion(viewerOf(res), req.params.id)
+    if (version === null) {
+      res.status(404).json({ error: 'Resume not found' })
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ version })
+  })
+
   /** GET /api/resumes/:id — return one resume's full data + metadata. */
   router.get('/:id', (req: Request<IdParams>, res: Response): void => {
     const full = db().getResume(viewerOf(res), req.params.id)

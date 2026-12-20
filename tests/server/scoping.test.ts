@@ -176,6 +176,13 @@ const CASES: RouteCase[] = [
     expected: { owner: 200, mine: 200, other: 404, shared: 200 },
   },
   {
+    // A version number is a fact about a row: it tells a member the resume exists.
+    route: 'GET /api/resumes/:id/version',
+    call: (cookie, id) =>
+      status(request(app).get(`/api/resumes/${id}/version`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)),
+    expected: { owner: 200, mine: 200, other: 404, shared: 200 },
+  },
+  {
     route: 'GET /api/resumes/:id/snapshots',
     call: (cookie, id) =>
       status(request(app).get(`/api/resumes/${id}/snapshots`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)),
