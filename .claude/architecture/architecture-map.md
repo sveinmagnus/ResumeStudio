@@ -95,6 +95,8 @@ The only place data lives. Read `.claude/skills/store-and-persistence.md` before
 - `useAdvisors` + `useAdvisorRun` — AI assist runs; a SEPARATE store, never saved/synced/undone (§15)
 - `useAgentInbox` — the open resume's MCP changesets, polled; also a separate store (§17)
 - `useUpdateReload` — follows a desktop update's restart, then reloads the tab
+- `useNameAfterPerson` — renames the open resume's record after the person while its name is
+  still the automatic one
 
 ### `src/lib/`
 Pure logic, no React (`core/router` excepted). A few modules touch browser APIs but stay
@@ -116,6 +118,10 @@ Building blocks every other area uses.
 - `settingsBus` — settings change notifications across components
 - `sectionRows` — sectionItemsOf + SectionRow: reading any section's items without a cast
 - `appPrefs` — app-wide default fonts, localStorage
+- `pageNotice` — a one-line message carried across an in-app redirect (why an unknown resume
+  address landed you on the picker)
+- `onceOnScreen` — show a shared notice once per page, from the earliest mounted claimant
+- `resumeName` — the record name follows the person's name until someone names it on purpose
 - `uuid` — re-exports `shared/uuid`
 - `localeDate` — day-precision dates shown/typed in the PRIMARY locale's order; stored ISO
 - `countries` — ISO codes + Intl names for the project country picker

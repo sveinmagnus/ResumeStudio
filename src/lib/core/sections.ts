@@ -69,13 +69,19 @@ export const SECTIONS: SectionDef[] = [
   { key: 'cover_letters', label: 'Cover Letters', storeKey: 'cover_letters', icon: 'Mail', group: 'export' },
 ]
 
+/**
+ * The sidebar's group headings, in the words a consultant uses for the parts of
+ * a CV. Only the labels are user-facing: the group keys never reach a URL. The
+ * group holding Overview and Personal Details is not called "Profile", because
+ * the profiles themselves live in the tailoring group beside the views.
+ */
 export const GROUP_LABELS: Record<string, string> = {
-  profile: 'Profile',
+  profile: 'About you',
   experience: 'Experience',
-  credentials: 'Education & Credentials',
-  extras: 'Additional',
-  registry: 'Reusable Registries',
-  export: 'Export',
+  credentials: 'Education & credentials',
+  extras: 'More sections',
+  registry: 'Shared lists',
+  export: 'Tailored CVs',
 }
 
 /**
@@ -120,6 +126,9 @@ export function sectionLabel(key: string): string {
 const VIEW_LABELS: Readonly<Record<string, string>> = {
   key_qualifications: 'Profile description',
   key_competencies: 'Competencies',
+  // A client-facing section: the document calls it Industries, so the list of
+  // sections to include does not call it a registry.
+  industries: 'Industries',
 }
 
 export function viewSectionLabel(key: string): string {
@@ -246,10 +255,10 @@ export const SECTION_HEADINGS: Record<string, LocalizedString> = {
     fi: 'Osaamismatriisi', is: 'Hæfnitafla', ru: 'Матрица навыков', uk: 'Матриця навичок',
   },
   // `industries` renders as an export section too (only views/skills/roles are
-  // excluded). `en` matches the label so English exports are unchanged; every
-  // other language names the concept ("Industries") rather than the registry.
+  // excluded). Every language names the concept, never the editor page: a
+  // client document headed "Industry Registry" names the tool, not the content.
   industries: {
-    en: 'Industry Registry', no: 'Bransjer', se: 'Branscher', dk: 'Brancher',
+    en: 'Industries', no: 'Bransjer', se: 'Branscher', dk: 'Brancher',
     de: 'Branchen', fr: 'Secteurs', es: 'Sectores', it: 'Settori',
     nl: 'Branches', pt: 'Setores', pl: 'Branże',
     fi: 'Toimialat', is: 'Atvinnugreinar', ru: 'Отрасли', uk: 'Галузі',
@@ -275,4 +284,19 @@ export function canonicalSectionKey(key: string): string {
   // the Overview stat pill land there.
   if (key === 'technology_categories') return 'skills'
   return key
+}
+
+/** The app's name, as the last part of an editor tab's title. */
+export const APP_TITLE = 'Resume Studio'
+
+/**
+ * The browser tab's title for an editor page: the most specific thing first
+ * (the view, else the section), then whose CV it is, then the app. Two
+ * sections of one CV open side by side is a real need, and tabs that all read
+ * "Cartavio Resume Studio" cannot be told apart.
+ */
+export function editorPageTitle(sectionKey: string, person: string, viewName?: string | null): string {
+  const where = viewName?.trim() || sectionLabel(canonicalSectionKey(sectionKey))
+  const who = person.trim() || 'New resume'
+  return `${where} · ${who} — ${APP_TITLE}`
 }

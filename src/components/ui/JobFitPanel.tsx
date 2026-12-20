@@ -61,6 +61,7 @@ export function JobFitPanel() {
 
   return (
     <AdvancedAssistCard
+      forceOpen={!!run}
       title="Can I answer this posting?"
       icon={<Target size={15} />}
       blurb={

@@ -32,6 +32,16 @@ export function TranslationTab() {
             {status?.translate.configured ? 'Configured' : 'Off'}
           </span>
         </div>
+        {!status?.translate.configured && (
+          <p className="sm-help">
+            Whoever runs this server turns drafting on by setting{' '}
+            <code>TRANSLATE_PROVIDER</code> (<code>libretranslate</code>,{' '}
+            <code>deepl</code>, <code>google</code>, <code>azure</code> or{' '}
+            <code>llm</code>) and that provider's key or URL, then restarting it —{' '}
+            <code>.env.example</code> lists every option. <strong>Copy from
+            primary</strong> works either way.
+          </p>
+        )}
       </section>
     )
   }

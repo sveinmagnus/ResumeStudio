@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import type { YearMonth } from '../../../shared/types'
 import { useStore } from '../../store/useStore'
-import { datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames } from '../../lib/core/localeDate'
+import { datePlaceholder, formatIsoDate, parseLocaleDate, shortMonthNames, spellIsoDate } from '../../lib/core/localeDate'
 
 // ─── Plain text field (not localized) ─────────────────────────────────────────
 
@@ -64,6 +64,9 @@ export function LocaleDateField({ label, value, onChange, onFocus, onBlur }: {
       <span id={errId} role="alert" className="pf-error">
         {parsed === null ? `Not a date — use ${datePlaceholder(locale)}` : ''}
       </span>
+      {/* While typing, say which date the digits make: a numeric date reads
+          differently across countries, and this is the moment to notice. */}
+      {draft !== null && parsed ? <span className="pf-echo">Reads as {spellIsoDate(parsed, locale)}</span> : null}
     </div>
   )
 }

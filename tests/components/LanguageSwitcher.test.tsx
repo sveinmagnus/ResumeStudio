@@ -88,76 +88,57 @@ describe('<LanguageSwitcher>', () => {
   })
 
   /**
-   * A resume with a THIRD (or more) supported locale used to have no way to
-   * bring it into view except reopening the Secondary select and noticing it
-   * grew an option — nothing else in the popover changed. The "More" select
-   * now lists every already-added language as a one-click switch target.
+   * Adding a language lives in the Secondary select. It used to be a separate
+   * "More" list whose add left the secondary column alone, so on a new resume
+   * (no secondary shown) picking Norsk changed nothing visible at all. Picking
+   * a language under Secondary is choosing to edit in it, so it shows at once.
    */
-  describe('the "More" select — switching among already-added languages', () => {
-    function seedThree() {
+  describe('adding a language from the Secondary select', () => {
+    function seedThree(secondary: string | null = 'no') {
       useStore.setState({
         data: { ...emptyStore(), resume: makeResume({ supported_locales: ['en', 'no', 'se'] }) },
-        hasData: true, primaryLocale: 'en', secondaryLocale: 'no',
+        hasData: true, primaryLocale: 'en', secondaryLocale: secondary,
         expandedItemId: null, mutationCount: 0,
       })
     }
+    const group = (label: string) =>
+      screen.getByLabelText('Secondary').querySelector(`optgroup[label="${label}"]`)
+    const values = (g: Element | null) =>
+      [...(g?.querySelectorAll('option') ?? [])].map((o) => (o as HTMLOptionElement).value)
 
-    it('lists the third language under "Switch secondary to" — not under "Add"', async () => {
+    it('lists the resume\'s languages, then the ones it could add', async () => {
       seedThree()
       render(<LanguageSwitcher />)
       await openPopover()
-      const more = screen.getByLabelText('More') as HTMLSelectElement
-      const group = more.querySelector('optgroup[label="Switch secondary to"]')!
-      expect(group).toBeTruthy()
-      expect([...group.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['se'])
+      expect(values(group("This resume's languages"))).toEqual(['en', 'no', 'se'])
+      const addable = values(group('Add a language'))
+      expect(addable).toContain('dk')
+      expect(addable).not.toContain('se')
     })
 
-    it('picking the third language sets it as secondary in one action — no new add', async () => {
+    it('switches to an already-added language without adding anything', async () => {
       seedThree()
       render(<LanguageSwitcher />)
       await openPopover()
-      await userEvent.selectOptions(screen.getByLabelText('More'), 'se')
+      await userEvent.selectOptions(screen.getByLabelText('Secondary'), 'se')
       expect(useStore.getState().secondaryLocale).toBe('se')
-      // The switch is not an add: supported_locales is unchanged.
       expect(useStore.getState().data.resume?.supported_locales).toEqual(['en', 'no', 'se'])
     })
 
-    it('excludes the current primary AND secondary from the switch list', async () => {
-      seedThree()
+    it('adds a new language AND shows it, on a resume with no secondary column', async () => {
+      seedThree(null)
       render(<LanguageSwitcher />)
       await openPopover()
-      const more = screen.getByLabelText('More') as HTMLSelectElement
-      const group = more.querySelector('optgroup[label="Switch secondary to"]')!
-      const values = [...group.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value)
-      expect(values).not.toContain('en')
-      expect(values).not.toContain('no')
-    })
-
-    it('picking a genuinely NEW language still adds it, and leaves Secondary alone', async () => {
-      seedThree()
-      render(<LanguageSwitcher />)
-      await openPopover()
-      const more = screen.getByLabelText('More') as HTMLSelectElement
-      const group = more.querySelector('optgroup[label="Add a new language"]')!
-      expect(group).toBeTruthy()
-      await userEvent.selectOptions(more, 'dk')
+      await userEvent.selectOptions(screen.getByLabelText('Secondary'), 'dk')
       expect(useStore.getState().data.resume?.supported_locales).toContain('dk')
-      // Adding is a DIFFERENT, deliberate action from switching — Secondary
-      // must not silently jump to whatever was just added.
-      expect(useStore.getState().secondaryLocale).toBe('no')
+      expect(useStore.getState().secondaryLocale).toBe('dk')
     })
 
-    it('labels the group "Set secondary to" when nothing is selected yet', async () => {
-      useStore.setState({
-        data: { ...emptyStore(), resume: makeResume({ supported_locales: ['en', 'no'] }) },
-        hasData: true, primaryLocale: 'en', secondaryLocale: null,
-        expandedItemId: null, mutationCount: 0,
-      })
+    it('has no separate "More" list any more', async () => {
+      seedThree()
       render(<LanguageSwitcher />)
       await openPopover()
-      const more = screen.getByLabelText('More') as HTMLSelectElement
-      expect(more.querySelector('optgroup[label="Set secondary to"]')).toBeTruthy()
-      expect(more.querySelector('optgroup[label="Switch secondary to"]')).toBeFalsy()
+      expect(screen.queryByLabelText('More')).not.toBeInTheDocument()
     })
   })
 })

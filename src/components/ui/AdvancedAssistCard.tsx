@@ -64,7 +64,12 @@ interface Props {
    * take the room every time the page opens.
    */
   collapsible?: boolean
-  /** Starting state when collapsible (default open). */
+  /**
+   * Starting state when collapsible (default open). Ignored without a high-end
+   * model: the card is then a copy-a-prompt panel, which starts folded wherever
+   * it sits — unfolded, three of them were the most prominent thing on screens
+   * whose actual content is the list they act on.
+   */
   defaultOpen?: boolean
   /** Hold the card open regardless — e.g. while a result awaits a decision. */
   forceOpen?: boolean
@@ -72,8 +77,16 @@ interface Props {
 
 export function AdvancedAssistCard({ title, icon, blurb, children, collapsible = false, defaultOpen = true, forceOpen = false }: Props) {
   const { enabled } = useAdvancedAssist()
-  const [selfOpen, setSelfOpen] = useState(defaultOpen)
-  const open = !collapsible || selfOpen || forceOpen
+  const foldable = collapsible || !enabled
+  const [selfOpen, setSelfOpen] = useState(enabled ? defaultOpen : false)
+  // The backend status arrives after the first render; when it turns out to
+  // allow running here, the card takes the starting state its caller asked for.
+  const [seenEnabled, setSeenEnabled] = useState(enabled)
+  if (enabled !== seenEnabled) {
+    setSeenEnabled(enabled)
+    setSelfOpen(enabled ? defaultOpen : false)
+  }
+  const open = !foldable || selfOpen || forceOpen
   const badge = enabled ? (
     <span className="aac-badge" title="Available because your model is marked high-end in Settings">
       <Gauge size={11} /> high-end
@@ -88,7 +101,7 @@ export function AdvancedAssistCard({ title, icon, blurb, children, collapsible =
     <ExternalAssistContext.Provider value={!enabled}>
     <section className={`aac${open ? '' : ' aac-folded'}`}>
       <h3 className="aac-head">
-        {collapsible ? (
+        {foldable ? (
           <button
             type="button"
             className="aac-toggle"

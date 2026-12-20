@@ -57,6 +57,7 @@ function CvReview() {
 
   return (
     <AdvancedAssistCard
+      forceOpen={!!run}
       title="Review my whole CV"
       icon={<ClipboardCheck size={15} />}
       blurb={
@@ -98,6 +99,7 @@ function VoicePass() {
 
   return (
     <AdvancedAssistCard
+      forceOpen={!!run}
       title="Make the writing consistent"
       icon={<PenLine size={15} />}
       blurb={
@@ -144,6 +146,7 @@ function SemanticDrift() {
 
   return (
     <AdvancedAssistCard
+      forceOpen={!!run}
       title="Do my two languages say the same thing?"
       icon={<Languages size={15} />}
       blurb={
@@ -225,6 +228,7 @@ function AchievementMining() {
 
   return (
     <AdvancedAssistCard
+      forceOpen={!!run}
       title="Find buried achievements"
       icon={<Trophy size={15} />}
       blurb={

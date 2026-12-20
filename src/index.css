@@ -243,6 +243,7 @@ input.pf-input { width: 100%; }
 }
 .pf-ongoing:hover { border-color: var(--accent); color: var(--accent); }
 .pf-error { display: block; font-size: 11px; color: var(--err-ink); }
+.pf-echo { display: block; font-size: 11px; color: var(--ink-soft); }
 .pf-input[aria-invalid=true] { border-color: var(--err-ink); }
 
 /* ── Translation assist (components/ui/AssistControls) ─────────────────── */

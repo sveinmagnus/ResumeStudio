@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { useStore } from '../../store/useStore'
 import { useSortedItems } from '../../store/useSortedItems'
 import { useShallow } from 'zustand/react/shallow'
@@ -20,6 +20,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
 }
 
 const YEAR = new Date().getFullYear()
+
+const NAV_SECTIONS = SECTIONS.filter((s) => !s.hidden)
 
 /**
  * The editor's primary navigation. Visible inline at wide viewports; at
@@ -46,7 +48,16 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
-  const { data, activeSection, activeViewId, currentResumeId } = useStore(useShallow((s) => ({ data: s.data, activeSection: s.activeSection, activeViewId: s.activeViewId, currentResumeId: s.currentResumeId })))
+  const { activeSection, activeViewId, currentResumeId } = useStore(useShallow((s) => ({ activeSection: s.activeSection, activeViewId: s.activeViewId, currentResumeId: s.currentResumeId })))
+  const fullName = useStore((s) => s.data.resume?.full_name)
+  // Item counts, not the document: they change when a row is added or removed,
+  // which is all the nav shows, so a keystroke in a field does not reach here.
+  // A store entering from an old backup or snapshot can predate a section's
+  // array (added in a later version); a missing array counts as empty rather
+  // than crashing the nav over a cosmetic number.
+  const counts = useStore(useShallow((s) => NAV_SECTIONS.map((sec) =>
+    sec.storeKey ? ((s.data[sec.storeKey] as unknown[] | undefined)?.length ?? 0) : null)))
+  const asideRef = useRef<HTMLElement>(null)
   // Same order as the Resume Views page (its sort bar), so the menu and the page agree.
   const views = useSortedItems('views')
   const linkId = urlId ?? currentResumeId ?? ''
@@ -67,7 +78,19 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
     }
   }, [isOpen, onClose])
 
-  const grouped = SECTIONS.filter((s) => !s.hidden).reduce<Record<string, typeof SECTIONS>>((acc, s) => {
+  // The active item can sit below the fold of a long nav: after a reload, or
+  // when a deep link lands on a registry, nothing on screen says where you are.
+  // Scrolls the nav itself, never the page.
+  useEffect(() => {
+    const aside = asideRef.current
+    const item = aside?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!aside || !item) return
+    const box = aside.getBoundingClientRect()
+    const at = item.getBoundingClientRect()
+    if (at.top < box.top || at.bottom > box.bottom) aside.scrollTop += at.top - box.top - box.height / 3
+  }, [activeSection, activeViewId])
+
+  const grouped = NAV_SECTIONS.reduce<Record<string, typeof SECTIONS>>((acc, s) => {
     (acc[s.group] ||= []).push(s)
     return acc
   }, {})
@@ -109,6 +132,7 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
       />
 
       <aside
+        ref={asideRef}
         className={`sidebar ${isOpen ? 'is-open' : ''}`}
         aria-label="Section navigation"
       >
@@ -119,7 +143,7 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
           </Link>
           <div className="sb-brand-text">
             <div className="sb-title">Cartavio Resume Studio</div>
-            <div className="sb-sub">{data.resume?.full_name || 'New resume'}</div>
+            <div className="sb-sub">{fullName || 'New resume'}</div>
           </div>
           {/* Close button is only visible in drawer mode (see CSS). It mirrors
               the hamburger in the AppHeader so the drawer has a self-evident
@@ -141,11 +165,7 @@ export function Sidebar({ isOpen = false, onClose, urlId }: SidebarProps = {}) {
               <div className="sb-group-label">{GROUP_LABELS[group]}</div>
               {items.map((s) => {
                 const Icon = ICON_MAP[s.icon] || Circle
-                // A store entering from an old backup or snapshot can predate a
-                // section's array (added in a later version); treat a missing
-                // array as empty rather than crashing the entire nav over a
-                // cosmetic count. Normal loads backfill via freshStore/migrate.
-                const count = s.storeKey ? ((data[s.storeKey] as unknown[] | undefined)?.length ?? 0) : null
+                const count = counts[NAV_SECTIONS.indexOf(s)] ?? null
 
                 // The Resume Views item gets a sub-list so each view is reachable
                 // directly from the nav (parent → the view list).

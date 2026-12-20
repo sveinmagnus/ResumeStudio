@@ -28,20 +28,36 @@ import { DefaultFontsSection } from './settings/sections'
 import { updatePollMs } from '../../shared/updateProgress'
 
 /**
- * Version first, and the default: it's what people most often open Settings to
- * check, and it's the only tab that's read-only (nothing on it is part of the
- * Save form), so landing here can't leave half-typed config behind.
+ * In the order people come for them. AI assist leads and is the default: every
+ * "No AI model" hint in the editor sends people here, and it is the setting a
+ * new install is most likely missing. Version, which used to open the dialog,
+ * is a glance, not a task, so it goes last.
  */
 const TABS: TabDef[] = [
-  { id: 'version', label: 'Version' },
-  { id: 'translation', label: 'Translation' },
   { id: 'ai', label: 'AI assist' },
+  { id: 'translation', label: 'Translation' },
   { id: 'sync', label: 'Sync & backup' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'agents', label: 'AI agents' },
   { id: 'address', label: 'Local address' },
   { id: 'desktop', label: 'Start & menu' },
-  { id: 'agents', label: 'AI agents' },
-  { id: 'appearance', label: 'Appearance' },
+  { id: 'version', label: 'Version' },
 ]
+
+/**
+ * Tabs with nothing to set on a server deployment, hidden there rather than
+ * shown to say so: the desktop menu entry, and the local name for a machine
+ * that is reached at whatever address the server is published on.
+ */
+const DESKTOP_ONLY_TABS = new Set(['desktop', 'address'])
+
+/** The tabs a build shows. On a server, Sync & backup holds only the file backup, and says so. */
+function settingsTabs(managed: boolean): TabDef[] {
+  if (managed) return TABS
+  return TABS
+    .filter((t) => !DESKTOP_ONLY_TABS.has(t.id))
+    .map((t) => (t.id === 'sync' ? { ...t, label: 'Backup' } : t))
+}
 
 /**
  * Tabs whose fields are part of the server-side Save form. Version is read-only
@@ -69,7 +85,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
   const dialogRef = useDialog(onClose)
   const [status, setStatus] = useState<SettingsStatus | null>(null)
   const [loadErr, setLoadErr] = useState<string | null>(null)
-  const [tab, setTab] = useState<string>(initialTab ?? 'version')
+  const [tab, setTab] = useState<string>(initialTab ?? 'ai')
 
   // Form state
   const [provider, setProvider] = useState<UiProvider>('off')
@@ -448,7 +464,7 @@ export function SettingsModal({ initialTab, onClose, onChanged, onUnauthorized }
           // `row` then puts it on the LEFT visually, with no reordering needed.
           <div className="sm-layout">
             <SettingsTabs
-              tabs={managed ? TABS : TABS.filter((t) => t.id !== 'desktop')}
+              tabs={settingsTabs(managed)}
               active={tab}
               onChange={setTab}
             />

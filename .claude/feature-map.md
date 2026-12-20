@@ -29,6 +29,16 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   `lib/core/resumeSlug.ts`); header dropdown switches between them; hard-delete
   with confirm (snapshots cascade). Each resume carries its own per-resume
   primary/secondary locales server-side. See §8.
+- **The record name follows the person** (`lib/core/resumeName.ts` +
+  `store/useNameAfterPerson.ts`) — a resume started empty is called "My
+  resume" until its header gets a name, then takes that name (and follows
+  corrections to it) for as long as the record name is still the automatic one;
+  a name typed in the picker is never touched. The rename is a metadata write,
+  so it bumps no `version` and cannot 409 a save. Each editor tab is titled
+  view-or-section · person — Resume Studio (`editorPageTitle`), and an address
+  naming no resume returns to the picker with a notice saying so
+  (`lib/core/pageNotice.ts`). An empty resume's Overview is a "Start here"
+  list (`GettingStarted`) until its first item exists.
 - **Auto-save** to an Express + SQLite backend (debounced ~1s) — sends the
   resume payload + locales in a single PUT per mutation. **Per-id
   localStorage fallback** so a server outage never costs work.
@@ -412,7 +422,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   and above it in the preview. Absent = 'after' (how it always rendered).
 - **Cover letters** (shape v10, `lib/export/coverLetter.ts` + `CoverLettersEditor`) —
   their OWN entity (`data.cover_letters[]`), a document-builder sibling of
-  Resume Views in the Export sidebar group. A letter is per-APPLICATION and
+  Resume Views in the "Tailored CVs" sidebar group (internal key `export`). A letter is per-APPLICATION and
   REFERENCES a view (`view_id`) — the CV it accompanies — so you write several
   against one view. Reader-facing fields are `LocalizedString` (DualField;
   multi-language like everything else); the body is plain multiline prose.

@@ -50,11 +50,11 @@ describe('<Sidebar>', () => {
     expect(screen.getByRole('link', { name: /Projects/ })).toBeInTheDocument()
   })
 
-  it('opens with the Overview, then the Export group: profiles, competencies, views, letters', () => {
+  it('opens with About you, then Tailored CVs: profiles, competencies, views, letters', () => {
     seed()
     render(<Sidebar />)
     const labels = Array.from(document.querySelectorAll('.sb-group-label')).map((el) => el.textContent)
-    expect(labels.slice(0, 2)).toEqual(['Profile', 'Export'])
+    expect(labels.slice(0, 2)).toEqual(['About you', 'Tailored CVs'])
     const [first, second] = Array.from(document.querySelectorAll('.sb-group'))
     const names = (g: Element) => Array.from(g.querySelectorAll('.sb-item .sb-item-label')).map((el) => el.textContent)
     expect(names(first)).toEqual(['Overview', 'Personal Details'])

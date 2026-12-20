@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { useDismiss } from '../ui/useDismiss'
 import { useShallow } from 'zustand/react/shallow'
-import { LOCALE_LABELS } from '../../lib/core/locales'
+import { LOCALE_CODES, LOCALE_LABELS } from '../../lib/core/locales'
 import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from 'lucide-react'
 
 /**
@@ -14,14 +14,25 @@ import { ArrowLeftRight, ChevronDown, Eye, EyeOff, Languages, RefreshCw } from '
  * the actual controls (disclosure pattern: aria-expanded on the trigger,
  * outside-click + Esc close, focus returns to the trigger on Esc).
  */
+const DEFAULT_LOCALES = ['en']
+
 export function LanguageSwitcher() {
-  const { data, primaryLocale, secondaryLocale, setPrimaryLocale, setSecondaryLocale, detectAndSetLocales, addSupportedLocale } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, detectAndSetLocales: s.detectAndSetLocales, addSupportedLocale: s.addSupportedLocale })))
-  const locales = data.resume?.supported_locales || ['en']
-  const addable = Object.keys(LOCALE_LABELS).filter((c) => !locales.includes(c))
-  // The resume's other languages: everything it supports minus the pair already
-  // on screen. On a resume with three or more, this is the only affordance that
-  // names them — the selects above only offer the two being edited.
-  const switchable = locales.filter((l) => l !== primaryLocale && l !== secondaryLocale)
+  const { primaryLocale, secondaryLocale, setPrimaryLocale, setSecondaryLocale, detectAndSetLocales, addSupportedLocale } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, detectAndSetLocales: s.detectAndSetLocales, addSupportedLocale: s.addSupportedLocale })))
+  // The language list only, never the document: this sits in the header, and a
+  // whole-document subscription re-rendered it on every keystroke.
+  const locales = useStore((s) => s.data.resume?.supported_locales) ?? DEFAULT_LOCALES
+  const addable = LOCALE_CODES.filter((c) => !locales.includes(c))
+
+  /**
+   * Adding a language is choosing to edit in it, so it lands in the secondary
+   * column at once. Offered from a separate list, a new language joined the
+   * resume and appeared nowhere: on a fresh CV with no secondary column,
+   * nothing visible happened at all.
+   */
+  const pickSecondary = (code: string) => {
+    if (code && !locales.includes(code)) addSupportedLocale(code)
+    setSecondaryLocale(code || null)
+  }
 
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -87,14 +98,25 @@ export function LanguageSwitcher() {
               <select
                 id="lang-sel-secondary"
                 value={secondaryLocale || ''}
-                onChange={(e) => setSecondaryLocale(e.target.value || null)}
+                onChange={(e) => pickSecondary(e.target.value)}
                 className="lang-sel lang-sel-secondary">
                 <option value="">— none —</option>
-                {locales.map((l) => (
-                  <option key={l} value={l} disabled={l === primaryLocale}>
-                    {LOCALE_LABELS[l]?.flag} {LOCALE_LABELS[l]?.name || l}
-                  </option>
-                ))}
+                <optgroup label="This resume's languages">
+                  {locales.map((l) => (
+                    <option key={l} value={l} disabled={l === primaryLocale}>
+                      {LOCALE_LABELS[l]?.flag} {LOCALE_LABELS[l]?.name || l}
+                    </option>
+                  ))}
+                </optgroup>
+                {addable.length > 0 && (
+                  <optgroup label="Add a language">
+                    {addable.map((l) => (
+                      <option key={l} value={l}>
+                        {LOCALE_LABELS[l]?.flag} {LOCALE_LABELS[l]?.name || l}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <button
                 className="lang-iconbtn"
@@ -106,46 +128,7 @@ export function LanguageSwitcher() {
             </div>
           </div>
 
-          {(switchable.length > 0 || addable.length > 0) && (
-            <div className="lang-row">
-              <label className="lang-role lang-role-more" htmlFor="lang-sel-more">More</label>
-              <select
-                id="lang-sel-more"
-                className="lang-sel lang-more"
-                value=""
-                onChange={(e) => {
-                  const code = e.target.value
-                  if (!code) return
-                  // Adding a language and choosing to edit in it are two
-                  // decisions: an add must not move the secondary column out
-                  // from under whatever the user is mid-translation on.
-                  if (locales.includes(code)) setSecondaryLocale(code)
-                  else addSupportedLocale(code)
-                }}
-                title="Switch the secondary language, or add a new one"
-              >
-                <option value="">Switch or add a language…</option>
-                {switchable.length > 0 && (
-                  <optgroup label={secondaryLocale ? 'Switch secondary to' : 'Set secondary to'}>
-                    {switchable.map((l) => (
-                      <option key={l} value={l}>
-                        {LOCALE_LABELS[l]?.flag} {LOCALE_LABELS[l]?.name || l}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {addable.length > 0 && (
-                  <optgroup label="Add a new language">
-                    {addable.map((l) => (
-                      <option key={l} value={l}>
-                        {LOCALE_LABELS[l]?.flag} {LOCALE_LABELS[l]?.name || l}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </div>
-          )}
+          <p className="lang-hint">Add a language by picking it under Secondary: it opens beside the primary, ready to translate.</p>
 
           <button
             className="lang-detect"
@@ -186,9 +169,7 @@ export function LanguageSwitcher() {
         .lang-controls { display: flex; gap: 6px; }
         .lang-role { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
         .lang-role-sec { color: var(--secondary-ink-text); }
-        .lang-role-more { color: var(--ink-faint); }
-        .lang-more { border-style: dashed; color: var(--ink-soft); }
-        .lang-more:hover { border-color: var(--accent); color: var(--accent); }
+        .lang-hint { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-soft); }
         .lang-sel {
           flex: 1; padding: 6px 10px; border-radius: var(--r-sm); border: 1px solid var(--line);
           background: var(--paper); font-weight: 500; font-size: 13px; cursor: pointer;

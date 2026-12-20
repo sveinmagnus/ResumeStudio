@@ -798,8 +798,8 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     // live preview).
     expect(screen.getByLabelText(/export language/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /export view/i }))
-    expect(screen.getByRole('menuitem', { name: /export pdf/i })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /export docx/i })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /^pdf$/i })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /word \(\.docx\)/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /text \(ats\)/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /markdown/i })).toBeInTheDocument()
   })

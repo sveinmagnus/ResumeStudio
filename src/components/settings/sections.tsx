@@ -45,7 +45,7 @@ export function SaveToFileSection() {
 
   return (
     <section className="sm-sec">
-      <div className="sm-sec-head"><Download size={15} /> Backup &amp; export</div>
+      <div className="sm-sec-head"><Download size={15} /> Back up to a file</div>
       <p className="sm-help">
         <strong>Export all resumes</strong> downloads a .zip holding one file per
         resume plus the shared skill/role registry — the same layout as the sync

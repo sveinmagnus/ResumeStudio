@@ -12,7 +12,7 @@ import { preferredSegment } from '../lib/core/resumeSlug'
 import { Link, navigate } from '../lib/core/router'
 import { useStore } from '../store/useStore'
 import { AccountMenu } from './account/AccountMenu'
-import type { SectionDef } from '../lib/core/sections'
+import { GROUP_LABELS, type SectionDef } from '../lib/core/sections'
 import { HEADER_TOOLBAR_SLOT_ID } from './layout/headerSlot'
 import { useAgentInbox, useAgentInboxPoll } from '../store/useAgentInbox'
 import { useDismiss } from './ui/useDismiss'
@@ -143,7 +143,7 @@ export function AppHeader({
             resumeId={resumeId}
             onUnauthorized={onUnauthorized}
           />
-          <div className="ah-crumb">{section?.group}</div>
+          <div className="ah-crumb">{section ? GROUP_LABELS[section.group] : null}</div>
           <h1 className="ah-title">{section?.label}</h1>
         </div>
       </div>

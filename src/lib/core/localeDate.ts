@@ -23,9 +23,21 @@ export interface DatePattern {
 
 const FALLBACK: DatePattern = { order: ['year', 'month', 'day'], sep: '-' }
 
+/**
+ * The tag whose date ORDER a locale is written in. Only `en` differs from
+ * `bcp47`: bare `en` resolves to US month-first order, while the app offers
+ * English under a British flag beside fourteen day-first European languages,
+ * and a consultant's CV is read the same way. Day-first, not "accept both":
+ * guessing per entry would make 03/04/1980 mean whichever reading the parser
+ * prefers, and an existing ISO value is unaffected either way.
+ */
+export function dateOrderTag(locale: string): string {
+  return locale === 'en' ? 'en-GB' : bcp47(locale)
+}
+
 function formatter(locale: string): Intl.DateTimeFormat | null {
   try {
-    return new Intl.DateTimeFormat(bcp47(locale), {
+    return new Intl.DateTimeFormat(dateOrderTag(locale), {
       day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
     })
   } catch {
@@ -100,4 +112,22 @@ export function shortMonthNames(locale: string): string[] {
     f = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' })
   }
   return Array.from({ length: 12 }, (_, i) => f.format(new Date(Date.UTC(2000, i, 1))))
+}
+
+/**
+ * An ISO date spelled out with the month as a word ("3 April 1980"), so a
+ * typed numeric date can be echoed back unambiguously before it is committed.
+ * Empty for anything that is not a full ISO date.
+ */
+export function spellIsoDate(iso: string, locale: string): string {
+  const m = ISO.exec(iso.trim())
+  if (!m) return ''
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  try {
+    return new Intl.DateTimeFormat(dateOrderTag(locale), {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+    }).format(at)
+  } catch {
+    return iso
+  }
 }

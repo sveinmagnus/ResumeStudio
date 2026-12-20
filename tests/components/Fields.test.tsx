@@ -125,6 +125,20 @@ describe('<LocaleDateField>', () => {
     expect(input).toHaveValue('01.02.1979')
   })
 
+  it('reads English day-first and says which date the digits make before committing', async () => {
+    useStore.setState({ primaryLocale: 'en' })
+    const onIso = vi.fn()
+    render(<Wrap onIso={onIso} />)
+    const input = screen.getByLabelText('Date of birth')
+    expect(input).toHaveValue('31/12/1980')
+    await userEvent.clear(input)
+    await userEvent.type(input, '03/04/1980')
+    expect(screen.getByText('Reads as 3 April 1980')).toBeInTheDocument()
+    await userEvent.tab()
+    expect(onIso).toHaveBeenLastCalledWith('1980-04-03')
+    expect(screen.queryByText(/Reads as/)).not.toBeInTheDocument()
+  })
+
   it('keeps an unreadable entry on screen with an error instead of dropping it', async () => {
     useStore.setState({ primaryLocale: 'no' })
     const onIso = vi.fn()

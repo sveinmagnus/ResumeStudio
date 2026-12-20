@@ -313,8 +313,9 @@ export function DualField({
           font-size: 12px; line-height: 1; pointer-events: none;
           opacity: .75;
         }
-        /* Room for the flag so long text doesn't run under it. */
-        .df-has-flag { padding-right: 30px; }
+        /* Room for the flag so long text doesn't run under it. Two classes, so
+           it outranks the .df-input padding shorthand declared after it. */
+        .df-input.df-has-flag { padding-right: 30px; }
 
         .df-input {
           width: 100%; padding: 9px 11px; background: var(--paper-raised);

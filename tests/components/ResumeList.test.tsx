@@ -10,6 +10,7 @@ import { savePending } from '../../src/lib/sync/localCache'
 import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { emptyStore, makeResume, makeResumeMeta } from '../fixtures'
+import { peekPageNotice, setPageNotice, unknownResumeNotice } from '../../src/lib/core/pageNotice'
 
 const META = (over: Partial<ResumeMeta> = {}): ResumeMeta => makeResumeMeta({ name: 'My CV', ...over })
 
@@ -26,6 +27,22 @@ function cache(id: string, fullName: string | null, dirty = false): void {
 describe('<ResumeList>', () => {
   beforeEach(() => { resetStore(); localStorage.clear() })
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
+
+  it('says why it is showing when an unknown resume address sent you here, once', async () => {
+    vi.spyOn(api, 'listResumes').mockResolvedValue([META({ id: 'a', name: 'Board CV' })])
+    setPageNotice(unknownResumeNotice('kari-example'))
+    render(<ResumeList onUnauthorized={() => {}} />)
+    expect(await screen.findByText(/No resume found at “kari-example”/)).toHaveAttribute('role', 'status')
+    // Read once: a later visit to the picker starts clean.
+    expect(peekPageNotice()).toBeNull()
+  })
+
+  it('turns Add resume into Cancel and back', async () => {
+    vi.spyOn(api, 'listResumes').mockResolvedValue([META({ id: 'a', name: 'Board CV' })])
+    render(<ResumeList onUnauthorized={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: /add resume/i }))
+    expect(screen.getByRole('button', { name: /^cancel$/i })).toBeInTheDocument()
+  })
 
   it('renders a card per resume from the server', async () => {
     vi.spyOn(api, 'listResumes').mockResolvedValue([

@@ -21,7 +21,7 @@ export function SyncTab() {
     <>
       {managed && (
         <section className="sm-sec">
-          <div className="sm-sec-head"><FolderSync size={15} /> Backup &amp; sync folder</div>
+          <div className="sm-sec-head"><FolderSync size={15} /> Sync folder</div>
           <p className="sm-help">
             Point Resume Studio at a cloud-synced folder (Google Drive / Dropbox /
             OneDrive). It keeps <strong>one file per resume</strong> there and,
