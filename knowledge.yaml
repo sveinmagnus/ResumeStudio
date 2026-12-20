@@ -51,7 +51,7 @@ units:
     intent: "How do the desktop build, folder sync, signed updates, the web-host self-update and machine settings work, and what must not change?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [desktop, sync, backup, update, webhost, settings, tray]
