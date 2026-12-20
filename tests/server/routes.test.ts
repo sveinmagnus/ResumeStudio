@@ -265,6 +265,9 @@ describe('snapshot endpoints (scoped per resume)', () => {
   beforeEach(async () => {
     id = await createResume('Snap CV')
     await request(app).put(`/api/resumes/${id}`).send({ data: { v: 1 } })
+    // Two saves this close would share one snapshot; keeping the first (as a
+    // History restore does) gives the list its two entries.
+    await request(app).post(`/api/resumes/${id}/snapshots/keep`)
     await request(app).put(`/api/resumes/${id}`).send({ data: { v: 2 } })
   })
 
