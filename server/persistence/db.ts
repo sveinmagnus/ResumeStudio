@@ -18,7 +18,7 @@ import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
 import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
-import { clampInboundStamp, nextSavedAt } from './stamps.js'
+import { clampInboundStamp, nextSavedAt, TOMBSTONE_TTL_MS } from './stamps.js'
 import { migrateStore } from '../../shared/migrate.js'
 import type { ResumeStore } from '../../shared/types/index.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
@@ -204,6 +204,20 @@ export interface RestoreOptions {
    *   "make this machine match the backup" action.
    */
   mode?: 'merge' | 'replace'
+  /**
+   * Skip an entry this DB holds a deletion for, unless the entry was saved
+   * after it (a revival). The sync paths set it: a stale file returning with a
+   * folder that was offline when the delete happened must not bring the
+   * resume back. A manual import leaves it off — choosing a file to import is
+   * itself the decision to have that resume.
+   */
+  honourTombstones?: boolean
+}
+
+/** A deletion, as the DB remembers it: an id and a time, nothing personal. */
+export interface ResumeTombstone {
+  id: string
+  deleted_at: string
 }
 
 /**
@@ -291,7 +305,16 @@ export interface ResumeDb extends RegistryStore {
     savedBy?: string | null,
     opts?: { source?: SnapshotSource },
   ): SaveResult
-  deleteResume(viewer: Viewer, id: string): boolean
+  /**
+   * Hard delete (snapshots cascade), recording a tombstone so the deletion
+   * outlives a sync folder that was unreachable at the time. `deletedAt`
+   * carries another machine's deletion time when that is what is being applied.
+   */
+  deleteResume(viewer: Viewer, id: string, opts?: { deletedAt?: string }): boolean
+  /** Every live tombstone (expired ones are pruned on read). */
+  listTombstones(): ResumeTombstone[]
+  /** Remember deletions learned from elsewhere (the sync folder); newest time per id wins. */
+  recordTombstones(tombstones: ResumeTombstone[]): void
   renameResume(viewer: Viewer, id: string, name: string): boolean
   /**
    * Set ONE section's editor sort mode ('custom' clears it), merged into what is
@@ -418,6 +441,13 @@ export function createResumeDb(dbPath: string): ResumeDb {
     );
     CREATE INDEX IF NOT EXISTS idx_snapshots_resume
       ON resume_snapshots(resume_id, id DESC);
+    -- Deletions, kept so an erasure survives a sync folder that was offline
+    -- when it happened. Id + time only: the record of an erasure must not
+    -- itself be personal data.
+    CREATE TABLE IF NOT EXISTS resume_tombstones (
+      id         TEXT PRIMARY KEY,
+      deleted_at TEXT NOT NULL
+    );
   `)
 
   // Additive migrations. `CREATE TABLE IF NOT EXISTS` won't add a column to an
@@ -814,10 +844,42 @@ export function createResumeDb(dbPath: string): ResumeDb {
     return renameResumeStmt.run(name, id).changes > 0
   }
 
-  const deleteResume = (viewer: Viewer, id: string): boolean => {
+  const upsertTombstone = db.prepare(`
+    INSERT INTO resume_tombstones (id, deleted_at) VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET deleted_at = excluded.deleted_at
+    WHERE excluded.deleted_at > resume_tombstones.deleted_at
+  `)
+  const selectTombstone = db.prepare('SELECT deleted_at FROM resume_tombstones WHERE id = ?')
+  const selectTombstones = db.prepare('SELECT id, deleted_at FROM resume_tombstones ORDER BY id')
+  const dropTombstone = db.prepare('DELETE FROM resume_tombstones WHERE id = ?')
+  const pruneTombstones = db.prepare('DELETE FROM resume_tombstones WHERE deleted_at < ?')
+
+  const deleteResume = (viewer: Viewer, id: string, opts?: { deletedAt?: string }): boolean => {
     const row = accessOf(id)
     if (!row || !canWrite(viewer, row)) return false
-    return deleteResumeStmt.run(id).changes > 0
+    const remove = db.transaction((): boolean => {
+      if (deleteResumeStmt.run(id).changes === 0) return false
+      upsertTombstone.run(id, clampInboundStamp(opts?.deletedAt) ?? new Date().toISOString())
+      return true
+    })
+    return remove()
+  }
+
+  const listTombstones = (): ResumeTombstone[] => {
+    pruneTombstones.run(new Date(Date.now() - TOMBSTONE_TTL_MS).toISOString())
+    return selectTombstones.all() as unknown as ResumeTombstone[]
+  }
+
+  const recordTombstones = (tombstones: ResumeTombstone[]): void => {
+    const cutoff = Date.now() - TOMBSTONE_TTL_MS
+    const write = db.transaction(() => {
+      for (const t of tombstones) {
+        const at = clampInboundStamp(t.deleted_at)
+        if (!at || Date.parse(at) < cutoff || typeof t.id !== 'string' || !t.id) continue
+        upsertTombstone.run(t.id, at)
+      }
+    })
+    write()
   }
 
   const setVisibility = (viewer: Viewer, id: string, visibility: Visibility): boolean => {
@@ -999,6 +1061,15 @@ export function createResumeDb(dbPath: string): ResumeDb {
           continue
         }
         const e = { ...raw, saved_at: savedAt }
+        const tomb = selectTombstone.get(e.id) as { deleted_at: string } | undefined
+        if (tomb) {
+          if (opts?.honourTombstones && Date.parse(e.saved_at) <= Date.parse(tomb.deleted_at)) {
+            summary.skipped++
+            continue
+          }
+          // Saved after the deletion, or imported on purpose: the resume is back.
+          dropTombstone.run(e.id)
+        }
         const existing = selectResumeFull.get(e.id) as FullRow | undefined
         const json = JSON.stringify(e.data)
         const snapJson = JSON.stringify(stripSnapshotImages(e.data))
@@ -1086,6 +1157,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     setAgentAccess,
     listResumes, createResume, getResume, saveResume,
     deleteResume, renameResume, setSectionSort, setVisibility, listSnapshots, getSnapshot, keepCurrentState,
+    listTombstones, recordTombstones,
     storageStats, dumpResumes, restoreResumes, claimUnownedResumes, close,
     ...registry,
   }

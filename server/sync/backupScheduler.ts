@@ -14,7 +14,7 @@
 
 import { backupSignature } from './backup.js'
 import { writeResumeFiles } from './backupFiles.js'
-import { SYSTEM_VIEWER, type ResumeDb } from '../persistence/db.js'
+import { SYSTEM_VIEWER, type ResumeDb, type ResumeTombstone } from '../persistence/db.js'
 import type { RegistryEntry } from '../persistence/registryDb.js'
 
 export interface BackupSchedulerOptions {
@@ -35,12 +35,14 @@ export interface BackupSchedulerOptions {
 export function storeSignature(
   entries: Parameters<typeof backupSignature>[0],
   registry: RegistryEntry[],
+  tombstones: ResumeTombstone[] = [],
 ): string {
   const reg = registry
     .map((e) => `${e.id}:${e.updated_at}`)
     .sort()
     .join('|')
-  return `${backupSignature(entries)}#${reg}`
+  const tombs = tombstones.map((t) => `${t.id}:${t.deleted_at}`).sort().join('|')
+  return `${backupSignature(entries)}#${reg}${tombs ? `#${tombs}` : ''}`
 }
 
 export class BackupScheduler {
@@ -68,18 +70,26 @@ export class BackupScheduler {
     this.timer.unref?.()
   }
 
-  /** Write now if (and only if) the store changed since the last write. */
+  /**
+   * Write now if (and only if) the store changed since the last write. A pass
+   * that had to defer a resume (the folder holds a newer or unreadable copy)
+   * leaves the gate open, so the next tick tries again once the watcher has
+   * merged or the file has finished arriving.
+   */
   private tick(): void {
     try {
       const entries = this.db.dumpResumes(SYSTEM_VIEWER)
       const registry = this.db.listRegistry()
-      const sig = storeSignature(entries, registry)
+      const tombstones = this.db.listTombstones()
+      const sig = storeSignature(entries, registry, tombstones)
       if (sig === this.lastSignature) return
-      const { written, bytes, removed } = writeResumeFiles(this.dir, entries, registry)
-      this.lastSignature = sig
+      const { written, bytes, removed, deferred } = writeResumeFiles(this.dir, entries, registry, tombstones)
+      if (!deferred) this.lastSignature = sig
+      if (!bytes && !removed.length && !deferred) return
       this.log(
         `[backup] wrote ${written} resume file(s), ${bytes} bytes → ${this.dir}` +
-        (removed.length ? ` (removed ${removed.length} superseded file(s))` : ''),
+        (removed.length ? ` (removed ${removed.length} superseded file(s))` : '') +
+        (deferred ? ` (${deferred} held back: the folder has a newer or unreadable copy)` : ''),
       )
     } catch (err) {
       this.log(`[backup] write failed: ${(err as Error).message}`)
@@ -91,8 +101,9 @@ export class BackupScheduler {
     try {
       const entries = this.db.dumpResumes(SYSTEM_VIEWER)
       const registry = this.db.listRegistry()
-      const { written } = writeResumeFiles(this.dir, entries, registry)
-      this.lastSignature = storeSignature(entries, registry)
+      const tombstones = this.db.listTombstones()
+      const { written } = writeResumeFiles(this.dir, entries, registry, tombstones)
+      this.lastSignature = storeSignature(entries, registry, tombstones)
       this.log(`[backup] final flush → ${written} resume file(s) in ${this.dir}`)
     } catch (err) {
       this.log(`[backup] final flush failed: ${(err as Error).message}`)

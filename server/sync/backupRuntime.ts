@@ -13,7 +13,8 @@
  */
 
 import { BackupScheduler } from './backupScheduler.js'
-import { BackupWatcher } from './backupWatcher.js'
+import { BackupWatcher, pullFromFolder } from './backupWatcher.js'
+import { scanBackupDir } from './backupFiles.js'
 import { getDefaultDb } from '../persistence/db.js'
 
 let active: BackupScheduler | null = null
@@ -60,10 +61,19 @@ export function reconfigureBackup(dir: string | null, intervalMs: number): void 
   const target = dir?.trim()
   if (target) {
     const db = getDefaultDb()
-    active = new BackupScheduler({ db, dir: target, intervalMs, log: logFn })
-    active.start()
+    // Pull before push: the scheduler's first tick publishes immediately, and a
+    // folder just chosen (or just reconnected) may hold other machines' newer
+    // work. Merging it first means that tick writes the merged state rather
+    // than fresh files of what this machine had.
+    try {
+      pullFromFolder(db, scanBackupDir(target))
+    } catch (err) {
+      logFn(`[backup] initial pull failed: ${(err as Error).message}`)
+    }
     watcher = new BackupWatcher({ db, dir: target, intervalMs, log: logFn })
     watcher.start()
+    active = new BackupScheduler({ db, dir: target, intervalMs, log: logFn })
+    active.start()
   }
 }
 

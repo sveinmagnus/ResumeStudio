@@ -32,7 +32,7 @@ import {
 import { resolvePaths } from '../platform/config.js'
 import { loadOrInitSettings } from '../platform/settings.js'
 import { scanBackupDir } from '../sync/backupFiles.js'
-import { applyTombstoneRules } from '../sync/backupWatcher.js'
+import { pullFromFolder } from '../sync/backupWatcher.js'
 import { initBackupRuntime, reconfigureBackup, flushBackup, stopBackup } from '../sync/backupRuntime.js'
 import { startTranslate } from '../ai/translateDocker.js'
 import { findFreePort } from './freePort.js'
@@ -235,22 +235,14 @@ async function main(): Promise<void> {
     try {
       const scan = scanBackupDir(backupDir)
       if (scan.resumes.length) {
-        // Erasures first, so a tombstone from another machine isn't undone by a
-        // stale file for the same resume still sitting in the folder.
-        const { keep, pending } = applyTombstoneRules(scan.resumes, scan.tombstones)
-        const summary = db.restoreResumes(SYSTEM_VIEWER, keep)
-        // Merge the shared registry too so synced resumes' canonical links resolve.
-        const reg = db.mergeRegistry(scan.registry)
-        const localSavedAt = new Map(db.dumpResumes(SYSTEM_VIEWER).map((e) => [e.id, e.saved_at]))
-        let erased = 0
-        for (const t of pending) {
-          const savedAt = localSavedAt.get(t.id)
-          if (savedAt !== undefined && savedAt <= t.deleted_at && db.deleteResume(SYSTEM_VIEWER, t.id)) erased++
-        }
+        // The same merge the running watcher uses: tombstones (the folder's and
+        // this DB's) first, the registry too so canonical links resolve.
+        const summary = pullFromFolder(db, scan)
         log(
           `  sync-in    : +${summary.inserted} new, ${summary.updated} updated, ` +
-          `${erased} erased, ${summary.skipped} already current; ` +
-          `registry +${reg.added}/${reg.updated}`,
+          `${summary.deleted} erased, ${summary.skipped} already current; ` +
+          `registry +${summary.registry.added}/${summary.registry.updated}` +
+          (scan.unreadable.length ? `; ${scan.unreadable.length} file(s) unreadable` : ''),
         )
       } else {
         log('  sync-in    : no resume files yet (first run on this sync folder)')

@@ -43,3 +43,10 @@ export function clampInboundStamp(value: unknown, now: number = Date.now()): str
   if (!Number.isFinite(at)) return null
   return new Date(Math.min(at, now + MAX_FUTURE_SKEW_MS)).toISOString()
 }
+
+/**
+ * How long a deletion tombstone is kept before it is pruned: a year of a
+ * machine being offline. Held here, beside the stamps it is compared with, so
+ * the DB's copy and the sync folder's copy expire on the same rule.
+ */
+export const TOMBSTONE_TTL_MS = 365 * 24 * 60 * 60 * 1000

@@ -146,7 +146,8 @@ export function createBackupRouter(db: () => ResumeDb): Router {
     let erased = 0
     for (const t of scan.tombstones) {
       const savedAt = local.get(t.id)
-      if (savedAt !== undefined && savedAt <= t.deleted_at && db().deleteResume(viewer, t.id)) erased++
+      if (savedAt !== undefined && Date.parse(savedAt) <= Date.parse(t.deleted_at)
+        && db().deleteResume(viewer, t.id, { deletedAt: t.deleted_at })) erased++
     }
     return { ...summary, deleted: summary.deleted + erased, registry }
   }
