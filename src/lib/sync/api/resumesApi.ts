@@ -39,6 +39,18 @@ export const resumesApi = {
   },
 
   /**
+   * The server's current version of one resume — the cheap question an open
+   * editor polls. Null on a 404 (deleted, or no longer readable).
+   */
+  async getResumeVersion(id: string): Promise<number | null> {
+    const res = await request('GET', `/api/resumes/${encodeURIComponent(id)}/version`)
+    if (res.status === 404) return null
+    if (!res.ok) throw new ServerError(res.status, `Version check failed: ${res.statusText}`)
+    const json = await res.json() as { version: number }
+    return json.version
+  },
+
+  /**
    * Store ONE section's editor sort mode with the resume ('custom' clears it).
    * Returns the whole stored record. Not content: no version bump, no conflict.
    */
@@ -84,6 +96,9 @@ export const resumesApi = {
     if (res.status === 409) {
       const json = await res.json() as { current: { data: ResumeStore; meta: ResumeMeta } }
       throw new ConflictError(json.current)
+    }
+    if (res.status === 413) {
+      throw new ServerError(413, 'This resume is too large to save. Remove or shrink an image, then edit again.')
     }
     if (!res.ok) throw new ServerError(res.status, `Save failed: ${res.statusText}`)
     const json = await res.json() as { saved_at: string; version: number }

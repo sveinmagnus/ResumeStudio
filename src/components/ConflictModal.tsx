@@ -30,6 +30,9 @@ interface ConflictModalProps {
  * listing everything that differed was what made this modal read as "48 items
  * conflict" when one person had dragged a card.
  *
+ * Both buttons decide only the listed values when a merge ran: the rest of the
+ * merge is kept either way (`syncEngine.resolveConflictDocument`).
+ *
  * The whole-document diff remains as the fallback for the case where no base
  * document was available to merge against (offline edits queued by a previous
  * session), which is the only situation where we truly cannot tell whose change
@@ -49,9 +52,9 @@ export function ConflictModal({ mine, theirs, conflicts, onResolve, onClose }: C
         {diff
           ? `Another tab or device saved this resume while you were editing. Your local
                changes haven't been saved yet. Choose which version to keep — this can't be undone.`
-          : `Another tab or device changed the same values you did. Everything else was
-               merged automatically — only the values below need a decision, and the choice
-               applies to all of them. This can't be undone.`}
+          : `Another tab or device changed the same values you did. Everything else, from
+               both sides, was merged automatically and is kept whichever you choose — only
+               the values below need a decision, and the choice applies to all of them.`}
       </p>
 
       <div className="cm-body">
@@ -149,10 +152,10 @@ export function ConflictModal({ mine, theirs, conflicts, onResolve, onClose }: C
 
       <div className="cm-actions">
         <button className="cm-discard" onClick={() => onResolve('discard')}>
-          Discard mine, use server
+          {diff ? 'Discard mine, use server' : 'Discard mine, use theirs for these'}
         </button>
         <button className="cm-keep" onClick={() => onResolve('keep')}>
-          Keep my version
+          {diff ? 'Keep my version' : 'Keep my version of these'}
         </button>
       </div>
 

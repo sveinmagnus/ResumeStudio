@@ -76,6 +76,10 @@ describe('<ConflictModal>', () => {
       expect(screen.queryByText(/only theirs/i)).not.toBeInTheDocument()
       expect(screen.queryByText('Architect')).not.toBeInTheDocument()
       expect(screen.getByText(/merged automatically/i)).toBeInTheDocument()
+      // Both buttons decide only the listed values; the rest is kept either way.
+      expect(screen.getByText(/kept whichever you choose/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /keep my version of these/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /use theirs for these/i })).toBeInTheDocument()
     })
 
     it('falls back to the full diff when no base was available to merge against', () => {

@@ -6,12 +6,19 @@
  *
  * Owns the timing-sensitive effects and refs:
  *   1. Boot load — prefer the server, fall back to the per-id local cache.
- *   2. Local-cache write — 250 ms debounce after a mutation.
- *   3. Server save — 1 s debounce, AbortController so a newer mutation
- *      supersedes an in-flight save. Sends data + current locales together
- *      (per plan decision 10).
+ *   2. Local-cache write — 250 ms debounce after a mutation, plus a synchronous
+ *      write on pagehide so the last quarter-second is not the one lost.
+ *   3. Server save — 1 s debounce, ONE request in flight at a time. A mutation
+ *      during a save waits for it and is sent next; aborting the running PUT
+ *      instead (as this once did) let it land on the server unacknowledged, and
+ *      the next save then conflicted with itself.
+ *   4. A refused save (409) is routed by the pure `decideConflict`
+ *      (lib/sync/syncEngine.ts): our own lost write, a clean three-way merge, or
+ *      a question for the user, which `resolveConflictDocument` then answers per
+ *      contested value.
+ *   5. A failed save retries on its own with backoff; a 413 never does.
  *
- * See CLAUDE.md §8 for the full boot/save sequence this implements.
+ * See .claude/skills/store-and-persistence.md for the full sequence.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from './useStore'
@@ -31,8 +38,11 @@ import { type SaveState } from './saveState'
 import { loadPending, savePending, clearPending, listDirty, clearAllCaches } from '../lib/sync/localCache'
 import { forgetAdvisorRuns } from './useAdvisors'
 import { subscribeOnline, recheckConnectivity, isOnline, type Connectivity } from '../lib/sync/connectivity'
-import { decideBoot, selectDrainTargets, type BootAction } from '../lib/sync/syncEngine'
-import { mergeStores, type MergeConflict } from '../lib/sync/threeWayMerge'
+import {
+  decideBoot, selectDrainTargets, decideConflict, resolveConflictDocument, retryDelayMs, isRetryableStatus,
+  type BootAction,
+} from '../lib/sync/syncEngine'
+import { deepEqual, type MergeConflict } from '../lib/sync/threeWayMerge'
 import { navigate } from '../lib/core/router'
 import { watchSortPrefs } from '../lib/editor/sortPrefs'
 import { adoptServerSort, pushSortChanges, watchSortChanges } from './sortSync'
@@ -92,6 +102,13 @@ export interface ConflictState {
   conflicts: MergeConflict[] | null
 }
 
+/** Why the last save failed, when the user needs more than "Save failed". */
+export interface SaveError {
+  message: string
+  /** False when sending the same document again cannot work (a 413). */
+  retryable: boolean
+}
+
 export interface ResumePersistence {
   loadState: AppLoad
   saveState: SaveState
@@ -106,14 +123,22 @@ export interface ResumePersistence {
    */
   conflict: ConflictState | null
   /**
-   * Resolve an active conflict. `keep` force-overwrites the server with the
-   * local edits (re-PUT at the server's current version); `discard` drops the
-   * local edits and takes the server copy. Both clear the conflict and resume
-   * auto-save.
+   * Resolve an active conflict. With a merge base, the choice decides ONLY the
+   * contested values: `keep` takes ours, `discard` takes theirs, and every
+   * uncontested edit from both sides survives either way. Without a base (the
+   * whole-document fallback) `keep` overwrites the server with the local
+   * document and `discard` takes the server copy. Both resume auto-save.
    */
   resolveConflict: (choice: 'keep' | 'discard') => void
   /** Re-run the pending server save (Retry button in SaveStatus). */
   retry: () => void
+  /** Detail for the 'error' state; null when there is nothing to add. */
+  saveError: SaveError | null
+  /**
+   * True when the last local-queue write failed (browser storage full): the
+   * newest edits exist only in this tab until the server save lands.
+   */
+  localBackupFailed: boolean
   /**
    * True when the open resume's server copy advanced past what this editor
    * holds while we have NO unsynced local edits — i.e. a background sync merged
@@ -150,11 +175,15 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
   const [conflict, setConflict] = useState<ConflictState | null>(null)
   const [unsyncedCount, setUnsyncedCount] = useState(0)
   const [remoteUpdate, setRemoteUpdate] = useState(false)
+  const [saveError, setSaveError] = useState<SaveError | null>(null)
+  const [localBackupFailed, setLocalBackupFailed] = useState(false)
 
   // "have we changed anything since the last successful save?" — both `data`
   // and `mutationCount` change together on a mutation, so the save effect
   // depends on `mutationCount` only and reads `data` via getState().
   const lastSavedMutation = useRef(0)
+  // Only cancels a save when the editor leaves the resume (unmount or switch).
+  // A newer edit never aborts a running save: see the header comment.
   const saveAbort = useRef<AbortController | null>(null)
   // The server version this client last saw — sent as the optimistic-
   // concurrency base on each save, advanced on every successful save.
@@ -172,6 +201,25 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
    * mid-conflict), and the conflict path degrades to what it did before.
    */
   const baseData = useRef<ResumeStore | null>(null)
+  /** The base an open conflict was computed against, kept for its resolution. */
+  const conflictBase = useRef<ResumeStore | null>(null)
+  /**
+   * Documents sent since `baseVersion` whose response never arrived (a network
+   * error after the server may already have written). A 409 whose server copy
+   * equals one of these is our own write coming back, not someone else's.
+   */
+  const unacknowledged = useRef<ResumeStore[]>([])
+  const inFlight = useRef(false)
+  // Set when the save debounce elapsed while a save was running, so the edit
+  // behind it goes out as soon as that save answers.
+  const resaveWanted = useRef(false)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryAttempt = useRef(0)
+  /**
+   * Bumped whenever the editor switches resume. A save that answers after the
+   * switch belongs to the previous resume and must not touch this one's refs.
+   */
+  const generation = useRef(0)
   // While a conflict is unresolved we pause auto-save (read inside the effect
   // via the ref so each mutation re-check sees the current value).
   const conflictPaused = useRef(false)
@@ -201,12 +249,68 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     // in-memory document can differ from what arrived, and a base that doesn't
     // match what we are editing would read every migrated field as an edit.
     baseData.current = useStore.getState().data
+    unacknowledged.current = []
     lastSavedMutation.current = 0
     clearPending(resumeId)
     setCacheSavedAt(null)
+    setLocalBackupFailed(false)
   }, [loadStore, resumeId])
 
+  /** Edits in memory the server has not acknowledged (the queue may not hold them yet). */
+  const hasUnsavedInMemory = useCallback((): boolean => {
+    const st = useStore.getState()
+    return !readOnly.current && st.hasData && st.mutationCount !== lastSavedMutation.current
+  }, [])
+
+  /**
+   * Write the live document into the durable queue now. A failed write (quota)
+   * is reported, never dressed up as a local save: the tab is then the only
+   * place the newest edits exist.
+   */
+  const writeQueue = useCallback((): boolean => {
+    const st = useStore.getState()
+    const ok = savePending(resumeId, {
+      data: st.data,
+      locales: { primary: st.primaryLocale, secondary: st.secondaryLocale },
+      base_version: baseVersion.current ?? 0,
+      dirty: true,
+    })
+    setLocalBackupFailed(!ok)
+    if (ok) setCacheSavedAt(new Date().toISOString())
+    return ok
+  }, [resumeId])
+
+  const clearRetry = useCallback(() => {
+    if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null }
+  }, [])
+
+  // The retry timer calls the save it belongs to; a ref breaks the cycle
+  // between the two callbacks.
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
+
+  /**
+   * Try the save again after a failure nobody has to act on (a 5xx, a 429, a
+   * network error while the server's health check still answers). Without this
+   * nothing retried until the next keystroke: the connectivity probe drains
+   * only on an offline→online transition, which never happens in those cases.
+   */
+  const scheduleRetry = useCallback(() => {
+    if (retryTimer.current) return
+    const gen = generation.current
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null
+      if (gen !== generation.current || conflictPaused.current || readOnly.current) return
+      // Offline is the reconnect drain's job; it fires when the server answers.
+      if (!isOnline()) return
+      void flushRef.current()
+    }, retryDelayMs(retryAttempt.current++))
+  }, [])
+
   const flushToServer = useCallback(async () => {
+    if (readOnly.current) return
+    if (inFlight.current) { resaveWanted.current = true; return }
+    clearRetry()
+    const gen = generation.current
     const st = useStore.getState()
     const snapshot = st.data
     const counterAtSend = st.mutationCount
@@ -214,27 +318,46 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
       primary_locale: st.primaryLocale,
       secondary_locale: st.secondaryLocale,
     }
-    saveAbort.current?.abort()
-    saveAbort.current = new AbortController()
+    const abort = new AbortController()
+    saveAbort.current = abort
+    inFlight.current = true
+    resaveWanted.current = false
+    unacknowledged.current.push(snapshot)
     setSaveState('saving')
+    // Whether an edit made during this save may go out the moment it answers.
+    let caughtUp = false
     try {
       const res = await api.saveResume(
-        resumeId, snapshot, locales, baseVersion.current, saveAbort.current.signal,
+        resumeId, snapshot, locales, baseVersion.current, abort.signal,
       )
+      if (gen !== generation.current) return
       baseVersion.current = res.version
       // What the server now holds is what our next edits are derived from.
       baseData.current = snapshot
+      unacknowledged.current = []
       lastSavedMutation.current = counterAtSend
-      setSaveState('saved')
+      retryAttempt.current = 0
+      setSaveError(null)
       // We now hold the server's latest version, so any pending "updated
       // elsewhere" notice is stale.
       setRemoteUpdate(false)
-      // Synced — drop the queued pending record so it's no longer "dirty".
-      clearPending(resumeId)
-      setCacheSavedAt(null)
-      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+      if (useStore.getState().mutationCount === counterAtSend) {
+        clearPending(resumeId)
+        setCacheSavedAt(null)
+        setLocalBackupFailed(false)
+        setSaveState('saved')
+        setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+      } else {
+        // Edited while the save was in flight. Clearing the queue here left
+        // those edits in memory only, and the unsaved-work guard silent.
+        // Re-queue them on the version just written; if that write fails, drop
+        // the record rather than keep one whose content the server already has
+        // under an older base.
+        if (!writeQueue()) clearPending(resumeId)
+        caughtUp = true
+      }
     } catch (err) {
-      if (isAbortError(err)) return
+      if (isAbortError(err) || gen !== generation.current) return
       if (err instanceof UnauthorizedError) { setLoadState('auth'); return }
       if (err instanceof NotFoundError) {
         // Deleted server-side under us, or a resume this account may read but
@@ -246,72 +369,124 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
         return
       }
       if (err instanceof ConflictError) {
-        // The server copy moved on (another tab, another machine, or the desktop
-        // sync watcher merging a backup file). That is only a decision for the
-        // user if both sides changed the SAME value — so try a three-way merge
-        // first, and bother nobody when the two sets of edits don't overlap.
-        const base = baseData.current
-        const merge = base ? mergeStores(base, snapshot, err.current.data) : null
-
-        if (merge && merge.conflicts.length === 0) {
-          // Unambiguous. Adopt the reconciled document at the server's version
-          // and let the ordinary save effect push it (replaceData bumps
-          // mutationCount, which is what schedules that).
-          //
-          // replaceData, never loadStore: this is an in-app rewrite, so it must
-          // stay on the undo stack and must reach auto-save (CLAUDE.md §7).
-          baseVersion.current = err.current.meta.version
-          baseData.current = err.current.data
-          replaceData(merge.merged)
-          setSaveState('saving')
-          return
-        }
-
-        // Genuine overlap (or no base to merge against) — keep the local edits
-        // (don't clear the cache) and pause auto-save until the user resolves.
-        conflictPaused.current = true
-        setConflict({
-          data: err.current.data,
-          meta: {
-            version: err.current.meta.version,
-            primary_locale: err.current.meta.primary_locale,
-            secondary_locale: err.current.meta.secondary_locale,
-          },
-          conflicts: merge ? merge.conflicts : null,
+        // The server copy moved on (another tab, another machine, the desktop
+        // sync watcher — or our own write whose answer was lost). Merge against
+        // the store as it is NOW: what was typed while this request was in
+        // flight is part of "mine".
+        const theirs = err.current.data
+        const decision = decideConflict({
+          base: baseData.current,
+          mine: useStore.getState().data,
+          theirs,
+          unacknowledged: unacknowledged.current,
         })
-        setSaveState('conflict')
-        return
+        const version = err.current.meta.version
+        unacknowledged.current = []
+        switch (decision.kind) {
+          case 'own-write': {
+            // Our write landed; only its answer was lost. Take the version and
+            // carry on — never a question for the user.
+            baseVersion.current = version
+            baseData.current = decision.base
+            setSaveError(null)
+            const live = useStore.getState()
+            if (deepEqual(live.data, decision.base)) {
+              lastSavedMutation.current = live.mutationCount
+              clearPending(resumeId)
+              setCacheSavedAt(null)
+              setSaveState('saved')
+              setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+            } else {
+              lastSavedMutation.current = counterAtSend
+              if (!writeQueue()) clearPending(resumeId)
+              caughtUp = true
+            }
+            return
+          }
+          case 'merged':
+            // Unambiguous. Adopt the reconciled document at the server's version
+            // and let the ordinary save effect push it (replaceData bumps
+            // mutationCount, which is what schedules that).
+            //
+            // replaceData, never loadStore: this is an in-app rewrite, so it must
+            // stay on the undo stack and must reach auto-save (CLAUDE.md §7).
+            baseVersion.current = version
+            baseData.current = theirs
+            replaceData(decision.merged)
+            setSaveState('saving')
+            return
+          case 'ask':
+            // Genuine overlap (or no base to merge against) — keep the local edits
+            // (don't clear the cache) and pause auto-save until the user resolves.
+            conflictPaused.current = true
+            conflictBase.current = baseData.current
+            setConflict({
+              data: theirs,
+              meta: {
+                version,
+                primary_locale: err.current.meta.primary_locale,
+                secondary_locale: err.current.meta.secondary_locale,
+              },
+              conflicts: decision.conflicts,
+            })
+            setSaveState('conflict')
+            return
+        }
       }
-      // ServerError = the server answered but failed (5xx) → a real error the
-      // user can retry. Anything else (a fetch TypeError) is almost certainly
-      // a network drop: the edit is safe in the dirty pending record, so show
-      // "offline" and let the connectivity probe drive the reconnect drain.
       if (err instanceof ServerError) {
         console.error('Auto-save failed:', err)
         setSaveState('error')
-      } else {
-        // Distinguish a confirmed outage ('offline') from a transient blip
-        // while we still believe we're online ('queued'). Either way the edit
-        // is safe in the dirty pending record; recheck to drive the drain.
-        console.warn('Save failed; edit is queued locally:', err)
-        setSaveState(isOnline() ? 'queued' : 'offline')
-        recheckConnectivity()
+        if (isRetryableStatus(err.status)) {
+          setSaveError({ message: 'The server could not save just now. Trying again automatically.', retryable: true })
+          scheduleRetry()
+        } else {
+          // A 413 (or another 4xx) refuses the same document every time; a
+          // Retry button that cannot work is worse than none.
+          setSaveError({ message: err.message, retryable: false })
+        }
+        return
+      }
+      // Anything else (a fetch TypeError) is almost certainly a network drop.
+      // Distinguish a confirmed outage ('offline') from a transient blip while
+      // we still believe we're online ('queued'). Either way the edit is safe in
+      // the dirty pending record; recheck to drive the drain, and retry on our
+      // own in case the probe keeps answering (no transition, so no drain).
+      console.warn('Save failed; edit is queued locally:', err)
+      setSaveState(isOnline() ? 'queued' : 'offline')
+      recheckConnectivity()
+      scheduleRetry()
+    } finally {
+      if (gen === generation.current) {
+        inFlight.current = false
+        const sendNow = caughtUp && resaveWanted.current && !conflictPaused.current && hasUnsavedInMemory()
+        resaveWanted.current = false
+        if (sendNow) void flushRef.current()
       }
     }
-  }, [resumeId, replaceData])
+  }, [resumeId, replaceData, clearRetry, scheduleRetry, writeQueue, hasUnsavedInMemory])
+  flushRef.current = flushToServer
 
   // ── Initial load: prefer server, fall back to per-id local cache ──────────
   useEffect(() => {
+    generation.current++
     setLoadState('loading')
     setCurrentResumeId(resumeId)
     lastSavedMutation.current = 0
     baseVersion.current = undefined
     baseData.current = null
+    conflictBase.current = null
+    unacknowledged.current = []
+    inFlight.current = false
+    resaveWanted.current = false
+    retryAttempt.current = 0
+    clearRetry()
     conflictPaused.current = false
     readOnly.current = false
     setReadOnly(false)
     setConflict(null)
     setRemoteUpdate(false)
+    setSaveError(null)
+    setLocalBackupFailed(false)
 
     // Apply a boot decision (the *what* comes from the pure `decideBoot`; this
     // does the I/O). `res` is present for a server hit; `pending` for the
@@ -418,6 +593,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
       // Cancel any in-flight save and eject the resume so a quick switch
       // doesn't briefly show the old data under the new id.
       saveAbort.current?.abort()
+      clearRetry()
       unloadStore()
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- boot runs once per resumeId, by design
@@ -444,17 +620,12 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     // mistake, so it is guarded here too rather than trusted.
     if (readOnly.current) return
     const t = setTimeout(() => {
-      const st = useStore.getState()
-      savePending(resumeId, {
-        data: st.data,
-        locales: { primary: st.primaryLocale, secondary: st.secondaryLocale },
-        base_version: baseVersion.current ?? 0,
-        dirty: true,
-      })
-      setCacheSavedAt(new Date().toISOString())
+      // A save that already carried this edit has cleared the queue; writing it
+      // back would leave a dirty record of something the server holds.
+      if (hasUnsavedInMemory()) writeQueue()
     }, 250)
     return () => clearTimeout(t)
-  }, [mutationCount, hasData, resumeId])
+  }, [mutationCount, hasData, writeQueue, hasUnsavedInMemory])
 
   // ── Server save: 1s debounce after the latest user mutation ───────────────
   useEffect(() => {
@@ -466,9 +637,11 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     if (conflictPaused.current) return
     if (readOnly.current) return
     if (mutationCount === lastSavedMutation.current) return
-    const t = setTimeout(() => { void flushToServer() }, 1000)
+    // Re-checked when the timer fires: a save that answered in the meantime (a
+    // conflict resolution, a caught-up resave) may already have sent this edit.
+    const t = setTimeout(() => { if (hasUnsavedInMemory()) void flushToServer() }, 1000)
     return () => clearTimeout(t)
-  }, [mutationCount, hasData, flushToServer])
+  }, [mutationCount, hasData, flushToServer, hasUnsavedInMemory])
 
   // ── Reconnect drain: when connectivity returns, push the active resume's
   //    queued edits. Only fires on a real offline→online transition (not the
@@ -507,19 +680,20 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     if (loadState !== 'ready') return
     let stopped = false
     const poll = async () => {
-      // Skip while a conflict is open, while offline, or while we have unsynced
-      // edits (those resolve via save/conflict, not a passive "reload" notice).
-      if (conflictPaused.current || !isOnline()) return
+      // Skip while a conflict is open, while offline, while a save is running,
+      // or while we have unsynced edits (those resolve via save/conflict, not a
+      // passive "reload" notice).
+      if (conflictPaused.current || inFlight.current || !isOnline()) return
       const base = baseVersion.current
       if (base === undefined) return
-      const st = useStore.getState()
-      if (st.mutationCount !== lastSavedMutation.current) return
+      if (hasUnsavedInMemory()) return
       if (listDirty().some((d) => d.id === resumeId)) return
       try {
-        const metas = await api.listResumes()
+        // One row's version, never the list: every open tab polls, and the list
+        // query reads every document the viewer can see.
+        const version = await api.getResumeVersion(resumeId)
         if (stopped) return
-        const mine = metas.find((m) => m.id === resumeId)
-        if (mine && mine.version > base) setRemoteUpdate(true)
+        if (version !== null && version > base) setRemoteUpdate(true)
       } catch {
         // Auth/network hiccups are handled by the save path — ignore here so a
         // transient blip never disrupts editing.
@@ -527,7 +701,7 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     }
     const t = setInterval(() => { void poll() }, REMOTE_POLL_MS)
     return () => { stopped = true; clearInterval(t) }
-  }, [loadState, resumeId])
+  }, [loadState, resumeId, hasUnsavedInMemory])
 
   // Once the user starts editing, withdraw the passive "reload" offer: they now
   // have local edits, so the right resolution is the conflict flow on save (a
@@ -552,15 +726,27 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     }
   }, [resumeId, adoptServerCopy])
 
-  // ── Unsaved-work guard: warn before a tab close while edits are unsynced.
-  //    Reads listDirty() at event time so it reflects the live queue.
+  // ── Leaving the page. The queue write is debounced, so an edit in its first
+  //    250 ms exists only in memory: write it synchronously on the way out, and
+  //    warn while anything, queued or in memory, is unsynced. pagehide and a
+  //    hidden tab are where mobile browsers stop running a page, often without
+  //    a beforeunload.
   useEffect(() => {
+    const flushQueue = () => { if (hasUnsavedInMemory()) writeQueue() }
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (listDirty().length > 0) { e.preventDefault(); e.returnValue = '' }
+      flushQueue()
+      if (hasUnsavedInMemory() || listDirty().length > 0) { e.preventDefault(); e.returnValue = '' }
     }
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushQueue() }
     window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [])
+    window.addEventListener('pagehide', flushQueue)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('pagehide', flushQueue)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [writeQueue, hasUnsavedInMemory])
 
   // ── Security residual §4 close: on an auth gate (token expired/rotated
   //    mid-session), wipe the plaintext local caches IF nothing is unsynced.
@@ -572,24 +758,29 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
 
   const resolveConflict = useCallback((choice: 'keep' | 'discard') => {
     if (!conflict) return
+    const live = useStore.getState().data
+    // Decided against the document as it is now: edits made while the modal
+    // was open are part of "mine", and every uncontested change on either side
+    // survives whichever way the contested values go.
+    const doc = resolveConflictDocument({ base: conflictBase.current, mine: live, theirs: conflict.data, choice })
     conflictPaused.current = false
-    if (choice === 'discard') {
-      // Take the server copy; drop the local edits and the queued record.
+    conflictBase.current = null
+    setConflict(null)
+    if (deepEqual(doc, conflict.data)) {
+      // Nothing of ours survives the choice: the server copy IS the result.
       adoptServerCopy(conflict.data, conflict.meta)
-      setConflict(null)
       setSaveState('idle')
-    } else {
-      // Keep mine: re-PUT the local edits at the server's now-current version
-      // (a clean overwrite). The store still holds the local data untouched.
-      baseVersion.current = conflict.meta.version
-      // We are now based on the server copy we chose to overwrite, so a further
-      // concurrent write merges against the right document instead of the one
-      // this conflict superseded.
-      baseData.current = conflict.data
-      setConflict(null)
-      void flushToServer()
+      return
     }
-  }, [conflict, adoptServerCopy, flushToServer])
+    // Based on the server copy the result was merged with from here on, so a
+    // further concurrent write merges against the right document.
+    baseVersion.current = conflict.meta.version
+    baseData.current = conflict.data
+    unacknowledged.current = []
+    // replaceData: an in-app rewrite, so it stays undoable and reaches the save.
+    if (doc !== live) replaceData(doc)
+    void flushToServer()
+  }, [conflict, adoptServerCopy, flushToServer, replaceData])
 
   const submitToken = useCallback(async (token: string) => {
     // Exchange the token for the HttpOnly session cookie first; a wrong token
@@ -605,12 +796,18 @@ export function useResumePersistence(resumeId: string): ResumePersistence {
     }
   }, [adoptServerCopy, resumeId])
 
+  const retry = useCallback(() => {
+    retryAttempt.current = 0
+    clearRetry()
+    void flushToServer()
+  }, [clearRetry, flushToServer])
+
   return {
     loadState, saveState, cacheSavedAt, unsyncedCount, conflict, resolveConflict,
-    // Both are async; the interface deliberately exposes them as void —
-    // each handles its own failures, and a caller has nothing to await.
-    retry: () => { void flushToServer() },
+    retry, saveError, localBackupFailed,
     remoteUpdate,
+    // Async underneath; exposed as void because it handles its own failures
+    // and a caller has nothing to await.
     reloadFromServer: () => { void reloadFromServer() },
     submitToken,
   }
