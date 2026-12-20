@@ -71,6 +71,16 @@ attribution leads (`ItemView.quoteFirst`, honoured by the preview, PDF, Word,
 ATS text and read-through alike, pinned in `previewParity`). The derived
 default puts it above — how a quote always printed — and the view-wide role
 list does not move it, so what the list shows is what every target prints.
+**A quote section always quotes something.** The quoted texts are NOT rows of
+the part list (hiding the testimonial makes the section meaningless, and
+dragging it was where a bug lived: `normalizeParts` stripped "above the fold"
+from every block on re-read, so a testimonial once moved below the name could
+never return). The editor offers two choices instead — which text (testimonial,
+key extract, or both) and above or below the name — read and written through
+`quoteChoice` / `withQuoteChoice` on the same stored list. `normalizeParts`
+(`settleQuote`) keeps the quoted texts on one side and shows the detail's own
+text if a list hides them all, and `buildFull` quotes the other text on an item
+where the chosen one is empty.
 **A section whose Summary is drawn in the full shape takes its Summary
 defaults FROM its Full ones** (`SectionParts.summaryFromFull`): the profile and
 the recommendation. Two separately derived defaults drifted — the same name

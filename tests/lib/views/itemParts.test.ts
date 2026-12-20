@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   SECTION_PARTS, normalizeParts, defaultFullParts, defaultSummaryParts, resolveParts,
   buildFull, buildSummary, sectionParts, type PartLayout,
-  PART_ROLES, roleOf, normalizeRoles, defaultRoles,
+  PART_ROLES, roleOf, normalizeRoles, defaultRoles, quoteChoice, withQuoteChoice,
 } from '../../../src/lib/views/itemParts'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 
@@ -409,5 +409,50 @@ describe('bold beside and below the fold (summary)', () => {
     // A full item's heading still takes no block.
     const full = normalizeParts([{ key: 'title', show: true, head: true }, { key: 'description', show: true, head: true }], 'key_competencies', 'full')!
     expect(full.find((p) => p.key === 'description')?.head).toBe(false)
+  })
+})
+
+describe('a quote section always quotes something, from either side of the name', () => {
+  const quoteKey = 'recommendations'
+
+  it('keeps a stored testimonial above the name', () => {
+    // Re-reading a stored list stripped "above the fold" from every block, the
+    // testimonial included, so once moved below the name it could not return.
+    const out = normalizeParts([
+      { key: 'description', show: true, head: true },
+      { key: 'recommender', show: true, head: true },
+    ], quoteKey, 'full')!
+    expect(out.find((p) => p.key === 'description')).toMatchObject({ show: true, head: true })
+  })
+
+  it('shows the detail’s own text when a stored list hides every quote', () => {
+    const full = normalizeParts([{ key: 'description', show: false }, { key: 'short', show: false }], quoteKey, 'full')!
+    expect(full.filter((p) => p.show).map((p) => p.key)).toContain('description')
+    const summary = normalizeParts([{ key: 'description', show: false }, { key: 'short', show: false }], quoteKey, 'summary')!
+    expect(summary.filter((p) => p.show).map((p) => p.key)).toContain('short')
+  })
+
+  it('puts both quoted texts on the same side of the name', () => {
+    const out = normalizeParts([
+      { key: 'short', show: true, head: true },
+      { key: 'description', show: true },
+    ], quoteKey, 'full')!
+    expect(out.filter((p) => p.key === 'short' || p.key === 'description').map((p) => p.head)).toEqual([true, true])
+  })
+
+  it('reads and writes the two choices through the part list', () => {
+    const layout = defaultFullParts(quoteKey)!
+    expect(quoteChoice(quoteKey, layout.parts)).toEqual({ text: 'body', first: true })
+    const both = withQuoteChoice(quoteKey, layout.parts, { text: 'both', first: false })
+    expect(quoteChoice(quoteKey, both)).toEqual({ text: 'both', first: false })
+    expect(both.slice(0, 2).map((p) => p.key)).toEqual(['short', 'description'])
+    expect(quoteChoice('projects', layout.parts)).toBeNull()
+  })
+
+  it('quotes the other text when the chosen one is empty on an item, in the chosen place', () => {
+    const layout = defaultFullParts(quoteKey)!
+    const view = buildFull(quoteKey, { recommender: 'Jane', short: 'A rare talent.', description: '' }, layout)
+    expect(view.plainBody).toBe('A rare talent.')
+    expect(view.quoteFirst).toBe(true)
   })
 })

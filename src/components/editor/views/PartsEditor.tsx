@@ -7,6 +7,7 @@ import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
   type PartDef, type PartLayout, type PartRole, quoteBlock,
+  quoteParts, quoteChoice, withQuoteChoice, type QuoteText,
 } from '../../../lib/views/itemParts'
 import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
@@ -96,7 +97,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
     onWrite(rows.map((p) => (p.key === key ? { ...p, ...patch } : p)))
 
   const foldLabels = quote
-    ? { above: 'Above the separator — the quote here comes before the name', below: 'Below the separator — the quote here follows the name' }
+    ? { above: 'Name line', below: 'After the name line' }
     : mode === 'full'
       ? { above: 'Heading', below: 'Below the heading' }
       : { above: 'Line 1 — the summary line', below: 'Line 2 — below it' }
@@ -240,17 +241,24 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   // The switch only means something where there is a details line to move.
   const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
 
-  // A quote's text is the one block free to cross the fold: which side it is
-  // on decides whether the quote or the name comes first.
-  const items: ListItem[] = offered(sp, mode).map((d) => ({
-    key: d.key, label: d.label, block: d.kind !== 'inline' && !quoteBlock(sp, d), lead: d.kind === 'lead',
+  // A quote's text is not a part you hide or drag: the section always quotes
+  // something, so it gets its own two choices above the list instead.
+  const quotes = shape === 'quote' ? quoteParts(renderKey, mode) : null
+  const items: ListItem[] = offered(sp, mode).filter((d) => !quotes || !quoteBlock(sp, d)).map((d) => ({
+    key: d.key, label: d.label, block: d.kind !== 'inline', lead: d.kind === 'lead',
     boldable: canBold(d), option: d.option,
   }))
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
+  const quoteRows = layout.parts.filter((p) => { const d = sp.parts.find((x) => x.key === p.key); return !!d && quoteBlock(sp, d) })
+  const choice = quotes ? quoteChoice(renderKey, layout.parts) : null
   // A full item's heading part is bold unless it says otherwise, so its bold
   // is stored either way; elsewhere (a quote's name line included) bold is
   // stored only when on.
-  const write = (next: ListSetting[]) => onChange({
+  const write = (rows: ListSetting[]) => {
+    const next = quotes ? [...quoteRows, ...rows.filter((r) => !quoteRows.some((q) => q.key === r.key))] : rows
+    writeAll(quotes && choice ? withQuoteChoice(renderKey, next, choice) : next)
+  }
+  const writeAll = (next: ListSetting[]) => onChange({
     [field]: next.map((p) => ({
       key: p.key, show: p.show,
       bold: mode === 'full' && p.head && shape !== 'quote' ? p.bold : (p.bold || undefined),
@@ -259,8 +267,35 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
     })),
   })
 
+  const quoteOptions: Array<[QuoteText, string]> = quotes
+    ? [
+        ...(quotes.body ? [['body', quotes.body.label] as [QuoteText, string]] : []),
+        ...(quotes.lead ? [['lead', quotes.lead.label] as [QuoteText, string]] : []),
+        ...(quotes.body && quotes.lead ? [['both', `${quotes.lead.label}, then ${quotes.body.label.toLowerCase()}`] as [QuoteText, string]] : []),
+      ]
+    : []
+  const setQuote = (patch: Partial<NonNullable<typeof choice>>) => {
+    if (!choice) return
+    writeAll(withQuoteChoice(renderKey, layout.parts, { ...choice, ...patch }))
+  }
+
   return (
     <>
+      {choice && !tabulated && (
+        <div className="rv-quote">
+          <span className="rv-parts-head">Quote</span>
+          <div className="rv-quote-opts">
+            <OptionMenu label="Text" name="Quoted text" value={choice.text}
+              options={quoteOptions} onChange={(v) => setQuote({ text: v as QuoteText })} />
+            <OptionMenu label="Placement" name="Quote placement" value={choice.first ? 'first' : 'after'}
+              options={[['first', 'Above the name'], ['after', 'Below the name']]}
+              onChange={(v) => setQuote({ first: v === 'first' })} />
+          </div>
+          <p className="rv-parts-note">An item without the chosen text quotes the other one instead.</p>
+          <style>{`.rv-quote { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+            .rv-quote-opts { display: flex; flex-wrap: wrap; gap: 6px; }`}</style>
+        </div>
+      )}
       <PartList
         title="Item parts"
         items={items}

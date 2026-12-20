@@ -252,11 +252,12 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'org', summary: true, glue: ' ', glueTo: 'title_company' },
       { ...date, label: 'Date received' },
       { key: 'short', label: 'Key extract', kind: 'lead', summary: true, fullOff: true },
-      description('Testimonial'),
+      { ...description('Testimonial'), summary: true },
       { key: 'link', label: 'Link', kind: 'links', group: 'links' },
     ],
     // No stand-in: a quote without a name prints without an attribution.
-    summaryFromFull: { short: true },
+    // Full quotes the testimonial, Summary the key extract.
+    summaryFromFull: { short: true, description: false },
   },
   spoken_languages: {
     shape: 'inline',
@@ -353,7 +354,11 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
     // which then trails it; the editor offers that move and the role list
     // below keeps it, so dropping it here put the part back on line two.
     const d = byKey.get(key)
-    const head = o.head === true && (!isBlock(d) || (mode === 'summary' && d?.kind === 'lead'))
+    // …and a quote's text, whose side of the fold says whether the quote or
+    // the name comes first. Dropping it here put every arranged testimonial
+    // below the name for good.
+    const head = o.head === true
+      && (!isBlock(d) || quoteBlock(sp, d!) || (mode === 'summary' && d?.kind === 'lead'))
     out.push({
       key,
       show: o.show !== false,
@@ -368,7 +373,81 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
   }
   if (!out.length) return null
   for (const d of defs) if (!seen.has(d.key)) out.push({ key: d.key, show: false, bold: false, head: false })
-  return out
+  return sp.shape === 'quote' ? settleQuote(sp, out, mode) : out
+}
+
+/**
+ * A quote section always quotes something, from one side of the name: the
+ * quoted texts share one placement, and a list that hides all of them shows
+ * the one this detail quotes by default. A recommendation with no quote is a
+ * name and a job title, which is not what the section is for.
+ */
+function settleQuote(sp: SectionParts, parts: PartSetting[], mode: 'full' | 'summary'): PartSetting[] {
+  const isQuote = (p: PartSetting) => { const d = lookupDef(sp, p.key); return !!d && quoteBlock(sp, d) }
+  const quotes = parts.filter(isQuote)
+  if (!quotes.length) return parts
+  const lead = quotes.find((p) => p.show) ?? quotes.find((p) => lookupDef(sp, p.key)!.kind === (mode === 'full' ? 'body' : 'lead')) ?? quotes[0]
+  const anyShown = quotes.some((p) => p.show)
+  return parts.map((p) => {
+    if (!isQuote(p)) return p
+    const show = anyShown ? p.show : p.key === lead.key
+    return { ...p, show, head: !!lead.head, bold: false }
+  })
+}
+
+// ─── The quote of a quote-shaped section ────────────────────────────────────
+
+/** Which text a quote section quotes: the long one, the short one, or both. */
+export type QuoteText = 'body' | 'lead' | 'both'
+
+/** A quote section's two choices, read off (and written into) its part list. */
+export interface QuoteChoice {
+  text: QuoteText
+  /** The quote comes before the name. */
+  first: boolean
+}
+
+/** The quoted texts a section offers, keyed by kind. Null outside a quote shape. */
+export function quoteParts(renderKey: string, mode: 'full' | 'summary'): { body?: PartDef; lead?: PartDef } | null {
+  const sp = sectionParts(renderKey)
+  if (sp?.shape !== 'quote') return null
+  const defs = offered(sp, mode).filter((d) => quoteBlock(sp, d))
+  return { body: defs.find((d) => d.kind === 'body'), lead: defs.find((d) => d.kind === 'lead') }
+}
+
+/** What a resolved list quotes, and where. */
+export function quoteChoice(renderKey: string, parts: ReadonlyArray<Pick<ResolvedPart, 'key' | 'show' | 'head'>>): QuoteChoice | null {
+  const sp = sectionParts(renderKey)
+  if (sp?.shape !== 'quote') return null
+  const kindOf = (key: string) => lookupDef(sp, key)?.kind
+  const shown = parts.filter((p) => { const d = lookupDef(sp, p.key); return !!d && quoteBlock(sp, d) && p.show })
+  const body = shown.some((p) => kindOf(p.key) === 'body')
+  const lead = shown.some((p) => kindOf(p.key) === 'lead')
+  const anyQuote = parts.find((p) => { const d = lookupDef(sp, p.key); return !!d && quoteBlock(sp, d) })
+  return {
+    text: body && lead ? 'both' : lead ? 'lead' : 'body',
+    first: !!(shown[0] ?? anyQuote)?.head,
+  }
+}
+
+/**
+ * A list with the quote set as chosen: the chosen texts shown and the others
+ * hidden, all on the chosen side of the name, listed first (the short text
+ * before the long, the order they print in).
+ */
+export function withQuoteChoice<P extends PartSetting>(renderKey: string, parts: readonly P[], choice: QuoteChoice): P[] {
+  const sp = sectionParts(renderKey)
+  if (sp?.shape !== 'quote') return [...parts]
+  const quoteKind = (p: P) => { const d = lookupDef(sp, p.key); return d && quoteBlock(sp, d) ? d.kind : null }
+  const set = (p: P): P => {
+    const kind = quoteKind(p)
+    const show = choice.text === 'both' || choice.text === kind
+    return { ...p, show, head: choice.first, bold: false }
+  }
+  const quotes = parts.filter((p) => quoteKind(p) !== null)
+    .sort((a, b) => (quoteKind(a) === 'lead' ? 0 : 1) - (quoteKind(b) === 'lead' ? 0 : 1))
+    .map(set)
+  return [...quotes, ...parts.filter((p) => quoteKind(p) === null)]
 }
 
 /** The parts a mode offers: summary mode offers the summary-capable ones. */
@@ -842,6 +921,19 @@ export function buildFull(
       else if (d.kind === 'body') view.body = textOf(v)
       else if (d.kind === 'links') view.links = [...view.links, ...(v as ItemLink[])]
       if (p.head && quoteBlock(sp, d)) quoteFirst = true
+    }
+    // The chosen text is empty on this item: the other stands in rather than
+    // a name with nothing quoted under it. It takes the chosen one's place.
+    if (!view.plainBody && !view.body) {
+      const chosen = a.order.find((p) => { const d = lookupDef(sp, p.key); return !!d && quoteBlock(sp, d) && p.show })
+      for (const d of sp.parts.filter((x) => quoteBlock(sp, x))) {
+        const v = textOf(a.values[d.key])
+        if (!v) continue
+        if (d.kind === 'lead') view.plainBody = v
+        else view.body = v
+        if (chosen?.head) quoteFirst = true
+        break
+      }
     }
     view.quoteFirst = quoteFirst
     view.attribution = head.map((h) => h.text).join(', ')

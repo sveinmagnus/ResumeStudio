@@ -122,12 +122,33 @@ describe('<PartsEditor>', () => {
   it.each([
     ['full', 'Testimonial'],
     ['summary', 'Key extract'],
-  ] as const)('a recommendation lists its %s quote above the fold, where it prints', (mode, label) => {
+  ] as const)('a recommendation chooses its %s quote apart from the part list, above the name', (mode, label) => {
     setup('recommendations', mode)
-    const rows = names()
-    const fold = rows.findIndex((r) => r.includes('Below the separator'))
-    expect(rows.findIndex((r) => r.includes(label))).toBeLessThan(fold)
-    expect(rows[fold]).toContain('the quote here follows the name')
+    expect(menu('Quoted text')).toHaveAccessibleName(`Quoted text: ${label}`)
+    expect(menu('Quote placement')).toHaveAccessibleName('Quote placement: Above the name')
+    expect(screen.queryByRole('button', { name: `Hide ${label}` })).toBeNull()
+  })
+
+  it('moves the quote below the name and back, the bug a dragged testimonial had', async () => {
+    const { onChange } = setup('recommendations', 'full')
+    await pick('Quote placement', 'after')
+    const below = (onChange.mock.calls[0][0] as SectionStyle).full_parts!
+    expect(below.find((p) => p.key === 'description')).toMatchObject({ show: true, head: undefined })
+    onChange.mockClear()
+    // Re-render from what was stored, as the view editor does.
+    document.body.innerHTML = ''
+    const again = setup('recommendations', 'full', { full_parts: below })
+    expect(menu('Quote placement')).toHaveAccessibleName('Quote placement: Below the name')
+    await pick('Quote placement', 'first')
+    const back = (again.onChange.mock.calls[0][0] as SectionStyle).full_parts!
+    expect(back.find((p) => p.key === 'description')).toMatchObject({ show: true, head: true })
+  })
+
+  it('quotes both texts when asked, the key extract first', async () => {
+    const { onChange } = setup('recommendations', 'summary')
+    await pick('Quoted text', 'both')
+    const list = (onChange.mock.calls[0][0] as SectionStyle).summary_parts!
+    expect(list.slice(0, 2).map((p) => [p.key, p.show])).toEqual([['short', true], ['description', true]])
   })
 
   it('renders nothing for a section without parts', () => {
