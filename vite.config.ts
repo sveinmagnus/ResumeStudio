@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 // `vitest/config` rather than `vite` so the test block is typed without the
 // triple-slash reference; `Plugin` still comes from vite, for the shell worker.
-import { defineConfig } from 'vitest/config'
+import { defaultExclude, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -96,6 +96,55 @@ function shellServiceWorker(): Plugin {
   }
 }
 
+const TESTS = 'tests/**/*.test.{ts,tsx}'
+
+/**
+ * What a test file may not do and still share a jsdom instance with others.
+ *
+ * Each is state that outlives the file once modules and the window are no
+ * longer rebuilt between files: a hoisted `vi.mock` stays registered, the
+ * store singleton keeps its data, Web Storage keeps its keys, the window keeps
+ * its history entries, a fake clock or a stubbed global stays installed, a
+ * render leaves its DOM, and a file that switches component CSS on would leave
+ * it on. Anything that matches is run
+ * isolated, so a false match costs a few seconds and a miss costs an
+ * order-dependent failure: hence a broad pattern.
+ */
+const SHARED_STATE = new RegExp([
+  String.raw`vi\.(?:mock|doMock|stubGlobal|useFakeTimers)\b`,
+  String.raw`\buseStore\b`, String.raw`\bresetStore\b`,
+  'localStorage', 'sessionStorage', '@testing-library', 'enableComponentCss',
+  String.raw`\bhistory\.(?:pushState|replaceState|back|forward|go)\b`,
+  String.raw`\b(?:globalThis|window|document|navigator)\.[\w$]+\s*=[^=]`,
+  String.raw`Object\.defineProperty\(\s*(?:globalThis|window|document|navigator)\b`,
+].join('|'))
+
+/**
+ * The jsdom test files outside `tests/components/` that touch none of the
+ * state above — most of them only need `DOMParser` to read the HTML an
+ * exporter or `richText` produced. Read off disk, so a new file joins (or
+ * stays out) by what it does rather than by someone remembering a list.
+ */
+function sharedDomTests(): string[] {
+  const root = import.meta.dirname
+  const out: string[] = []
+  const walk = (rel: string) => {
+    for (const entry of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const child = `${rel}/${entry.name}`
+      if (entry.isDirectory()) {
+        if (child !== 'tests/components') walk(child)
+      } else if (/\.test\.tsx?$/.test(entry.name)) {
+        const text = readFileSync(path.join(root, child), 'utf8')
+        if (/@vitest-environment\s+jsdom\b/.test(text) && !SHARED_STATE.test(text)) out.push(child)
+      }
+    }
+  }
+  walk('tests')
+  return out.sort()
+}
+
+const SHARED_DOM = sharedDomTests()
+
 export default defineConfig({
   plugins: [react(), shellServiceWorker()],
   // Asset URLs must be absolute: with a relative base, a hard load of a deep
@@ -132,31 +181,57 @@ export default defineConfig({
     // Default env is node; component tests opt into jsdom via the
     // `@vitest-environment jsdom` pragma (see tests/components/*.test.tsx).
     environment: 'node',
-    include: ['tests/**/*.test.{ts,tsx}'],
-    // The jsdom component tests (live-preview iframe, large editors) can take
-    // several seconds under full-suite parallelism on slower machines; the
-    // default 5s per-test timeout flakes there. 15s is comfortably above the
-    // real worst case without masking a genuine hang.
-    testTimeout: 15000,
+    /**
+     * Two projects, split by what a file costs to set up rather than by area.
+     *
+     * Every jsdom file used to build its own window and import jsdom (about 3s
+     * on Windows) — 122 files, 54 of them not component tests at all: they
+     * render an export and read it back with `DOMParser`. Those share one
+     * window per worker (`isolate: false`), so jsdom is paid once per worker
+     * instead of once per file. Which files qualify is decided by
+     * `sharedDomTests` above; everything else runs isolated as before.
+     *
+     * `include` lives on each project, never here: a project `extends` the
+     * root, and arrays concatenate on the way, so a root include would put
+     * every file in both projects. scripts/mutation-run.mjs drops `projects`
+     * from its scoped configs for the same reason.
+     */
+    projects: [
+      {
+        extends: true,
+        test: { name: 'isolated', include: [TESTS], exclude: [...defaultExclude, ...SHARED_DOM] },
+      },
+      ...(SHARED_DOM.length ? [{
+        extends: true,
+        test: { name: 'shared-dom', include: SHARED_DOM, environment: 'jsdom', isolate: false },
+      } satisfies TestProjectInlineConfiguration] : []),
+    ],
+    /**
+     * 8s per test, against a slowest test of 1.82s under coverage and 1.13s
+     * without it on the 4-vCPU CI runner (CI run of 99834b2, 2026-12-20): more
+     * than four times the worst real case, so a slow runner still passes and a
+     * test that has genuinely become slow (or hangs) fails instead of hiding
+     * inside a budget eight times its need, as it could at 15s. RTL's own
+     * `asyncUtilTimeout` (tests/setup-rtl.ts) sits inside this at 3s.
+     */
+    testTimeout: 8000,
     /**
      * Cap worker concurrency.
      *
      * Vitest defaults to one worker per core. On a 12-core machine that put
      * ~370s of jsdom environment setup against ~100s of wall clock, and the
-     * heavier component tests missed even the raised 15s budget — the suite
-     * failed intermittently with a DIFFERENT test each run (ResumeViewsEditor's
+     * heavier component tests missed even a 15s budget — the suite failed
+     * intermittently with a DIFFERENT test each run (ResumeViewsEditor's
      * pop-out, Autocomplete's debounce), every one of which passed in
-     * isolation. That is contention, not a bad test.
+     * isolation.
      *
-     * 4 is green repeatedly here and costs ~30% wall clock (≈130s vs ≈100s) —
-     * a good trade for a suite you can believe. CI runners with fewer cores
-     * were never over-subscribed and are unaffected (this is a ceiling, not a
-     * floor).
-     *
-     * The cap treats the symptom. What made single tests that slow was jsdom
-     * resolving the CSS cascade on every role query, which is switched off in
-     * tests/setup-rtl.ts. Keep the cap anyway: each jsdom file still pays for
-     * loading jsdom itself (~3s on Windows), and that is pure CPU contention.
+     * Most of that turned out not to be contention at all: each role query
+     * made jsdom resolve the CSS cascade over every style block mounted, which
+     * tests/setup-rtl.ts now switches off, and the shared-dom project above
+     * pays for jsdom once per worker rather than once per file. The cap stays
+     * because each isolated jsdom file still loads jsdom itself, which is pure
+     * CPU, and a desktop shared with other work should not hand the suite every
+     * core. CI runners have fewer cores than the cap, so it never binds there.
      */
     maxWorkers: 4,
     /**

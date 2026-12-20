@@ -35,13 +35,14 @@ async function openSection(section: RegExp) {
 const view = () => useStore.getState().data.views[0]
 
 /**
- * Per-test budget for this file, replacing the global 15s. Every test mounts
+ * Per-test budget for this file, replacing the global 8s. Every test mounts
  * the WHOLE view editor (live preview included) to reach the item picker —
  * the same cost, and the same reasoning, as FILE_TIMEOUT_MS in
- * ResumeViewsEditor.test.tsx: 4-10s each uncontended, past 15s under a full
- * parallel run or a slow CI runner (it failed the v1.2.5 macOS Intel build).
+ * ResumeViewsEditor.test.tsx. Slowest test on the 4-vCPU CI runner: 1.50s
+ * under coverage, 1.00s without (2026-12-20). It was 40s while the jsdom CSS
+ * cascade made these 4-10s each, and it failed the v1.2.5 macOS Intel build.
  */
-const FILE_TIMEOUT_MS = 40_000
+const FILE_TIMEOUT_MS = 10_000
 
 describe('<ItemSelectTools>', { timeout: FILE_TIMEOUT_MS }, () => {
   beforeEach(() => resetStore())

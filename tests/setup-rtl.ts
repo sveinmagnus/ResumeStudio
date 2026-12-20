@@ -24,9 +24,11 @@
  *    opted in (`tests/helpers/componentCss.ts` has the measurements).
  */
 import { afterEach } from 'vitest'
-import { componentCssIsLive } from './helpers/componentCss'
+import { componentCssIsLive, resetComponentCss } from './helpers/componentCss'
 
-type JsdomWindow = Pick<Window, 'localStorage' | 'sessionStorage'> & { Document: typeof Document }
+const PATCHED = Symbol.for('resume-studio.tests.inertStylePatch')
+
+type JsdomWindow =Pick<Window, 'localStorage' | 'sessionStorage'> & { Document: typeof Document }
 
 const dom = (globalThis as { jsdom?: { window: JsdomWindow } }).jsdom
 
@@ -36,13 +38,13 @@ if (dom) {
 
   /**
    * `findBy*` and `waitFor` do NOT honour Vitest's `testTimeout` — they use RTL's
-   * own `asyncUtilTimeout`, which is still at its 1s default. vite.config.ts
-   * raises testTimeout to 15s precisely because these tests "can take several
-   * seconds under full-suite parallelism", but that only governs the test as a
-   * whole: a `findByRole` inside one still gave up after 1s.
+   * own `asyncUtilTimeout`, which is still at its 1s default. vite.config.ts's
+   * testTimeout governs the test as a whole: a `findByRole` inside one still
+   * gave up after 1s, well before a loaded runner had rendered.
    *
-   * 3s keeps a real "element never appears" bug failing fast while leaving the
-   * margin the raised testTimeout was meant to provide.
+   * 3s keeps a real "element never appears" bug failing fast and stays inside
+   * the 8s testTimeout, so a failed query reports itself instead of the test
+   * timing out around it.
    */
   configure({ asyncUtilTimeout: 3000 })
 
@@ -74,16 +76,22 @@ if (dom) {
    * iframe's srcdoc) keeps its styles, since those are the thing under test.
    */
   const INERT_STYLE_TYPE = 'text/x-inert-in-tests'
-  const documentProto = dom.window.Document.prototype
-  const createElement = documentProto.createElement
-  documentProto.createElement = function createElementWithInertStyles(
-    this: Document,
-    ...args: Parameters<Document['createElement']>
-  ) {
-    const el = createElement.apply(this, args)
-    if (el.localName === 'style' && !componentCssIsLive()) el.setAttribute('type', INERT_STYLE_TYPE)
-    return el
-  } as Document['createElement']
+  const documentProto = dom.window.Document.prototype as Document & { [PATCHED]?: true }
+  // In the shared-dom project this file runs once per test FILE against the
+  // same window, so the patch is installed once and the flag reset each time.
+  resetComponentCss()
+  if (!documentProto[PATCHED]) {
+    const createElement = documentProto.createElement
+    documentProto.createElement = function createElementWithInertStyles(
+      this: Document,
+      ...args: Parameters<Document['createElement']>
+    ) {
+      const el = createElement.apply(this, args)
+      if (el.localName === 'style' && !componentCssIsLive()) el.setAttribute('type', INERT_STYLE_TYPE)
+      return el
+    } as Document['createElement']
+    documentProto[PATCHED] = true
+  }
 
   afterEach(() => {
     cleanup()

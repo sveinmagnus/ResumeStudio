@@ -18,8 +18,9 @@
  * file input as an unlabelled control. Layout, visibility and contrast are the
  * Playwright suite's job (`e2e/a11y.spec.ts`), where there is a real engine.
  *
- * The flag is per test file: each file runs in its own isolated environment,
- * so nothing has to switch it back.
+ * The flag is per test file. Most files get a fresh environment anyway, but
+ * the `shared-dom` project (vite.config.ts) runs several files in one window,
+ * so tests/setup-rtl.ts switches it off again before each file.
  */
 const LIVE = Symbol.for('resume-studio.tests.componentCss')
 
@@ -36,4 +37,9 @@ export function componentCssIsLive(): boolean {
  */
 export function enableComponentCss(): void {
   (globalThis as Flagged)[LIVE] = true
+}
+
+/** Back to the default. Called by the setup file before each test file runs. */
+export function resetComponentCss(): void {
+  delete (globalThis as Flagged)[LIVE]
 }
