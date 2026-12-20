@@ -525,7 +525,7 @@ export interface ResumeView {
   include_photo: boolean
   starred_only: boolean
   /**
-   * Anonymize the whole export (roadmap F5): every project renders its
+   * Anonymize the whole export. Every project renders its
    * anonymized customer alias and references render with initials only.
    * Audience property, so it lives on the view — for agency/broker
    * submissions where client names must not leak. Optional (additive field):
@@ -536,7 +536,7 @@ export interface ResumeView {
   /** Last applied export template (lib/views/viewTemplates.ts), or null when fully custom. Informational — manual tweaks don't clear it. */
   template_id: string | null
   /**
-   * Persisted default export locale for this view (roadmap F11): a Board CV is
+   * Persisted default export locale for this view. A Board CV is
    * always Norwegian, a partner CV always English. Optional/additive — when
    * absent or no longer supported, the editor falls back to the resume's first
    * locale. Set when the user picks an export language in the view editor.

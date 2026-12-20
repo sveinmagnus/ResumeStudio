@@ -2,7 +2,7 @@
  * One agent write call, end to end: budget → resolve → classify → apply the
  * additions the tier allows → queue the rest → record.
  *
- * THE TIER TABLE (plans/mcp-server.md §4.5):
+ * THE TIER TABLE (.claude/architecture/mcp-agents.md):
  *
  *   tier      add ops        replace ops
  *   read      refused        refused

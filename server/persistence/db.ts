@@ -196,7 +196,7 @@ export type SaveResult =
   | { status: 'conflict'; current: ResumeFull }
   | { status: 'not-found' }
 
-/** Per-resume payload weight — the A4 "measure first" readout. */
+/** Per-resume payload weight, so storage limits are decided on measurements. */
 export interface ResumeStorageStats {
   id: string
   name: string

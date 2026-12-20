@@ -770,7 +770,7 @@ type DocBlock = Paragraph | Table
 // ─── Section dispatcher ───────────────────────────────────────────────────────
 
 /**
- * Generic DOCX section renderer (roadmap A5): walks the section's catalog
+ * Generic DOCX section renderer: walks the section's catalog
  * descriptor (lib/views/sectionCatalog.ts) and lays out the returned data views.
  * Section semantics (which fields, fallbacks, per-path drift) live in the
  * catalog; this file only owns DOCX layout. The skill/role registries have no
@@ -1058,7 +1058,7 @@ function wrap(label: string, body: DocBlock[], ctx: ExportCtx): DocBlock[] {
   return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null, aside), ...blocks]
 }
 
-// ─── Skill matrix table (F9) ──────────────────────────────────────────────────
+// ─── Skill matrix table ────────────────────────────────────────────────────────
 
 function matrixCell(
   text: string, tokens: StyleTokens,

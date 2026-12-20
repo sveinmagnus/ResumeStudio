@@ -81,7 +81,7 @@ export function redactPersonName(name: string | null | undefined): string {
 }
 
 // ─── Item display helpers ─────────────────────────────────────────────────────
-// Section knowledge lives in lib/views/sectionCatalog.ts (roadmap A5); these are
+// Section knowledge lives in lib/views/sectionCatalog.ts; these are
 // thin reads of the catalog so the View editor and both render paths agree.
 
 export function getItemTitle(sectionKey: string, item: unknown, locale: string): string {
@@ -247,7 +247,7 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
   filtered.work_experiences = applyCountryDisplay(filtered.work_experiences, home, countryDisplay('work_experiences'))
   filtered.educations = applyCountryDisplay(filtered.educations, home, countryDisplay('educations'))
 
-  // View-wide anonymization (F5): rewrite the filtered COPIES so both render
+  // View-wide anonymization: rewrite the filtered COPIES so both render
   // paths (and the live preview) pick it up without per-renderer logic. The
   // catalog's projectCustomer() never falls back to the real name, so a
   // project without an alias renders its description instead of leaking.
@@ -465,7 +465,7 @@ function renderTabulatedSummary(sectionKey: string, items: unknown[], ctx: Rende
 }
 
 /**
- * The HTML render adapter (roadmap A5): turns a section descriptor's data view
+ * The HTML render adapter: turns a section descriptor's data view
  * into markup. This function and renderTagsHtml are the ONLY places item data
  * becomes HTML — every interpolation below goes through escapeHtml or
  * renderRichHtml (which escapes via the same callback). Section semantics live

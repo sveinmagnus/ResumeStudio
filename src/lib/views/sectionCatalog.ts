@@ -1,5 +1,5 @@
 /**
- * PURE: the section-descriptor catalog (roadmap A5). One entry per content
+ * PURE: the section-descriptor catalog. One entry per content
  * section declaring how its items present as *data* — editor title/subtitle,
  * one-line summary, and the full item view. Every render adapter
  * (`viewFilter.renderItem`, `viewFilter.getItemTitle/getItemSubtitle`,

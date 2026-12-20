@@ -36,7 +36,7 @@ function seedTwoLocaleResume() {
   })
 }
 
-describe('<Overview> needs-attention panel (F3)', () => {
+describe('<Overview> needs-attention panel', () => {
   beforeEach(() => resetStore())
 
   it('shows nothing when there is no stale or expiring content', () => {

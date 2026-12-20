@@ -86,7 +86,7 @@ describe('loadSkillTaxonomy / suggestSkillNames', () => {
   })
 })
 
-// ─── Related-skill suggestions (F12 pt3) ──────────────────────────────────────
+// ─── Related-skill suggestions ─────────────────────────────────────────────
 
 describe('generated relations file', () => {
   it('is a non-empty, symmetric, self-loop-free adjacency map of known names', () => {
@@ -155,7 +155,7 @@ describe('relatedSkillSuggestions', () => {
   })
 })
 
-// ─── Classifications (F12 pt4) ────────────────────────────────────────────────
+// ─── Classifications ───────────────────────────────────────────────────────
 
 describe('generated classifications file', () => {
   it('maps known skill names to non-empty classification strings', () => {

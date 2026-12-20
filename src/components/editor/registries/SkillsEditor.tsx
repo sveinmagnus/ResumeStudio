@@ -25,7 +25,7 @@ import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslation
 const UNCATEGORIZED_FILTER = '__uncategorized__'
 
 /**
- * Suggested related skills (roadmap F12 pt3): from the Quadim relatesTo graph,
+ * Suggested related skills: from the Quadim relatesTo graph,
  * surface library skills related to what the user already has but hasn't added
  * yet. Lazy-loads the relations chunk; renders nothing until there are
  * suggestions. Per-session dismissal keeps the row from nagging.

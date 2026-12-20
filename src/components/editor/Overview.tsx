@@ -109,7 +109,7 @@ export function Overview() {
         </div>
       </div>
 
-      {/* Needs attention — freshness & expiry warnings (F3) */}
+      {/* Needs attention — freshness & expiry warnings */}
       {(freshness.total > 0 || freshness.snoozed.length > 0) && (
         <div
           className={`ov-attn${freshness.total === 0 ? ' ov-attn-clear' : ''}`}
@@ -429,7 +429,7 @@ export function Overview() {
         .ov-name { font-size: 38px; }
         .ov-title { color: var(--ink-soft); font-size: 17px; margin-top: 2px; }
 
-        /* Needs attention (F3) */
+        /* Needs attention */
         .ov-attn {
           margin-bottom: 24px; padding: 14px 16px;
           background: var(--warn-wash, #fff7e6); border: 1px solid #f0d8a8;

@@ -27,7 +27,7 @@ import { liftLegacyViewFields } from '../../../shared/viewProfile'
  *  - absent / 1 — everything written before versioning existed.
  *  - 2          — the three structural migrations (role descriptions, key
  *                 points → competencies, employment role links) applied.
- *  - 3          — the Industry registry (A8.1): `industries[]` + every
+ *  - 3          — the Industry registry: `industries[]` + every
  *                 project's `industry_id`, with legacy/imported free-text
  *                 `industry` interned into the registry.
  *  - 4          — a project may reference MULTIPLE industries: the single
@@ -369,7 +369,7 @@ export function migrateEmploymentShape(store: ResumeStore): ResumeStore {
   return { ...store, work_experiences }
 }
 
-// ─── Industry registry + multi-link (A8.1 shape v3, multi shape v4) ───────────
+// ─── Industry registry + multi-link (shape v3, multi shape v4) ─────────────────
 //
 // `Project.industry` used to be free LocalizedString text; v3 promoted it to a
 // shared registry with a single `industry_id` link; v4 lets a project reference

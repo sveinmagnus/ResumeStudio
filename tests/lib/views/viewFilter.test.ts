@@ -988,7 +988,7 @@ describe('buildViewHtml()', () => {
     expect(html).not.toContain('DisabledPoint')
   })
 
-  // ─── Per-view anonymization (F5) ──────────────────────────────────────────
+  // ─── Per-view anonymization ─────────────────────────────────────────────────
 
   describe('force_anonymized', () => {
     function anonStore() {

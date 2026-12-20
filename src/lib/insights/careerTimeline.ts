@@ -1,5 +1,5 @@
 /**
- * PURE: career-timeline model (roadmap F15).
+ * PURE: career-timeline model.
  *
  * Turns the store's employments, education and projects into a positioned
  * timeline: bars on three tracks (employment / education / project),

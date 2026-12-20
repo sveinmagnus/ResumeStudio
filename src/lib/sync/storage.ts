@@ -1,6 +1,6 @@
 /**
  * PURE: payload-weight classification + byte formatting for the storage
- * readout (roadmap A4). The thresholds exist because a resume's full JSON —
+ * readout. The thresholds exist because a resume's full JSON —
  * including embedded base64 images — rides on every debounced auto-save PUT
  * and is mirrored into a localStorage pending record, and browsers cap
  * localStorage around 5 MB per origin: a couple of heavy resumes with dirty

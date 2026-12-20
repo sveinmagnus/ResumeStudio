@@ -73,7 +73,7 @@ export function createAuthRouter(db: () => ResumeDb): Router {
   }
 
   /**
-   * Turn every `RESUME_API_TOKENS` entry into a real account (plan D3).
+   * Turn every `RESUME_API_TOKENS` entry into a real account.
    *
    * Runs INSIDE bootstrap, in the same request that creates the owner. Doing it
    * at boot instead would create users while none of them has a usable password,

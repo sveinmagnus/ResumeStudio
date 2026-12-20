@@ -1,5 +1,5 @@
 /**
- * Skill-taxonomy suggestions (roadmap F12) — the Quadim Public Skill Library
+ * Skill-taxonomy suggestions — the Quadim Public Skill Library
  * (Apache-2.0, 1,200+ curated skill names) as autocomplete enrichment, so new
  * skills land on canonical names instead of minting near-duplicates
  * ("Løsningarkitekt" vs "Løsningsarkitekt") that merge has to fix later.
@@ -72,7 +72,7 @@ export function suggestSkillNames(
   }
 }
 
-// ─── Related-skill suggestions (F12 pt3) ──────────────────────────────────────
+// ─── Related-skill suggestions ────────────────────────────────────────────
 
 /** name → related names, from the Quadim relatesTo graph (bidirectional). */
 export type SkillRelations = Record<string, string[]>
@@ -93,7 +93,7 @@ export function setSkillRelationsForTest(rel: SkillRelations | null): void {
   cachedRelations = rel
 }
 
-// ─── Authoritative classifications (F12 pt4) ──────────────────────────────────
+// ─── Authoritative classifications ────────────────────────────────────────
 
 /** canonical name → authoritative classification (e.g. "Technical", "Management"). */
 export type SkillClassifications = Record<string, string>

@@ -6,7 +6,7 @@ import { buildCareerTimeline, monthsToLabel, type CareerTimelineModel, type Time
 import { useDialog } from '../ui/useDialog'
 
 /**
- * Career timeline card (roadmap F15) — a horizontal, overlap-packed view of
+ * Career timeline card — a horizontal, overlap-packed view of
  * employments, education and projects on the Overview, surfacing gaps in the
  * work history (education counts as coverage, so study periods aren't gaps).
  * Pure geometry comes from lib/insights/careerTimeline; this component only positions

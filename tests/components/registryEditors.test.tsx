@@ -318,7 +318,7 @@ describe('<ReferencesEditor>', () => {
   })
 })
 
-describe('<IndustriesEditor> (A8.1)', () => {
+describe('<IndustriesEditor>', () => {
   beforeEach(() => resetStore())
 
   function seedInd(data: ResumeStore) {

@@ -1,5 +1,5 @@
 /**
- * PURE: named export templates (roadmap F1). A template is a *preset that
+ * PURE: named export templates. A template is a *preset that
  * seeds* a view's style / header / footer and per-section detail levels — the
  * user keeps tweaking afterwards, and re-applying a template overwrites those
  * tweaks again. It is NOT a fork of the render logic: both render paths stay

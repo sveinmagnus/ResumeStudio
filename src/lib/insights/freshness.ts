@@ -1,5 +1,5 @@
 /**
- * PURE: freshness & expiry warnings (roadmap F3) — surfaces stale/expiring
+ * PURE: freshness & expiry warnings — surfaces stale/expiring
  * content on the Overview, in the spirit of `completeness.ts`. No timers, no
  * I/O: every check is computed from the store + an injected `now`, so it's
  * deterministic and unit-testable.

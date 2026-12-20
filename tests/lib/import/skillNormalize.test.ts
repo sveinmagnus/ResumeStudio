@@ -92,7 +92,7 @@ describe('normalizeImportedSkills', () => {
     expect(out).toBe(store)
   })
 
-  // ── Classification stamping (F12 pt4) ──────────────────────────────────────
+  // ── Classification stamping ─────────────────────────────────────────────
   const CLASS = { TypeScript: 'Technical', Kubernetes: 'Technical', Scrum: 'Management' }
 
   it('stamps the authoritative classification on a canonicalized skill', () => {

@@ -1,5 +1,5 @@
 /**
- * PURE: global content search (roadmap F16).
+ * PURE: global content search.
  *
  * A cross-section, client-side substring search over the whole resume store —
  * "find every item mentioning Kubernetes". Walks every content section plus

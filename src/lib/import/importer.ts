@@ -185,7 +185,7 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   // ── Skills — build global registry from technology_skills, grouped into
   // skill categories (CVpartner's `technologies[]` groups double as both the
   // registry source AND the old "Skills Showcase" membership, so every skill
-  // here becomes both categorized AND highlighted — see roadmap: showcase
+  // here becomes both categorized AND highlighted — the showcase
   // unification). ──────────────────────────────────────────────────────────
   // CVpartner `_id` → our uuid.
   const skillIdMap = new Map<string, string>()

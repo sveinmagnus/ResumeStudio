@@ -641,7 +641,7 @@ export function RegistryStyles() {
         transition: color .12s, background .12s;
       }
       .rcv-chip-x:hover { color: #b91c1c; background: #fef2f2; }
-      /* Related-skill suggestions (F12 pt3) */
+      /* Related-skill suggestions */
       .rsp {
         margin-bottom: 16px; padding: 11px 14px;
         background: var(--accent-wash); border: 1px solid var(--secondary-line, var(--line));

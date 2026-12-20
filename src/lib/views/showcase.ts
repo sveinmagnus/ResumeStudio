@@ -1,6 +1,6 @@
 /**
  * PURE: the Skills Showcase view section — a projection of the skill-category
- * system (roadmap: showcase unification). Groups every HIGHLIGHTED skill by
+ * system (the showcase→category unification). Groups every HIGHLIGHTED skill by
  * its linked category, in the categories' curated order. A category is
  * omitted once it has no qualifying skills; there is never an
  * "Uncategorized" group — showcase membership is exclusively via a linked

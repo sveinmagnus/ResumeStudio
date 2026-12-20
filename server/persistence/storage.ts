@@ -1,5 +1,5 @@
 /**
- * Storage measurement helpers — roadmap A4's "measure first" step. Pure string
+ * Storage measurement helpers, so storage limits are decided on measurements. Pure string
  * math over the stored JSON (no DB access) so the weights are unit-testable;
  * `db.ts → storageStats()` feeds it each resume row.
  */

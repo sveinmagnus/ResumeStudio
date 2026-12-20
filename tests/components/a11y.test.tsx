@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Accessibility regression net (roadmap A8.4). Runs axe-core over the major
+ * Accessibility regression net. Runs axe-core over the major
  * editor surfaces so a missing button name / unlabelled control / bad ARIA
  * can't slip back in. jsdom has no layout, so axe's colour-contrast rule is
  * inert here (contrast is held by the AA-verified design tokens in index.css
