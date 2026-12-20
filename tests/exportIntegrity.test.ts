@@ -25,6 +25,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
 import { exportDocx, exportCoverLetterDocx } from '../src/lib/export/exporter'
 import { buildViewSections } from '../src/lib/views/viewSectionPlan'
+import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import {
   emptyStore, makeResume, makeView, makeProject, makeWork, makeEducation,
   makeKQ, makeKeyCompetency, makeSkill, makeSkillCategory, makeReference,
@@ -191,6 +192,30 @@ describe('DOCX package integrity', () => {
     await exportDocx(maximalStore(), fullView(), 'en')
     expect(lastBlob).not.toBeNull()
     expectValidOoxml(await archiveOf(lastBlob!))
+  })
+
+  it('stays valid with everything Word has to DRAW: tables, icons, hyperlinks, page breaks (E3)', async () => {
+    // The plain full view never produced a table, an icon picture, a hyperlink
+    // relationship or a page break, so the package checks never saw one.
+    const sections = buildViewSections().map((sec, i) => ({
+      ...sec,
+      ...(sec.key === 'skill_matrix' ? { detail: 'full' as const } : {}),
+      ...(sec.key === 'courses' ? { detail: 'summary' as const, style: { tabulate: true } } : {}),
+      ...(sec.key === 'certifications' ? { style: { extras: ['links'] } } : {}),
+      ...(sec.key === 'educations' ? { style: { page_break_before: true, spill_fit: false } } : {}),
+      sort_order: i,
+    }))
+    const store = maximalStore({
+      certifications: [makeCertification({ id: 'ce1', credential_url: 'https://verify.example/abc' })],
+    })
+    await exportDocx(store, makeView({ sections, style: { ...DEFAULT_VIEW_STYLE, section_icons: true } }), 'en')
+    const files = await archiveOf(lastBlob!)
+    const doc = strFromU8(files['word/document.xml'])
+    expect(doc).toContain('<w:tbl>')
+    expect(doc).toContain('<w:hyperlink')
+    expect(doc).toMatch(/<w:br w:type="page"\/>|<w:pageBreakBefore\/>/)
+    expect(Object.keys(files).some((f) => /^word\/media\/.+\.svg$/.test(f))).toBe(true)
+    expectValidOoxml(files)
   })
 
   it('actually carries every section it claims to, employment and awards included', async () => {

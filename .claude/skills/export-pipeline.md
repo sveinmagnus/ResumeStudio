@@ -204,9 +204,13 @@ security-review skill for the full rationale (imported content → preview/expor
    filtered store from `applyView` — don't re-read `store` directly.
 5. Eyeball all four outputs (preview, PDF, DOCX, text) — one descriptor
    feeds them, but layout quirks are per-adapter.
-6. Added a view STYLE control? Describe its effect in one shared module and
-   wire all four adapters to it, then add it to `exportVisualParity.test.ts`.
-   A control that moves only the preview is the defect that suite exists for.
+6. Added a view STYLE control (or a section-style, header or footer key)?
+   Describe its effect in one shared module and wire all four adapters to it.
+   `tests/exportCapabilities.test.ts` holds a table TYPED against
+   `ViewStyle`, `SectionStyle`, `ViewHeaderConfig` and `ViewFooterConfig`:
+   the typecheck fails until the new key has an entry saying which targets it
+   must move (or which suite covers it, and why this harness cannot). A control
+   that moves only the preview is the defect that suite exists for.
 
 ## 5. Test discipline
 
@@ -223,8 +227,11 @@ security-review skill for the full rationale (imported content → preview/expor
   structural-smoke idea for the other two paths.
 - `tests/exportParity.test.ts` — one view through all five outputs; every
   fact reaches every one. `tests/exportVisualParity.test.ts` — the same idea
-  for STYLE: flip each view style control and assert the exact set of targets
-  whose output moved. A new style control belongs in that table.
+  for STYLE, with the cases whose shape is worth naming; `tests/exportCapabilities.test.ts`
+  is the exhaustive, typed floor under it (every config key, the exact set of
+  targets it moves). The section lists in `previewParity` and
+  `viewContentCoverage` are DERIVED from `SECTIONS`, with a guard that the
+  fixture prints something in each.
 - After any change: `npm run typecheck && npm test && npm run build` (the build
   is the only check that proves the lazy chunks are still split).
 
