@@ -868,17 +868,17 @@ describe('<ResumeViewsEditor> — list order', () => {
 describe('<ResumeViewsEditor> — layout', () => {
   beforeEach(() => resetStore())
 
-  it('follows the document from the top, then folds the set-once setup', async () => {
+  it('opens on the job — name, template, sections — then the package, then the set-once setup (U9)', async () => {
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
     const blocks = [...document.querySelectorAll('.rv-section-block .rv-block-heading')].map((h) => h.textContent)
-    expect(blocks.slice(0, 5)).toEqual(['Title and contact', 'Introduction', 'Profile description', 'Competencies', 'This export'])
-    expect(blocks.indexOf('This export')).toBeLessThan(blocks.indexOf('Document setup'))
-    expect(blocks.indexOf('Document setup')).toBeLessThan(blocks.indexOf('Sections'))
-    // The heading block carries the images it prints; contact sits with the title.
+    expect(blocks).toEqual(['Template', 'Sections', 'Title and contact', 'Introduction', 'Profile description', 'Competencies', 'This export', 'Document setup'])
+    // A new view no longer opens on the logo override: the photo and logo are
+    // set once, under Document setup, folded until asked for.
     const first = document.querySelector('.rv-section-block') as HTMLElement
-    expect(within(first).getByText('Photo override (this view)')).toBeInTheDocument()
+    expect(within(first).queryByText('Photo override (this view)')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Photo and logo/ })).toHaveAttribute('aria-expanded', 'false')
     const titleBlock = screen.getByText('Title and contact').closest('.rv-section-block') as HTMLElement
     expect(within(titleBlock).getByText('Email override (this view)')).toBeInTheDocument()
     const exportBlock = screen.getByText('This export').closest('.rv-section-block') as HTMLElement

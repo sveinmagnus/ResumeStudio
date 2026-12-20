@@ -2040,7 +2040,7 @@ describe('isEmptyItemView', () => {
 describe('the project country code', () => {
   const ctx = (): CatalogCtx => ({
     locale: 'en', dateFormat: 'month-year',
-    target: 'html', extras: new Set(['location']),
+    extras: new Set(['location']),
   })
   const shown = (code: unknown): string[] => {
     const v = SECTION_CATALOG.projects.full!(
