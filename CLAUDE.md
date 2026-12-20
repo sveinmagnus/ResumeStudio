@@ -90,7 +90,12 @@ over MCP (§17).
 
 ### Gates
 All must be clean before a commit: `npm run lint`, `check:text`, `check:arch`,
-`typecheck`, `test`, `build`, `check:bundle` (§11 has the order). ESLint is not a
+`check:env`, `typecheck`, `test`, `build`, `check:bundle` (§11 has the order;
+`npm run verify` runs them all, the suite under coverage). Lint fails on any warning and
+on a disable directive that suppresses nothing; `tests/lintRules.test.ts` proves each
+custom rule still fires. The bundle check weighs everything `dist/index.html` loads.
+`check:env` fails on an environment variable `server/` reads that `.env.example` does not
+document. ESLint is not a
 style guide: every rule enforces a rule in this file or a bug class the type system
 cannot see, and a rule that is OFF carries its reason in `eslint.config.js`.
 `check:arch` checks the architecture map (§3) and that every path and § in the agent
@@ -112,7 +117,8 @@ module: one heading per folder, one bullet per module. A new module under `share
 under its own folder, or `npm run check:arch` fails.
 
 ```
-shared/          imported by BOTH browser and server: ES2020, no DOM, no Node; types/ is the data model
+shared/          imported by BOTH browser and server: ES2020, no DOM, no Node; types/ is the data model,
+                 migrate (the shape chain), itemTemplates (every new item), plainText (the one escaper)
 src/lib/         pure logic: core, editor, insights, sync (+ api/), views, export, import, skills,
                  ai (+ advanced/), agents
 src/store/       the Zustand store and hooks: the only place data lives
@@ -159,7 +165,9 @@ detail doc.
 - **A profile (`KeyQualification`) is one package:** title (`tag_line`), introduction
   (`summary_short`), description (`summary`) and an ordered competency bundle
   (`competency_ids`; a competency may be in several bundles). **A view presents exactly
-  ONE profile** and renders its bundle in bundle order. The profile section never prints
+  ONE profile** — the first in the profiles' sort order that is neither disabled nor
+  excluded (`shared/viewProfile.ts → selectedMasterOf`, never subject to the star filter) —
+  and renders its bundle in bundle order. The profile section never prints
   the introduction.
 - **A view overrides its profile part by part** (`ResumeView.profile`): a present part
   is the view's own (empty included), an absent part follows the profile; each override
@@ -211,8 +219,9 @@ side by side**, primary left, secondary right.
 - **Fonts are self-hosted** (`public/fonts/*.woff2`); never reintroduce a fonts CDN.
 - **View fonts** (`lib/views/fonts.ts`): a catalog id or `'inherit'` (the app-wide
   default in `lib/core/appPrefs.ts`), resolved at each export boundary by
-  `viewStyle.withResolvedFonts`. PDF maps each family to a standard-14 font; Word only
-  names it. **Do not bundle new font binaries** without asking the owner.
+  `viewStyle.withResolvedFonts`. PDF maps each family to a standard-14 font, and any
+  text outside Windows-1252 falls back to the embedded Roboto (`lib/export/pdfFontFallback.ts`);
+  Word only names it. **Do not bundle new font binaries** without asking the owner.
 
 ## 7. The store
 
@@ -230,7 +239,8 @@ side by side**, primary left, secondary right.
   in-app rewrite silently skips undo and may never save.
 - **Every mutating action goes through the private `mutate()` helper**; auto-save and
   undo key off `mutationCount`, so a raw `set()` is invisible to both. Return `null`
-  from the updater for a no-op.
+  from the updater for a no-op. **The undo stack clears whenever `mutationCount` goes
+  backwards** (a load), so undo never writes a pre-reload document over newer state.
 - **The editor's sort mode is a display preference that persists**: never in `data`
   (no save, snapshot, version bump or undo), stored per resume with the server row as
   authority and localStorage as cache. A save writes ONE section, never the tab's whole
@@ -245,7 +255,9 @@ side by side**, primary left, secondary right.
 
 ### Adding a new section
 1. Add the array to `ResumeStore` in `shared/types/store.ts`.
-2. Add the empty array to `emptyStore()` and `freshStore()` in `lib/core/freshStore.ts`.
+2. Add the empty array to `emptyStore()` and `freshStore()` in `lib/core/freshStore.ts`,
+   and its empty item to `shared/itemTemplates.ts`: every new item is built with
+   `newItem(section, id)`, never an inline literal.
 3. Add an entry to `SECTIONS` in `lib/core/sections.ts` (sidebar groups follow
    `GROUP_ORDER`; SECTIONS order is the view editor's default). If it is edited on
    another section's page, extend `canonicalSectionKey()`.
@@ -255,8 +267,10 @@ side by side**, primary left, secondary right.
 6. Sortable by `sort_order`: wrap the cards in `<SortableList section="…" ids={…}>`;
    otherwise pass `sortable={false}` to each `EditorCard`.
 7. Exportable: add **one descriptor** to `lib/views/sectionCatalog.ts`. Descriptors
-   return **data only**; adapters escape. **`ctx.target` selects layout only, never which
-   facts an item carries**; optional facts are per view, in `lib/views/sectionExtras.ts`.
+   return **data only** and never know which adapter renders them; adapters escape
+   (`shared/plainText.ts → escapeHtml`). Optional facts are per view, in
+   `lib/views/sectionExtras.ts`. What a section prints is decided once
+   (`lib/views/sectionBody.ts`); each adapter serialises it with an exhaustive switch.
    A synthetic section is declared once in `lib/views/viewSectionPlan.ts`, never as a
    `key === '…'` check in a renderer. Read the export-pipeline and security skills.
 8. A configurable style/header field on a view is untrusted-import surface: sanitise it
@@ -281,19 +295,28 @@ older settings; page breaks and the spill fit measure on the real PDF layout.
   queue. The Zustand store holds one resume at a time.
 - **A 409 is not a conflict by itself.** It first tries a three-way merge
   (`lib/sync/threeWayMerge.ts`); non-overlapping edits apply via `replaceData` and
-  re-save silently. Only a value both sides changed differently reaches `ConflictModal`.
+  re-save silently. Only a value both sides changed differently reaches `ConflictModal`, whose
+  choices apply per contested value on top of the merged document.
+- **One save is in flight at a time**: an edit during a save is sent after it, never by
+  aborting it (an aborted PUT can still land and the next save then conflicts with
+  itself). A 409 merges against the store as it is NOW; a successful save clears the
+  pending record only if nothing changed since it was sent; failed saves retry with
+  backoff, a 413 never. The resume routes take a larger body (`shared/payloadLimits.ts`).
 - **The merge base is held in memory only**: persisting it would double a pending
   record that already carries images, against a ~5 MB cap. No base → whole-document diff.
 - **Array order is not merged**: sections display by `sort_order`, so merging position
   would invent conflicts nobody can see.
 - Sync decisions are pure functions in `lib/sync/syncEngine.ts`; reconnection is
   health-poll-confirmed (`lib/sync/connectivity.ts`).
-- **Snapshots** are stored image-free (50 per resume, deduped); a restore re-attaches
-  current images and goes through `replaceData`, so it is undoable.
+- **Snapshots** are stored image-free: one per author per 10-minute window (50 kept per
+  resume), plus up to 20 states that something REPLACED (a sync merge, the other side of a
+  409, a History restore) under their own cap. A restore re-attaches current images and goes through `replaceData`, so it is undoable.
 - **A backup download carries no identity**: loading it creates a new resume. The sync
   folder's files carry identity and merge by id (§14).
-- **Shape versioning:** `migrateStore()` is the single choke point for data from
-  outside; migrations are idempotent shape-sniffers; newer-build data loads best-effort
+- **Shape versioning:** `migrateStore()` (`shared/migrate.ts`) is the single choke point
+  for data from outside: the editor runs it in `loadStore`, the server in `getResume`. It
+  is total: structure is repaired first and a throwing step is skipped; the server
+  answers a malformed write with 422 (`shared/documentShape.ts`); migrations are idempotent shape-sniffers; newer-build data loads best-effort
   and the stamp is never downgraded; **bump the shape only for structural migrations**.
   The version history is the migration module's header; never copy the number into docs.
 - **Translation:** the client never calls a backend directly (`POST /api/translate`
@@ -348,6 +371,9 @@ npm run lint           # eslint (CI gate)
 npm run check:text     # raw control characters anywhere git tracks
 npm run check:arch     # the architecture map + every path and § in the agent docs
 npm run check:bundle   # initial-payload budget (needs a build first)
+npm run check:env      # every env variable server/ reads is in .env.example
+npm run verify         # every gate above, in CI order, the suite under coverage
+npm run clean          # every generated folder, Stryker sandboxes included
 npm run test:coverage  # coverage ratchet
 npm run test:mutation  # Stryker, pre-release audit (flags after --)
 npm run desktop        # build client + run the desktop launcher from source
@@ -355,8 +381,8 @@ npm run build:desktop  # the portable release/ folder
 npm run gen:icons      # section-icon SVGs       npm run gen:taxonomy  # skill-taxonomy JSON
 ```
 
-**Verifying a change:** lint → check:text → check:arch → typecheck → test → build →
-check:bundle, then click through the affected UI. Before committing anything touching
+**Verifying a change:** `npm run verify` (lint → check:text → check:arch → check:env →
+typecheck → test:coverage → build → check:bundle), then click through the affected UI. Before committing anything touching
 HTML/string templating, the server, auth, persistence, imports or exports, run the
 security skill (`.claude/skills/security-review.md`).
 
@@ -366,8 +392,12 @@ security skill (`.claude/skills/security-review.md`).
   a file DB is chmodded `0600`, `data/` `0700` (no-op on Windows).
 - Every response carries CSP and the security headers (`server/app.ts`); fonts and
   scripts are `'self'`. The auth-gated API has a failure-counting rate limiter
-  (`RESUME_RATE_LIMIT_MAX`, `RESUME_RATE_LIMIT_WINDOW_MS`). `RESUME_API_TOKEN` protects a
-  deployed instance without accounts; empty disables it (fine for local dev only).
+  (`RESUME_RATE_LIMIT_MAX`, `RESUME_RATE_LIMIT_WINDOW_MS`), keyed by user for a signed-in
+  request and by IP otherwise. `RESUME_API_TOKEN` protects a
+  deployed instance without accounts; empty disables it (fine for local dev only). A
+  production server runs open only with `RESUME_REQUIRE_ACCOUNTS=0`, and then on loopback
+  unless `RESUME_HOST` says otherwise. `RESUME_SESSION_IDLE_DAYS` (30; `0` = never) ends
+  an unused sign-in.
 - Translation is optional and not part of `npm run dev` (`npm run dev:translate`).
 - CVpartner project skills may have proficiency 0 throughout; don't assume non-zero.
 
@@ -412,8 +442,10 @@ User docs: `DESKTOP.md`, `WEBHOSTING.md`.
 - **The launcher is bundled to CJS**: no `import.meta`/`__dirname` in launcher code; keep
   the `import.meta.url ? … : process.cwd()` guards in app.ts/db.ts.
 - **Sync = one JSON file per resume; identity is the id INSIDE the file**, newest wins by
-  `saved_at`; every inbound path merges by id; deletions travel as tombstones; a write
-  pass never deletes a file for an id it does not hold. **Never put the live SQLite DB
+  `saved_at`; every inbound path merges by id; deletions travel as tombstones, kept in
+  SQLite too; a write pass pulls first, writes only what differs, never over a newer or
+  unreadable file, and never deletes a file for an id it does not hold. `saved_at` is
+  stamped monotonically and inbound stamps are clamped (`server/persistence/stamps.ts`). **Never put the live SQLite DB
   in a sync folder.**
 - Live sync runs in both directions while the app runs (`backupScheduler` out,
   `backupWatcher` in); the open editor offers a reload (`RemoteUpdateNotice`) when a
@@ -424,8 +456,12 @@ User docs: `DESKTOP.md`, `WEBHOSTING.md`.
 - **Settings reach code through the environment** (`applyToEnv`), read at call time
   through `server/platform/runtimeConfig.ts`.
 - **Every update is signed** (Ed25519 over the `.sha256` sidecar); an unsigned release
-  installs nowhere. Each build installs through its own `UpdateInstaller`; never branch
-  the runtime per build.
+  installs nowhere. A staged build must be the advertised version and newer than the
+  running one, and nothing run elevated is read from disk without a hash check. Each
+  build installs through its own `UpdateInstaller`; never branch the runtime per build.
+- **A release is published only when complete**: it is built as a draft, signed in one
+  job that holds the key and runs no `npm ci`, and published after every asset checks
+  out. A failed job is re-run, never re-tagged (`RELEASING.md`).
 - **A published version is the git tag**; only CI may set `RESUME_BUILD_CHANNEL=release`.
   Display sites render the server's version label verbatim.
 - Shutdown order: `tray.kill()` → `flushBackup()` → `closeDefaultDb()` → `server.close()`.
@@ -454,7 +490,12 @@ Read **`.claude/architecture/accounts-and-authorization.md`** before touching
 resume data.
 
 - **Auth mode is derived from state, never declared**: open / token / accounts / setup.
-  The desktop build is `open` and must stay so.
+  The desktop build is `open` and must stay so. **A production server starts in `setup`**
+  (accounts required unless `RESUME_REQUIRE_ACCOUNTS=0`); an open SERVER refuses settings
+  writes (`notOnOpenServer`) and listens on loopback. Owner-only routes use `ownerOnly`.
+- **The accounts store is per app**: `createApp` builds its own auth from its own
+  database, and `authMode(accounts)` takes the store it is asked about. Never reintroduce a
+  module-level one.
 - **`server/auth/access.ts` is the ONE place that decides read/write.** Every `ResumeDb`
   method takes a `Viewer`; a row that exists but is not visible answers like a missing
   one (404, never 403). `tests/server/scoping.test.ts` is the matrix: never weaken it.
@@ -473,7 +514,8 @@ Read **`.claude/architecture/mcp-agents.md`** before touching `server/mcp/`,
 
 - **An agent may ADD; only a person may REPLACE or REMOVE.** `server/mcp/ops.ts` classes
   every op; the token tier decides (`read` / `propose` default / `apply`); a replacement
-  always waits in the person's inbox.
+  always waits in the person's inbox. An item counts as the agent's own only while it
+  is as the agent left it (`agent_values`); once a person edits it, it is theirs.
 - **What is absent is the point**: no tool deletes a resume or an item outright, changes
   ownership/visibility/opt-out, restores a snapshot or changes settings. Removing an item
   and removing or merging a registry entry are proposal-only. `tests/server/mcp.test.ts`

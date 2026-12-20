@@ -387,7 +387,9 @@ The sync folder: one JSON file per resume (CLAUDE.md §14).
 - `runtimeConfig` — EVERY env variable the server reads, typed, read at call time; ESLint refuses
   a `process.env.X` read anywhere else but the env writers
 - `env` — reads `.env` for the server build; the real environment always wins
-- `config` — PURE paths
+- `config` — PURE paths; resolvePaths is THE answer to where the data folder, database, log and
+  sync folder are, for every entry point (the database default differs by build)
+- `diagnostics` — the last sync / update / server failure per area, in memory; the report text
 - `settings` — settings.json: a desktop SNAPSHOT, a server sparse OVERLAY; applyToEnv; OWNER_EDITABLE_KEYS
 - `localHost` — the `.localhost`/`.local` name: validation, the hosts-file transform, the loopback predicate
 - `mail` — optional outbound mail (sendmail argv-only or SMTP); addresses REJECTED, not sanitised
@@ -453,6 +455,7 @@ Router factories taking the db.
 - `users` — invites, the four reset triggers, profiles, owner administration
 - `resume` · `registry` · `translate` · `llm` · `summarize` · `backup` · `settings` · `update`
 - `agents` — the person's side of MCP: tokens, inbox decisions
+- `diagnostics` — the owner-only plain-text report behind Settings → Version → Copy diagnostics
 
 ---
 
@@ -463,7 +466,13 @@ Router factories taking the db.
 - `build-webhost` — the upload-ready web-host zip
 - `buildInfo` — the version/channel/commit both builds bake in; only CI declares `release`
 - `smoke-webhost` — starts that package as a host would, incl. the rollback path
-- `sign-release` — signs each .sha256 in CI
+- `sign-release` — signs each .sha256 in CI's sign job; fails without the key or with one the app does not trust
+- `check-release-assets` — the 19-asset set, checksums and signatures, checked before publishing
+- `release-notes` — the tag's CHANGELOG section; fails without one
+- `smoke-desktop` — starts release/ with its own Node: serves, opens the DB, logs, shuts down
+- `third-party-notices` — the dependency closure and THIRD-PARTY-NOTICES.txt both bundles ship
+- `check-env-names` — every environment variable `server/` reads is in `.env.example`
+- `clean` — `npm run clean`: every generated folder, Stryker's sandboxes included
 - `check-bundle-size` · `check-control-chars` — CI gates; the bundle check weighs everything `dist/index.html` loads
 - `check-arch-map` — this map is complete and true
 - `check-doc-paths` — every repo path and § reference in the agent docs exists (CLAUDE.md §2)
