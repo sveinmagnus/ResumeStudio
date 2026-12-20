@@ -18,6 +18,8 @@ import llmRouter from './routes/llm.js'
 import { createBackupRouter } from './routes/backup.js'
 import settingsRouter from './routes/settings.js'
 import updateRouter from './routes/update.js'
+import { createDiagnosticsRouter } from './routes/diagnostics.js'
+import { recordProblem } from './platform/diagnostics.js'
 import { noteWriteActivity } from './update/activity.js'
 import { createAgentsRouter } from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
@@ -319,8 +321,16 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   })
 
   // ── Health check (no auth, no rate limit — frontend reachability probe) ────
+  // One indexed read, so "up" means the database answers too: a server whose
+  // database has gone away (a deleted volume, a full disk, a file another
+  // process locked) used to report healthy and fail every real request.
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true })
+    try {
+      db().accounts.hasAnyUser()
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ ok: false, error: 'Database unavailable' })
+    }
   })
 
   // ── Auth (rate-limited, NOT auth-gated — this is how a browser logs in) ────
@@ -396,6 +406,9 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // ── Updates (auth-gated): installed by the desktop and the web-host package ─
   app.use('/api/update', apiLimiter, authMiddleware, updateRouter)
 
+  // ── Diagnostics (auth-gated, owner only): Settings → Version → Copy diagnostics
+  app.use('/api/diagnostics', apiLimiter, authMiddleware, createDiagnosticsRouter(db))
+
   // ── External agents (MCP) ─────────────────────────────────────────────────
   // The person's side — tokens, inbox, decisions — is ordinary session-auth API.
   app.use('/api/agents', apiLimiter, authMiddleware, createAgentsRouter(db))
@@ -430,7 +443,10 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
     const status = typeof carried?.status === 'number' ? carried.status
       : typeof carried?.statusCode === 'number' ? carried.statusCode
       : 500
-    if (status >= 500) console.error('[api] unhandled error:', err)
+    if (status >= 500) {
+      console.error('[api] unhandled error:', err)
+      recordProblem('server', err instanceof Error ? err.message : String(err))
+    }
     if (res.headersSent) return
     res.status(status).json({ error: status < 500 ? 'Invalid request' : 'Internal server error' })
   })

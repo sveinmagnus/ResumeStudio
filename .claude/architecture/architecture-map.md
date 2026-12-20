@@ -237,7 +237,13 @@ server/              ← Express API + SQLite persistence
 │   wins, so a stray file cannot override a systemd unit or a Docker -e)
 │   + runtimeConfig.ts (EVERY env variable the server reads, typed, read at
 │   call time so Settings' applyToEnv still takes effect live; ESLint refuses a
-│   process.env.X read anywhere else but the env writers)
+│   process.env.X read anywhere else but the env writers; scripts/check-env-names
+│   gates that every name read is in .env.example)
+│   + config.ts (resolvePaths — THE answer to where the data folder, database,
+│   log and sync folder are, for every entry point; the database default differs
+│   by build: desktop data folder, checkout data/, web-host via RESUME_DB_PATH)
+│   + diagnostics.ts (last sync / update / server failure per area, in memory;
+│   the plain-text report behind Settings → Version → Copy diagnostics)
 ├── auth.ts (session cookie OR Bearer service token; three modes derived from
 │   state, never declared: open / token / accounts) · accounts.ts (users,
 │   sessions, grants, recovery codes — the identity half) · passwords.ts
@@ -315,6 +321,7 @@ server/              ← Express API + SQLite persistence
 └── routes/          ← auth (login/logout/bootstrap/me), users (invites, the four
                         reset triggers, profiles, owner administration), resume,
                         registry, translate, llm, summarize, backup, settings, update,
+                        diagnostics (owner-only plain-text report),
                         agents (the person's side of MCP: tokens, inbox decisions)
 
 scripts/             ← build-desktop (assembles the portable release/ folder, per target
@@ -323,10 +330,22 @@ scripts/             ← build-desktop (assembles the portable release/ folder, 
                         dist, no npm install on the host) + buildInfo (the version /
                         channel / commit both bake in — only CI declares `release`) + smoke-webhost (starts
                         that package as a host would: serves, starts locked, and
-                        a version that will not start is rolled back), sign-release
-                        (signs each .sha256 in CI; fails without the key or with a
-                        key the app does not trust), check-bundle-size + check-control-chars + check-arch-map
-                        (CI gates — the last asserts this very map is complete), start (npm start: sets
+                        a version that will not start is rolled back) + smoke-desktop
+                        (starts release/ with its own Node: serves, opens the DB, logs,
+                        shuts down on SIGTERM) + smoke-image.sh (starts the container
+                        before it is pushed), third-party-notices (the dependency
+                        closure + THIRD-PARTY-NOTICES.txt both bundles ship; also
+                        computes the systray2 closure build-desktop vendors),
+                        sign-release (signs each .sha256 in CI's sign job; fails without
+                        the key or with a key the app does not trust),
+                        check-release-assets (the 19-asset set, checksums and
+                        signatures, checked before the release is published) +
+                        release-notes (the tag's CHANGELOG section; fails without one),
+                        check-bundle-size + check-control-chars + check-arch-map +
+                        check-env-names (CI gates — check-arch-map asserts this very map
+                        is complete, check-env-names that .env.example documents every
+                        variable server/ reads), clean (npm run clean: every generated
+                        folder, Stryker's sandboxes included), start (npm start: sets
                         NODE_ENV in-process so it works from any shell), dev-server
                         (pins the API port — see §11), recover (mints a reset link from
                         the machine itself — the owner's floor when nobody can issue one),

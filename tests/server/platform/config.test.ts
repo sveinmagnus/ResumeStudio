@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import path from 'path'
-import { defaultDataDir, resolvePaths } from '../../../server/platform/config'
+import { CHECKOUT_DATA_DIR, defaultDataDir, resolvePaths } from '../../../server/platform/config'
 
 // NOTE: these functions use `path.join`, which emits the HOST OS separator
 // regardless of the `platform` argument (the argument only selects the naming
@@ -44,17 +44,20 @@ describe('resolvePaths', () => {
   const home = path.join('/home', 'me')
   const defaultDir = path.join(home, '.local', 'share', 'resume-studio')
 
-  it('derives db + log under the default data dir', () => {
-    const p = resolvePaths({}, 'linux', home)
+  const desktop = { RESUME_DESKTOP: '1' }
+
+  it('desktop: derives db + log under the default data dir', () => {
+    const p = resolvePaths(desktop, 'linux', home)
     expect(p.dataDir).toBe(defaultDir)
     expect(p.dbPath).toBe(path.join(defaultDir, 'resume.db'))
+    expect(p.dbIsCheckoutDefault).toBe(false)
     expect(p.logFile).toBe(path.join(defaultDir, 'resume-studio.log'))
     expect(p.backupDir).toBeNull()
   })
 
-  it('RESUME_DATA_DIR overrides the data dir (and thus db + log)', () => {
+  it('desktop: RESUME_DATA_DIR overrides the data dir (and thus db + log)', () => {
     const custom = path.join('/data', 'rs')
-    const p = resolvePaths({ RESUME_DATA_DIR: custom }, 'linux', home)
+    const p = resolvePaths({ ...desktop, RESUME_DATA_DIR: custom }, 'linux', home)
     expect(p.dataDir).toBe(custom)
     expect(p.dbPath).toBe(path.join(custom, 'resume.db'))
     expect(p.logFile).toBe(path.join(custom, 'resume-studio.log'))
@@ -72,6 +75,28 @@ describe('resolvePaths', () => {
     const drive = path.join('/drive', 'rs')
     expect(resolvePaths({ RESUME_BACKUP_DIR: drive }, 'linux', home).backupDir).toBe(drive)
     expect(resolvePaths({ RESUME_BACKUP_DIR: '   ' }, 'linux', home).backupDir).toBeNull()
+  })
+
+  // The server started from a checkout keeps its database in <checkout>/data
+  // whatever RESUME_DATA_DIR says (that variable only places settings.json
+  // there), so a deployment that set it never finds its database moved.
+  it('server: the database stays in the checkout data/ folder', () => {
+    const p = resolvePaths({}, 'linux', home)
+    expect(p.dbPath).toBe(path.join(CHECKOUT_DATA_DIR, 'resume.db'))
+    expect(p.dbIsCheckoutDefault).toBe(true)
+    const withDataDir = resolvePaths({ RESUME_DATA_DIR: path.join('/srv', 'state') }, 'linux', home)
+    expect(withDataDir.dbPath).toBe(path.join(CHECKOUT_DATA_DIR, 'resume.db'))
+    expect(withDataDir.dataDir).toBe(path.join('/srv', 'state'))
+  })
+
+  it('server: RESUME_DB_PATH wins, including :memory:', () => {
+    const p = resolvePaths({ RESUME_DB_PATH: ':memory:' }, 'linux', home)
+    expect(p.dbPath).toBe(':memory:')
+    expect(p.dbIsCheckoutDefault).toBe(false)
+  })
+
+  it('CHECKOUT_DATA_DIR is the repo data/ folder', () => {
+    expect(path.resolve(CHECKOUT_DATA_DIR)).toBe(path.resolve('data'))
   })
 
   it('treats an empty RESUME_DATA_DIR as unset', () => {

@@ -55,8 +55,9 @@ by default, which is not what [PRIVACY.md](./PRIVACY.md) promises. Upgrading is
 **Its settings live in the environment, with one narrow exception.** The gear
 icon is read-only except for the handful of keys a hosted owner genuinely cannot
 set any other way — mail, above all, because without it the password-reset email
-is unreachable on exactly the deployment that needs it. Those writes do not
-survive a restart. §9 is the whole story; everything else is §14.
+is unreachable on exactly the deployment that needs it. Those writes are kept in
+`settings.json` and re-applied at every start. §9 is the whole story; everything
+else is §14.
 
 **It has no continuous sync folder.** `RESUME_BACKUP_DIR` drives the desktop
 build's cross-computer sync, and the scheduler and watcher behind it are started
@@ -103,25 +104,25 @@ npm start            # serves dist/ + /api from one Express process
 not by itself stop anyone reaching the app port directly. Close it at the
 firewall, or bind the box's public interface to the proxy only.
 
-### `NODE_ENV=production` does two separate things
+### `NODE_ENV=production` serves the client — and does NOT decide `Secure`
 
-Both matter, and neither is cosmetic:
+**The built client is only served in production.** `server/app.ts` resolves the
+client directory as `RESUME_CLIENT_DIR` or, failing that, `../dist` *only* when
+`NODE_ENV` is `production`. Get it wrong and you have a working API with no
+user interface: `/` 404s. `npm start` sets it. If a supervisor invokes the
+entry point directly instead, set it explicitly — see the unit file in §13.
 
-1. **The cookies only get their `Secure` flag in production.**
-   `server/routes/auth.ts → setCookieValue` builds
-   `rs_session=…; Path=/; HttpOnly; SameSite=Strict` and appends `Secure` only
-   when `process.env.NODE_ENV === 'production'`; `server/auth/csrf.ts → csrfCookie`
-   does the same. Without it, the cookie carrying a live session is sent over
-   plain HTTP as readily as over TLS — so anything that can strip TLS, or reach
-   the app on an http:// URL, collects a working credential.
-2. **The built client is only served in production.** `server/app.ts` resolves
-   the client directory as `RESUME_CLIENT_DIR` or, failing that, `../dist`
-   *only* when `NODE_ENV` is `production`. Get it wrong and you have a working
-   API with no user interface: `/` 404s.
-
-`npm start` sets it. If a supervisor invokes the entry point directly instead,
-set it explicitly — see the unit file in §13, which sets it in both places for
-that reason.
+**The cookies' `Secure` flag follows the connection, not `NODE_ENV`.**
+`server/auth/cookies.ts` adds `Secure` to the session and CSRF cookies exactly
+when the request arrived over HTTPS, which is Express's `req.secure`: true on a
+TLS socket, or — **only when `RESUME_TRUST_PROXY` is set** — when the proxy says
+`X-Forwarded-Proto: https`. So behind a TLS-terminating proxy (the normal setup,
+§6), `RESUME_TRUST_PROXY` is what gives your session cookie its `Secure` flag.
+Leave it unset there and every cookie goes out without `Secure`: the browser
+then sends a live session over plain HTTP as readily as over TLS. The server
+prints a warning at startup for exactly that combination (production, no trust
+proxy). Over plain http — a LAN box with no TLS — no `Secure` is set, which is
+what lets sign-in work there at all.
 
 ### `.env` is a fallback; the real environment wins
 
@@ -288,9 +289,10 @@ server {
 
 `GET /api/health` sits outside the auth middleware, the CSRF check and the rate
 limiter, so an upstream check or an uptime monitor can poll it without a
-credential and without spending a limiter slot. It answers `{"ok":true}` and
-touches no database — it reports that the process is up, not that the data is
-readable.
+credential and without spending a limiter slot. It answers `{"ok":true}` after
+one indexed read of the database, and `503 {"ok":false}` when that read fails —
+so a deleted volume, a full disk or a locked file shows up here rather than as
+500s on every real request.
 
 ### What the app already sends, and what to leave alone
 
@@ -334,10 +336,14 @@ limiters key on the real client again. Accepted values (`server/app.ts`):
 It is **off by default**, and that default is right for dev and for the desktop
 build: a directly-bound server must never believe a header the client wrote.
 
-The limiter key is the *only* thing this affects here — the app reads no other
-forwarded value. In particular the cookies' `Secure` flag comes from `NODE_ENV`
-and not from `X-Forwarded-Proto`, so §3's rule stands on its own and this
-setting does not substitute for it.
+It affects two things, and the second matters more than the first:
+
+1. **The rate-limit key.** Without it every client shares the proxy's bucket.
+2. **The cookies' `Secure` flag.** `req.secure` reads `X-Forwarded-Proto` only
+   when `trust proxy` is set, and `server/auth/cookies.ts` sets `Secure` from
+   `req.secure` (§3). Behind a TLS-terminating proxy with this unset, the app
+   believes every request is plain http and sends the session cookie without
+   `Secure`. Setting this is what fixes it; `NODE_ENV` has no say.
 
 ---
 
@@ -527,17 +533,17 @@ overriding, and deleting it returns the instance entirely to its environment.
 (The desktop build's file is the opposite and is meant to be: it is a complete
 snapshot, because there no environment stands behind it.)
 
-**Two limits worth knowing before you rely on this.**
+**What survives a restart, and where it is written.**
 
 The write lands in `settings.json` under the data directory and is pushed onto
-`process.env` immediately, so it takes effect with no restart. But the server
-build **never reads that file back at boot** — only the desktop launcher calls
-`loadOrInitSettings()`, and `currentSettings()` on a server is synthesised from
-the environment. So an in-app mail configuration lasts exactly as long as the
-process. Use it to get a locked-out colleague back in today; put the same values
-in the environment if they should survive a restart.
+`process.env` immediately, so it takes effect with no restart. It also
+**survives one**: `server/index.ts` calls `applyServerSettings()` at boot, after
+`.env` is loaded and before anything reads the environment, and for the keys an
+owner may edit the saved value wins over the environment (the owner set it
+deliberately and more recently). To hand a key back to the environment, delete
+it from `settings.json` — or the whole file.
 
-And the data directory is where that file goes: `RESUME_DATA_DIR`, or failing
+The data directory is where that file goes: `RESUME_DATA_DIR`, or failing
 that a per-user OS folder such as `~/.local/share/resume-studio`. Under the
 hardened unit in §13 that folder is not writable, and the save fails with a 500.
 Point `RESUME_DATA_DIR` at a path listed in `ReadWritePaths` if you want the
@@ -761,7 +767,7 @@ WorkingDirectory=/srv/resume-studio
 EnvironmentFile=/etc/resume-studio.env
 
 # Also set by `npm start`. Stated here too so that changing how the service is
-# launched cannot silently drop the cookies' Secure flag.
+# launched cannot silently stop the built client being served.
 Environment=NODE_ENV=production
 
 # npm wants a writable cache and log directory; ProtectHome puts the service
@@ -812,7 +818,7 @@ AI-assist providers in more detail.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `NODE_ENV` | Must be `production` — `Secure` cookie flag **and** serving the built client (§3) | unset |
+| `NODE_ENV` | Must be `production` to serve the built client (§3). Does not decide the cookies' `Secure` flag — the connection does (§3, §6) | unset |
 | `PORT` | Listen port | `3001` |
 | `RESUME_SETUP` | `1` issues a bootstrap code on an instance still authenticating with `RESUME_API_TOKEN` (§4) | unset |
 | `RESUME_REQUIRE_ACCOUNTS` | `1` refuses every API request on an instance with no accounts and no token, until the owner is created (`setup` mode). Recommended on any public address; the web-host build sets it by default | unset |
@@ -821,13 +827,13 @@ AI-assist providers in more detail.
 | `RESUME_API_TOKENS` | Retired. Authenticates only until the first account exists; bootstrap converts each name into a locked account (§4) | empty |
 | `RESUME_MCP_ENABLED` | `1` turns on the MCP endpoint for AI agents (§9a); also switchable by the owner in Settings | off |
 | `RESUME_APP_BASE_URL` | Absolute public base URL. Required before any reset, invite or verification link can be sent (§9); also where `npm run recover` points its link (§8) | unset |
-| `RESUME_TRUST_PROXY` | Trust `X-Forwarded-For` for the rate-limiter key: hop count, `true`, or an Express preset (§6) | off |
+| `RESUME_TRUST_PROXY` | Trust the proxy's `X-Forwarded-*` headers: the rate-limiter key AND, behind TLS termination, the cookies' `Secure` flag. Hop count, `true`, or an Express preset (§6) | off |
 | `RESUME_RATE_LIMIT_MAX` / `_WINDOW_MS` | Failure-focused API limiter (§10) | `50` / `900000` |
 | `RESUME_TRANSLATE_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on translate / summarize / LLM (§10) | `60` / `60000` |
 | `RESUME_RECOVERY_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on the reset and invite routes (§10) | `5` / `900000` |
 | `RESUME_DB_PATH` | Exact database file | `<checkout>/data/resume.db` |
 | `RESUME_DB_JOURNAL` | SQLite journal mode; `TRUNCATE` is the synced-volume escape hatch (§11) | `WAL` |
-| `RESUME_DATA_DIR` | Where `settings.json` is written. **Not** the database (§9, §11) | per-user OS app-data folder |
+| `RESUME_DATA_DIR` | Where `settings.json` is written. **Not** the database on this build (§9, §11); on the desktop and the web-host package it is the database's folder too | per-user OS app-data folder |
 | `RESUME_CLIENT_DIR` | Where the built client lives | `<checkout>/dist` when `NODE_ENV=production` |
 | `MAIL_TRANSPORT` | `off` / `sendmail` / `smtp` (§9) | `off` |
 | `MAIL_FROM` | Envelope sender and `From:`. An invalid address counts as unconfigured | empty |

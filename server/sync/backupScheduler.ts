@@ -15,6 +15,7 @@
 import { backupSignature } from './backup.js'
 import { writeResumeFiles } from './backupFiles.js'
 import { SYSTEM_VIEWER, type ResumeDb } from '../persistence/db.js'
+import { recordProblem, recordSuccess } from '../platform/diagnostics.js'
 import type { RegistryEntry } from '../persistence/registryDb.js'
 
 export interface BackupSchedulerOptions {
@@ -81,8 +82,10 @@ export class BackupScheduler {
         `[backup] wrote ${written} resume file(s), ${bytes} bytes → ${this.dir}` +
         (removed.length ? ` (removed ${removed.length} superseded file(s))` : ''),
       )
+      recordSuccess('sync', `wrote ${written} resume file(s)`)
     } catch (err) {
       this.log(`[backup] write failed: ${(err as Error).message}`)
+      recordProblem('sync', `write to the sync folder failed: ${(err as Error).message}`)
     }
   }
 
@@ -96,6 +99,7 @@ export class BackupScheduler {
       this.log(`[backup] final flush → ${written} resume file(s) in ${this.dir}`)
     } catch (err) {
       this.log(`[backup] final flush failed: ${(err as Error).message}`)
+      recordProblem('sync', `final write to the sync folder failed: ${(err as Error).message}`)
     }
   }
 

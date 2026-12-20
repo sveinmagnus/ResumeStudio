@@ -66,7 +66,6 @@ describe('every getter reads the variable it is named for', () => {
     ['clientDir', 'RESUME_CLIENT_DIR'],
     ['apiToken', 'RESUME_API_TOKEN'],
     ['legacyApiTokens', 'RESUME_API_TOKENS'],
-    ['dbPath', 'RESUME_DB_PATH'],
     ['backupDir', 'RESUME_BACKUP_DIR'],
     ['composeFile', 'RESUME_COMPOSE_FILE'],
     ['appVersion', 'RESUME_APP_VERSION'],
