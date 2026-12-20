@@ -113,7 +113,7 @@ async function create(cookie: string, name: string): Promise<string> {
 /** One save, so the resume has a snapshot to ask for. Returns its id. */
 async function snapshot(cookie: string, id: string): Promise<number> {
   const put = await request(app).put(`/api/resumes/${id}`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)
-    .send({ data: { resume: { full_name: 'v1' } } })
+    .send({ data: { resume: { headline: 'v1' } } })
   expect(put.status).toBe(200)
   const list = await request(app).get(`/api/resumes/${id}/snapshots`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)
   expect(list.status).toBe(200)
