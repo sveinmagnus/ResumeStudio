@@ -56,7 +56,7 @@ export interface OpContext {
 /** View keys a view's section list may name — mirrors `isExportableSection` over SECTIONS. */
 export const VIEW_SECTION_KEYS: readonly string[] = [
   'key_qualifications', 'key_competencies', 'projects', 'promoted_projects', 'work_experiences',
-  'positions', 'educations', 'courses', 'certifications', 'technology_categories', 'industries',
+  'positions', 'educations', 'courses', 'certifications', 'technology_categories',
   'spoken_languages', 'presentations', 'publications', 'honor_awards', 'recommendations',
   'references', 'skill_matrix',
 ]
