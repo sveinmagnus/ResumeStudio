@@ -807,6 +807,17 @@ export type RichBlock =
   | { kind: 'list-item'; ordered: boolean; level: number; index: number; runs: RichRun[] }
 
 /**
+ * The marker a list item keeps when its blocks are folded onto one line (a
+ * key point's body): "• " or "2. ", '' for a paragraph. The preview keeps the
+ * list itself; without this the PDF and Word file printed the items as one
+ * run of bare text.
+ */
+export function inlineListMarker(b: RichBlock): string {
+  if (b.kind !== 'list-item') return ''
+  return b.ordered ? `${b.index}. ` : '• '
+}
+
+/**
  * Parse a rich-text HTML string into a structured block list the DOCX
  * exporter can consume. Plain-text input becomes a single paragraph.
  *

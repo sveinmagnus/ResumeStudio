@@ -188,6 +188,19 @@ export function mergeRuns(runs: readonly TextRun[]): TextRun[] {
  * bold. The title separator introduces the second segment only when the first
  * is the line's anchor.
  */
+/**
+ * A summary with nothing to print: no segment on line one, no trailing text,
+ * no line two. Every adapter skips it, so a section of such lines is dropped
+ * everywhere — it used to vanish from the preview while the PDF and Word file
+ * kept an empty heading and the text printed a bare dash.
+ */
+export function isEmptySummary(v: SummaryView): boolean {
+  return !orderedSegments(v).length && !(v.trail ?? '').trim() && !(v.below ?? '').trim()
+}
+
+/** Between a key point's name and its text, in every target. */
+export const POINT_LABEL_SEP = ': '
+
 export function orderedSegments(v: SummaryView): SummarySegment[] {
   const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
   for (const p of v.parts) {

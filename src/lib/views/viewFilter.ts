@@ -945,11 +945,6 @@ export function buildViewHtml(
        drop onto lines below it, so these can't flow side by side). */
     .ve-inline { display: block; }
     .ve-inline-extra { font-size: ${tokens.metaFontSizePt}pt; color: #6B7280; margin-left: 12px; }
-    /* Languages' SUMMARY mode: the compact scan line — every language flows
-       side by side and wraps. Scoped to the section; every other section's
-       summary stays one item per line. */
-    .ve-sec-spoken_languages .ve-item-line { display: inline-block; margin-right: 20px; }
-    .ve-sec-spoken_languages .ve-item-line:last-child { margin-right: 0; }
     .ve-meta { font-size: ${tokens.metaFontSizePt}pt; color: #6B7280; margin: 2px 0 5px; }
     .ve-desc { font-size: ${tokens.smallFontSizePt}pt; color: #374151; margin-top: 5px; }
     .ve-lead { font-size: ${tokens.smallFontSizePt}pt; color: #374151; margin-top: 5px; }

@@ -38,14 +38,14 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, isEmptySummary, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
 import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { parseRichBlocks, type RichRun } from '../core/richText'
+import { parseRichBlocks, inlineListMarker, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
 import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
@@ -164,6 +164,8 @@ function flattenBlocks(blocks: ReturnType<typeof parseRichBlocks>): RichRun[] {
   const out: RichRun[] = []
   for (const block of blocks) {
     if (out.length) out.push({ text: ' ' })
+    const marker = inlineListMarker(block)
+    if (marker) out.push({ text: marker })
     out.push(...block.runs)
   }
   return out
@@ -346,7 +348,7 @@ function buildIdentityParagraphs(
   view: ResumeView,
   locale: string,
   baseTokens: StyleTokens,
-): Paragraph[] {
+): { lead: Paragraph[]; contact: Paragraph[] } {
   const out: Paragraph[] = []
   out.push(new Paragraph({
     spacing: { after: 60 },
@@ -370,6 +372,7 @@ function buildIdentityParagraphs(
       })],
     }))
   }
+  const contact: Paragraph[] = []
   const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   const sz = baseTokens.metaFontSizePt * 2
   lines.forEach((line, li) => {
@@ -379,9 +382,9 @@ function buildIdentityParagraphs(
       if (seg.label) runs.push(new TextRun({ text: seg.label, color: FAINT_HEX, size: sz, font: baseTokens.bodyFontDocx }))
       runs.push(new TextRun({ text: seg.value, color: SUBTLE_HEX, size: sz, font: baseTokens.bodyFontDocx }))
     })
-    out.push(new Paragraph({ spacing: { after: li === lines.length - 1 ? 200 : 30 }, children: runs }))
+    contact.push(new Paragraph({ spacing: { after: li === lines.length - 1 ? 200 : 30 }, children: runs }))
   })
-  return out
+  return { lead: out, contact }
 }
 
 /** Lay identity text beside a photo using a borderless 2-cell table. */
@@ -464,15 +467,18 @@ export async function exportDocx(
       }))
     }
 
-    const identity = buildIdentityParagraphs(r, header, store, view, locale, baseTokens)
+    const { lead, contact } = buildIdentityParagraphs(r, header, store, view, locale, baseTokens)
+    const identity = [...lead, ...contact]
 
     if (header.photo_placement !== 'none' && photoInfo) {
       const photoRun = imageRunScaled(photoInfo, 132, 156)
       const p = header.photo_placement
-      if (p === 'left' || p === 'right' || p === 'left_of_name' || p === 'right_of_name') {
-        // DOCX approximates the "…_of_name" variants as a side-by-side table
-        // (splitting name/title from contact into Word tables isn't worth it).
-        children.push(photoSideTable(photoRun, identity, p === 'right' || p === 'right_of_name' ? 'right' : 'left'))
+      if (p === 'left' || p === 'right') {
+        children.push(photoSideTable(photoRun, identity, p))
+      } else if (p === 'left_of_name' || p === 'right_of_name') {
+        // Beside the name and title only; the contact lines run the full width
+        // under both — as in the preview and the PDF.
+        children.push(photoSideTable(photoRun, lead, p === 'right_of_name' ? 'right' : 'left'), ...contact)
       } else if (header.photo_placement === 'above') {
         children.push(new Paragraph({ spacing: { after: 100 }, children: [photoRun] }), ...identity)
       } else {
@@ -803,7 +809,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const out: Paragraph[] = []
     if (shape === 'summary') {
       const s = desc.summary?.(it, cctx)
-      if (s) {
+      if (s && !isEmptySummary(s)) {
         const segments = orderedSegments(s)
         const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
         out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
@@ -1007,7 +1013,7 @@ function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | 
       indent: bodyIndent,
       children: [
         new TextRun({ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label, font, size: sz }),
-        ...(p.label && runs.length ? [new TextRun({ text: ' — ', font, size: sz })] : []),
+        ...(p.label && runs.length ? [new TextRun({ text: POINT_LABEL_SEP, font, size: sz })] : []),
         ...runs,
       ],
     }))

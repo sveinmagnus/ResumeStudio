@@ -754,8 +754,10 @@ describe('buildViewHtml()', () => {
       expect(html).toContain('Fluent')
       expect(html).not.toContain('Understanding')
       expect(html).not.toContain('C1')
-      // Languages flow side by side rather than one block per language.
-      expect(html).toContain('.ve-sec-spoken_languages .ve-item-line { display: inline-block')
+      // One line per language, as in the PDF, Word and text — the preview used
+      // to flow them side by side on its own (E4). Summary columns lay them
+      // out side by side in every target.
+      expect(html).not.toContain('.ve-sec-spoken_languages .ve-item-line')
     })
 
     it('summary keeps the classic "Name — level" dash despite the date-first layout', () => {

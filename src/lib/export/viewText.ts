@@ -17,10 +17,10 @@ import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
 import { SECTION_CATALOG, catalogCtx, sectionShape, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, type SummarySegment } from '../views/itemLayout'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, isEmptySummary, POINT_LABEL_SEP, type SummarySegment } from '../views/itemLayout'
 import { skillMatrixRows, matrixCells } from '../views/skillMatrix'
 import { resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
-import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine } from '../views/viewHeader'
+import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
 import { quoteRich } from '../views/itemParts'
@@ -135,7 +135,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
           // A point is one bullet line: the blank separators between paragraphs
           // collapse away when the body is folded into it.
           const body = richToLines(p.body, 'text').filter(Boolean).join(' ')
-          const label = p.label ? (md ? `**${p.label}**: ` : `${p.label}: `) : ''
+          const label = p.label ? (md ? `**${p.label}**${POINT_LABEL_SEP}` : `${p.label}${POINT_LABEL_SEP}`) : ''
           lines.push(`- ${label}${body}`)
         }
         break
@@ -226,7 +226,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     for (const item of items as Array<Record<string, unknown>>) {
       if (summary) {
         const sum = desc.summary?.(item, cctx)
-        if (sum) {
+        if (sum && !isEmptySummary(sum)) {
           const segments = orderedSegments(sum)
           const trail = summaryRuns(sum.trail, sum.trailSegs)
             .map((r) => strong(r, fmt)).join('')
@@ -262,9 +262,9 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
   }
 
   // ── Footer ────────────────────────────────────────────────────────────────
+  // Placed as the view asks (footerLines), like every other target.
   const copyright = buildCopyrightLine(footer, r, new Date().getFullYear(), locale)
-  const note = resolve(footer.note, locale)
-  const footerText = [copyright, note].filter(Boolean).join(' · ')
+  const footerText = footerLines(footer, copyright, resolve(footer.note, locale)).join('\n')
   if (footerText) out.push(md ? `---\n${footerText}` : footerText)
 
   while (out.length && out[out.length - 1] === '') out.pop()

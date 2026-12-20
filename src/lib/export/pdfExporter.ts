@@ -36,7 +36,7 @@ import {
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, isEmptySummary, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
 import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
@@ -46,7 +46,7 @@ import {
   withFitStep, breakKeys, spillBlocks, blockSpans, fitSpills, breakRecorder, BREAK_ID_PREFIX,
   NO_FIT, sameFit, type SpillFit, type BreakRecord,
 } from '../views/pageBreaks'
-import { parseRichBlocks } from '../core/richText'
+import { parseRichBlocks, inlineListMarker } from '../core/richText'
 import {
   deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
@@ -344,10 +344,11 @@ function pointNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
     // A point is one bullet line — flatten every paragraph of its body into it.
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [
       ...(i ? [{ text: ' ' }] : []),
+      ...(inlineListMarker(b) ? [{ text: inlineListMarker(b) }] : []),
       ...b.runs.map((r) => ({ text: r.text, bold: r.bold, italics: r.italic, decoration: r.underline ? 'underline' : undefined })),
     ])
     const line: PdfNode[] = [{ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label }]
-    if (p.label && runs.length) line.push({ text: ' — ' })
+    if (p.label && runs.length) line.push({ text: POINT_LABEL_SEP })
     line.push(...runs)
     out.push({ text: line, fontSize: fs, color: INK, margin: [0, 0, 0, 4] as Margin })
   }
@@ -507,12 +508,14 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     const body: PdfNode[] = []
     if (shape === 'summary') {
       const s = desc.summary?.(it, cctx)
-      if (s) {
+      if (s && !isEmptySummary(s)) {
         const segments = orderedSegments(s)
         const line: PdfNode[] = [summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
+        // Every run of line two, as the preview and Word draw it — only the
+        // first used to print when none was bold.
         const below = summaryRuns(s.below, s.belowSegs)
-        if (below.some((r) => r.bold)) line.push(runsPara(below, ctx.tokens))
-        else if (below.length) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        if (below.length === 1 && !below[0].bold) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        else if (below.length) line.push(runsPara(below, ctx.tokens))
         // Sized to the summary line, its line two hanging under it.
         const fs = ctx.tokens.smallFontSizePt
         body.push(...withBullet(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens, fs * 0.9, fs, 3))
