@@ -12,7 +12,7 @@ const NOW = new Date('2026-07-01T00:00:00Z')
 const ym = (year: number, month: number | null = null) => ({ year, month })
 const ps = (skill_id: string): ProjectSkill => ({
   id: `ps-${skill_id}`, skill_id, name: {},
-  duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+  sort_order: 0,
 })
 
 describe('unionMonths()', () => {
@@ -205,7 +205,7 @@ describe('skillExperience / roleExperience — the union and its sources', () =>
     s.skills = [makeSkill({ id: 'go', name: { en: 'Go' }, ...over })]
     s.projects = projects.map((p, i) => makeProject({
       id: `p${i}`,
-      skills: [{ id: `ps${i}`, skill_id: 'go', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: `ps${i}`, skill_id: 'go', name: {}, sort_order: 0 }],
       ...p,
     } as never))
     return skillExperience(s, s.skills[0], NOW)
@@ -280,7 +280,7 @@ describe('skillExperience / roleExperience — the union and its sources', () =>
       id: 'p1', start: ym(2020, 1), end: ym(2020, 12),
       skills: [{
         id: 'ps1', skill_id: 'rust', name: {},
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+        sort_order: 0,
       }],
     } as never)]
     expect(skillExperience(s, s.skills[0], NOW).computedMonths).toBe(0)

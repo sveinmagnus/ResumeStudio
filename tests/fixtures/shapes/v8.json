@@ -21,7 +21,13 @@
       "sort_order": 0, "starred": false, "disabled": false }
   ],
   "recommendations": [],
-  "projects": [],
+  "projects": [
+    { "id": "p1", "resume_id": "res-v8", "customer": { "en": "Retailer" }, "description": { "en": "BI" },
+      "industries": [], "roles": [], "start": { "year": 2021, "month": 1 }, "end": null,
+      "skills": [{ "id": "ps1", "skill_id": "sk1", "name": { "en": "SQL" }, "duration_in_years": 2.5,
+        "offset_in_years": 1, "total_duration_in_years": 3.5, "sort_order": 0 }],
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
   "work_experiences": [],
   "educations": [],
   "courses": [
@@ -41,7 +47,7 @@
   "views": [
     { "id": "v1", "resume_id": "res-v8", "name": "Data roles",
       "sections": [{ "key": "key_qualifications", "detail": "full", "sort_order": 0 }],
-      "excluded_item_ids": [], "starred_only": false,
+      "excluded_item_ids": [], "include_photo": true, "starred_only": false,
       "style": { "heading_font": "condensed" },
       "header": { "title_override": { "en": "Data lead" } } }
   ]

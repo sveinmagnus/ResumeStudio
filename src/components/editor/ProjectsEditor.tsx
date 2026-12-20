@@ -35,7 +35,7 @@ import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const projects = useSortedItems('projects')
 
   // The open debrief is tracked by ID, not object, so the modal re-reads the
@@ -45,7 +45,7 @@ export function ProjectsEditor() {
 
   const addProject = () => {
     const p: Project = {
-      id: newId(), resume_id: data.resume!.id, work_experience_id: null,
+      id: newId(), work_experience_id: null,
       customer: {}, customer_anonymized: {}, use_anonymized: false, industries: [],
       description: {}, long_description: {}, highlights: [], roles: [], skills: [],
       start: null, end: null, percent_allocated: null, team_size: null,
@@ -277,7 +277,7 @@ function ProjectIndustriesEditor({ project }: { project: Project }) {
 
   const createAndLink = (text: string) => {
     const ind: Industry = {
-      id: newId(), resume_id: data.resume!.id,
+      id: newId(),
       name: { [primaryLocale]: text },
       sort_order: data.industries.length, disabled: false,
     }
@@ -391,7 +391,7 @@ function ProjectRolesEditor({ project }: { project: Project }) {
   // Create a brand-new registry role from typed text, then attach it — mirrors
   // ProjectSkillsEditor.createAndLink so roles and skills behave identically.
   const createAndLink = (text: string) => {
-    const reg = newRole(newId(), data.resume!.id, { [primaryLocale]: text }, data.roles.length)
+    const reg = newRole(newId(), { [primaryLocale]: text }, data.roles.length)
     // `open: false` — the default would expand the new role's card and collapse
     // the project card the user is still working in.
     addItem('roles', reg, { open: false })
@@ -469,7 +469,6 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
     if (!reg) return
     const skill: ProjectSkill = {
       id: newId(), skill_id: skillId, name: reg.name,
-      duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0,
       sort_order: project.skills.length,
     }
     updateItem('projects', project.id, { skills: [...project.skills, skill] })
@@ -479,12 +478,11 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
   // attach it to this project. Mirrors how CategorySkillChip handles the
   // same flow inside TechCategoriesEditor.
   const createAndLink = (text: string) => {
-    const reg = newSkill(newId(), data.resume!.id, { [primaryLocale]: text }, new Date().toISOString())
+    const reg = newSkill(newId(), { [primaryLocale]: text }, new Date().toISOString())
     // `open: false` for the same reason as the role case above.
     addItem('skills', reg, { open: false })
     const ps: ProjectSkill = {
       id: newId(), skill_id: reg.id, name: reg.name,
-      duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0,
       sort_order: project.skills.length,
     }
     // Read the current state via the store rather than the stale `project`

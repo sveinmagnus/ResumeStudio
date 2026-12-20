@@ -1196,8 +1196,8 @@ describe('buildViewHtml()', () => {
       store.projects.push(makeProject({
         customer: { en: 'TagTest' },
         skills: [
-          { id: 's1', skill_id: '', name: { en: 'TypeScript' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-          { id: 's2', skill_id: '', name: { en: 'React' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+          { id: 's1', skill_id: '', name: { en: 'TypeScript' }, sort_order: 0 },
+          { id: 's2', skill_id: '', name: { en: 'React' }, sort_order: 1 },
         ],
       }))
       const view = makeView({
@@ -2729,8 +2729,8 @@ describe('buildViewHtml — skill tags', () => {
     s.projects = [makeProject({
       id: 'p1', customer: { en: 'Acme' },
       skills: skills.map((sk, i) => ({
-        id: `ps${i}`, duration_in_years: 0, offset_in_years: 0,
-        total_duration_in_years: 0, sort_order: i, ...sk,
+        id: `ps${i}`,
+        sort_order: i, ...sk,
       })) as never,
     })]
     return buildViewHtml(s, makeView({
@@ -2769,7 +2769,7 @@ describe('buildViewHtml — the profile’s short and long prose', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'X' })
     s.key_qualifications = [{
-      id: 'kq1', resume_id: 'r1', label: {}, tag_line: { en: 'Architect' },
+      id: 'kq1', label: {}, tag_line: { en: 'Architect' },
       summary: { en: 'The long profile.' }, summary_short: { en: 'The short line.' },
       key_points: [], competency_ids: [], sort_order: 0,
       starred: false, disabled: false, internal_notes: null,

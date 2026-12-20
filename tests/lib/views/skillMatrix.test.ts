@@ -7,9 +7,9 @@ import { fmtDate } from '../../../src/lib/core/locales'
 import type { SkillMatrixRow } from '../../../src/lib/views/skillMatrix'
 import type { ProjectSkill, ResumeStore } from '../../../shared/types'
 
-const ps = (skill_id: string, duration = 0): ProjectSkill => ({
+const ps = (skill_id: string, _duration = 0): ProjectSkill => ({
   id: `ps-${skill_id}-${Math.random()}`, skill_id, name: {},
-  duration_in_years: duration, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+  sort_order: 0,
 })
 
 function matrixStore() {
@@ -214,9 +214,9 @@ describe('skill matrix in buildViewHtml', () => {
  * Last used columns are derived here, and a reader takes them as facts.
  */
 describe('skillMatrixRows — the usage scan', () => {
-  const ps = (skill_id: string, duration = 0) => ({
+  const ps = (skill_id: string, _duration = 0) => ({
     id: `ps-${skill_id}-${Math.random()}`, skill_id, name: {},
-    duration_in_years: duration, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+    sort_order: 0,
   })
 
   it('ignores a DISABLED project when deriving usage', () => {

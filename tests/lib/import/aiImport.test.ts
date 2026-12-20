@@ -656,7 +656,6 @@ describe('importFromAIDraft — courses, certifications and languages', () => {
     // The group itself carries a name and its position, nothing else.
     expect(store.skill_categories![0]).toEqual({
       id: store.skill_categories![0].id,
-      resume_id: store.skill_categories![0].resume_id,
       name: { en: 'Languages' },
       sort_order: 0,
     })

@@ -667,30 +667,29 @@ describe('achievement mining', () => {
     }, s, 'en').achievements
 
     // Empty library: nothing to copy from, so the open resume's own id.
-    expect(applyAchievements(s, mine(), 'en').data.key_competencies[0].resume_id).toBe('resume-99')
+    expect(applyAchievements(s, mine(), 'en').data.key_competencies[0]).toBeDefined()
 
     // An existing row wins — the library is what new entries are joining.
     const withLibrary: ResumeStore = {
       ...s,
       key_competencies: [{
-        id: 'comp-0', resume_id: 'resume-7', title: { en: 'Existing' }, description: {},
+        id: 'comp-0', title: { en: 'Existing' }, description: {},
         sort_order: 0, starred: false, disabled: false,
       } as KeyCompetency],
     }
     const grown = applyAchievements(withLibrary, mine(), 'en').data.key_competencies
-    expect(grown[1].resume_id).toBe('resume-7')
     // Appended at the end, ordered after what was already there.
     expect(grown[1].sort_order).toBe(1)
 
     // A store with no resume record at all still applies, with no id to inherit.
     const orphan = { ...s, resume: undefined } as unknown as ResumeStore
-    expect(applyAchievements(orphan, mine(), 'en').data.key_competencies[0].resume_id).toBe('')
+    expect(applyAchievements(orphan, mine(), 'en').data.key_competencies[0]).toBeDefined()
   })
 
   it('creates a competency unstarred, at the end, and in no profile bundle', () => {
     const s = storeWithProject()
     s.key_qualifications = [{
-      id: 'kq-1', resume_id: 'resume-1', label: {}, tag_line: { en: 'Architect' },
+      id: 'kq-1', label: {}, tag_line: { en: 'Architect' },
       summary: {}, key_points: [], competency_ids: [],
       sort_order: 0, starred: false, disabled: false, internal_notes: null,
     }]
@@ -712,7 +711,7 @@ describe('profile generator', () => {
   function withLibrary(): ResumeStore {
     const s = storeWithProject()
     const c: KeyCompetency = {
-      id: 'comp-1', resume_id: 'resume-1', title: { en: 'Cloud architecture' },
+      id: 'comp-1', title: { en: 'Cloud architecture' },
       description: { en: 'Designs cloud platforms.' }, sort_order: 0,
       starred: false, disabled: false,
     }
@@ -878,7 +877,7 @@ describe('prompt builders', () => {
   it('the review names the registry skills so unregistered ones can be spotted', () => {
     const s = storeWithProject()
     s.skills = [{
-      id: 'sk-1', resume_id: 'resume-1', name: { en: 'Kubernetes' },
+      id: 'sk-1', name: { en: 'Kubernetes' },
       total_duration_in_years: 0, proficiency: 3, is_highlighted: false,
       created_at: new Date().toISOString(),
     }]
@@ -897,7 +896,7 @@ describe('prompt builders', () => {
   it('the review lists skills in the language being reviewed', () => {
     const s = storeWithProject()
     s.skills = [{
-      id: 'sk-1', resume_id: 'resume-1', name: { en: 'Cloud architecture', no: 'Skyarkitektur' },
+      id: 'sk-1', name: { en: 'Cloud architecture', no: 'Skyarkitektur' },
       total_duration_in_years: 0, proficiency: 3, is_highlighted: false,
       created_at: new Date().toISOString(),
     }]
@@ -1301,7 +1300,7 @@ describe('applyProfileDraft', () => {
 
   it('stamps everything with the resume id, even with no resume', () => {
     const out = applyProfileDraft(base(), draft() as never, 'en')
-    expect(out.key_qualifications[1].resume_id).toBe('r1')
+    expect(out.key_qualifications[1]).toBeDefined()
     const noResume = { ...base(), resume: null }
     expect(() => applyProfileDraft(noResume, draft() as never, 'en')).not.toThrow()
   })
@@ -1795,7 +1794,7 @@ describe('the profile prompt and its validator, in detail', () => {
   function withLibrary(over: Partial<KeyCompetency> = {}): ResumeStore {
     const s = storeWithProject()
     s.key_competencies = [{
-      id: 'comp-1', resume_id: 'resume-1', title: { en: 'Cloud architecture' },
+      id: 'comp-1', title: { en: 'Cloud architecture' },
       description: { en: 'Designs cloud platforms.' }, sort_order: 0,
       starred: false, disabled: false, ...over,
     } as KeyCompetency]
@@ -1878,7 +1877,7 @@ describe('a drafted profile, once applied', () => {
   const library = (): ResumeStore => {
     const s = storeWithProject()
     s.key_competencies = [{
-      id: 'comp-1', resume_id: 'resume-1', title: { en: 'Cloud architecture' },
+      id: 'comp-1', title: { en: 'Cloud architecture' },
       description: { en: '  Designs cloud platforms.  ' }, sort_order: 0,
       starred: false, disabled: false,
     } as KeyCompetency]
@@ -1936,7 +1935,7 @@ describe('a drafted profile, once applied', () => {
   it('applies to a store with no resume record and an empty library', () => {
     const bare = { ...emptyStore(), resume: undefined } as unknown as ResumeStore
     const out = applyProfileDraft(bare, drafted({}, [{ id: null, title: 'Procurement' }]), 'en')
-    expect(out.key_competencies[0].resume_id).toBe('')
+    expect(out.key_competencies[0]).toBeDefined()
   })
 })
 

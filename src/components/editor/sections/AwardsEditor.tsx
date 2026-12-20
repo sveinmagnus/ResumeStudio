@@ -12,11 +12,11 @@ import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function AwardsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('honor_awards')
   const add = () => {
     const a: HonorAward = {
-      id: newId(), resume_id: data.resume!.id, name: {}, issuer: {}, for_work: {}, description: {},
+      id: newId(), name: {}, issuer: {}, for_work: {}, description: {},
       date: null, sort_order: items.length, starred: false, disabled: false,
     }
     addItem('honor_awards', a)

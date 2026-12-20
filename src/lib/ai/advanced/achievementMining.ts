@@ -254,11 +254,9 @@ export function applyAchievements(
   const newOnes = accepted.filter((a) => a.target === 'competency')
   if (newOnes.length) {
     const existing = [...data.key_competencies]
-    const resumeId = existing[0]?.resume_id ?? data.resume?.id ?? ''
     for (const a of newOnes) {
       const competency: KeyCompetency = {
         id: uuidv4(),
-        resume_id: resumeId,
         title: localized(a, locale, (t) => t.text),
         description: localized(a, locale, (t) => t.detail || t.text),
         sort_order: existing.length,

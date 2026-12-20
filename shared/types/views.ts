@@ -522,7 +522,6 @@ export interface ResumeView {
   purpose?: string
   sections: ViewSection[]
   excluded_item_ids: string[]
-  include_photo: boolean
   starred_only: boolean
   /**
    * Anonymize the whole export (roadmap F5): every project renders its

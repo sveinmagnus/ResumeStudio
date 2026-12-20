@@ -81,7 +81,6 @@ export interface BulkField {
 
 /** What a mapper needs from the resume it's being added to. */
 export interface BulkContext {
-  resumeId: string
   /** Locale a plain string lands in. */
   defaultLocale: string
   /** Find-or-create a skill in the existing registry; returns its id. */
@@ -204,7 +203,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const project: Project = {
         ...itemTemplate('projects'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
     // The caller resolves this against the employer list.
     work_experience_id: null,
         customer: toLocalized(raw['customer'], ctx.defaultLocale),
@@ -220,7 +218,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         skills: toNames(raw['skills']).map((name, j): ProjectSkill => ({
           id: uuidv4(), skill_id: ctx.internSkill(name),
           name: { [ctx.defaultLocale]: name },
-          duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: j,
+          sort_order: j,
         })),
         start: toYearMonth(raw['start']),
         end: toYearMonth(raw['end']),
@@ -262,7 +260,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const work: WorkExperience = {
         ...itemTemplate('work_experiences'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         employer: toLocalized(raw['employer'], ctx.defaultLocale),
         role_title: toLocalized(raw['role_title'], ctx.defaultLocale),
         // The editor's Description is `long_description`; `description` is
@@ -299,7 +296,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const position: Position = {
         ...itemTemplate('positions'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
         organisation: toLocalized(raw['organisation'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
@@ -333,7 +329,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const education: Education = {
         ...itemTemplate('educations'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         school: toLocalized(raw['school'], ctx.defaultLocale),
         degree: toLocalized(raw['degree'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
@@ -364,7 +359,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const course: Course = {
         ...itemTemplate('courses'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
         program: toLocalized(raw['program'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
@@ -398,7 +392,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const certification: Certification = {
         ...itemTemplate('certifications'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
         organiser: toLocalized(raw['organiser'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
@@ -432,7 +425,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const presentation: Presentation = {
         ...itemTemplate('presentations'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
         event: toLocalized(raw['event'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
@@ -466,7 +458,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const publication: Publication = {
         ...itemTemplate('publications'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
         publisher: toLocalized(raw['publisher'], ctx.defaultLocale),
         co_authors: toNames(raw['co_authors']),
@@ -499,7 +490,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const award: HonorAward = {
         ...itemTemplate('honor_awards'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         name: toLocalized(raw['name'], ctx.defaultLocale),
         issuer: toLocalized(raw['issuer'], ctx.defaultLocale),
         for_work: toLocalized(raw['for_work'], ctx.defaultLocale),
@@ -531,7 +521,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const recommendation: Recommendation = {
         ...itemTemplate('recommendations'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         recommender_name: str(raw['recommender_name']),
         recommender_title: toLocalized(raw['recommender_title'], ctx.defaultLocale),
         recommender_company: strOrNull(raw['recommender_company']),
@@ -563,7 +552,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     make: (raw, ctx): Record<string, unknown> => {
       const reference: Reference = {
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         name: str(raw['name']),
         title: strOrNull(raw['title']),
         company: strOrNull(raw['company']),
@@ -598,7 +586,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const kq: KeyQualification = {
         ...itemTemplate('key_qualifications'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         label: toLocalized(raw['label'], ctx.defaultLocale),
         tag_line: toLocalized(raw['tag_line'], ctx.defaultLocale),
         summary: toLocalized(raw['summary'], ctx.defaultLocale),
@@ -623,7 +610,6 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
       const kc: KeyCompetency = {
         ...itemTemplate('key_competencies'),
         id: uuidv4(),
-        resume_id: ctx.resumeId,
         title: toLocalized(raw['title'], ctx.defaultLocale),
         description: toLocalized(raw['description'], ctx.defaultLocale),
         short_description: toLocalized(raw['short_description'], ctx.defaultLocale),
@@ -825,7 +811,6 @@ export function mapBulkItems(
   store: ResumeStore,
   defaultLocale: string,
 ): BulkMapResult {
-  const resumeId = store.resume?.id ?? ''
   const now = new Date().toISOString()
   const newSkills: Skill[] = []
   const newRoles: Role[] = []
@@ -857,7 +842,6 @@ export function mapBulkItems(
   const newIndustries: Industry[] = []
 
   const ctx: BulkContext = {
-    resumeId,
     defaultLocale,
     internSkill: (rawName) => {
       const name = rawName.trim()
@@ -866,7 +850,7 @@ export function mapBulkItems(
       if (existing) return existing
       const id = uuidv4()
       skillByName.set(key, id)
-      newSkills.push(newSkill(id, resumeId, { [defaultLocale]: name }, now))
+      newSkills.push(newSkill(id, { [defaultLocale]: name }, now))
       return id
     },
     internRole: (rawName) => {
@@ -876,7 +860,7 @@ export function mapBulkItems(
       if (existing) return existing
       const id = uuidv4()
       roleByName.set(key, id)
-      newRoles.push(newRole(id, resumeId, { [defaultLocale]: name }, store.roles.length + newRoles.length))
+      newRoles.push(newRole(id, { [defaultLocale]: name }, store.roles.length + newRoles.length))
       return id
     },
     internIndustry: (name) => {
@@ -888,7 +872,7 @@ export function mapBulkItems(
       const id = uuidv4()
       for (const k of keys) industryByName.set(k, id)
       newIndustries.push({
-        id, resume_id: resumeId, name: { ...name },
+        id, name: { ...name },
         sort_order: (store.industries?.length ?? 0) + newIndustries.length, disabled: false,
       })
       return id

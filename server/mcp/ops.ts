@@ -162,13 +162,12 @@ function siteList(kind: LinkKind): string {
 }
 
 function registryEntry(ctx: OpContext, kind: LinkKind, name: string, pendingCount: number): Rec {
-  const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
   const id = randomUUID()
   const n = { [ctx.primary]: name }
-  if (kind === 'skill') return { ...newSkill(id, resumeId, n, new Date().toISOString()) }
+  if (kind === 'skill') return { ...newSkill(id, n, new Date().toISOString()) }
   const order = items(ctx.data, LINK_KINDS[kind].registry).length + pendingCount
-  if (kind === 'role') return { ...newRole(id, resumeId, n, order) }
-  return { id, resume_id: resumeId, name: n, sort_order: order, disabled: false }
+  if (kind === 'role') return { ...newRole(id, n, order) }
+  return { id, name: n, sort_order: order, disabled: false }
 }
 
 /** Find a registry entry by any locale of its name, case-insensitively. */
@@ -211,7 +210,7 @@ function linkPatch(
   const existing = Array.isArray(project[spec.field]) ? (project[spec.field] as Rec[]) : []
   if (existing.some((l) => isRec(l) && l[spec.idKey] === entry.id)) return { skip: true }
   const link: Rec = kind === 'skill'
-    ? { id: randomUUID(), skill_id: entry.id, name: entry.name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }
+    ? { id: randomUUID(), skill_id: entry.id, name: entry.name, sort_order: 0 }
     : kind === 'role'
       ? { id: randomUUID(), role_id: entry.id, name: entry.name, sort_order: 0, disabled: false }
       : { id: randomUUID(), industry_id: entry.id, name: entry.name, sort_order: 0 }
@@ -318,8 +317,7 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   if (!isRec(op.fields)) return { ok: false, error: 'add_item needs "fields": an object of field values' }
   const fields = op.fields
 
-  const resumeId = isRec(ctx.data.resume) ? str(ctx.data.resume.id) : ''
-  const item: Rec = { id: randomUUID(), resume_id: resumeId, ...structuredClone(spec.template) }
+  const item: Rec = { id: randomUUID(), ...structuredClone(spec.template) }
   const allowed = new Set<string>([
     ...agentFieldsOf(section).map((f) => f.key),
     ...spec.dates,
@@ -759,7 +757,6 @@ function createView(ctx: OpContext, op: Rec): OpResult {
     purpose: '',
     sections: base?.sections ?? ('value' in defaults ? defaults.value : []),
     excluded_item_ids: [],
-    include_photo: base?.include_photo ?? false,
     starred_only: false,
     force_anonymized: base?.force_anonymized ?? false,
     page_limit: null,

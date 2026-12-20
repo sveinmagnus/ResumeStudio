@@ -27,7 +27,7 @@ import fs from 'fs'
 import path from 'path'
 import { createApp } from '../app.js'
 import {
-  getDefaultDb, closeDefaultDb, isCorruptDbError, describeCorruptDb, SYSTEM_VIEWER,
+  getDefaultDb, closeDefaultDb, isCorruptDbError, describeCorruptDb,
 } from '../persistence/db.js'
 import { resolvePaths } from '../platform/config.js'
 import { loadOrInitSettings } from '../platform/settings.js'

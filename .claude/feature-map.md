@@ -83,7 +83,7 @@ prescriptive.
   (`INFERRED_TIERS`). Never overwrites a manually-set category; applied via
   `replaceData` (undoable + auto-saved).
 - **Skill categories are first-class entities** (`SkillCategory` —
-  `{ id, resume_id, name: LocalizedString, sort_order }`, shape v6,
+  `{ id, name: LocalizedString, sort_order }`, shape v6,
   `ResumeStore.skill_categories`) linked from `Skill.category_id`, replacing
   both the old free-text `Skill.category` string AND the separate "Skills
   Showcase" feature's own curated `technology_categories[]` groups (see the

@@ -290,7 +290,7 @@ export function SkillsEditor() {
     replaceData(mergeSkills(data, sourceId, targetId))
   })()
 
-  const makeSkill = (name: Skill['name']): Skill => newSkill(newId(), data.resume!.id, name, new Date().toISOString())
+  const makeSkill = (name: Skill['name']): Skill => newSkill(newId(), name, new Date().toISOString())
   // Datalist for the editor: every known category's resolved name (empty
   // categories included).
   const categories = useMemo(

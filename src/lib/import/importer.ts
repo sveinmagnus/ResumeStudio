@@ -48,14 +48,6 @@ function yearMonth(year?: string | number, month?: string | number): YearMonth |
   }
 }
 
-function durationFromProject(p: CVProject): number {
-  if (!p.year_from) return 0
-  const from = new Date(parseInt(p.year_from), p.month_from ? parseInt(p.month_from) - 1 : 0)
-  const to = p.year_to && p.year_to !== ''
-    ? new Date(parseInt(p.year_to), p.month_to ? parseInt(p.month_to) - 1 : 11)
-    : new Date()
-  return Math.max(0, (to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24 * 365.25))
-}
 
 // ─── CVpartner raw types ──────────────────────────────────────────────────────
 
@@ -201,7 +193,7 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
     if (!catDisabled) {
       catId = uuidv4()
       skill_categories.push({
-        id: catId, resume_id: resumeId, name: localized(cat.category),
+        id: catId, name: localized(cat.category),
         sort_order: (cat.order as number) ?? catIndex,
       })
     }
@@ -211,7 +203,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
       skillIdMap.set(ts._id, ourId)
       skills.push({
         id: ourId,
-        resume_id: resumeId,
         name: localized(ts.tags),
         category_id: catId,
         total_duration_in_years: ts.total_duration_in_years || 0,
@@ -238,7 +229,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
         existingSkillNames.add(nameVal)
         skills.push({
           id: ourId,
-          resume_id: resumeId,
           name,
           category_id: null,
           total_duration_in_years: ps.total_duration_in_years || 0,
@@ -266,7 +256,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
     roleIdMap.set(r._id as string, ourId)
     roles.push({
       id: ourId,
-      resume_id: resumeId,
       name: localized(r.name),
       years_of_experience: (r.years_of_experience as number) || 0,
       years_of_experience_offset: (r.years_of_experience_offset as number) || 0,
@@ -295,7 +284,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
       if (!Object.keys(title).length && !Object.keys(description).length) continue
       key_competencies.push({
         id: uuidv4(),
-        resume_id: resumeId,
         title,
         description,
         sort_order: kcOrder++,
@@ -305,7 +293,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
     }
     key_qualifications.push({
       id: uuidv4(),
-      resume_id: resumeId,
       label: localized(kq.label),
       tag_line: localized(kq.tag_line),
       summary: localized(kq.long_description),
@@ -354,24 +341,18 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
       }
     })
 
-    const duration = durationFromProject(p)
     const projectSkills: ProjectSkill[] = (p.project_experience_skills || []).map((ps, i) => {
       const globalSkillId = projectSkillIdMap.get(ps._id) || skillIdMap.get(ps._id) || uuidv4()
-      const offset = ps.offset_duration_in_years || 0
       return {
         id: uuidv4(),
         skill_id: globalSkillId,
         name: localized(ps.tags),
-        duration_in_years: duration,
-        offset_in_years: offset,
-        total_duration_in_years: duration + offset,
         sort_order: ps.order || i,
       }
     })
 
     const project: Project = {
       id: uuidv4(),
-      resume_id: resumeId,
       work_experience_id: p.related_work_experience_id
         ? workIdMap.get(p.related_work_experience_id) || null
         : null,
@@ -408,7 +389,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
     const ourId = workIdMap.get(w._id as string)!
     work_experiences.push({
       id: ourId,
-      resume_id: resumeId,
       employer: localized(w.employer),
       role_title: localized(w.description),
       description: localized(w.description),
@@ -432,7 +412,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const e of rawEdu) {
     educations.push({
       id: uuidv4(),
-      resume_id: resumeId,
       school: localized(e.school),
       degree: localized(e.degree),
       description: localized(e.description),
@@ -452,7 +431,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const c of rawCourses) {
     courses.push({
       id: uuidv4(),
-      resume_id: resumeId,
       name: localized(c.name),
       program: localized(c.program),
       description: localized(c.long_description),
@@ -471,7 +449,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const c of rawCerts) {
     certifications.push({
       id: uuidv4(),
-      resume_id: resumeId,
       name: localized(c.name),
       organiser: localized(c.organiser),
       description: localized(c.long_description),
@@ -491,7 +468,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const l of rawLangs) {
     spoken_languages.push({
       id: uuidv4(),
-      resume_id: resumeId,
       name: localized(l.name),
       level: localized(l.level),
       sort_order: (l.order as number) || 0,
@@ -505,7 +481,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const p of rawPos) {
     positions.push({
       id: uuidv4(),
-      resume_id: resumeId,
       name: localized(p.name),
       organisation: localized(p.description),
       description: {},
@@ -523,7 +498,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const p of rawPres) {
     presentations.push({
       id: uuidv4(),
-      resume_id: resumeId,
       title: localized(p.description),
       event: {},
       description: localized(p.long_description),
@@ -543,7 +517,6 @@ export function importFromCVPartner(raw: Record<string, unknown>): ResumeStore {
   for (const a of rawAwards) {
     honor_awards.push({
       id: uuidv4(),
-      resume_id: resumeId,
       name: localized(a.name),
       issuer: localized(a.issuer),
       for_work: localized(a.for_work),

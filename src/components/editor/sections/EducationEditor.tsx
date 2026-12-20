@@ -14,11 +14,11 @@ import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function EducationEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('educations')
   const add = () => {
     const e: Education = {
-      id: newId(), resume_id: data.resume!.id, school: {}, degree: {}, description: {},
+      id: newId(), school: {}, degree: {}, description: {},
       grade: null, exchange: false, start: null, end: null,
       sort_order: items.length, starred: false, disabled: false,
     }

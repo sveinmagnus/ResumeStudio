@@ -44,7 +44,7 @@ describe('canonicalizeName', () => {
 
 const ps = (skill_id: string, name: Record<string, string>): ProjectSkill => ({
   id: `ps-${skill_id}-${name.en ?? ''}`, skill_id, name,
-  duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+  sort_order: 0,
 })
 
 describe('normalizeImportedSkills', () => {

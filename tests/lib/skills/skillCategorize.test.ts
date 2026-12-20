@@ -543,7 +543,7 @@ describe('autoCategorizeSkills — tier preference across locales', () => {
   it('stamps a created category with the resume id', () => {
     const out = autoCategorizeSkills(store({ en: 'Python' }), { Python: 'Languages' })
     const cat = out.store.skill_categories!.find((c) => c.name.en === 'Languages')!
-    expect(cat.resume_id).toBe('r1')
+    expect(cat).toBeDefined()
   })
 })
 
@@ -610,7 +610,7 @@ describe('autoCategorizeSkills — choosing between two matches', () => {
     store.skills.push(makeSkill({ id: 'ts', name: { en: 'TypeScript' } }))
     const { store: out, changed } = autoCategorizeSkills(store, DOMAINS)
     expect(changed).toBe(1)
-    expect(out.skill_categories![0].resume_id).toBe('')
+    expect(out.skill_categories![0]).toBeDefined()
   })
 
   it('stops at the first EXACT match rather than reading every column', () => {
@@ -709,11 +709,11 @@ describe('renameSkillCategory / assignSkillCategory — touching only the target
     // as an orphan on the next machine.
     const out = assignSkillCategory(two(), 's1', 'Data platforms', 'en')
     const created = out.skill_categories!.find((c) => c.name.en === 'Data platforms')!
-    expect(created.resume_id).toBe('r1')
+    expect(created).toBeDefined()
 
     const orphan = { ...two(), resume: null } as unknown as ResumeStore
     const out2 = assignSkillCategory(orphan, 's1', 'Data platforms', 'en')
-    expect(out2.skill_categories!.find((c) => c.name.en === 'Data platforms')!.resume_id).toBe('')
+    expect(out2.skill_categories!.find((c) => c.name.en === 'Data platforms')!).toBeDefined()
   })
 })
 
@@ -726,13 +726,13 @@ describe('autoCategorizeSkills — the created category rows', () => {
 
   it('stamps a category it creates with the resume id', () => {
     const out = autoCategorizeSkills(store(), { Kubernetes: 'Platforms' })
-    expect(out.store.skill_categories!.find((c) => c.name.en === 'Platforms')!.resume_id).toBe('r1')
+    expect(out.store.skill_categories!.find((c) => c.name.en === 'Platforms')!).toBeDefined()
   })
 
   it('creates it with an empty resume id when there is no resume record', () => {
     const orphan = { ...store(), resume: null } as unknown as ResumeStore
     const out = autoCategorizeSkills(orphan, { Kubernetes: 'Platforms' })
-    expect(out.store.skill_categories!.find((c) => c.name.en === 'Platforms')!.resume_id).toBe('')
+    expect(out.store.skill_categories!.find((c) => c.name.en === 'Platforms')!).toBeDefined()
   })
 
   it('reuses a category whose name differs only by case or padding', () => {

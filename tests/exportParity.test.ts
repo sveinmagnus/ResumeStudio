@@ -52,7 +52,7 @@ function populatedStore(): ResumeStore {
       { id: 'pc1', name: 'Ola Other', role: {}, phone: null, email: 'ola@acme.example', primary: false },
       { id: 'pc2', name: 'Kari Nordmann', role: { en: 'Project owner' }, phone: '+47 900 00 000', email: null, primary: true },
     ],
-    skills: [{ id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+    skills: [{ id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' }, sort_order: 0 }],
   })]
   s.educations = [makeEducation({
     id: 'e1', school: { en: 'NTNU' }, degree: { en: 'MSc' }, grade: 'A', exchange: true,

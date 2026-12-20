@@ -56,7 +56,7 @@ function populatedStore(): ResumeStore {
       long_description: { en: '<p>Body one.</p>' },
       skills: [{
         id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' },
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+        sort_order: 0,
       }],
     }),
     makeProject({

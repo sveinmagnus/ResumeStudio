@@ -50,7 +50,6 @@ CLAUDE.md §9.
   There is a regression test; keep it.*
 - **`customer_selected: 'customer_anonymized'` → `use_anonymized: true`.**
 - **Fresh UUIDs for every entity** — never reuse CVpartner `_id` as our id.
-  `resume_id` on every entity points at the one resume.
 - **Role free-text is folded into the project description at import.** CVpartner
   project roles carry `long_description`/`summary`; our `ProjectRole` is a pure
   registry link with **no** free-text fields. The importer folds that text into

@@ -34,7 +34,7 @@ units:
     intent: "Where does a module live and what is it for? One line per module across shared/, src/, server/ and scripts/, complete by CI gate (npm run check:arch)."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [architecture, module, where-is, layering]
@@ -51,7 +51,7 @@ units:
     intent: "How do the desktop build, folder sync, signed updates, the web-host self-update and machine settings work, and what must not change?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [desktop, sync, backup, update, webhost, settings, tray]
@@ -267,7 +267,7 @@ units:
     intent: "What rules govern the Zustand store, auto-save, boot, undo, offline sync, and the loadStore-vs-replaceData split? Includes the /api/resumes route grammar and the boot/save/conflict sequences."
     scope: module
     audience: [agent]
-    validated: "2026-08-19"
+    validated: "2026-12-20"
     depends_on: [claude-instructions, data-model]
     triggers: [store, zustand, auto-save, undo, redo, mutationCount, localCache, persistence, offline, conflict, api-routes]
     hints:
@@ -313,7 +313,7 @@ units:
     intent: "What CVpartner-format quirks and importer invariants must be preserved when touching importer.ts?"
     scope: module
     audience: [agent]
-    validated: "2026-08-19"
+    validated: "2026-12-20"
     depends_on: [claude-instructions, data-model]
     triggers: [cvpartner, importer, locale-detection, import]
     hints:
@@ -345,7 +345,7 @@ units:
     intent: "When does a comment earn its place here, and what shape must it take? Sparse WHY-only comments, above the line, never narrating the diff — plus the six-question review pass and where longer commentary belongs instead."
     scope: project
     audience: [agent, developer]
-    validated: "2026-08-19"
+    validated: "2026-12-20"
     depends_on: [claude-instructions]
     triggers: [comments, documentation, code-review, readability, style, cleanup]
     hints:

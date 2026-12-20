@@ -16,7 +16,7 @@ export function ReferencesEditor() {
   const items = data.references
   const add = () => {
     const ref: Reference = {
-      id: newId(), resume_id: data.resume!.id, name: '', title: null, company: null,
+      id: newId(), name: '', title: null, company: null,
       relationship: {}, email: null, phone: null, linkedin_url: null,
       project_id: null, work_experience_id: null, include_in_exports: false, internal_notes: null,
     }

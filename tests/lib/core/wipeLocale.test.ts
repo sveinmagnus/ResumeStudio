@@ -45,7 +45,7 @@ describe('wipeLocale', () => {
         long_description: { en: 'long', no: 'lang' },
         highlights: [{ en: 'won', no: 'vant' }],
         roles: [{ id: 'r1', role_id: '', name: { en: 'Dev', no: 'Utvikler' }, sort_order: 0, disabled: false }],
-        skills: [{ id: 's1', skill_id: '', name: { en: 'TS', no: 'TS' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+        skills: [{ id: 's1', skill_id: '', name: { en: 'TS', no: 'TS' }, sort_order: 0 }],
       })],
       skills: [makeSkill({ name: { en: 'TS', no: 'TS' } })],
       roles: [makeRole({ name: { en: 'Dev', no: 'Utvikler' } })],
@@ -185,7 +185,7 @@ describe('wipeLocale — leaves nothing behind', () => {
         long_description: L, short_description: L,
         industries: [{ id: 'pi1', industry_id: 'i1', name: L, sort_order: 0 }],
         roles: [{ id: 'pr1', role_id: 'r1', name: L, sort_order: 0, disabled: false }],
-        skills: [{ id: 'ps1', skill_id: 's1', name: L, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+        skills: [{ id: 'ps1', skill_id: 's1', name: L, sort_order: 0 }],
       })],
       work_experiences: [makeWork({ id: 'w1', employer: L, role_title: L, description: L, long_description: L })],
       educations: [makeEducation({ id: 'e1', school: L, degree: L, description: L })],
@@ -296,13 +296,13 @@ describe('wipeLocale — removes the language and keeps the rest', () => {
         roles: [{ id: 'pr1', role_id: 'r1', name: L, sort_order: 0, disabled: false }],
         skills: [{
           id: 'ps1', skill_id: 's1', name: L,
-          duration_in_years: 2, offset_in_years: 0, total_duration_in_years: 2, sort_order: 0,
+          sort_order: 0,
         }],
       })],
       views: [makeView({ id: 'v1', profile: viewPackage({ summary_short: L }) })],
     } as ResumeStore
     base.cover_letters = [{
-      id: 'cl1', resume_id: base.resume!.id, name: 'Application', view_id: 'v1',
+      id: 'cl1', name: 'Application', view_id: 'v1',
       company: L, recipient: L, role_applied: L, greeting: L, body: L, closing: L,
       posting: '', sender_name: '', dateline: null, sort_order: 0, starred: false, disabled: false,
     } as never]
@@ -325,7 +325,7 @@ describe('wipeLocale — removes the language and keeps the rest', () => {
     expect(out.skill_categories![0].id).toBe('sc1')
     expect(out.cover_letters![0]).toMatchObject({ id: 'cl1', view_id: 'v1' })
     expect(out.projects[0].industries[0]).toMatchObject({ id: 'pi1', industry_id: 'i1' })
-    expect(out.projects[0].skills[0]).toMatchObject({ skill_id: 's1', duration_in_years: 2 })
+    expect(out.projects[0].skills[0]).toMatchObject({ skill_id: 's1' })
   })
 
   it('wipes a store that predates skill categories and cover letters', () => {

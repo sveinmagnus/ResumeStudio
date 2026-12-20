@@ -288,7 +288,7 @@ describe('computeCompleteness() — used registry items (skills / roles)', () =>
       customer: { en: 'Acme', no: 'Acme' },
       description: { en: 'd', no: 'd' },
       long_description: { en: 'l', no: 'l' },
-      skills: [{ id: 'ps1', skill_id: 'sk1', name: skill.name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps1', skill_id: 'sk1', name: skill.name, sort_order: 0 }],
     })]
 
     const out = computeCompleteness(store, ['en', 'no'])
@@ -323,7 +323,7 @@ describe('computeCompleteness() — used registry items (skills / roles)', () =>
       id: 'p1',
       disabled: true, // soft-deleted → never exports, so its skill isn't "used"
       customer: { en: 'Acme', no: 'Acme' },
-      skills: [{ id: 'ps1', skill_id: 'sk1', name: skill.name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps1', skill_id: 'sk1', name: skill.name, sort_order: 0 }],
     })]
     const out = computeCompleteness(store, ['en', 'no'])
     expect(out.no).toEqual({ percent: 100, missing: [] })
@@ -621,7 +621,7 @@ describe('completeness — each section counts its own fields', () => {
     const rows = [
       ['courses', store({ courses: [makeCourse({ id: 'c1', name: {}, program: { en: 'Cloud track' } })] })],
       ['certifications', store({ certifications: [makeCertification({ id: 'ce1', name: {}, organiser: { en: 'Amazon' } })] })],
-      ['spoken_languages', store({ spoken_languages: [{ id: 'l1', resume_id: 'r', name: {}, level: { en: 'Native' }, sort_order: 0, disabled: false } as never] })],
+      ['spoken_languages', store({ spoken_languages: [{ id: 'l1', name: {}, level: { en: 'Native' }, sort_order: 0, disabled: false } as never] })],
       ['presentations', store({ presentations: [{ ...makeCourse({ id: 'p1' }), event: { en: 'JavaZone' }, title: {}, description: {} } as never] })],
     ] as const
     for (const [key, data] of rows) {

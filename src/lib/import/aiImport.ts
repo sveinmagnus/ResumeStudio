@@ -309,7 +309,7 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     if (existing) return existing
     const sid = uuidv4()
     skillByName.set(key, sid)
-    skills.push(newSkill(sid, resumeId, { [loc]: name }, now))
+    skills.push(newSkill(sid, { [loc]: name }, now))
     return sid
   }
 
@@ -322,7 +322,7 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     if (existing) return existing
     const rid = uuidv4()
     roleByName.set(key, rid)
-    roles.push(newRole(rid, resumeId, { [loc]: name }, roles.length))
+    roles.push(newRole(rid, { [loc]: name }, roles.length))
     return rid
   }
 
@@ -351,7 +351,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   if (str(p.summary)) {
     key_qualifications.push({
       id: uuidv4(),
-      resume_id: resumeId,
       label: {},
       tag_line: {},
       summary: L(p.summary),
@@ -374,7 +373,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
       bundleIds.push(cid)
       key_competencies.push({
         id: cid,
-        resume_id: resumeId,
         title: { [loc]: b },
         description: {},
         sort_order: kcOrder++,
@@ -384,7 +382,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     }
     key_qualifications.push({
       id: uuidv4(),
-      resume_id: resumeId,
       label: L(kq.label),
       tag_line: {},
       summary: L(kq.summary),
@@ -409,7 +406,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
     }
     work_experiences.push({
       id: wid,
-      resume_id: resumeId,
       employer: L(w.employer),
       role_title: L(w.role_title),
       description: L(w.description),
@@ -447,16 +443,12 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
         id: uuidv4(),
         skill_id: internSkill(name),
         name: { [loc]: name },
-        duration_in_years: 0,
-        offset_in_years: 0,
-        total_duration_in_years: 0,
         sort_order: j,
       }))
     const employer = str(pr.employer)
     const work_experience_id = employer ? workByEmployer.get(norm(employer)) ?? null : null
     const project: Project = {
       id: uuidv4(),
-      resume_id: resumeId,
       work_experience_id,
       customer: L(pr.customer),
       customer_anonymized: {},
@@ -487,7 +479,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   // ── Educations ───────────────────────────────────────────────────────────
   const educations: Education[] = (input.educations ?? []).map((e, i) => ({
     id: uuidv4(),
-    resume_id: resumeId,
     school: L(e.school),
     degree: L(e.degree),
     description: L(e.description),
@@ -503,7 +494,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   // ── Courses ───────────────────────────────────────────────────────────────
   const courses: Course[] = (input.courses ?? []).map((c, i) => ({
     id: uuidv4(),
-    resume_id: resumeId,
     name: L(c.name),
     program: L(c.program),
     description: {},
@@ -518,7 +508,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   // ── Certifications ─────────────────────────────────────────────────────────
   const certifications: Certification[] = (input.certifications ?? []).map((c, i) => ({
     id: uuidv4(),
-    resume_id: resumeId,
     name: L(c.name),
     organiser: L(c.organiser),
     description: {},
@@ -534,7 +523,6 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
   // ── Spoken languages ───────────────────────────────────────────────────────
   const spoken_languages: SpokenLanguage[] = (input.spoken_languages ?? []).map((l, i) => ({
     id: uuidv4(),
-    resume_id: resumeId,
     name: L(l.name),
     level: L(l.level),
     sort_order: i,
@@ -553,13 +541,12 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
       const sk = skills.find((s) => s.id === sid)
       if (sk) { sk.is_highlighted = true; if (!sk.category_id) sk.category_id = catId }
     }
-    return { id: catId, resume_id: resumeId, name: L(cat.name), sort_order: i }
+    return { id: catId, name: L(cat.name), sort_order: i }
   })
 
   // ── Recommendations ─────────────────────────────────────────────────────
   const recommendations: Recommendation[] = (input.recommendations ?? []).map((r, i) => ({
     id: uuidv4(),
-    resume_id: resumeId,
     recommender_name: str(r.recommender_name),
     recommender_title: L(r.recommender_title),
     recommender_company: strOrNull(r.recommender_company),

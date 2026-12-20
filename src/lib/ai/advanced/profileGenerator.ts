@@ -229,13 +229,11 @@ export function internBundle(
   data: ResumeStore, draft: DraftProfile, locale: string,
 ): { competencies: KeyCompetency[]; competencyIds: string[] } {
   const competencies = [...data.key_competencies]
-  const resumeId = data.resume?.id ?? competencies[0]?.resume_id ?? ''
   const competencyIds: string[] = []
   for (const entry of draft.bundle) {
     if (entry.id) { competencyIds.push(entry.id); continue }
     const created: KeyCompetency = {
       id: uuidv4(),
-      resume_id: resumeId,
       title: { [locale]: entry.title },
       description: { [locale]: entry.description || entry.title },
       sort_order: competencies.length,
@@ -265,11 +263,9 @@ export function applyProfileDraft(
   locale: string,
 ): ResumeStore {
   const { competencies, competencyIds } = internBundle(data, draft, locale)
-  const resumeId = data.resume?.id ?? competencies[0]?.resume_id ?? ''
 
   const profile: KeyQualification = {
     id: uuidv4(),
-    resume_id: resumeId,
     label: {},
     tag_line: { [locale]: draft.tagLine },
     summary: { [locale]: draft.summary },

@@ -50,7 +50,7 @@ export function IndustriesEditor() {
 
   const add = () => {
     const ind: Industry = {
-      id: newId(), resume_id: data.resume!.id, name: {},
+      id: newId(), name: {},
       sort_order: sortedItems.length, disabled: false,
     }
     addItem('industries', ind)

@@ -13,11 +13,11 @@ import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function RecommendationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('recommendations')
   const add = () => {
     const r: Recommendation = {
-      id: newId(), resume_id: data.resume!.id,
+      id: newId(),
       recommender_name: '', recommender_title: {}, recommender_company: null,
       relationship: {}, text: {}, date: null, source: null, contact_url: null,
       sort_order: items.length, starred: false, disabled: false,

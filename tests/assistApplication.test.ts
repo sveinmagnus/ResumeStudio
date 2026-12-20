@@ -139,7 +139,7 @@ describe('job fit', () => {
 
 function makeLetter(over: Partial<CoverLetter> = {}): CoverLetter {
   return {
-    id: 'cl-1', resume_id: 'resume-1', name: 'Acme application',
+    id: 'cl-1', name: 'Acme application',
     view_id: null, company: { en: 'Acme' }, role_applied: { en: 'Platform lead' },
     posting: 'We need a platform lead who has run Kubernetes in production for a regulated client.',
     recipient: {}, greeting: {}, body: {}, closing: {}, dateline: {},

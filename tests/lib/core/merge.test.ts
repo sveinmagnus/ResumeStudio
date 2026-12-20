@@ -27,7 +27,7 @@ describe('mergeSkills()', () => {
     store.skills.push(makeSkill({ id: 'tgt', name: { en: 'TypeScript' } }))
     store.projects.push(makeProject({
       skills: [
-        { id: 'ps1', skill_id: 'src', name: { en: 'TS' }, duration_in_years: 1, offset_in_years: 0, total_duration_in_years: 1, sort_order: 0 },
+        { id: 'ps1', skill_id: 'src', name: { en: 'TS' }, sort_order: 0 },
       ],
     }))
     const out = mergeSkills(store, 'src', 'tgt')
@@ -42,8 +42,8 @@ describe('mergeSkills()', () => {
     store.skills.push(makeSkill({ id: 'other', name: { en: 'Go' } }))
     store.projects.push(makeProject({
       skills: [
-        { id: 'a', skill_id: 'src',   name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'b', skill_id: 'other', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'a', skill_id: 'src',   name: {}, sort_order: 0 },
+        { id: 'b', skill_id: 'other', name: { en: 'Go' }, sort_order: 1 },
       ],
     }))
     const out = mergeSkills(store, 'src', 'tgt')
@@ -155,8 +155,8 @@ describe('countSkillReferences()', () => {
     store.skills.push(makeSkill({ id: 'k' }))
     store.projects.push(makeProject({
       skills: [
-        { id: 'p1-a', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'p1-b', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'p1-a', skill_id: 'k', name: {}, sort_order: 0 },
+        { id: 'p1-b', skill_id: 'k', name: {}, sort_order: 1 },
       ],
     }))
     expect(countSkillReferences(store, 'k')).toBe(2)
@@ -249,7 +249,7 @@ describe('mergeRegistry() generic engine', () => {
     store.skills.push(makeSkill({ id: 's1', name: { en: 'A' } }))
     store.skills.push(makeSkill({ id: 's2', name: { en: 'B' } }))
     store.projects.push(makeProject({
-      skills: [{ id: 'ps', skill_id: 's1', name: { en: 'A' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps', skill_id: 's1', name: { en: 'A' }, sort_order: 0 }],
     }))
     const viaGeneric = mergeRegistry(store, 'skills', 's1', 's2')
     const viaWrapper = mergeSkills(store, 's1', 's2')

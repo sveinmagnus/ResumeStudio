@@ -34,15 +34,18 @@ describe('golden old-shape documents', () => {
   })
 
   for (const file of FILES) {
-    describe(file, () => {
+    describe(`fixture ${file}`, () => {
       it('migrates to the current stamp with nothing a step consumes left behind', () => {
         const out = migrateStore(load(file))
         expect(out.shape_version).toBe(CURRENT_SHAPE_VERSION)
-        for (const key of ['skill_tags', 'technology_categories', 'profile_id', 'title_override']) {
+        for (const key of ['skill_tags', 'technology_categories', 'profile_id', 'title_override', 'resume_id', 'include_photo']) {
           expect(pathsWithKey(out, key), key).toEqual([])
         }
         for (const view of out.views) expect('introduction' in view).toBe(false)
-        for (const p of out.projects) expect('industry' in p).toBe(false)
+        for (const p of out.projects) {
+          expect('industry' in p).toBe(false)
+          for (const link of p.skills) expect(Object.keys(link)).not.toContain('duration_in_years')
+        }
         expect(Array.isArray(out.cover_letters)).toBe(true)
       })
 

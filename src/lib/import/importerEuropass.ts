@@ -100,7 +100,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
   resume.title = L(asStr(asObj(profile['preference'])['headline']) || asStr(pi['headline']))
   if (about) {
     store.key_qualifications.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       label: {}, tag_line: {}, summary: { [loc]: about },
       key_points: [], competency_ids: [], sort_order: 0,
       starred: false, disabled: false, internal_notes: null,
@@ -113,7 +113,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
     const title = asStr(w['occupation']) || asStr(asObj(w['occupation'])['label']) || asStr(w['position'])
     if (!employer && !title) return
     const we: WorkExperience = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       employer: L(employer), role_title: L(title),
       description: L(w['mainActivities'] ?? w['summary'] ?? w['description']),
       long_description: {},
@@ -133,7 +133,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
     const degree = asStr(e['qualification']) || asStr(e['title']) || asStr(e['degree'])
     if (!school && !degree) return
     const ed: Education = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       school: L(school), degree: L(degree),
       description: L(e['description'] ?? e['mainSubjects']),
       grade: null, exchange: false,
@@ -152,7 +152,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
     const name = asStr(raw) || asStr(asObj(raw)['language']) || asStr(asObj(raw)['name'])
     if (!name) continue
     const sl: SpokenLanguage = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: { [loc]: name }, level: { [loc]: 'Native' },
       sort_order: li++, disabled: false,
     }
@@ -164,7 +164,7 @@ export function importFromEuropassJson(json: unknown): ResumeStore {
     if (!name) continue
     const level = asStr(o['listening']) || asStr(o['overall']) || asStr(o['level'])
     const sl: SpokenLanguage = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: { [loc]: name }, level: level ? { [loc]: level } : {},
       sort_order: li++, disabled: false,
     }
@@ -218,7 +218,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
     const title = text(w, 'Position > Label')
     if (!employer && !title) return
     const we: WorkExperience = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       employer: L(employer), role_title: L(title),
       description: L(text(w, 'Activities')),
       long_description: {},
@@ -238,7 +238,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
     const degree = text(e, 'Title')
     if (!school && !degree) return
     const ed: Education = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       school: L(school), degree: L(degree),
       description: L(text(e, 'Activities')),
       grade: null, exchange: false,
@@ -254,7 +254,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
     const name = el.textContent?.trim()
     if (!name) return
     const sl: SpokenLanguage = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: { [loc]: name }, level: { [loc]: 'Native' },
       sort_order: li++, disabled: false,
     }
@@ -265,7 +265,7 @@ export function importFromEuropassXml(xml: string): ResumeStore {
     if (!name) return
     const level = text(fl, 'ProficiencyLevel Listening') || text(fl, 'ProficiencyLevel')
     const sl: SpokenLanguage = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: { [loc]: name }, level: level ? { [loc]: level } : {},
       sort_order: li++, disabled: false,
     }
