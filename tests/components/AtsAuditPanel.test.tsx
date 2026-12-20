@@ -55,7 +55,7 @@ function storeReply(equivalences: unknown[]) {
 
 describe('<AtsAuditPanel>', () => {
   it('reports the first pass with no model configured', async () => {
-    render(<AtsAuditPanel view={view} />)
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
     await userEvent.type(screen.getByLabelText('Paste the job posting'), POSTING)
     await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
 
@@ -68,7 +68,7 @@ describe('<AtsAuditPanel>', () => {
   })
 
   it('hands the bundled skill names to the first pass', async () => {
-    render(<AtsAuditPanel view={view} />)
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
     await userEvent.type(screen.getByLabelText('Paste the job posting'), 'You will keep our terraform modules tidy and tested.')
     await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
     expect(await screen.findByText('terraform', { selector: '.ats-word' })).toBeInTheDocument()
@@ -80,7 +80,7 @@ describe('<AtsAuditPanel>', () => {
       { term: 'COBOL', verdict: 'missing' },
       { term: 'Tuesday', verdict: 'noise', quote: 'tuesday' },
     ])
-    render(<AtsAuditPanel view={view} />)
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
 
     const outcome = await screen.findByText(/Checked 3 term\(s\)/)
     expect(outcome).toHaveAttribute('role', 'status')
@@ -97,7 +97,7 @@ describe('<AtsAuditPanel>', () => {
       { term: 'COBOL', verdict: 'missing' },
       { term: 'Tuesday', verdict: 'noise', quote: 'tuesday' },
     ])
-    render(<AtsAuditPanel view={view} />)
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
     await screen.findByText(/Checked 3 term\(s\)/)
 
     expect(within(row('Fortran')).getByText('said differently')).toBeInTheDocument()
@@ -111,12 +111,46 @@ describe('<AtsAuditPanel>', () => {
   })
 
   it('keeps the outcome line silent until there is something to say', async () => {
-    render(<AtsAuditPanel view={view} />)
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
     await userEvent.type(screen.getByLabelText('Paste the job posting'), POSTING)
     await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
     await screen.findByText('Fortran', { selector: '.ats-word' })
     const outcome = document.querySelector('.ats-outcome')
     expect(outcome).not.toBeNull()
     expect(outcome!.textContent).toBe('')
+  })
+
+  it('includes an excluded item that carries a term, and the row follows', async () => {
+    const data = useStore.getState().data
+    data.projects = [...data.projects, makeProject({ id: 'p2', long_description: { en: 'Maintained Fortran batch jobs.' } })]
+    useStore.setState({ data: { ...data } })
+    const onUpdate = vi.fn()
+    const excluded = { ...view, excluded_item_ids: ['p2'] }
+    const { rerender } = render(<AtsAuditPanel view={excluded} onUpdate={onUpdate} />)
+    await userEvent.type(screen.getByLabelText('Paste the job posting'), POSTING)
+    await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
+    await screen.findByText('Fortran', { selector: '.ats-word' })
+    expect(within(row('Fortran')).getByText(/Excluded from this view/)).toBeInTheDocument()
+
+    await userEvent.click(within(row('Fortran')).getByRole('button', { name: /^Include / }))
+    expect(onUpdate).toHaveBeenCalledWith({ excluded_item_ids: [] })
+    // The view editor writes the patch back; the report moves with it, no re-check.
+    rerender(<AtsAuditPanel view={{ ...excluded, excluded_item_ids: [] }} onUpdate={onUpdate} />)
+    expect(await within(row('Fortran')).findByText(/In the export/)).toBeInTheDocument()
+  })
+
+  it('sets a gap aside as not relevant, out of the counts, and puts it back', async () => {
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
+    await userEvent.type(screen.getByLabelText('Paste the job posting'), POSTING)
+    await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
+    await screen.findByText('COBOL', { selector: '.ats-word' })
+    const absentBefore = screen.getByText(/not in your CV$/, { selector: '.ats-chip' }).textContent
+
+    await userEvent.click(screen.getByRole('button', { name: 'Set COBOL aside as not relevant' }))
+    expect(screen.getByText(/not in your CV$/, { selector: '.ats-chip' }).textContent).not.toBe(absentBefore)
+    expect(screen.getByText('1 set aside')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Set aside/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Put COBOL back on the list' }))
+    expect(screen.queryByText('1 set aside')).toBeNull()
   })
 })

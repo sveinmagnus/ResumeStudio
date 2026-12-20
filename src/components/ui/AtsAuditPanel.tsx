@@ -1,9 +1,12 @@
 /**
- * B4 — the ATS / keyword audit, in the view editor beside the export controls.
+ * B4 — the ATS / keyword audit, in a side panel the view editor opens from its
+ * toolbar.
  *
- * It lives here rather than on Overview because it audits an ARTIFACT: the
- * document this view exports, not the CV behind it. Running it from anywhere
- * else would invite auditing the wrong thing.
+ * It belongs to the view because it audits an ARTIFACT: the document this view
+ * exports, not the CV behind it. It is a panel beside the editor rather than a
+ * block inside it because acting on it means editing: including an item the
+ * view left out, or writing a term into the item where you used it. The report
+ * follows those edits as they happen.
  *
  * The free pass runs on a button with no model at all, so this panel is useful
  * on an install with no AI configured — the only advanced part is the optional
@@ -11,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { ScanSearch, Check, PackageOpen, CircleX, Quote, Sparkles } from 'lucide-react'
+import { ScanSearch, Check, PackageOpen, CircleX, Quote, Sparkles, Plus, EyeOff, Undo2, PenLine } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { AssistRun } from './AssistRun'
 import { useAdvancedAssist, ExternalAssistContext } from './AdvancedAssistCard'
@@ -19,8 +22,8 @@ import { CollapsibleSection } from './CollapsibleSection'
 import { selectRun, useAdvisors } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
-  buildAtsPrompt, coverageTally, describeModelTally, modelTally, reportRows, runLiteralAudit,
-  validateAtsResponse,
+  buildAtsPrompt, coverageTally, describeModelTally, excludedCarriers, modelTally, reportRows,
+  runLiteralAudit, validateAtsResponse,
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
 } from '../../lib/ai/advanced/atsAudit'
 import { loadSkillTaxonomy } from '../../lib/skills/skillTaxonomy'
@@ -53,7 +56,11 @@ const VERDICT_WORD: Record<AtsEquivalence['verdict'], string> = {
  */
 const skillLibrary = (): Promise<string[]> => loadSkillTaxonomy().catch(() => [])
 
-export function AtsAuditPanel({ view }: { view: ResumeView }) {
+export function AtsAuditPanel({ view, onUpdate }: {
+  view: ResumeView
+  /** Writes to the view: the Include buttons re-include an item. */
+  onUpdate: (patch: Partial<ResumeView>) => void
+}) {
   const data = useStore((s) => s.data)
   const locale = useStore((s) => s.primaryLocale)
   const { enabled: advanced } = useAdvancedAssist()
@@ -61,6 +68,14 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
   const resumeId = useStore((s) => s.currentResumeId) ?? ''
   const [posting, setPosting] = useState('')
   const [coverage, setCoverage] = useState<AtsCoverage | null>(null)
+  /** The posting the report was made from, once a check has run. */
+  const [checked, setChecked] = useState('')
+  const [library, setLibrary] = useState<string[]>([])
+  /**
+   * Gaps the user set aside as not worth closing. Kept for the session, not
+   * saved: what is relevant changes with the next posting.
+   */
+  const [setAside, setSetAside] = useState<ReadonlySet<string>>(new Set())
 
   const viewTextOut = useMemo(() => buildViewText(data, view, locale), [data, view, locale])
 
@@ -76,22 +91,40 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
   useEffect(() => {
     const stored = selectRun(useAdvisors.getState().runs, 'ats', resumeId, view.id)?.input ?? ''
     setPosting(stored)
+    setChecked('')
     setCoverage(null)
+    setSetAside(new Set())
     if (!stored) return
     let current = true
-    void skillLibrary().then((library) => {
-      if (current) setCoverage(runLiteralAudit(data, view, locale, stored, library))
+    void skillLibrary().then((lib) => {
+      if (!current) return
+      setLibrary(lib)
+      setChecked(stored)
     })
     return () => { current = false }
-    // Deliberately keyed on the RUN's identity only: re-running the free pass on
-    // every CV keystroke would fight the user's own "Check keywords" button.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the run only (see above)
   }, [resumeId, view.id])
 
+  // The report follows the CV and the view while it is open: including an item
+  // or writing a term in moves the row without another click. It re-reads the
+  // posting that was CHECKED, not the one being typed, so editing the textarea
+  // changes nothing until the button is pressed.
+  useEffect(() => {
+    setCoverage(checked ? runLiteralAudit(data, view, locale, checked, library) : null)
+  }, [checked, data, view, locale, library])
+
   const runLiteral = async () => {
-    const library = await skillLibrary()
-    setCoverage(runLiteralAudit(data, view, locale, posting, library))
+    setLibrary(await skillLibrary())
+    setChecked(posting)
   }
+
+  const include = (id: string) =>
+    onUpdate({ excluded_item_ids: view.excluded_item_ids.filter((x) => x !== id) })
+  const toggleAside = (term: string) => setSetAside((prev) => {
+    const next = new Set(prev)
+    if (next.has(term)) next.delete(term)
+    else next.add(term)
+    return next
+  })
 
   const gaps = coverage?.terms.filter((t) => t.status !== 'present').map((t) => t.term) ?? []
 
@@ -105,7 +138,9 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
     gaps.join('\u0000'),
   )
 
-  const rows = coverage ? reportRows(coverage, model) : []
+  const allRows = coverage ? reportRows(coverage, model) : []
+  const rows = allRows.filter((r) => r.status === 'present' || !setAside.has(r.term))
+  const asideRows = allRows.filter((r) => r.status !== 'present' && setAside.has(r.term))
 
   // Said where the button is. The verdicts themselves land on rows of a list
   // that can be sixty long, so without this line a finished run changed nothing
@@ -116,12 +151,11 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
       ? `Checked ${gaps.length} term(s): ${describeModelTally(modelTally(model, gaps)) || 'nothing came back'}. The list below carries the detail.`
       : ''
 
-  const tally = coverage ? coverageTally(coverage) : null
+  const tally = coverage ? coverageTally({ ...coverage, terms: rows }) : null
   const ready = posting.trim().length > 40
 
   return (
     <div className="ats">
-      <h4 className="ats-head"><ScanSearch size={15} /> Keyword check against a posting</h4>
       <p className="ats-blurb">
         Reads the <strong>text this view actually exports</strong> and reports which
         of a posting&rsquo;s terms appear in it. Recruiters search their database by
@@ -153,14 +187,23 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
               <span className="ats-chip ats-present">{tally.present} in the export</span>
               <span className="ats-chip ats-elsewhere">{tally.elsewhere} excluded by this view</span>
               <span className="ats-chip ats-absent">{tally.absent} not in your CV</span>
+              {asideRows.length > 0 && <span className="ats-chip">{asideRows.length} set aside</span>}
             </div>
           )}
 
           {tally?.elsewhere ? (
             <p className="ats-tip">
               <PackageOpen size={13} /> The &ldquo;excluded&rdquo; ones are in your master CV but
-              this view leaves those items out. Re-including an item fixes those
-              without writing anything.
+              this view leaves those items out. Include the item and the term is in
+              the export, without writing anything.
+            </p>
+          ) : null}
+          {tally?.absent ? (
+            <p className="ats-tip ats-tip-absent">
+              <PenLine size={13} /> A term &ldquo;not in your CV&rdquo; is only worth adding where you
+              really used it: write it into that project or role, in your own words.
+              This report updates as you edit. If it doesn&rsquo;t apply to you, set it
+              aside rather than adding it.
             </p>
           ) : null}
 
@@ -212,11 +255,48 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
                     <p className="ats-quote"><Quote size={11} /> {eq.quote}</p>
                   )}
                   {eq?.suggestion && <p className="ats-suggestion">{eq.suggestion}</p>}
+                  {t.status === 'elsewhere' && (
+                    <ul className="ats-carriers">
+                      {excludedCarriers(data, view, locale, t.term).map((c) => (
+                        <li key={c.id}>
+                          <span>{c.label}</span>
+                          <button type="button" className="ats-act" onClick={() => include(c.id)}
+                            aria-label={`Include ${c.label} in this view`}>
+                            <Plus size={12} /> Include
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {t.status !== 'present' && (
+                    <button type="button" className="ats-act ats-aside" onClick={() => toggleAside(t.term)}
+                      aria-label={`Set ${t.term} aside as not relevant`}>
+                      <EyeOff size={12} /> Not relevant
+                    </button>
+                  )}
                 </li>
               )
             })}
           </ul>
           </CollapsibleSection>
+
+          {asideRows.length > 0 && (
+            <CollapsibleSection title="Set aside" count={asideRows.length} defaultOpen={false}>
+              <ul className="ats-list">
+                {asideRows.map((t) => (
+                  <li key={t.term} className="ats-term ats-noise">
+                    <div className="ats-term-head">
+                      <span className="ats-word">{t.term}</span>
+                      <button type="button" className="ats-act" onClick={() => toggleAside(t.term)}
+                        aria-label={`Put ${t.term} back on the list`}>
+                        <Undo2 size={12} /> Put back
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleSection>
+          )}
 
           {error && <p className="ats-err" role="alert">{error}</p>}
           {model && model.dropped.length > 0 && (
@@ -230,11 +310,6 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
 
       <style>{`
         .ats { display: flex; flex-direction: column; gap: 8px; }
-        .ats-head {
-          display: flex; align-items: center; gap: 7px; margin: 0;
-          font-family: var(--serif); font-weight: 400; font-size: 16px; color: var(--ink);
-        }
-        .ats-head svg { color: var(--secondary-ink); }
         .ats-blurb { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
         .ats-label { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
         .ats-posting {
@@ -309,6 +384,18 @@ export function AtsAuditPanel({ view }: { view: ResumeView }) {
           font-size: 12.5px; font-weight: 600; color: var(--secondary-ink-text);
         }
         .ats-err { margin: 0; font-size: 12.5px; color: var(--err-ink); }
+        .ats-tip-absent { color: var(--ink-soft); }
+        .ats-carriers { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+        .ats-carriers li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--ink-soft); }
+        .ats-act {
+          display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+          padding: 2px 8px; border-radius: var(--r-sm); font-size: 11.5px; font-weight: 600;
+          color: var(--accent); background: var(--paper); border: 1px solid var(--line); cursor: pointer;
+          transition: border-color .12s, background .12s;
+        }
+        .ats-act:hover { border-color: var(--accent); background: var(--accent-wash); }
+        .ats-aside { margin-top: 6px; color: var(--ink-soft); }
+        .ats-term-head .ats-act { margin-left: auto; }
         .ats-dropped { font-size: 11.5px; color: var(--ink-faint); }
         .ats-dropped summary { cursor: pointer; }
         .ats-dropped ul { margin: 6px 0 0; padding-left: 18px; }

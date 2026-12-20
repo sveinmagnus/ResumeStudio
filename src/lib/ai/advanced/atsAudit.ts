@@ -36,6 +36,7 @@ import type { LocalizedString, ResumeStore, ResumeView } from '../../../../share
 import { buildViewText } from '../../export/viewText'
 import { replyArray } from '../replyShape'
 import { lightStem, vocabularyFor, type PostingVocabulary } from './postingWords'
+import { itemLabel } from './cvDigest'
 
 export const ATS_SCHEMA = 'resumestudio-ats/v1'
 
@@ -802,4 +803,44 @@ export function reportRows(coverage: AtsCoverage, result: AtsModelResult | null)
   const rows: AtsRow[] = coverage.terms.map((t) => ({ ...t, equivalence: byTerm.get(t.term) }))
   const sunk = (r: AtsRow) => (r.equivalence?.verdict === 'noise' ? 1 : 0)
   return rows.sort((a, b) => sunk(a) - sunk(b))
+}
+
+// ─── Acting on the report ────────────────────────────────────────────────────
+
+/** An item this view leaves out that says a posting term. */
+export interface TermCarrier {
+  id: string
+  section: string
+  label: string
+}
+
+/** Every string an item holds, markup stripped: what a term search reads. */
+function itemText(value: unknown, out: string[] = []): string[] {
+  if (typeof value === 'string') out.push(value.replace(/<[^>]*>/g, ' '))
+  else if (Array.isArray(value)) for (const v of value) itemText(v, out)
+  else if (value && typeof value === 'object') for (const v of Object.values(value)) itemText(v, out)
+  return out
+}
+
+/**
+ * The excluded items that carry a term — what turns an `elsewhere` finding into
+ * a one-click fix. Only items the view excluded by hand are offered: an item
+ * hidden by "starred only" is fixed by starring it, which is the CV's business,
+ * not the view's.
+ */
+export function excludedCarriers(store: ResumeStore, view: ResumeView, locale: string, term: string): TermCarrier[] {
+  const excluded = new Set(view.excluded_item_ids)
+  if (!excluded.size) return []
+  const out: TermCarrier[] = []
+  for (const [section, items] of Object.entries(store)) {
+    if (!Array.isArray(items)) continue
+    for (const item of items as unknown[]) {
+      if (!item || typeof item !== 'object') continue
+      const rec = item as Record<string, unknown>
+      if (typeof rec.id !== 'string' || !excluded.has(rec.id) || rec.disabled === true) continue
+      if (!containsTerm(itemText(rec).join('\n'), term)) continue
+      out.push({ id: rec.id, section, label: itemLabel(section, rec, locale) })
+    }
+  }
+  return out
 }

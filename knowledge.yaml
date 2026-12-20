@@ -68,7 +68,7 @@ units:
     intent: "How do the high-end AI assists work — the gate, the shared vocabulary, the twelve advisors, run persistence, the glossary?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [ai, assist, advisor, llm, glossary, high-end]
@@ -119,7 +119,7 @@ units:
     intent: "Why every export states the same facts and looks the way the view asked: section extras, item parts, view order, page breaks and the parity suites."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [export, views, parity, item-parts, page-breaks]
@@ -152,7 +152,7 @@ units:
     intent: "What features exist and how does each hang together? The exhaustive per-feature design catalog + the recently-shipped changelog, extracted from CLAUDE.md §1 to keep the instruction file lean."
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [features, changelog, skills-showcase, skill-category, registry, resume-views, import, what-exists]

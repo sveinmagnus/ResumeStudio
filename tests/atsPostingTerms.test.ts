@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStore, makeIndustry, makeRole, makeSkill } from './fixtures'
+import { emptyStore, makeIndustry, makeProject, makeProjectSkill, makeRole, makeSkill, makeView } from './fixtures'
+import type { ResumeView } from '../shared/types'
 import {
-  describeModelTally, extractPostingTerms, findPostingTerms, modelTally, reportRows,
+  describeModelTally, excludedCarriers, extractPostingTerms, findPostingTerms, modelTally, reportRows,
   validateAtsResponse, buildAtsPrompt, type AtsCoverage,
 } from '../src/lib/ai/advanced/atsAudit'
 import { lightStem, vocabularyFor } from '../src/lib/ai/advanced/postingWords'
@@ -383,5 +384,30 @@ describe('the second pass', () => {
 
   it('leaves the order alone before the second pass has run', () => {
     expect(reportRows(coverage, null).map((r) => r.term)).toEqual(coverage.terms.map((t) => t.term))
+  })
+})
+
+describe('excludedCarriers — what an Include button re-includes', () => {
+  it('finds the excluded items that say the term, and nothing the view already shows', () => {
+    const store = emptyStore()
+    store.projects = [
+      makeProject({ id: 'p1', customer: { en: 'Acme' }, long_description: { en: '<p>Ran <strong>Kubernetes</strong>.</p>' } }),
+      makeProject({ id: 'p2', customer: { en: 'Beta' }, long_description: { en: 'Kubernetes again.' } }),
+      makeProject({ id: 'p3', customer: { en: 'Gamma' }, long_description: { en: 'Fortran.' } }),
+    ]
+    const view = makeView({ excluded_item_ids: ['p1', 'p3'] }) as ResumeView
+    const out = excludedCarriers(store, view, 'en', 'Kubernetes')
+    expect(out.map((c) => [c.id, c.section])).toEqual([['p1', 'projects']])
+    expect(out[0].label).toContain('Acme')
+  })
+
+  it('matches a term held in a linked skill name, and skips a disabled item', () => {
+    const store = emptyStore()
+    store.projects = [
+      makeProject({ id: 'p1', skills: [makeProjectSkill({ name: { en: 'Terraform' } })] }),
+      makeProject({ id: 'p2', disabled: true, long_description: { en: 'Terraform.' } }),
+    ]
+    const view = makeView({ excluded_item_ids: ['p1', 'p2'] }) as ResumeView
+    expect(excludedCarriers(store, view, 'en', 'Terraform').map((c) => c.id)).toEqual(['p1'])
   })
 })

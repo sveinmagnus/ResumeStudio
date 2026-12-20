@@ -68,7 +68,7 @@ whole CV and make comparative judgements about it.
 | B1 | Job fit report vs a pasted posting | Overview (`JobFitPanel`) |
 | B5 | Letter angles + critique | Cover letter editor, under the body |
 | C1 | Freeform intake from messy prose | Bulk add modal — **upgrade, not a new surface** |
-| B4 | ATS keyword audit of a view's export | View editor, last block. **Pass 1 needs no model** |
+| B4 | ATS keyword audit of a view's export | View editor toolbar → side panel. **Pass 1 needs no model** |
 | C4 | Registry merge + category proposals | Skill Registry — **proposals only, never applies** |
 
 **B4** audits the ARTIFACT, not the CV: it reads `buildViewText`'s real output.
@@ -108,6 +108,19 @@ can be sixty long, so the second-pass box sits ABOVE the list and carries a
 `missing` included. A fourth verdict, `noise`, lets the model say a term is
 not a requirement at all instead of straining to quote a sentence that happens
 to contain the word; noise keeps no quote and sinks to the end of the list.
+
+**It is a side panel, not a block in the view config, because using it means
+editing.** "Keyword check" in the view toolbar opens a NON-modal drawer: the
+view and the CV stay editable beside it. It mounts on first open and is only
+hidden on close, so the posting survives a trip to an item. The report re-runs
+on every CV or view change against the posting that was CHECKED (not the one
+being typed), so acting on a row moves it with no second click. The actions:
+an `elsewhere` row lists the excluded items that carry the term
+(`excludedCarriers`, hand-excluded only — starred-only is the CV's business)
+with an **Include** button each; any gap can be **set aside** as not relevant
+(session state, out of the counts, a fold to put it back). An `absent` term has
+NO add button by design: the panel says to write it into the item where it was
+really used, which is the only addition that is not keyword stuffing.
 
 **C4 is proposal-only by construction** — `validateHygiene` has no code path to
 a mutation, nothing is pre-ticked, merges have no "select all", each row states

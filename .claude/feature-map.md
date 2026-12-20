@@ -262,7 +262,9 @@ prescriptive.
   terms from the registries in every locale, names the posting marks — a capital
   counts only where it is not positional — the bundled skill library and
   repetition, using the word lists in `postingWords.ts`; pass 2 reports beside
-  its button and may call a term `noise`) and
+  its button and may call a term `noise`; it opens from the view toolbar as a
+  non-modal side panel with Include buttons for excluded items carrying a term
+  and a "Not relevant" set-aside) and
   **registry hygiene** (`lib/ai/advanced/registryHygiene.ts` — semantic merge + category
   proposals; proposal-only by construction, nothing pre-ticked, no "select all"
   for merges, each row states what it deletes and how many references it

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
@@ -40,6 +40,7 @@ import {
   Trash2, ChevronUp, ChevronDown, ChevronRight, GripVertical, Pencil,
   ArrowLeft, Star,
   PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen,
+  ScanSearch, X,
 } from 'lucide-react'
 import { ReadThroughMode } from './ReadThroughMode'
 import { countFlags } from '../../../lib/views/readThrough'
@@ -339,6 +340,9 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // Read-through mode (full-screen reading overlay). The flag count re-reads
   // localStorage only when the overlay opens/closes, not per keystroke.
   const [reading, setReading] = useState(false)
+  // Mounted on first open and kept, only hidden when closed: the pasted posting
+  // and what was set aside survive closing the panel to edit something.
+  const [keywords, setKeywords] = useState<'never' | 'open' | 'closed'>('never')
   const flagCount = useMemo(
     () => countFlags(data.resume?.id ?? '', view.id),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `reading` is the refresh trigger: flags change only inside the overlay
@@ -418,6 +422,15 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           >
             <BookOpen size={15} />
             Read through{flagCount > 0 ? ` (${flagCount})` : ''}
+          </button>
+          <button
+            className="rv-prev-ctrl"
+            onClick={() => setKeywords((k) => (k === 'open' ? 'closed' : 'open'))}
+            aria-expanded={keywords === 'open'}
+            title="Check this view's export against a job posting"
+          >
+            <ScanSearch size={15} />
+            Keyword check
           </button>
           <button
             className="rv-prev-ctrl"
@@ -675,14 +688,6 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         )}
       </div>
 
-      {/* ── Keyword check ── near the top, because it is run before each export:
-          everything above changes what this view exports, and this reads what
-          it exports. The free text-search pass needs no model. */}
-      <div className="rv-section-block">
-        <Suspense fallback={null}>
-          <AtsAuditPanel view={view} />
-        </Suspense>
-      </div>
 
       {/* ── Document setup — decided once per view and rarely touched again,
           so folded away; each fold opens on its own. ── */}
@@ -1047,11 +1052,62 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         )}
       </div>
 
+      {keywords !== 'never' && (
+        <KeywordDrawer open={keywords === 'open'} onClose={() => setKeywords('closed')}>
+          <Suspense fallback={null}>
+            <AtsAuditPanel view={view} onUpdate={onUpdate} />
+          </Suspense>
+        </KeywordDrawer>
+      )}
       {reading && (
         <ReadThroughMode view={view} locale={exportLocale} onClose={() => setReading(false)} />
       )}
 
       <Styles />
     </div>
+  )
+}
+
+/**
+ * The keyword check's side panel. Not a modal: the point of having it open is
+ * to edit the view and the CV beside it, so nothing behind it is blocked. Esc
+ * closes it while focus is inside, and opening it moves focus to it.
+ */
+function KeywordDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => { if (open) ref.current?.focus() }, [open])
+  return (
+    <aside
+      ref={ref}
+      className="rv-kw-drawer"
+      hidden={!open}
+      tabIndex={-1}
+      aria-labelledby="rv-kw-title"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
+    >
+      <div className="rv-kw-head">
+        <h2 id="rv-kw-title"><ScanSearch size={16} /> Keyword check</h2>
+        <button type="button" className="rv-kw-close" onClick={onClose} aria-label="Close keyword check"><X size={16} /></button>
+      </div>
+      {children}
+      <style>{`
+        .rv-kw-drawer {
+          position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
+          width: min(460px, 100vw); overflow-y: auto; overscroll-behavior: contain;
+          padding: 16px 18px 24px; background: var(--paper);
+          border-left: 1px solid var(--line); box-shadow: var(--shadow-lg);
+          display: flex; flex-direction: column; gap: 10px;
+        }
+        .rv-kw-drawer[hidden] { display: none; }
+        .rv-kw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .rv-kw-head h2 {
+          display: flex; align-items: center; gap: 7px; margin: 0;
+          font-family: var(--serif); font-weight: 400; font-size: 20px; color: var(--ink);
+        }
+        .rv-kw-head h2 svg { color: var(--secondary-ink); }
+        .rv-kw-close { color: var(--ink-faint); padding: 4px; border-radius: var(--r-sm); background: none; border: none; cursor: pointer; transition: color .12s, background .12s; }
+        .rv-kw-close:hover { background: var(--paper-sunken); color: var(--ink); }
+      `}</style>
+    </aside>
   )
 }
