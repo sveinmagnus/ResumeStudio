@@ -96,14 +96,27 @@ export function withViewProfile<T extends { id?: unknown }>(master: T, rawProfil
 }
 
 /**
- * The MASTER profile a view presents: the first that is neither disabled nor
- * excluded from it. Typed loosely, because the server reads raw stored data.
+ * The MASTER profile a view presents: the first in the profiles' own order
+ * (`sort_order`, array position breaking ties) that is neither disabled nor
+ * excluded from it. This is THE answer to "which profile does this view
+ * present" — the view editor's radio, every export and the server's agent
+ * reads all ask it. Array position alone was wrong: a new profile is appended
+ * to the array but sorted to the top, so the radio showed one profile while
+ * the export printed another. The star filter never applies: a view presents
+ * exactly one profile whether or not it is starred. Typed loosely, because
+ * the server reads raw stored data.
  */
-export function selectedMasterOf<T extends { id?: unknown; disabled?: unknown }>(
+export function selectedMasterOf<T extends { id?: unknown; disabled?: unknown; sort_order?: unknown }>(
   profiles: readonly T[] | undefined, excludedIds: readonly unknown[] | undefined,
 ): T | undefined {
   const excluded = new Set((excludedIds ?? []).map(String))
-  return (profiles ?? []).find((k) => k.disabled !== true && !excluded.has(String(k.id)))
+  const order = (k: T) => (typeof k.sort_order === 'number' && Number.isFinite(k.sort_order) ? k.sort_order : 0)
+  let best: T | undefined
+  for (const k of profiles ?? []) {
+    if (k.disabled === true || excluded.has(String(k.id))) continue
+    if (!best || order(k) < order(best)) best = k
+  }
+  return best
 }
 
 /**

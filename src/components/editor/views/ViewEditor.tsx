@@ -931,8 +931,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
                             // radio to the first item so the control never reads
                             // as "nothing chosen" for a section that must show one.
                             const single = isSingleSelectSection(vs.key)
-                            const includedIds = storeItems.filter((it) => !view.excluded_item_ids.includes(it.id)).map((it) => it.id)
-                            const radioSelected = single ? (includedIds[0] ?? storeItems[0]?.id) : null
+                            const radioSelected = single ? (selectedMasterProfile(data, view)?.id ?? storeItems[0]?.id) : null
                             const rows = storeItems.flatMap((item) => {
                             const excluded = view.excluded_item_ids.includes(item.id)
                             const title = getItemTitle(vs.key, item, primaryLocale)

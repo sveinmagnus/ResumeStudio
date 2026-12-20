@@ -209,3 +209,35 @@ describe('the paged exports', () => {
     expect(text).not.toContain('Master summary.')
   })
 })
+
+describe('which profile a view presents (one decision, A1)', () => {
+  it('follows the profiles\' own order, not array position — a new profile sorts to the top', () => {
+    const s = emptyStore()
+    // addItem appends to the array but gives the new item the lowest sort_order.
+    s.key_qualifications = [
+      makeKQ({ id: 'old', sort_order: 0, summary: { en: '<p>Old.</p>' } }),
+      makeKQ({ id: 'new', sort_order: -1, summary: { en: '<p>New.</p>' } }),
+    ]
+    const view = makeView({ sections: [{ key: 'key_qualifications', detail: 'full', sort_order: 0 }] }) as ResumeView
+    expect(selectedViewProfile(s, view)?.id).toBe('new')
+    expect(applyView(s, view).key_qualifications.map((k) => k.id)).toEqual(['new'])
+    expect(resolveViewPackage(s, view).summary.en).toBe('<p>New.</p>')
+  })
+
+  it('is exempt from "Starred items only": the presented profile prints whole', () => {
+    const s = store({ starred_only: true })
+    s.key_qualifications[0].starred = false
+    const view = s.views[0]
+    expect(applyView(s, view).key_qualifications.map((k) => k.id)).toEqual(['kq1'])
+    const text = buildViewText(s, view, 'en')
+    expect(text).toContain('Master summary.')
+    expect(text).toContain('Cloud architect')
+  })
+
+  it('prints no profile when the section is off, and the title still follows it', () => {
+    const s = store({ sections: [{ key: 'key_qualifications', detail: 'off', sort_order: 0 }] })
+    const view = s.views[0]
+    expect(applyView(s, view).key_qualifications).toEqual([])
+    expect(viewTitle(s, view, 'en')).toBe('Cloud architect')
+  })
+})

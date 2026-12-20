@@ -182,8 +182,9 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
     // section that shares their storeKey.
     if (sec.virtual) continue
     // Key competencies aren't picked per-item: a view shows the SELECTED
-    // profile's bundle, in bundle order. Handled explicitly below.
-    if (sec.key === 'key_competencies') continue
+    // profile's bundle, in bundle order. The profile itself is single-select
+    // and decided by `selectedMasterOf`. Both handled explicitly below.
+    if (sec.key === 'key_competencies' || sec.key === 'key_qualifications') continue
     const detail = sectionDetail(view, sec.key)
     const starredOnly = sectionStarredOnly(view, sec.key)
     const items = store[sec.storeKey] as Array<{ id: string; disabled?: boolean; starred?: boolean }>
@@ -200,20 +201,14 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
     }
   }
 
-  // The Profile section is single-select: a view shows exactly ONE profile (the
-  // editor renders its item list as radios). Enforce that here so the RENDER
-  // agrees with the UI — otherwise a freshly-added profile (not yet in any
-  // view's excluded list) would surface as a surprise second block. Keep the
-  // first surviving profile, matching the editor radio's `includedIds[0]`.
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: the guard
-  // is a shortcut, not a rule. `slice(0, 1)` is idempotent at length 0 and 1, so
-  // running it unconditionally produces the same array — no test can separate
-  // them.
-  if (filtered.key_qualifications.length > 1) {
-    filtered.key_qualifications = filtered.key_qualifications.slice(0, 1)
-  }
-  // The view's own copy of that profile, when it was customized for the view.
-  filtered.key_qualifications = filtered.key_qualifications.map((k) => withViewProfile(k, view.profile))
+  // The Profile section is single-select: a view shows exactly ONE profile, the
+  // one `selectedViewProfile` names — the same function the editor's radio
+  // reads, so the render cannot print a different profile from the one shown.
+  // Not subject to "Starred items only": the title and introduction come from
+  // this profile regardless, and dropping only its description printed half a
+  // package.
+  const presented = sectionDetail(view, 'key_qualifications') === 'off' ? undefined : selectedViewProfile(store, view)
+  filtered.key_qualifications = presented ? [presented] : []
 
   // Key Competencies are scoped to the selected profile's bundle (shape v12):
   // the view shows exactly that profile's `competency_ids`, IN BUNDLE ORDER,
@@ -253,7 +248,11 @@ export function applyView(store: ResumeStore, view: ResumeView): ResumeStore {
   // project without an alias renders its description instead of leaking.
   if (view.force_anonymized) {
     filtered.projects = filtered.projects.map((p) => ({ ...p, use_anonymized: true }))
-    filtered.references = filtered.references.map((r) => ({ ...r, name: redactPersonName(r.name) }))
+    // A referee's employer, email, phone and profile each identify them (and
+    // often the client) as surely as the name does.
+    filtered.references = filtered.references.map((r) => ({
+      ...r, name: redactPersonName(r.name), company: null, email: null, phone: null, linkedin_url: null,
+    }))
   }
 
   return filtered
@@ -733,7 +732,7 @@ export function buildViewHtml(
   const nameStyleCss = `font-family:${resolveFontCss(header.name_style.font, tokens.bodyFontId)};font-size:${nameSizePt}pt;`
   const titleStyleCss = `font-family:${resolveFontCss(header.title_style.font, tokens.bodyFontId)};font-size:${titleSizePt}pt;`
 
-  const lines = buildHeaderLines(header, r, store, locale)
+  const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   const sep = escapeHtml(header.separator)
   const contactHtml = lines
     .map((line) => {
