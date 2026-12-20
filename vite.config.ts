@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 // `vitest/config` rather than `vite` so the test block is typed without the
 // triple-slash reference; `Plugin` still comes from vite, for the shell worker.
@@ -139,7 +139,9 @@ function sharedDomTests(): string[] {
       }
     }
   }
-  walk('tests')
+  // A production build loads this config too, and the container image and the
+  // web-host package build from a tree without tests/.
+  if (existsSync(path.join(root, 'tests'))) walk('tests')
   return out.sort()
 }
 
