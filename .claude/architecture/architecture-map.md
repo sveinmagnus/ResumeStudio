@@ -42,6 +42,7 @@ files import it with a `.js` suffix, client files without.
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how
   often a page follows it — the tray, banner and Version tab alike
 - `lookup` — the ONLY safe read of a map keyed by DATA; see CLAUDE.md §2
+- `payloadLimits` — the resume body limit: the server's parser and the editor's weight readout
 
 ### `shared/types/`
 The data model, single source of truth, zero runtime imports. Import via the index.
@@ -141,10 +142,11 @@ Client persistence and sync. Read the store-and-persistence skill first.
 - `api` — the one `api` object, composed from `src/lib/sync/api/`
 - `localCache` — the per-id pending record: offline fallback + outbound queue
 - `connectivity` — health-poll-confirmed online/offline
-- `syncEngine` — PURE boot/drain decisions
-- `threeWayMerge` — base/mine/theirs reconciliation, so a 409 over non-overlapping edits never asks
+- `syncEngine` — PURE boot/drain/409/resolve/retry decisions
+- `threeWayMerge` — base/mine/theirs reconciliation, so a 409 over non-overlapping edits never asks;
+  per-side preference for the modal; the orphaned-reference sweep
 - `diffResume` — the whole-document diff the conflict modal falls back to
-- `storage` — payload-weight thresholds and byte formatting
+- `storage` — payload-weight thresholds (under the shared save limit) and byte formatting
 - `backup` — the per-resume BackupV1 download/upload
 - `snapshotDiff` — what changed between two snapshots
 - `snapshotImages` — strip images from a snapshot, re-attach on restore

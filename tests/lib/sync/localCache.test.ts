@@ -423,3 +423,18 @@ describe('an unreadable slot is absent, not an incident', () => {
     expect(warn).toHaveBeenCalled()
   })
 })
+
+describe('savePending — reporting whether the write landed', () => {
+  it('returns true when the record is written', () => {
+    expect(savePending(ID, input())).toBe(true)
+  })
+
+  it('returns false on a quota error instead of pretending it saved', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(savePending(ID, input())).toBe(false)
+    expect(loadPending(ID)).toBeNull()
+  })
+})

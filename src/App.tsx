@@ -275,7 +275,10 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
   const hasData = useStore((s) => s.hasData)
   const data = useStore((s) => s.data)
   const readOnly = useStore((s) => s.readOnly)
-  const { loadState, saveState, cacheSavedAt, unsyncedCount, conflict, resolveConflict, retry, remoteUpdate, reloadFromServer } = useResumePersistence(resumeId)
+  const {
+    loadState, saveState, cacheSavedAt, unsyncedCount, conflict, resolveConflict, retry, remoteUpdate,
+    reloadFromServer, saveError, localBackupFailed,
+  } = useResumePersistence(resumeId)
   // Propagate a rename of a SHARED registry entry to the instance registry so
   // other resumes pick it up on load (no-op unless entries are linked).
   useCanonicalRegistrySync()
@@ -435,7 +438,9 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
           saveState={saveState}
           cacheSavedAt={cacheSavedAt}
           unsyncedCount={unsyncedCount}
-          onRetry={retry}
+          onRetry={saveError?.retryable === false ? undefined : retry}
+          saveErrorDetail={saveError?.message}
+          localBackupFailed={localBackupFailed}
           onUnauthorized={onUnauthorized}
           onResolveConflict={() => setConflictDismissed(false)}
           onOpenSidebar={() => setSidebarOpen(true)}

@@ -37,11 +37,13 @@ function WeightNote({ stat }: { stat: ResumeStorageStats | undefined }) {
   const level = weightLevel(stat.bytes)
   if (level === 'ok') return null
   const detail = stat.image_bytes > 0 ? ` (${fmtBytes(stat.image_bytes)} images)` : ''
-  const title = level === 'risk'
-    ? 'This resume is approaching the browser’s offline-cache quota (~5 MB) — consider smaller images.'
-    : 'This resume’s payload is large — every save re-sends all of it, mostly embedded images.'
+  const title = level === 'over'
+    ? 'This resume is larger than the server accepts — saves will fail until images are removed or shrunk.'
+    : level === 'risk'
+      ? 'This resume is approaching the browser’s offline-cache quota (~5 MB) — consider smaller images.'
+      : 'This resume’s payload is large — every save re-sends all of it, mostly embedded images.'
   return (
-    <span className={level === 'risk' ? 'rl-weight rl-weight-risk' : 'rl-weight'} title={title}>
+    <span className={level === 'large' ? 'rl-weight' : 'rl-weight rl-weight-risk'} title={title}>
       {' · '}≈{fmtBytes(stat.bytes)}{detail}
       {/* The tooltip explanation, for keyboard/touch/AT users who never see `title`. */}
       <span className="sr-only"> — {title}</span>

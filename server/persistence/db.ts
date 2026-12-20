@@ -245,6 +245,13 @@ export interface ResumeDb extends RegistryStore {
   createResume(viewer: Viewer, input: CreateResumeInput): ResumeMeta
   getResume(viewer: Viewer, id: string): ResumeFull | null
   /**
+   * The current `version` of one resume, or null when it is absent or not the
+   * viewer's to read. Reads no document: it is what an open editor polls to
+   * notice a write from elsewhere, and the list query it replaces ran
+   * json_extract over every readable document on every poll from every tab.
+   */
+  getResumeVersion(viewer: Viewer, id: string): number | null
+  /**
    * Replace `data` (and optionally locales) on an existing resume, bumping its
    * version. Appends a snapshot in the same transaction (deduped, pruned per
    * resume). If `expectedVersion` is supplied and no longer matches, nothing is
@@ -629,6 +636,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
     return { meta: metaOf(row), data, section_sort: sortOf(row) }
   }
 
+  const getResumeVersion = (viewer: Viewer, id: string): number | null => {
+    const row = selectResumeVersion.get(id) as (OwnedRow & { version: number }) | undefined
+    if (!row || !canRead(viewer, row)) return null
+    return row.version
+  }
+
   /**
    * Persist resume JSON + optionally locales, bump the version, append a
    * snapshot (deduped), and prune to MAX_SNAPSHOTS — all in one transaction.
@@ -952,7 +965,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     oauth,
     setOwner,
     setAgentAccess,
-    listResumes, createResume, getResume, saveResume,
+    listResumes, createResume, getResume, getResumeVersion, saveResume,
     deleteResume, renameResume, setSectionSort, setVisibility, listSnapshots, getSnapshot,
     storageStats, dumpResumes, restoreResumes, claimUnownedResumes, close,
     ...registry,

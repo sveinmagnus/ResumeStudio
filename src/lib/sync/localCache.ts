@@ -82,9 +82,11 @@ export function loadPending(resumeId: string): PendingRecord | null {
 /**
  * Write the pending record for one resume id. `dirty_since` is preserved across
  * successive dirty writes (so it reflects when the unsynced run began), and
- * reset when a record transitions clean→dirty. Failures are logged, not thrown.
+ * reset when a record transitions clean→dirty. Failures are logged, not thrown,
+ * and reported as `false`: a full quota means the edit exists only in memory,
+ * and the caller must not tell the user it was saved locally.
  */
-export function savePending(resumeId: string, input: SavePendingInput): void {
+export function savePending(resumeId: string, input: SavePendingInput): boolean {
   try {
     const now = new Date().toISOString()
     const prev = loadPending(resumeId)
@@ -102,10 +104,10 @@ export function savePending(resumeId: string, input: SavePendingInput): void {
       saved_at: now,
     }
     localStorage.setItem(keyFor(resumeId), JSON.stringify(record))
+    return true
   } catch (err) {
-    // Quota exceeded or storage disabled. Non-fatal — the user just loses the
-    // local fallback for this session.
     console.warn('[localCache] could not write pending record:', err)
+    return false
   }
 }
 

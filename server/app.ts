@@ -25,6 +25,7 @@ import { createAgentsRouter } from './routes/agents.js'
 import { createMcpRouter } from './mcp/protocol.js'
 import { createOAuthRouter } from './mcp/oauth.js'
 import { runtimeConfig } from './platform/runtimeConfig.js'
+import { RESUME_BODY_LIMIT_BYTES } from '../shared/payloadLimits.js'
 
 // import.meta.url is this module's file URL under tsx/ESM (dev + the VPS
 // `tsx` entry), but esbuild emits "" for it in the desktop CJS bundle. Guard so
@@ -231,9 +232,16 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
     })
   }
 
-  // 2 MB is plenty for realistic resumes (typical payload is well under 200 KB).
-  // The previous 50 MB ceiling made unauthenticated body parsing a DoS amplifier.
-  app.use(express.json({ limit: '2mb' }))
+  // 2 MB for everything that is not a resume document, parsed before auth. The
+  // previous 50 MB ceiling made unauthenticated body parsing a DoS amplifier.
+  // The resume routes skip it and parse AFTER auth with the larger shared limit
+  // (below): a resume carries its images inline, and refusing one the editor
+  // calls merely heavy fails every save with nothing the user can do about it.
+  const smallJson = express.json({ limit: '2mb' })
+  app.use((req, res, next) => {
+    if (req.path === '/api/resumes' || req.path.startsWith('/api/resumes/')) { next(); return }
+    smallJson(req, res, next)
+  })
 
   // ── Rate limiting (auth-gated API only) ───────────────────────────────────
   // `skipSuccessfulRequests` means only responses with status >= 400 count
@@ -387,7 +395,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
     if (req.method !== 'GET' && req.method !== 'HEAD') noteWriteActivity()
     next()
   })
-  app.use('/api/resumes', apiLimiter, authMiddleware, createResumeRouter(db))
+  app.use('/api/resumes', apiLimiter, authMiddleware, express.json({ limit: RESUME_BODY_LIMIT_BYTES }), createResumeRouter(db))
 
   // ── Instance registry (auth-gated) — cross-resume canonical registries ─────
   app.use('/api/registry', apiLimiter, authMiddleware, createRegistryRouter(db))
@@ -456,7 +464,7 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   // failure mode). Honour a status the error already carries (body-parser sets
   // 400 on malformed JSON); everything else is a real server fault → 500. Never
   // echo the underlying message (it could carry a path).
-  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use('/api', (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const carried = (err as { status?: unknown; statusCode?: unknown })
     const status = typeof carried?.status === 'number' ? carried.status
       : typeof carried?.statusCode === 'number' ? carried.statusCode
@@ -466,6 +474,17 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
       recordProblem('server', err instanceof Error ? err.message : String(err))
     }
     if (res.headersSent) return
+    // Its own message: "Invalid request" sent the user looking for a fault in
+    // a document whose only problem is its size.
+    if (status === 413) {
+      const resume = req.originalUrl.startsWith('/api/resumes')
+      res.status(413).json({
+        error: resume
+          ? `Too large to save: the limit is ${Math.round(RESUME_BODY_LIMIT_BYTES / 1_000_000)} MB, mostly taken by embedded images`
+          : 'Request too large',
+      })
+      return
+    }
     res.status(status).json({ error: status < 500 ? 'Invalid request' : 'Internal server error' })
   })
 

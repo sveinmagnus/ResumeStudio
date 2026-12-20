@@ -111,3 +111,19 @@ describe('UndoHistory — capacity cap', () => {
     expect(h.undo(2)).toBeNull()   // only 3 retained
   })
 })
+describe('UndoHistory — clear', () => {
+  it('forgets past, future and an open burst', () => {
+    const h = new UndoHistory<string>()
+    h.onMutation('A'); h.commit()
+    h.onMutation('B'); h.commit()
+    h.undo('C')
+    h.onMutation('D')
+    h.clear()
+    expect(h.canUndo).toBe(false)
+    expect(h.canRedo).toBe(false)
+    expect(h.hasPendingBurst).toBe(false)
+    // The burst opened before the clear must not be banked by a later commit.
+    h.commit()
+    expect(h.undo('E')).toBeNull()
+  })
+})

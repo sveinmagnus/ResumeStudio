@@ -176,6 +176,15 @@ export function removeRegistryEntry(store: ResumeStore, kind: RegistryKind, id: 
   return { ...dropped, [kind]: (dropped[kind] as RegistryEntry[]).filter((x) => x.id !== id) }
 }
 
+/**
+ * Remove every reference to `id` while leaving the registry itself alone — for
+ * a caller that already knows the entry is gone (a merge that adopted one
+ * side's deletion), where `removeRegistryEntry` would no-op on the missing entry.
+ */
+export function dropRegistryReferences(store: ResumeStore, kind: RegistryKind, id: string): ResumeStore {
+  return REGISTRIES[kind].count(store, id) === 0 ? store : REGISTRIES[kind].drop(store, id)
+}
+
 /** What deleting a registry entry takes with it, in one sentence for the confirm dialog. */
 export function registryDeleteNote(store: ResumeStore, kind: RegistryKind, id: string): string {
   const n = REGISTRIES[kind].count(store, id)

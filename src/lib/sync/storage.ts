@@ -7,6 +7,8 @@
  * records could hit quota and silently break the offline queue.
  */
 
+import { RESUME_BODY_LIMIT_BYTES } from '../../../shared/payloadLimits'
+
 /** Server shape from GET /api/resumes/storage (see server/persistence/db.ts StorageStats). */
 export interface ResumeStorageStats {
   id: string
@@ -29,9 +31,13 @@ export const LARGE_RESUME_BYTES = 1_000_000
 /** Above this the offline queue is at real localStorage-quota risk (~5 MB/origin). */
 export const RISK_RESUME_BYTES = 2_500_000
 
-export type WeightLevel = 'ok' | 'large' | 'risk'
+/** The server refuses a save above this (shared with its body parser). */
+export const SAVE_LIMIT_BYTES = RESUME_BODY_LIMIT_BYTES
+
+export type WeightLevel = 'ok' | 'large' | 'risk' | 'over'
 
 export function weightLevel(bytes: number): WeightLevel {
+  if (bytes >= SAVE_LIMIT_BYTES) return 'over'
   if (bytes >= RISK_RESUME_BYTES) return 'risk'
   if (bytes >= LARGE_RESUME_BYTES) return 'large'
   return 'ok'

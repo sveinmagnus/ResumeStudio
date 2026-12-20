@@ -23,7 +23,10 @@ interface AppHeaderProps {
   saveState: SaveState
   cacheSavedAt: string | null
   unsyncedCount?: number
-  onRetry: () => void
+  /** Absent when retrying cannot help (the server refused the document's size). */
+  onRetry?: () => void
+  saveErrorDetail?: string
+  localBackupFailed?: boolean
   onUnauthorized: () => void
   /** Re-open the conflict resolver from the SaveStatus "Resolve" affordance. */
   onResolveConflict?: () => void
@@ -46,7 +49,7 @@ interface AppHeaderProps {
  */
 export function AppHeader({
   resumeId, section, saveState, cacheSavedAt, unsyncedCount, onRetry, onUnauthorized,
-  onResolveConflict, onOpenSidebar,
+  onResolveConflict, onOpenSidebar, saveErrorDetail, localBackupFailed,
 }: AppHeaderProps) {
   const { undo, redo, canUndo, canRedo } = useUndoRedo()
   // A colleague's shared CV: every write is refused at the store, so the
@@ -148,7 +151,11 @@ export function AppHeader({
       <div className="ah-controls">
         {readOnly
           ? <span className="ah-readonly">Read only</span>
-          : <SaveStatus state={saveState} cacheSavedAt={cacheSavedAt} unsyncedCount={unsyncedCount} onRetry={onRetry} onResolve={onResolveConflict} />}
+          : <SaveStatus
+              state={saveState} cacheSavedAt={cacheSavedAt} unsyncedCount={unsyncedCount}
+              onRetry={onRetry} onResolve={onResolveConflict}
+              errorDetail={saveErrorDetail} localBackupFailed={localBackupFailed}
+            />}
         {!readOnly && (
           <div className="ah-history">
             <button
