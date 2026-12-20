@@ -128,7 +128,7 @@ describe('resolveSuggestions() — interning against the registry', () => {
 
   it('separates skills the project already links', () => {
     const p = proj({
-      skills: [{ id: 'ps1', skill_id: 's-ts', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps1', skill_id: 's-ts', name: {}, sort_order: 0 }],
     })
     const r = resolveSuggestions(['TypeScript', 'React'], p, reg, 'en')
     expect(r.alreadyLinked.map((s) => s.label)).toEqual(['TypeScript'])
@@ -186,7 +186,7 @@ describe('resolveSuggestions — the three buckets', () => {
     id: 'p1',
     skills: skillIds.map((skill_id, i) => ({
       id: `ps${i}`, skill_id, name: {},
-      duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: i,
+      sort_order: i,
     })),
   })
 
@@ -326,7 +326,7 @@ describe('resolveSuggestions — the links it reads off the project', () => {
     id: 'p1',
     skills: [{
       id: 'ps0', skill_id, name: {},
-      duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+      sort_order: 0,
     }],
   })
 

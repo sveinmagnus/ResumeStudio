@@ -5,7 +5,7 @@
  * so a field added to `Course` is a compile error here rather than an item that
  * reaches the store without it.
  *
- * `id` and `resume_id` are per-call and never part of a template. References
+ * `id` is per-call and never part of a template. References
  * are absent: an agent never adds one, and bulk add builds its own.
  */
 
@@ -14,7 +14,7 @@ import type {
   Position, Presentation, Project, Publication, Recommendation, Role, Skill, SpokenLanguage, WorkExperience,
 } from './types'
 
-type Template<T> = Omit<T, 'id' | 'resume_id'>
+type Template<T> = Omit<T, 'id'>
 
 const base = { sort_order: 0, starred: false, disabled: false } as const
 
@@ -89,13 +89,13 @@ export function itemTemplate<S extends TemplateSection>(section: S): (typeof TEM
 }
 
 /** A new registry skill: unused, uncategorised. Every path that creates one from a name starts here. */
-export const newSkill = (id: string, resumeId: string, name: LocalizedString, createdAt: string): Skill => ({
-  id, resume_id: resumeId, name, category_id: null, total_duration_in_years: 0,
+export const newSkill = (id: string, name: LocalizedString, createdAt: string): Skill => ({
+  id, name, category_id: null, total_duration_in_years: 0,
   proficiency: 0, is_highlighted: false, created_at: createdAt,
 })
 
 /** A new registry role at `sortOrder`. */
-export const newRole = (id: string, resumeId: string, name: LocalizedString, sortOrder: number): Role => ({
-  id, resume_id: resumeId, name, years_of_experience: 0, years_of_experience_offset: 0,
+export const newRole = (id: string, name: LocalizedString, sortOrder: number): Role => ({
+  id, name, years_of_experience: 0, years_of_experience_offset: 0,
   starred: false, sort_order: sortOrder, disabled: false,
 })

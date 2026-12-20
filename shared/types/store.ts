@@ -6,7 +6,7 @@ import type { ResumeView, CoverLetter } from './views'
 
 export interface ResumeStore {
   /**
-   * Data-shape version stamp (see `lib/core/migrate.ts`). Absent on data written
+   * Data-shape version stamp (see `shared/migrate.ts`). Absent on data written
    * before versioning existed (treated as 1). Bumped only for STRUCTURAL
    * migrations — additive optional fields stay covered by render-boundary
    * defaults (`with*Defaults`) and do not bump it. An older app may load data

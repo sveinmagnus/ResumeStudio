@@ -146,7 +146,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   const store = unstampedStore(resume)
   if (profile['Summary']) {
     store.key_qualifications.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       label: {}, tag_line: {}, summary: L(profile['Summary']),
       key_points: [], competency_ids: [], sort_order: 0,
       starred: false, disabled: false, internal_notes: null,
@@ -157,7 +157,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Positions.csv').forEach((p, i) => {
     if (!p['Company Name'] && !p['Title']) return
     store.work_experiences.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       employer: L(p['Company Name']),
       role_title: L(p['Title']),
       description: L(p['Description']),
@@ -174,7 +174,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Education.csv').forEach((e, i) => {
     if (!e['School Name']) return
     store.educations.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       school: L(e['School Name']),
       degree: L(e['Degree Name']),
       description: L(e['Notes'] || e['Activities']),
@@ -191,7 +191,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
     const name = s['Name']
     if (!name || seen.has(name.toLowerCase())) return
     seen.add(name.toLowerCase())
-    const skill = newSkill(uuidv4(), resumeId, { [loc]: name }, now)
+    const skill = newSkill(uuidv4(), { [loc]: name }, now)
     store.skills.push(skill)
   })
 
@@ -199,7 +199,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Languages.csv').forEach((l, i) => {
     if (!l['Name']) return
     const lang: SpokenLanguage = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(l['Name']), level: L(l['Proficiency']),
       sort_order: i, disabled: false,
     }
@@ -210,7 +210,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Certifications.csv').forEach((c, i) => {
     if (!c['Name']) return
     const cert: Certification = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(c['Name']), organiser: L(c['Authority']),
       description: {},
       issued: parseLinkedInDate(c['Started On']),
@@ -229,7 +229,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Projects.csv').forEach((p, i) => {
     if (!p['Title'] && !p['Description']) return
     const project: Project = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       work_experience_id: null,
       customer: {}, customer_anonymized: {}, use_anonymized: false,
       industries: [],
@@ -251,7 +251,7 @@ export function importFromLinkedIn(files: Record<string, string>): ResumeStore {
   objectsIn(files, 'Recommendations_Received.csv').forEach((r, i) => {
     if (!r['Text']) return
     const rec: Recommendation = {
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       recommender_name: [r['First Name'], r['Last Name']].filter(Boolean).join(' '),
       recommender_title: L(r['Job Title']),
       recommender_company: r['Company'] || null,

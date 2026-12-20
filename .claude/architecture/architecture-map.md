@@ -42,6 +42,12 @@ files import it with a `.js` suffix, client files without.
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how
   often a page follows it — the tray, banner and Version tab alike
 - `lookup` — the ONLY safe read of a map keyed by DATA; see CLAUDE.md §2
+- `migrate` — THE migration chain (CURRENT_SHAPE_VERSION, migrateStore — the single choke
+  point): the editor runs it in loadStore, the server in getResume, so nothing reads a
+  document in an old shape; golden fixtures in `tests/fixtures/shapes/`
+- `documentShape` — the stored document's STRUCTURE: the server's write check (422) and the
+  repair that makes migrateStore total
+- `uuid` — the one id generator (crypto.randomUUID with a non-secure-context fallback)
 - `payloadLimits` — the resume body limit: the server's parser and the editor's weight readout
 
 ### `shared/types/`
@@ -97,7 +103,6 @@ Building blocks every other area uses.
 - `resumeSlug` — the readable `/r/` address DERIVED from the header email, never stored;
   the UUID stays a valid alias, an ambiguous slug resolves to nothing
 - `freshStore` — emptyStore + freshStore
-- `migrate` — CURRENT_SHAPE_VERSION and migrateStore, the single choke point for data from outside
 - `merge` — generic mergeRegistry + removeRegistryEntry (a delete takes every reference along)
 - `usage` — registry reference counts
 - `richText` — sanitizeRich (allowlist, canonical paragraphs), parseRichBlocks, plainParagraphs; SECURITY-CRITICAL
@@ -105,7 +110,7 @@ Building blocks every other area uses.
 - `coerce` — defensive JSON narrowing
 - `settingsBus` — settings change notifications across components
 - `appPrefs` — app-wide default fonts, localStorage
-- `uuid` — the one id generator (crypto.randomUUID with a non-secure-context fallback)
+- `uuid` — re-exports `shared/uuid`
 - `localeDate` — day-precision dates shown/typed in the PRIMARY locale's order; stored ISO
 - `countries` — ISO codes + Intl names for the project country picker
 - `experience` — months/years arithmetic
@@ -339,6 +344,8 @@ Read `.claude/architecture/accounts-and-authorization.md` first (CLAUDE.md §16)
 ### `server/persistence/`
 - `sqlite` — THE connection: node:sqlite behind a better-sqlite3-shaped facade
 - `db` — createResumeDb + lazy singleton; the Viewer-scoped query layer; snapshots; dump/restore
+- `stamps` — `saved_at` rules: a local write never stamps at or before the row it replaces; an
+  inbound stamp is parsed, canonicalised and clamped
 - `registryDb` — the instance-level cross-resume registry (canonical entries, promote, merge)
 - `resumeId` — isValidResumeId, the ONE charset rule for an inbound id (it also becomes a filename)
 - `storage` — payloadStats

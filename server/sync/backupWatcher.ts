@@ -36,7 +36,7 @@
 
 import fs from 'fs'
 import { storeSignature } from './backupScheduler.js'
-import { folderFingerprint, scanBackupDir, type Tombstone } from './backupFiles.js'
+import { folderFingerprint, scanBackupDir, type ScannedFolder, type Tombstone } from './backupFiles.js'
 import { SYSTEM_VIEWER, type ResumeBackupEntry, type ResumeDb } from '../persistence/db.js'
 import { recordProblem } from '../platform/diagnostics.js'
 
@@ -87,6 +87,70 @@ export function applyTombstoneRules(
   }
   const revived = new Set(keep.map((e) => e.id))
   return { keep, pending: tombstones.filter((t) => !revived.has(t.id)) }
+}
+
+/** What a pull decided, before anything is written. */
+interface PullPlan {
+  keep: ResumeBackupEntry[]
+  /** Local rows a deletion is newer than; empty while any file is unreadable. */
+  erase: Tombstone[]
+}
+
+/** Newest deletion per id across the folder's tombstones and the DB's own. */
+function knownTombstones(db: ResumeDb, folder: Tombstone[]): Tombstone[] {
+  const byId = new Map<string, Tombstone>()
+  for (const t of [...folder, ...db.listTombstones()]) {
+    const seen = byId.get(t.id)
+    if (!seen || t.deleted_at > seen.deleted_at) byId.set(t.id, t)
+  }
+  return [...byId.values()]
+}
+
+function planPull(db: ResumeDb, scan: ScannedFolder): PullPlan {
+  const { keep, pending } = applyTombstoneRules(scan.resumes, knownTombstones(db, scan.tombstones))
+  // A tombstone only erases a LOCAL row the deletion is newer than. Without
+  // this, a resume edited here but not yet published (so no file argues for
+  // it) would be destroyed by another machine's older delete. And nothing is
+  // erased while a file will not read: it may be the newer copy that revives
+  // the resume.
+  if (scan.unreadable.length) return { keep, erase: [] }
+  const local = new Map(db.dumpResumes(SYSTEM_VIEWER).map((e) => [e.id, e.saved_at]))
+  const erase = pending.filter((t) => {
+    const savedAt = local.get(t.id)
+    return savedAt !== undefined && Date.parse(savedAt) <= Date.parse(t.deleted_at)
+  })
+  return { keep, erase }
+}
+
+export interface PullSummary {
+  inserted: number
+  updated: number
+  skipped: number
+  deleted: number
+  registry: { added: number; updated: number }
+}
+
+/**
+ * Merge the sync folder into the DB: the ONE inbound path both the launcher's
+ * boot restore and the running watcher use.
+ *
+ * The folder's tombstones are recorded in the DB first, so a deletion learned
+ * once is remembered even if its file later disappears; the merge then honours
+ * every deletion either side knows, which is what stops a stale file brought
+ * back by a folder that was offline at delete time from restoring the resume.
+ * Merge before erasure, so a stale file for a deleted resume cannot re-insert
+ * it. Files that would not read are simply absent from `scan` — the readable
+ * rest still merges.
+ */
+export function pullFromFolder(db: ResumeDb, scan: ScannedFolder, plan = planPull(db, scan)): PullSummary {
+  db.recordTombstones(scan.tombstones)
+  const summary = db.restoreResumes(SYSTEM_VIEWER, plan.keep, { honourTombstones: true })
+  const registry = db.mergeRegistry(scan.registry)
+  let deleted = 0
+  for (const t of plan.erase) {
+    if (db.deleteResume(SYSTEM_VIEWER, t.id, { deletedAt: t.deleted_at })) deleted++
+  }
+  return { inserted: summary.inserted, updated: summary.updated, skipped: summary.skipped, deleted, registry }
 }
 
 export class BackupWatcher {
@@ -168,26 +232,15 @@ export class BackupWatcher {
 
     const scan = scanBackupDir(this.dir)
     if (scan.unreadable.length) {
-      // Half-written files caught mid-sync. Log, and DON'T advance the gate, so
-      // the next tick retries once the sync client has finished writing.
+      // Half-written files caught mid-sync. Merge what DOES read — one bad file
+      // used to hold back every other machine's edits — but don't advance the
+      // gate, so the next tick looks again once the sync client has finished.
       this.log(`[backup-watch] ${scan.unreadable.length} file(s) unreadable, will retry: ${scan.unreadable.join(', ')}`)
-      return
+    } else {
+      this.lastFingerprint = fingerprint
     }
-    this.lastFingerprint = fingerprint
 
-    const { keep, pending } = applyTombstoneRules(scan.resumes, scan.tombstones)
-
-    // A tombstone only erases a LOCAL row the deletion is newer than. Without
-    // this, a resume edited here but not yet published (so no file argues for
-    // it) would be destroyed by another machine's older delete.
-    const local = this.db.dumpResumes(SYSTEM_VIEWER)
-    const localSavedAt = new Map(local.map((e) => [e.id, e.saved_at]))
-    const erasedIds = pending
-      .filter((t) => {
-        const savedAt = localSavedAt.get(t.id)
-        return savedAt !== undefined && savedAt <= t.deleted_at
-      })
-      .map((t) => t.id)
+    const plan = planPull(this.db, scan)
 
     // Feedback-loop guard: if the folder already matches the live store (our own
     // BackupScheduler write, or data we merged earlier), there's nothing to pull.
@@ -197,21 +250,17 @@ export class BackupWatcher {
     // a resumes-only guard returned here AFTER advancing the fingerprint, and
     // the rename never merged until some resume happened to change too. Found
     // by the mutation audit; regression-tested in backupWatcher.test.ts.
-    if (!erasedIds.length
-      && storeSignature(keep, scan.registry) === storeSignature(local, this.db.listRegistry())) return
+    const local = this.db.dumpResumes(SYSTEM_VIEWER)
+    if (!plan.erase.length
+      && storeSignature(plan.keep, scan.registry) === storeSignature(local, this.db.listRegistry())) {
+      // Still remember the folder's deletions, even when nothing else moved.
+      this.db.recordTombstones(scan.tombstones)
+      return
+    }
 
     try {
-      // Merge mode: newest-wins per resume, and no row is removed here —
-      // erasure runs below, from the tombstones, never from an absent file.
-      const summary = this.db.restoreResumes(SYSTEM_VIEWER, keep)
-      const registry = this.db.mergeRegistry(scan.registry)
-
-      // Erasure last, so a stale file for a deleted resume can't re-insert it.
-      let deleted = 0
-      for (const id of erasedIds) {
-        if (this.db.deleteResume(SYSTEM_VIEWER, id)) deleted++
-      }
-
+      const summary = pullFromFolder(this.db, scan, plan)
+      const { registry, deleted } = summary
       const changed = summary.inserted + summary.updated + deleted
       if (changed > 0 || registry.added + registry.updated > 0) {
         this.log(

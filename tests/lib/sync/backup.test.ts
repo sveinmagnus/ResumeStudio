@@ -6,7 +6,7 @@ import {
   isMergeableBackupFormat, normalizeStoreShape, looksLikeResumeStore,
   type AnyBackup,
 } from '../../../src/lib/sync/backup'
-import { CURRENT_SHAPE_VERSION } from '../../../src/lib/core/migrate'
+import { CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 import {
   emptyStore, makeProject, makeWork, makeEducation, makeKQ,
   makeReference, makeSpokenLanguage, makeSkill, makeRole, makeIndustry,

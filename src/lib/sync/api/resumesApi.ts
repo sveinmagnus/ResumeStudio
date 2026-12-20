@@ -182,6 +182,17 @@ export const resumesApi = {
     return json.data
   },
 
+  /**
+   * Ask the server to keep the current state in History before a restore
+   * replaces it. Best-effort: false on any failure, and the restore goes ahead.
+   */
+  async keepCurrentState(resumeId: string): Promise<boolean> {
+    return safe(async () => {
+      const res = await request('POST', `/api/resumes/${encodeURIComponent(resumeId)}/snapshots/keep`)
+      return res.ok
+    }, false)
+  },
+
   // ── Instance registry (cross-resume shared registries) ────────────────────
 
   /** List the instance-level canonical registry entries, optionally one kind. */

@@ -15,8 +15,8 @@ describe('usageOfSkill()', () => {
     store.projects.push(makeProject({
       id: 'pa',
       skills: [
-        { id: 'a1', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'a2', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'a1', skill_id: 'k', name: {}, sort_order: 0 },
+        { id: 'a2', skill_id: 'k', name: {}, sort_order: 1 },
       ],
     }))
     // Project B doesn't reference it — excluded.
@@ -40,8 +40,8 @@ describe('usageOfSkill()', () => {
     store.projects.push(makeProject({
       id: 'p',
       skills: [
-        { id: 'a1', skill_id: 'other', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'a2', skill_id: 'k', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'a1', skill_id: 'other', name: {}, sort_order: 0 },
+        { id: 'a2', skill_id: 'k', name: {}, sort_order: 1 },
       ],
     }))
     expect(usageOfSkill(store, 'k').projects.map((p) => p.id)).toEqual(['p'])

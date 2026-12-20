@@ -140,7 +140,6 @@ describe('isJsonResumeFormat', () => {
   it('never claims an identity-bearing sync file', () => {
     const syncFile = {
       $schema: 'resumestudio-resume/v1',
-      resume_id: 'abc',
       saved_at: '2024-01-01T00:00:00Z',
       data: {},
       basics: { name: 'x' },
@@ -532,7 +531,7 @@ describe('importFromJsonResume — totality and defaults', () => {
       ...store.work_experiences, ...store.projects, ...store.skills, ...store.roles,
     ].map((item) => item.id)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const item of store.projects) expect(item.resume_id).toBe(store.resume!.id)
+    for (const item of store.projects) expect('resume_id' in item).toBe(false)
   })
 
   it('trims padded values on the way in', () => {

@@ -209,7 +209,7 @@ export function KeyCompetenciesEditor() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const add = () => {
     const k: KeyCompetency = {
-      id: newId(), resume_id: data.resume!.id, title: {}, description: {},
+      id: newId(), title: {}, description: {},
       sort_order: items.length, starred: false, disabled: false,
     }
     addItem('key_competencies', k)
@@ -218,7 +218,7 @@ export function KeyCompetenciesEditor() {
   // competency in the lightbox to edit it.
   const addAndEdit = () => {
     const k: KeyCompetency = {
-      id: newId(), resume_id: data.resume!.id, title: {}, description: {},
+      id: newId(), title: {}, description: {},
       sort_order: items.length, starred: false, disabled: false,
     }
     addItem('key_competencies', k, { open: false })

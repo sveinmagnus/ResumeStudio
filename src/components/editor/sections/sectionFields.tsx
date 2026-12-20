@@ -137,9 +137,9 @@ function RegistryLinks({ kind, ids, onChange, label, hint }: {
     // open:false — creating the entry must not steal focus from (and collapse)
     // the parent card. Link the new id immediately (the item's title untouched).
     if (kind === 'roles') {
-      addItem('roles', newRole(id, data.resume!.id, { [primaryLocale]: text }, data.roles.length), { open: false })
+      addItem('roles', newRole(id, { [primaryLocale]: text }, data.roles.length), { open: false })
     } else {
-      addItem('skills', newSkill(id, data.resume!.id, { [primaryLocale]: text }, new Date().toISOString()), { open: false })
+      addItem('skills', newSkill(id, { [primaryLocale]: text }, new Date().toISOString()), { open: false })
     }
     onChange([...ids, id])
   }

@@ -13,11 +13,11 @@ import { CategorySelect, ShortDescriptionField, SkillLinks, thisMonth } from './
 import { ListSection } from './ListSection'
 
 export function CoursesEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('courses')
   const add = () => {
     const c: Course = {
-      id: newId(), resume_id: data.resume!.id, name: {}, program: {}, description: {},
+      id: newId(), name: {}, program: {}, description: {},
       // New courses default the "To" date to today and leave "From" blank; an
       // empty To later reads as ongoing (like every other date range).
       start: null, end: thisMonth(), category: null,

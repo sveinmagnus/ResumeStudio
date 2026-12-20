@@ -42,6 +42,8 @@ describe('a realistic large CV — server storage', () => {
       const res = db.saveResume(V, meta.id, edited, undefined, version)
       expect(res.status, `save ${i} failed`).toBe('saved')
       if (res.status === 'saved') version = res.version
+      // Seal the snapshot so each edit is its own restore point here.
+      db.keepCurrentState(V, meta.id)
     }
 
     const stats = db.storageStats(V)

@@ -61,9 +61,6 @@ export interface ProjectSkill {
   skill_id: string
   /** Denormalized copy of the registry name at link time — see `ProjectRole`. */
   name: LocalizedString
-  duration_in_years: number
-  offset_in_years: number
-  total_duration_in_years: number
   sort_order: number
 }
 
@@ -126,7 +123,6 @@ export interface Resume {
 
 export interface Skill {
   id: string
-  resume_id: string
   name: LocalizedString
   /**
    * @deprecated as a user-editable total. Now a LEGACY FALLBACK base: the
@@ -206,7 +202,6 @@ export interface Skill {
  */
 export interface SkillCategory {
   id: string
-  resume_id: string
   name: LocalizedString
   /** Curated display / export order — drives the By-category view's header
    *  order and the Skills Showcase section's group order. */
@@ -261,7 +256,6 @@ export interface CanonicalSnapshot {
  */
 export interface Industry {
   id: string
-  resume_id: string
   name: LocalizedString
   sort_order: number
   /** Featured in the registry, as a role can be. Additive/optional. */
@@ -273,7 +267,6 @@ export interface Industry {
 
 export interface Role {
   id: string
-  resume_id: string
   name: LocalizedString
   /**
    * @deprecated as a user-editable total. Now a LEGACY FALLBACK base: a role's
@@ -306,7 +299,6 @@ export interface Role {
 
 export interface KeyQualification {
   id: string
-  resume_id: string
   label: LocalizedString
   tag_line: LocalizedString
   /** The long-form professional summary (rich text). */
@@ -340,7 +332,6 @@ export interface KeyQualification {
  */
 export interface KeyCompetency {
   id: string
-  resume_id: string
   title: LocalizedString
   description: LocalizedString
   /** Single-line summary shown in a view's SUMMARY mode (in place of the long
@@ -358,7 +349,6 @@ export interface KeyCompetency {
  */
 export interface Recommendation {
   id: string
-  resume_id: string
   recommender_name: string
   /** The recommender's title / role at the time (localized). */
   recommender_title: LocalizedString
@@ -382,7 +372,6 @@ export interface Recommendation {
 
 export interface Project {
   id: string
-  resume_id: string
   work_experience_id: string | null
   customer: LocalizedString
   customer_anonymized: LocalizedString
@@ -431,7 +420,6 @@ export interface Project {
 
 export interface WorkExperience {
   id: string
-  resume_id: string
   employer: LocalizedString
   /** The company-specific position title (e.g. "Senior Consultant, Platform"). Free text, independent of the role-type links. */
   role_title: LocalizedString
@@ -473,7 +461,6 @@ export interface WorkExperience {
 
 export interface Education {
   id: string
-  resume_id: string
   school: LocalizedString
   degree: LocalizedString
   description: LocalizedString
@@ -493,7 +480,6 @@ export interface Education {
 
 export interface Course {
   id: string
-  resume_id: string
   name: LocalizedString
   program: LocalizedString
   description: LocalizedString
@@ -522,7 +508,6 @@ export interface Course {
 
 export interface Certification {
   id: string
-  resume_id: string
   name: LocalizedString
   organiser: LocalizedString
   description: LocalizedString
@@ -549,7 +534,6 @@ export type CefrCategory = 'listening' | 'reading' | 'spoken_interaction' | 'spo
 
 export interface SpokenLanguage {
   id: string
-  resume_id: string
   name: LocalizedString
   level: LocalizedString
   /**
@@ -564,7 +548,6 @@ export interface SpokenLanguage {
 
 export interface Position {
   id: string
-  resume_id: string
   name: LocalizedString
   organisation: LocalizedString
   description: LocalizedString
@@ -589,7 +572,6 @@ export interface Position {
 
 export interface Presentation {
   id: string
-  resume_id: string
   title: LocalizedString
   event: LocalizedString
   description: LocalizedString
@@ -620,7 +602,6 @@ export interface Presentation {
 
 export interface HonorAward {
   id: string
-  resume_id: string
   name: LocalizedString
   issuer: LocalizedString
   for_work: LocalizedString
@@ -636,7 +617,6 @@ export interface HonorAward {
 
 export interface Publication {
   id: string
-  resume_id: string
   title: LocalizedString
   publisher: LocalizedString
   co_authors: string[]
@@ -669,7 +649,6 @@ export type ReferenceConsentStatus = 'not_asked' | 'asked' | 'confirmed' | 'decl
 
 export interface Reference {
   id: string
-  resume_id: string
   name: string
   title: string | null
   company: string | null

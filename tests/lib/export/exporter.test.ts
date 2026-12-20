@@ -1138,7 +1138,7 @@ describe('exportDocx — the shared paragraph builders', () => {
     s.skills = [makeSkill({ id: 'go', name: { en: 'Go' } })]
     s.projects = [makeProject({
       id: 'p1', customer: { en: 'Acme' },
-      skills: [{ id: 'ps1', skill_id: 'go', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps1', skill_id: 'go', name: { en: 'Go' }, sort_order: 0 }],
     })]
     await exportDocx(s, makeView({
       sections: [{ key: 'projects', detail: 'full', sort_order: 0 } as never],
@@ -1384,7 +1384,7 @@ describe('exportDocx — the summary layout', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Test Person' })
     s.presentations = [{
-      id: 'pr1', resume_id: 'r1', title: { en: 'A talk about testing' }, event: { en: 'Testfest' },
+      id: 'pr1', title: { en: 'A talk about testing' }, event: { en: 'Testfest' },
       description: {}, short_description: {}, start: null, end: { year: 2024, month: 3 },
       presentation_type: null, url: null, disabled: false, starred: false, sort_order: 0,
       created_at: '', updated_at: '',
@@ -1428,7 +1428,7 @@ describe('exportDocx — the summary layout', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'Test Person' })
     s.presentations = [{
-      id: 'pr1', resume_id: 'r1', title: { en: 'A talk about testing' }, event: {},
+      id: 'pr1', title: { en: 'A talk about testing' }, event: {},
       description: {}, short_description: {}, start: null, end: null,
       presentation_type: null, url: null, disabled: false, starred: false, sort_order: 0,
       created_at: '', updated_at: '',
@@ -1873,7 +1873,7 @@ describe('exportDocx — points, tags and the special layouts', () => {
       id: 'p1', customer: { en: 'Acme' }, description: {}, long_description: { en: '<p>Did it.</p>' },
       skills: [{
         id: 'ps1', skill_id: 'go', name: { en: 'Go' },
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+        sort_order: 0,
       }],
       ...over,
     })]
@@ -2377,7 +2377,7 @@ describe('exportDocx — the skill matrix section', () => {
       start: { year: 2022, month: 1 }, end: { year: 2023, month: 5 },
       skills: [{
         id: 'ps1', skill_id: 'ts', name: { en: 'TypeScript' },
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+        sort_order: 0,
       }],
     })]
     await exportDocx(s, matrixOnly('full'), 'en')

@@ -307,7 +307,6 @@ export function applyTailorResponse(
     purpose: tailorPurpose(posting),
     sections,
     excluded_item_ids: excluded,
-    include_photo: false,
     starred_only: false,
     page_limit: null,
     template_id: null,

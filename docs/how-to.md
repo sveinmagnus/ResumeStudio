@@ -143,8 +143,9 @@ styling, and header/footer — and all document labels (headings, months,
 
 ## Snapshot history & undo
 
-Resume Studio saves snapshots of your CV on every save (deduplicated, last 50
-kept per CV). The **History** button in the header opens the list — pick any
+Resume Studio saves snapshots of your CV as you work: one per 10 minutes of
+editing (the last 50 kept per CV), plus up to 20 versions that a sync, a
+conflict or a restore replaced. The **History** button in the header opens the list — pick any
 entry, preview it, and restore it in one click.
 
 - A restore is itself a saved mutation, so you can undo it (Ctrl/Cmd+Z) if it
@@ -330,7 +331,8 @@ Two independent backup mechanisms; use whichever fits the situation:
   downloads exactly those files as one `.zip`, which you can drop back on the
   picker later; it merges by CV rather than creating copies.
 
-And, server-side, every save is snapshotted automatically (last 50 per CV).
+And, server-side, your saves are snapshotted automatically (one per 10 minutes
+of editing, the last 50 per CV).
 
 ## Stopping & uninstalling
 

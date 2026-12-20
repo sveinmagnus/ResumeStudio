@@ -772,8 +772,8 @@ describe('pdfExporter — tags, extra lines and the heading rule', () => {
     s.projects = [makeProject({
       id: 'p1', customer: { en: 'Acme' },
       skills: [
-        { id: 'ps1', skill_id: 'go', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'ps2', skill_id: 'k8s', name: { en: 'Kubernetes' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'ps1', skill_id: 'go', name: { en: 'Go' }, sort_order: 0 },
+        { id: 'ps2', skill_id: 'k8s', name: { en: 'Kubernetes' }, sort_order: 1 },
       ],
       ...over,
     } as never)]
@@ -1497,7 +1497,7 @@ describe('pdfExporter - paragraph tokens', () => {
         highlights: [{ en: 'Cut latency in half' }],
         skills: [{
           id: 'ps1', skill_id: 'go', name: { en: 'Go' },
-          duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+          sort_order: 0,
         }],
       }),
       // Markup that parses to no blocks at all - the empty-body early return.
@@ -1817,7 +1817,7 @@ describe('pdfExporter - the skill matrix section', () => {
       id: 'p1', start: { year: 2020, month: 1 }, end: { year: 2023, month: 6 },
       skills: [{
         id: 'ps1', skill_id: 'ts', name: { en: 'TypeScript' },
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+        sort_order: 0,
       }],
     })]
     const rows = rowsOf(await matrixDoc(s))

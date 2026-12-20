@@ -419,7 +419,7 @@ describe('the view a tailor response produces is a complete, plain view', () => 
 
   it('starts the view unstarred, photoless and unlimited — the model decides content, not chrome', () => {
     const res = applyTailorResponse(storeWithContent(), base, 'en')
-    expect(res.view.include_photo).toBe(false)
+    expect('include_photo' in res.view).toBe(false)
     expect(res.view.starred_only).toBe(false)
     expect(res.view.page_limit).toBeNull()
     expect(res.view.template_id).toBeNull()

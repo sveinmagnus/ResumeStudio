@@ -38,7 +38,6 @@ export function ResumeViewsEditor() {
       name: 'New View',
       sections: buildViewSections(),
       excluded_item_ids: [],
-      include_photo: false,
       starred_only: false,
       page_limit: null,
       template_id: null,

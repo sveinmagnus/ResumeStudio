@@ -204,7 +204,6 @@ export function applyDebrief(
 
   const createdSkills: Skill[] = pick.newSkills.map((name) => ({
     id: idGen(),
-    resume_id: store.resume?.id ?? project.resume_id,
     name: { [locale]: name },
     total_duration_in_years: 0,
     proficiency: 0,
@@ -225,9 +224,6 @@ export function applyDebrief(
     id: idGen(),
     skill_id: s.id,
     name: s.name,
-    duration_in_years: 0,
-    offset_in_years: 0,
-    total_duration_in_years: 0,
     sort_order: project.skills.length + i,
   }))
 

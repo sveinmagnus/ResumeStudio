@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, onTestFinished, beforeEach, afterEach } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
-import { createResumeDb, DATA_DIR, MAX_SNAPSHOTS, SYSTEM_VIEWER, type ResumeBackupEntry } from '../../../server/persistence/db'
+import { createResumeDb, DATA_DIR, MAX_SNAPSHOTS, SNAPSHOT_COALESCE_MS, SYSTEM_VIEWER, type ResumeBackupEntry } from '../../../server/persistence/db'
+import { CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
 // measured before. Scoping has its own suite — tests/server/scoping.test.ts.
@@ -103,16 +104,22 @@ describe('createResumeDb — saved_by attribution', () => {
   })
 
   it('a restore-update clears saved_by (content now comes from the backup)', () => {
-    const db = freshDb()
-    const meta = db.createResume(V, { name: 'Synced CV' })
-    db.saveResume(V, meta.id, { v: 1 }, undefined, undefined, 'kari')
-    db.restoreResumes(V, [{
-      id: meta.id, name: 'Synced CV',
-      primary_locale: 'en', secondary_locale: null,
-      saved_at: '2099-01-01T00:00:00.000Z', created_at: meta.created_at,
-      data: { v: 2 },
-    }])
-    expect(db.getResume(V, meta.id)!.meta.saved_by).toBeNull()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00.000Z') })
+    try {
+      const db = freshDb()
+      const meta = db.createResume(V, { name: 'Synced CV' })
+      db.saveResume(V, meta.id, { v: 1 }, undefined, undefined, 'kari')
+      vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'))
+      db.restoreResumes(V, [{
+        id: meta.id, name: 'Synced CV',
+        primary_locale: 'en', secondary_locale: null,
+        saved_at: '2026-01-01T12:00:00.000Z', created_at: meta.created_at,
+        data: { v: 2 },
+      }])
+      expect(db.getResume(V, meta.id)!.meta.saved_by).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -146,7 +153,7 @@ describe('createResumeDb — resume CRUD', () => {
     expect(meta.secondary_locale).toBe('en')
 
     const full = db.getResume(V, meta.id)
-    expect(full?.data).toEqual({ resume: { full_name: 'Astrid' } })
+    expect(full?.data).toMatchObject({ resume: { full_name: 'Astrid' } })
     expect(full?.meta.primary_locale).toBe('no')
   })
 
@@ -185,7 +192,7 @@ describe('createResumeDb — resume CRUD', () => {
     const savedAt = result.status === 'saved' ? result.saved_at : null
     expect(savedAt).not.toBe(meta.saved_at)
     const full = db.getResume(V, meta.id)
-    expect(full?.data).toEqual({ v: 2 })
+    expect(full?.data).toMatchObject({ v: 2 })
     expect(full?.meta.saved_at).toBe(savedAt)
     // created_at is not touched.
     expect(full?.meta.created_at).toBe(meta.created_at)
@@ -268,10 +275,10 @@ describe('createResumeDb — versioning & optimistic concurrency', () => {
     if (r.status === 'conflict') {
       // The conflict carries the live server state for diffing…
       expect(r.current.meta.version).toBe(2)
-      expect(r.current.data).toEqual({ v: 2 })
+      expect(r.current.data).toMatchObject({ v: 2 })
     }
     // …and nothing was written: data + version unchanged.
-    expect(db.getResume(V, id)?.data).toEqual({ v: 2 })
+    expect(db.getResume(V, id)?.data).toMatchObject({ v: 2 })
     expect(db.getResume(V, id)?.meta.version).toBe(2)
   })
 
@@ -294,7 +301,7 @@ describe('createResumeDb — versioning & optimistic concurrency', () => {
     // No expectedVersion
     const r = db.saveResume(V, id, { forced: true })
     expect(r).toEqual(expect.objectContaining({ status: 'saved', version: 3 }))
-    expect(db.getResume(V, id)?.data).toEqual({ forced: true })
+    expect(db.getResume(V, id)?.data).toMatchObject({ forced: true })
   })
 })
 
@@ -328,7 +335,7 @@ describe('createResumeDb — additive version migration', () => {
     // Back-filled default
     expect(full?.meta.version).toBe(1)
     // Data preserved, not dropped
-    expect(full?.data).toEqual({ hello: 'world' })
+    expect(full?.data).toMatchObject({ hello: 'world' })
 
     // And concurrency works from there: base 1 saves, base 1 then conflicts.
     expect(db.saveResume(V, 'old-1', { hello: 'again' }, undefined, 1).status).toBe('saved')
@@ -339,11 +346,21 @@ describe('createResumeDb — additive version migration', () => {
 })
 
 describe('createResumeDb — snapshot history', () => {
+  // Each save here is meant to be its own restore point, so the clock steps past
+  // the coalescing window after every one (coalescing has its own suite).
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00.000Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+  const save = (db: ReturnType<typeof freshDb>, id: string, data: unknown) => {
+    const r = db.saveResume(V, id, data)
+    vi.setSystemTime(Date.now() + SNAPSHOT_COALESCE_MS + 1000)
+    return r
+  }
+
   it('appends one snapshot per distinct save, newest first', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
-    db.saveResume(V, meta.id, { v: 1 })
-    db.saveResume(V, meta.id, { v: 2 })
+    save(db, meta.id, { v: 1 })
+    save(db, meta.id, { v: 2 })
     const snaps = db.listSnapshots(V, meta.id)
     expect(snaps).toHaveLength(2)
     expect(snaps[0].id).toBeGreaterThan(snaps[1].id)
@@ -354,26 +371,26 @@ describe('createResumeDb — snapshot history', () => {
   it('skips a snapshot identical to the most recent one for that resume', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
-    db.saveResume(V, meta.id, { v: 1 })
+    save(db, meta.id, { v: 1 })
     // Identical → deduped
-    db.saveResume(V, meta.id, { v: 1 })
+    save(db, meta.id, { v: 1 })
     expect(db.listSnapshots(V, meta.id)).toHaveLength(1)
   })
 
   it('dedupes only against the most recent snapshot, not whole history', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
-    db.saveResume(V, meta.id, { v: 1 })
-    db.saveResume(V, meta.id, { v: 2 })
+    save(db, meta.id, { v: 1 })
+    save(db, meta.id, { v: 2 })
     // Differs from {v:2} → recorded
-    db.saveResume(V, meta.id, { v: 1 })
+    save(db, meta.id, { v: 1 })
     expect(db.listSnapshots(V, meta.id)).toHaveLength(3)
   })
 
   it('reports size and id metadata', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
-    db.saveResume(V, meta.id, { hello: 'world' })
+    save(db, meta.id, { hello: 'world' })
     const [snap] = db.listSnapshots(V, meta.id)
     expect(snap.size).toBe(JSON.stringify({ hello: 'world' }).length)
     expect(Number.isInteger(snap.id)).toBe(true)
@@ -383,7 +400,7 @@ describe('createResumeDb — snapshot history', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
     const total = MAX_SNAPSHOTS + 5
-    for (let i = 0; i < total; i++) db.saveResume(V, meta.id, { n: i })
+    for (let i = 0; i < total; i++) save(db, meta.id, { n: i })
     const snaps = db.listSnapshots(V, meta.id)
     expect(snaps).toHaveLength(MAX_SNAPSHOTS)
     expect(db.getSnapshot(V, meta.id, snaps[0].id)).toEqual({ n: total - 1 })
@@ -394,9 +411,9 @@ describe('createResumeDb — snapshot history', () => {
     const a = db.createResume(V, { name: 'A' })
     const b = db.createResume(V, { name: 'B' })
     // One snapshot for B.
-    db.saveResume(V, b.id, { from: 'b' })
+    save(db, b.id, { from: 'b' })
     // Overflow A past the cap.
-    for (let i = 0; i < MAX_SNAPSHOTS + 5; i++) db.saveResume(V, a.id, { n: i })
+    for (let i = 0; i < MAX_SNAPSHOTS + 5; i++) save(db, a.id, { n: i })
 
     expect(db.listSnapshots(V, a.id)).toHaveLength(MAX_SNAPSHOTS)
     // B's single snapshot is intact.
@@ -409,8 +426,8 @@ describe('createResumeDb — snapshot history', () => {
     const db = freshDb()
     const a = db.createResume(V, { name: 'A' })
     const b = db.createResume(V, { name: 'B' })
-    db.saveResume(V, a.id, { from: 'a' })
-    db.saveResume(V, b.id, { from: 'b' })
+    save(db, a.id, { from: 'a' })
+    save(db, b.id, { from: 'b' })
 
     const aSnaps = db.listSnapshots(V, a.id)
     expect(aSnaps).toHaveLength(1)
@@ -423,9 +440,9 @@ describe('createResumeDb — snapshot history', () => {
     const db = freshDb()
     const a = db.createResume(V, { name: 'A' })
     const b = db.createResume(V, { name: 'B' })
-    db.saveResume(V, a.id, { v: 1 })
-    db.saveResume(V, a.id, { v: 2 })
-    db.saveResume(V, b.id, { v: 1 })
+    save(db, a.id, { v: 1 })
+    save(db, a.id, { v: 2 })
+    save(db, b.id, { v: 1 })
 
     db.deleteResume(V, a.id)
     expect(db.listSnapshots(V, a.id)).toEqual([])
@@ -436,7 +453,7 @@ describe('createResumeDb — snapshot history', () => {
   it('returns null for an unknown snapshot id', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Mine' })
-    db.saveResume(V, meta.id, { v: 1 })
+    save(db, meta.id, { v: 1 })
     expect(db.getSnapshot(V, meta.id, 9999)).toBeNull()
   })
 })
@@ -547,7 +564,7 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     expect(summary).toMatchObject({ inserted: 1, updated: 0, skipped: 0, deleted: 0 })
     const full = dst.getResume(V, a.id)
     expect(full?.meta.name).toBe('A')
-    expect(full?.data).toEqual({ hello: 'world' })
+    expect(full?.data).toMatchObject({ hello: 'world' })
     expect(full?.meta.version).toBe(1)
   })
 
@@ -566,28 +583,30 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     }
     const summary = db.restoreResumes(V, [incoming])
     expect(summary).toMatchObject({ inserted: 0, updated: 0, skipped: 1 })
-    expect(db.getResume(V, a.id)?.data).toEqual({ local: 'newer' })
+    expect(db.getResume(V, a.id)?.data).toMatchObject({ local: 'newer' })
   })
 
   it('merge takes the incoming copy when it is newer (update + snapshot)', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00.000Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const db = freshDb()
     const a = db.createResume(V, { name: 'A', data: { v: 'old' } })
+    vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'))
     const snapsBefore = db.listSnapshots(V, a.id).length
     const incoming: ResumeBackupEntry = {
       id: a.id, name: 'A (edited elsewhere)',
       primary_locale: 'en', secondary_locale: null,
       created_at: a.created_at,
-      // Far future → wins
-      saved_at: '2999-01-01T00:00:00.000Z',
+      saved_at: '2026-01-01T12:00:00.000Z',
       data: { v: 'new' },
     }
     const summary = db.restoreResumes(V, [incoming])
     expect(summary).toMatchObject({ inserted: 0, updated: 1, skipped: 0 })
     const full = db.getResume(V, a.id)!
-    expect(full.data).toEqual({ v: 'new' })
+    expect(full.data).toMatchObject({ v: 'new' })
     expect(full.meta.name).toBe('A (edited elsewhere)')
     // Preserves source timestamp
-    expect(full.meta.saved_at).toBe('2999-01-01T00:00:00.000Z')
+    expect(full.meta.saved_at).toBe('2026-01-01T12:00:00.000Z')
     // Bumped
     expect(full.meta.version).toBe(2)
     // Restore is reversible
@@ -746,7 +765,8 @@ describe('createResumeDb — upgrading an existing database file', () => {
       saved_at: '2026-01-01', created_at: '2026-01-01', version: 1, saved_by: null,
       owner_id: null, visibility: 'private', agents: 'allowed', email: null,
     }])
-    expect(db.getResume(V, 'r1')?.data).toEqual({ shape_version: 9 })
+    // Read through the migration chain: an old stamp comes out current.
+    expect(db.getResume(V, 'r1')?.data.shape_version).toBe(CURRENT_SHAPE_VERSION)
     expect(db.listSnapshots(V, 'r1')).toHaveLength(1)
 
     // The migrated file is writable, and versioning starts from the default.

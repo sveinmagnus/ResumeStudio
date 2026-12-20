@@ -26,7 +26,7 @@ function sampleStore() {
     long_description: { en: '<p>Built the <b>platform</b></p><ul><li>Led the team</li></ul>' },
     start: { year: 2022, month: 3 }, end: null,
     skills: [
-      { id: 's1', skill_id: '', name: { en: 'TypeScript' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
+      { id: 's1', skill_id: '', name: { en: 'TypeScript' }, sort_order: 0 },
     ],
   }))
   store.work_experiences.push(makeWork({ id: 'w1', employer: { en: 'Cartavio' }, role_title: { en: 'Engineer' } }))
@@ -572,7 +572,7 @@ describe('viewText — richToLines and the item layout', () => {
       s.skills = [makeSkill({ id: 'go', name: { en: 'Go' } })]
       s.projects = [makeProject({
         id: 'p1', customer: { en: 'Acme' },
-        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, sort_order: 0 }],
       })]
       const out = buildViewText(s, makeView({
         sections: [{ key: 'projects', detail: 'full', sort_order: 0 } as never],
@@ -740,7 +740,7 @@ describe('viewText — no dangling separators or prefixes', () => {
       s.skills = [makeSkill({ id: 'go', name: { en: 'Go' } })]
       s.projects = [makeProject({
         id: 'p1', customer: { en: 'Acme' },
-        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, sort_order: 0 }],
       })]
     }, 'projects')
     const without = one((s) => {
@@ -757,7 +757,7 @@ describe('viewText — no dangling separators or prefixes', () => {
       s.skills = [makeSkill({ id: 'go', name: { en: 'Go' } })]
       s.projects = [makeProject({
         id: 'p1', customer: { en: 'Acme' },
-        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+        skills: [{ id: 'ps', skill_id: 'go', name: { en: 'Go' }, sort_order: 0 }],
       })]
     }, 'projects')
     // The label rides the same line as the values.
@@ -1068,7 +1068,7 @@ describe('buildViewText — the tag line under an item', () => {
     // description with nothing saying what it is.
     const withTags = render([{
       id: 'ps1', skill_id: 's1', name: { en: 'Go' },
-      duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0,
+      sort_order: 0,
     }])
     expect(withTags).toContain('Skills: Go')
 

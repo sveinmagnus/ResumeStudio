@@ -47,7 +47,7 @@ function bigStore(): ResumeStore {
     long_description: { en: '<p>Rebuilt settlement.</p>' }, highlights: [{ en: 'Cut time 40%' }],
     team_size: 5, percent_allocated: 80, external_url: 'https://case.example',
     location_country_code: 'NO', start: { year: 2020, month: 1 }, end: { year: 2022, month: 6 },
-    skills: [{ id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' }, duration_in_years: 2, offset_in_years: 0, total_duration_in_years: 2, sort_order: 0 }],
+    skills: [{ id: 'ps1', skill_id: 'k1', name: { en: 'Kotlin' }, sort_order: 0 }],
   }), makeProject({
     id: 'p2', customer: { en: 'Zenith' }, description: { en: 'Data mesh' },
     long_description: { en: '<p>Built the mesh.</p>' }, skills: [], roles: [], industries: [],

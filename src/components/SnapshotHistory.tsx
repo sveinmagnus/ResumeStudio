@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore'
 import { api, type SnapshotMeta, UnauthorizedError } from '../lib/sync/api'
 import { fmtRelativeTime } from '../lib/core/locales'
 import { reattachImages } from '../lib/sync/snapshotImages'
-import { migrateStore } from '../lib/core/migrate'
+import { migrateStore } from '../../shared/migrate'
 import { describeSnapshotChanges, type SnapshotChange } from '../lib/sync/snapshotDiff'
 import type { ResumeStore } from '../../shared/types'
 
@@ -107,6 +107,9 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
     setError(null)
     try {
       const data = await api.getSnapshot(resumeId, snap.id)
+      // Without this the restore's save could fold into the snapshot holding the
+      // state it replaces, and that state would be gone from History.
+      await api.keepCurrentState(resumeId)
       // Snapshots are stored image-free (see server/persistence/db.ts) — carry the current
       // images over so restoring content never silently deletes the photo/logo.
       // Old snapshots may predate a shape migration, so bring them current too:
@@ -127,7 +130,9 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
       title={<><History size={16} /> Version history</>}
     >
       <p className="sh-sub">
-        Snapshots are saved automatically on the server (newest first, last 50 kept).
+        Snapshots are saved automatically on the server, newest first: one per 10 minutes of
+        editing (the last 50 kept), plus up to 20 versions that a sync, a conflict or a restore
+        replaced.
         Restoring replaces your current data and can be undone.
       </p>
 
@@ -162,6 +167,7 @@ export function SnapshotHistory({ resumeId, onClose, onUnauthorized }: SnapshotH
                       {fmtRelativeTime(s.saved_at)}
                       {s.saved_by && <span className="sh-by">by {s.saved_by}</span>}
                       {i === 0 && <span className="sh-badge">latest</span>}
+                      {s.kept && <span className="sh-badge" title="A sync, a conflict or a restore replaced this version">replaced</span>}
                     </span>
                     <span className="sh-abs">{new Date(s.saved_at).toLocaleString()}</span>
                   </div>

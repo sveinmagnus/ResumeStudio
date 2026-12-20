@@ -86,7 +86,7 @@ export function RolesEditor() {
     [sortedItems, query],
   )
 
-  const makeRole = (): Role => ({ ...newRole(newId(), data.resume!.id, {}, sortedItems.length), category: null })
+  const makeRole = (): Role => ({ ...newRole(newId(), {}, sortedItems.length), category: null })
   const add = () => addItem('roles', makeRole())
   // From By-category: create the role and open its editor lightbox.
   const addInCategory = () => {

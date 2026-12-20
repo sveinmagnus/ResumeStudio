@@ -188,7 +188,7 @@ describe('<SkillsEditor> — add + merge', () => {
     const b = makeSkill({ name: { en: 'React' } })
     // A project references the source so the merge has something to rewrite.
     const project = makeProject({
-      skills: [{ id: 'ps1', skill_id: a.id, name: a.name, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps1', skill_id: a.id, name: a.name, sort_order: 0 }],
     })
     seed({ ...emptyStore(), skills: [a, b], projects: [project] })
     useStore.setState({ expandedItemId: a.id })
@@ -227,7 +227,7 @@ describe('<SkillsEditor> — add + merge', () => {
     const sk = makeSkill({ id: 'sk', name: { en: 'React' } })
     const project = makeProject({
       id: 'p',
-      skills: [{ id: 'ps', skill_id: 'sk', name: {}, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 }],
+      skills: [{ id: 'ps', skill_id: 'sk', name: {}, sort_order: 0 }],
       start: { year: 2020, month: 1 }, end: { year: 2020, month: 12 },
     })
     seed({ ...emptyStore(), skills: [sk], projects: [project] })

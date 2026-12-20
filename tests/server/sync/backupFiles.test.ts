@@ -149,7 +149,8 @@ describe('reconcileSources', () => {
     ])
     expect(scan.resumes).toHaveLength(1)
     expect(scan.resumes[0].name).toBe('Renamed')
-    expect(scan.resumes[0].saved_at).toBe('2026-08-02T00:00:00Z')
+    // Stamps come out canonicalised (see server/persistence/stamps.ts).
+    expect(scan.resumes[0].saved_at).toBe('2026-08-02T00:00:00.000Z')
   })
 
   it('keeps the first of two copies saved at the same instant', () => {
@@ -244,7 +245,7 @@ describe('reconcileSources', () => {
         ],
       }),
     ])
-    expect(scan.tombstones).toEqual([{ id: 'r1', deleted_at: '2026-06-01T00:00:00Z' }])
+    expect(scan.tombstones).toEqual([{ id: 'r1', deleted_at: '2026-06-01T00:00:00.000Z' }])
   })
 })
 

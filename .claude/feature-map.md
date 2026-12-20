@@ -35,8 +35,10 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 - **Storage readout** — `GET /api/resumes/storage` measures each resume's
   payload (and embedded-image share); the picker warns at 1 MB / 2.5 MB
   (localStorage-quota risk) and shows the DB size in the footer.
-- **Server-side snapshot history**, **per resume** — every save appends a
-  snapshot (deduped, last 50 kept *per resume*); the header's **History**
+- **Server-side snapshot history**, **per resume** — saves are snapshotted,
+  one snapshot per author per 10-minute window (deduped, last 50 kept *per
+  resume*), plus up to 20 states a sync merge, the losing side of a conflict or
+  a History restore REPLACED, kept under their own cap; the header's **History**
   button restores any of them. Each row **expands to show what changed** vs the
   previous snapshot — items added/removed by title, plus per-field character
   deltas that name the field and language box ("Description (Norsk): +42
@@ -150,7 +152,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   (`INFERRED_TIERS`). Never overwrites a manually-set category; applied via
   `replaceData` (undoable + auto-saved).
 - **Skill categories are first-class entities** (`SkillCategory` —
-  `{ id, resume_id, name: LocalizedString, sort_order }`, shape v6,
+  `{ id, name: LocalizedString, sort_order }`, shape v6,
   `ResumeStore.skill_categories`) linked from `Skill.category_id`, replacing
   both the old free-text `Skill.category` string AND the separate "Skills
   Showcase" feature's own curated `technology_categories[]` groups (see the

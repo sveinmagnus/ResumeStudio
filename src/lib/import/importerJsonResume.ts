@@ -115,7 +115,6 @@ export function importFromJsonResume(json: unknown): ResumeStore {
 
   const store = freshStore()
   const resume = store.resume!
-  const resumeId = resume.id
   const skillCategories = store.skill_categories ?? []
   store.skill_categories = skillCategories
 
@@ -142,7 +141,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
   const summary = str(basics['summary'])
   if (summary) {
     store.key_qualifications.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       label: {}, tag_line: {}, summary: { [loc]: summary },
       key_points: [], competency_ids: [], sort_order: 0,
       starred: false, disabled: false, internal_notes: null,
@@ -156,7 +155,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     if (!key) return undefined
     const existing = skillByKey.get(key)
     if (existing) return existing
-    const skill: Skill = { ...newSkill(uuidv4(), resumeId, { [loc]: name }, now), ...over }
+    const skill: Skill = { ...newSkill(uuidv4(), { [loc]: name }, now), ...over }
     skillByKey.set(key, skill)
     store.skills.push(skill)
     return skill
@@ -167,7 +166,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     if (!key) return undefined
     const existing = roleByKey.get(key)
     if (existing) return existing
-    const role = newRole(uuidv4(), resumeId, { [loc]: name }, roleByKey.size)
+    const role = newRole(uuidv4(), { [loc]: name }, roleByKey.size)
     roleByKey.set(key, role)
     store.roles.push(role)
     return role
@@ -187,7 +186,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
       let category = name ? categoryByName.get(norm(name)) : undefined
       if (name && !category) {
         category = {
-          id: uuidv4(), resume_id: resumeId,
+          id: uuidv4(),
           name: { [loc]: name }, sort_order: categoryByName.size,
         }
         categoryByName.set(norm(name), category)
@@ -206,7 +205,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const position = str(w['position'])
     if (!employer && !position) return
     store.work_experiences.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       employer: L(employer), role_title: L(position),
       description: {},
       long_description: proseWithHighlights(str(w['summary']), toNames(w['highlights']), loc),
@@ -239,12 +238,11 @@ export function importFromJsonResume(json: unknown): ResumeStore {
       if (!skill || skills.some((link) => link.skill_id === skill.id)) continue
       skills.push({
         id: uuidv4(), skill_id: skill.id, name: { [loc]: kw },
-        duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0,
         sort_order: skills.length,
       })
     }
     store.projects.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       work_experience_id: null,
       customer: L(p['entity']),
       customer_anonymized: {}, use_anonymized: false,
@@ -268,7 +266,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const name = str(v['position'])
     if (!organisation && !name) return
     store.positions.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(name), organisation: L(organisation),
       description: proseWithHighlights(str(v['summary']), toNames(v['highlights']), loc),
       start: parseJsonResumeDate(v['startDate']),
@@ -284,7 +282,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const degree = [str(e['studyType']), str(e['area'])].filter(Boolean).join(', ')
     if (!school && !degree) return
     store.educations.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       school: L(school), degree: degree ? { [loc]: degree } : {},
       description: {},
       grade: strOrNull(e['score']),
@@ -301,7 +299,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const name = str(a['title'])
     if (!name) return
     store.honor_awards.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(name), issuer: L(a['awarder']), for_work: {},
       description: L(a['summary']),
       date: parseJsonResumeDate(a['date']),
@@ -315,7 +313,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const name = str(c['name'])
     if (!name) return
     store.certifications.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(name), organiser: L(c['issuer']), description: {},
       issued: parseJsonResumeDate(c['date']), expires: null,
       credential_url: strOrNull(c['url']),
@@ -330,7 +328,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const title = str(p['name'])
     if (!title) return
     store.publications.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       title: L(title), publisher: L(p['publisher']),
       co_authors: [],
       abstract: L(p['summary']),
@@ -347,7 +345,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const name = str(l['language'])
     if (!name) return
     store.spoken_languages.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       name: L(name), level: L(l['fluency']),
       sort_order: i, disabled: false,
     })
@@ -359,7 +357,7 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const text = str(r['reference'])
     if (!text) return
     store.recommendations.push({
-      id: uuidv4(), resume_id: resumeId,
+      id: uuidv4(),
       recommender_name: str(r['name']),
       recommender_title: {}, recommender_company: null,
       relationship: {},

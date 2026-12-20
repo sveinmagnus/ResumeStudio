@@ -71,7 +71,7 @@ describe('item templates', () => {
     for (const spec of BULK_SPECS) {
       if (spec.key === 'references') continue
       const built = spec.make({}, ctx as never)
-      const { id: _id, resume_id: _rid, _employer: _e, ...rest } = built as Rec
+      const { id: _id, _employer: _e, ...rest } = built as Rec
       expect(ITEM_SPECS[spec.key].template, spec.key).toEqual(rest)
     }
   })
@@ -105,7 +105,7 @@ const patches: serverPatches.Patch[] = [
   { kind: 'insert_item', section: 'courses', item: { id: 'c2', name: { en: 'Rust' }, sort_order: 0, disabled: false } },
   {
     kind: 'add_link', section: 'projects', itemId: 'p2', field: 'skills',
-    link: { id: 'l1', skill_id: 's2', name: { en: 'Rust' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
+    link: { id: 'l1', skill_id: 's2', name: { en: 'Rust' }, sort_order: 0 },
     registry: { section: 'skills', entry: { id: 's2', name: { en: 'Rust' } } },
   },
   { kind: 'set_starred', section: 'projects', itemId: 'p2', before: false, after: true },

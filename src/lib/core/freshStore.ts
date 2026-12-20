@@ -10,7 +10,7 @@
  */
 import { uuidv4 } from './uuid'
 import type { Resume, ResumeStore } from '../../../shared/types'
-import { CURRENT_SHAPE_VERSION } from './migrate'
+import { CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 
 export function emptyStore(): ResumeStore {
   return {

@@ -4,7 +4,7 @@ import {
   extractKeyPointsToCompetencies, migrateEmploymentShape, internProjectIndustries,
   internSkillCategories, unifyShowcaseCategories, localizeRecommenderTitles,
   unpinLegacyHeadingFont, ensureCoverLetters, migrateCourseDates, migrateBundleMembership, migratePresentationDates, migrateStore, isNewerShape, CURRENT_SHAPE_VERSION,
-} from '../../../src/lib/core/migrate'
+} from '../../../shared/migrate'
 import { emptyStore, makeProject, makeWork, makeSkill, makeSkillCategory, makeView, makeCoverLetter, makeRecommendation, makeCourse, makeKQ, makeKeyCompetency, makePresentation, makePosition } from '../../fixtures'
 import type { ProjectRole, KeyQualification, KeyPoint, WorkExperience, Project, LocalizedString, Skill, SkillCategory, ResumeStore } from '../../../shared/types'
 
@@ -169,7 +169,6 @@ function kqWithPoints(points: Partial<KeyPoint>[]): KeyQualification {
   }))
   return {
     id: `kq-${Math.random().toString(36).slice(2, 8)}`,
-    resume_id: 'r1',
     label: { en: 'Profile' },
     tag_line: {},
     summary: { en: 'Summary' },
@@ -197,7 +196,7 @@ describe('extractKeyPointsToCompetencies()', () => {
     expect(out.key_competencies).toHaveLength(2)
     expect(out.key_competencies[0].title.en).toBe('Leadership')
     expect(out.key_competencies[0].description.en).toBe('Led teams')
-    expect(out.key_competencies[0].resume_id).toBe('resume-1')
+    expect(out.key_competencies[0]).toBeDefined()
     // Sort order is dense from zero.
     expect(out.key_competencies.map((c) => c.sort_order)).toEqual([0, 1])
   })
@@ -216,7 +215,7 @@ describe('extractKeyPointsToCompetencies()', () => {
   it('appends to an existing key_competencies array without clobbering order', () => {
     const store = emptyStore()
     store.key_competencies.push({
-      id: 'existing', resume_id: '', title: { en: 'Existing' }, description: {},
+      id: 'existing', title: { en: 'Existing' }, description: {},
       sort_order: 5, starred: false, disabled: false,
     })
     store.key_qualifications.push(kqWithPoints([{ name: { en: 'New' } }]))
@@ -559,7 +558,7 @@ describe('internProjectIndustries()', () => {
 
   it('converts a pre-v4 single industry_id link into industries[]', () => {
     const store = emptyStore()
-    store.industries = [{ id: 'existing', resume_id: 'r', name: { en: 'Tech' }, sort_order: 0, disabled: false }]
+    store.industries = [{ id: 'existing', name: { en: 'Tech' }, sort_order: 0, disabled: false }]
     store.projects.push(legacyProject('p', { en: 'Tech' }, 'existing'))
     const out = internProjectIndustries(store)
     expect(out.industries).toHaveLength(1)
@@ -569,7 +568,7 @@ describe('internProjectIndustries()', () => {
 
   it('is idempotent on already-v4 data (same reference)', () => {
     const store = emptyStore()
-    store.industries = [{ id: 'i1', resume_id: 'r', name: { en: 'Finance' }, sort_order: 0, disabled: false }]
+    store.industries = [{ id: 'i1', name: { en: 'Finance' }, sort_order: 0, disabled: false }]
     store.projects.push(makeProject({ id: 'p', industries: [{ id: 'pi1', industry_id: 'i1', name: { en: 'Finance' }, sort_order: 0 }] }))
     const out = internProjectIndustries(store)
     expect(out.projects[0]).toBe(store.projects[0])
@@ -902,7 +901,7 @@ describe('internProjectIndustries — the v3/v4 paths', () => {
     // The link is authoritative; the denormalized name on the project may be
     // stale, and taking it would freeze an outdated name into the snapshot.
     const out = run({
-      industries: [{ id: 'i1', resume_id: 'r', name: { en: 'Banking' }, sort_order: 0, disabled: false }],
+      industries: [{ id: 'i1', name: { en: 'Banking' }, sort_order: 0, disabled: false }],
       projects: [proj({ industry_id: 'i1', industry: { en: 'Stale name' }, industries: undefined })],
     })
     expect(out.projects[0].industries).toHaveLength(1)
@@ -926,7 +925,7 @@ describe('internProjectIndustries — the v3/v4 paths', () => {
 
   it('reuses an existing registry entry rather than interning a second one', () => {
     const out = run({
-      industries: [{ id: 'i1', resume_id: 'r', name: { en: 'Banking' }, sort_order: 0, disabled: false }],
+      industries: [{ id: 'i1', name: { en: 'Banking' }, sort_order: 0, disabled: false }],
       projects: [proj({ industry: { en: 'banking' }, industries: undefined })],
     })
     expect(out.industries).toHaveLength(1)
@@ -1255,7 +1254,7 @@ describe('migrate — text guards and per-field defaults', () => {
       // case must not matter and a blank slot must be skipped.
       const store = (name: Record<string, string>) => ({
         ...emptyStore(),
-        industries: [{ id: 'i1', resume_id: 'r', name, sort_order: 0, disabled: false }],
+        industries: [{ id: 'i1', name, sort_order: 0, disabled: false }],
         projects: [{ ...makeProject({ id: 'p1' }), industry: { en: 'BANKING' }, industries: undefined } as never],
       })
       // 'Banking' and 'BANKING' must intern to ONE entry.
@@ -1309,7 +1308,7 @@ describe('internProjectIndustries — the legacy free-text field', () => {
         industry: { en: 'Energy' },
         industries: [{ id: 'link1', industry_id: 'reg-energy', name: { en: 'Energy' }, sort_order: 0 }],
       }],
-      [{ id: 'reg-energy', resume_id: 'r1', name: { en: 'Energy' }, sort_order: 0, disabled: false }],
+      [{ id: 'reg-energy', name: { en: 'Energy' }, sort_order: 0, disabled: false }],
     ))
     expect(out.projects[0].industries.map((pi) => pi.industry_id)).toEqual(['reg-energy'])
   })
@@ -1323,7 +1322,7 @@ describe('internProjectIndustries — the legacy free-text field', () => {
         industry: { en: 'Energy' },
         industries: [{ id: 'link1', industry_id: 'reg-retail', name: { en: 'Retail' }, sort_order: 0 }],
       }],
-      [{ id: 'reg-retail', resume_id: 'r1', name: { en: 'Retail' }, sort_order: 0, disabled: false }],
+      [{ id: 'reg-retail', name: { en: 'Retail' }, sort_order: 0, disabled: false }],
     ))
     const names = out.projects[0].industries.map((pi) => Object.values(pi.name)[0]).sort()
     expect(names).toEqual(['Energy', 'Retail'])
@@ -1369,7 +1368,7 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
 
   it('keeps an entity that already carries an id', () => {
     const out = unifyShowcaseCategories(store({
-      skill_categories: [{ id: 'cat-1', resume_id: 'r1', name: { en: 'Platforms' }, sort_order: 0, disabled: false }],
+      skill_categories: [{ id: 'cat-1', name: { en: 'Platforms' }, sort_order: 0, disabled: false }],
       skills: [],
     }))
     expect(out.skill_categories!.map((c) => c.id)).toEqual(['cat-1'])
@@ -1379,7 +1378,7 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
     // The sniffer's early-out: entities already, no showcase groups, no skill
     // carrying a category string. Rewriting here would churn every load.
     const input = store({
-      skill_categories: [{ id: 'cat-1', resume_id: 'r1', name: { en: 'Languages' }, sort_order: 0, disabled: false }],
+      skill_categories: [{ id: 'cat-1', name: { en: 'Languages' }, sort_order: 0, disabled: false }],
       skills: [makeSkill({ id: 's1', name: { en: 'Go' }, category_id: 'cat-1' })],
     })
     expect(unifyShowcaseCategories(input)).toBe(input)
@@ -1387,7 +1386,7 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
 
   it('keeps an id-bearing entity through a run that converts something else', () => {
     const out = unifyShowcaseCategories(store({
-      skill_categories: [{ id: 'cat-1', resume_id: 'r1', name: { en: 'Platforms' }, sort_order: 0, disabled: false }],
+      skill_categories: [{ id: 'cat-1', name: { en: 'Platforms' }, sort_order: 0, disabled: false }],
       skills: [{ ...makeSkill({ id: 's1', name: { en: 'Go' } }), category: 'Languages' }],
     }))
     expect(out.skill_categories!.map((c) => c.id)).toContain('cat-1')
@@ -1400,8 +1399,8 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
     // the showcase; the first one wins and the skills follow it.
     const out = unifyShowcaseCategories(store({
       skill_categories: [
-        { id: 'cat-1', resume_id: 'r1', name: { en: 'Platforms' }, sort_order: 0, disabled: false },
-        { id: 'cat-2', resume_id: 'r1', name: { en: 'Platforms' }, sort_order: 1, disabled: false },
+        { id: 'cat-1', name: { en: 'Platforms' }, sort_order: 0, disabled: false },
+        { id: 'cat-2', name: { en: 'Platforms' }, sort_order: 1, disabled: false },
       ],
       skills: [{ ...makeSkill({ id: 's1', name: { en: 'Go' } }), category: 'Languages' }],
     }))
@@ -1423,7 +1422,7 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
   it('does not add a second entity for a name a showcase group already made', () => {
     const out = unifyShowcaseCategories(store({
       technology_categories: [{ id: 'tc1', name: { en: 'Languages' }, skills: [{ skill_id: 's1' }] }],
-      skill_categories: [{ id: 'cat-1', resume_id: 'r1', name: { en: 'Languages' }, sort_order: 1, disabled: false }],
+      skill_categories: [{ id: 'cat-1', name: { en: 'Languages' }, sort_order: 1, disabled: false }],
       skills: [makeSkill({ id: 's1', name: { en: 'Go' } })],
     }))
     const languages = out.skill_categories!.filter((c) => Object.values(c.name)[0] === 'Languages')
@@ -1434,7 +1433,7 @@ describe('unifyShowcaseCategories — the shapes a category list can hold', () =
 
   it('keeps an entity whose name is empty rather than dropping the category', () => {
     const out = unifyShowcaseCategories(store({
-      skill_categories: [{ id: 'cat-1', resume_id: 'r1', name: {}, sort_order: 0, disabled: false }],
+      skill_categories: [{ id: 'cat-1', name: {}, sort_order: 0, disabled: false }],
       skills: [],
     }))
     expect(out.skill_categories!.map((c) => c.id)).toEqual(['cat-1'])
@@ -1551,7 +1550,7 @@ describe('internProjectIndustries — the v3 single link', () => {
   it('snapshots the registry name for the linked industry', () => {
     const out = internProjectIndustries(store(
       { industry_id: 'i1', industries: undefined },
-      [{ id: 'i1', resume_id: 'r', name: { en: 'Finance' }, sort_order: 0, starred: false, disabled: false }],
+      [{ id: 'i1', name: { en: 'Finance' }, sort_order: 0, starred: false, disabled: false }],
     ))
     expect(out.projects[0].industries).toEqual([
       expect.objectContaining({ industry_id: 'i1', name: { en: 'Finance' } }),
@@ -1588,8 +1587,8 @@ describe('internProjectIndustries — the v3 single link', () => {
     const out = internProjectIndustries(store(
       { industry_id: 'i2', industries: undefined },
       [
-        { id: 'i1', resume_id: 'r', name: { en: 'Finance' }, sort_order: 0, starred: false, disabled: false },
-        { id: 'i2', resume_id: 'r', name: { en: 'Public sector' }, sort_order: 1, starred: false, disabled: false },
+        { id: 'i1', name: { en: 'Finance' }, sort_order: 0, starred: false, disabled: false },
+        { id: 'i2', name: { en: 'Public sector' }, sort_order: 1, starred: false, disabled: false },
       ],
     ))
     expect(out.projects[0].industries[0].name).toEqual({ en: 'Public sector' })
@@ -1760,8 +1759,8 @@ describe('internProjectIndustries — the registry key and the rows it writes', 
     // Re-keying on every row hands the link to the last duplicate, so which
     // industry a project ends up under would depend on registry order.
     const industries = [
-      { id: 'i1', resume_id: 'resume-1', name: { en: 'Finance' }, sort_order: 0, disabled: false },
-      { id: 'i2', resume_id: 'resume-1', name: { en: 'Finance' }, sort_order: 1, disabled: false },
+      { id: 'i1', name: { en: 'Finance' }, sort_order: 0, disabled: false },
+      { id: 'i2', name: { en: 'Finance' }, sort_order: 1, disabled: false },
     ]
     const out = internProjectIndustries({
       ...emptyStore(), industries, projects: [legacyProject('p1', { en: 'Finance' })],
@@ -1776,7 +1775,7 @@ describe('internProjectIndustries — the registry key and the rows it writes', 
     const out = internProjectIndustries({
       ...emptyStore(), projects: [legacyProject('p1', { en: 'Finance' })],
     })
-    expect(out.industries[0].resume_id).toBe('resume-1')
+    expect(out.industries[0]).toBeDefined()
     expect(out.industries[0].disabled).toBe(false)
   })
 })
@@ -1851,16 +1850,11 @@ describe('unifyShowcaseCategories — what counts as legacy data', () => {
     expect(out.skills[0].category_id).toBe(out.skills[1].category_id)
   })
 
-  it('stamps a new category with the resume that owns it', () => {
-    const store = withSkills({ ...makeSkill({ id: 's1' }), category: 'Cloud' })
-    expect(unifyShowcaseCategories(store).skill_categories![0].resume_id).toBe('resume-1')
-  })
-
   it('migrates data that arrives with no resume record at all', () => {
     // migrate is the choke point for outside data — a partial backup or a
     // hand-edited file must degrade, not throw away the whole load.
     const store: ResumeStore = { ...withSkills({ ...makeSkill({ id: 's1' }), category: 'Cloud' }), resume: null }
-    expect(unifyShowcaseCategories(store).skill_categories![0].resume_id).toBe('')
+    expect(unifyShowcaseCategories(store).skill_categories![0]).toBeDefined()
   })
 
   it('keeps a category_id the skill already had when a legacy showcase is folded in', () => {
@@ -1968,7 +1962,7 @@ describe('extractKeyPointsToCompetencies — which profiles are rewritten', () =
     const store: ResumeStore = {
       ...emptyStore(), resume: null, key_qualifications: [kqWithPoints([{ name: { en: 'Architecture' } }])],
     }
-    expect(extractKeyPointsToCompetencies(store).key_competencies[0].resume_id).toBe('')
+    expect(extractKeyPointsToCompetencies(store).key_competencies[0]).toBeDefined()
   })
 })
 
@@ -2023,16 +2017,17 @@ describe('migrateStore — stripping skill_tags out of data that is not shaped a
     expect(() => migrateStore(legacyStore(undefined))).not.toThrow()
   })
 
-  it('walks past junk rows in a section that has nothing to strip', () => {
+  // Junk rows are dropped before the chain runs (shared/documentShape.ts): no
+  // section can render one, and a step walking the section would throw on it.
+  it('drops junk rows and keeps the real one', () => {
     const out = migrateStore(legacyStore([null, 'junk', makePosition({ id: 'pos1' })]))
-    expect(out.positions).toHaveLength(3)
+    expect(out.positions.map((p) => p.id)).toEqual(['pos1'])
   })
 
-  it('strips the field off the real row and leaves junk rows as they are', () => {
+  it('strips the field off the real row', () => {
     const rows = [{ ...makePosition({ id: 'pos1' }), skill_tags: ['ignored'] }, null, 'junk']
     const out = migrateStore(legacyStore(rows)) as unknown as { positions: unknown[] }
+    expect(out.positions).toHaveLength(1)
     expect('skill_tags' in (out.positions[0] as object)).toBe(false)
-    expect(out.positions[1]).toBeNull()
-    expect(out.positions[2]).toBe('junk')
   })
 })

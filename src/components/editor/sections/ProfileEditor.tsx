@@ -107,7 +107,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
 
   const addNew = () => {
     const c: KeyCompetency = {
-      id: newId(), resume_id: data.resume!.id, title: {}, description: {},
+      id: newId(), title: {}, description: {},
       sort_order: data.key_competencies.length, starred: false, disabled: false,
     }
     // Create the competency without stealing focus from this profile card, then
@@ -271,7 +271,7 @@ export function ProfileEditor() {
   const items = useSortedItems('key_qualifications')
   const add = () => {
     const k: KeyQualification = {
-      id: newId(), resume_id: data.resume!.id, label: {}, tag_line: {}, summary: {},
+      id: newId(), label: {}, tag_line: {}, summary: {},
       key_points: [], competency_ids: [], sort_order: items.length, starred: false, disabled: false, internal_notes: null,
     }
     addItem('key_qualifications', k)

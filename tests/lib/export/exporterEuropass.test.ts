@@ -19,7 +19,7 @@ import type { Education, ResumeStore, SpokenLanguage } from '../../../shared/typ
 
 function makeEducation(over: Partial<Education> = {}): Education {
   return {
-    id: 'e1', resume_id: 'r1',
+    id: 'e1',
     school: { en: 'NTNU' }, degree: { en: 'MSc Computer Science' },
     description: {}, grade: null, exchange: false,
     start: { year: 2004, month: 8 }, end: { year: 2009, month: 6 },
@@ -30,7 +30,7 @@ function makeEducation(over: Partial<Education> = {}): Education {
 
 function makeLang(over: Partial<SpokenLanguage> = {}): SpokenLanguage {
   return {
-    id: 'l1', resume_id: 'r1',
+    id: 'l1',
     name: { en: 'English' }, level: { en: 'Fluent' },
     sort_order: 0, disabled: false,
     ...over,

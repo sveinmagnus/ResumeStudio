@@ -301,7 +301,7 @@ describe('registry hygiene', () => {
     const placed = makeSkill({ name: { en: 'React' } })
     placed.category_id = 'cat-existing'
     s.skills = [placed]
-    s.skill_categories = [{ id: 'cat-existing', resume_id: 'resume-1', name: { en: 'Frontend' }, sort_order: 0 }]
+    s.skill_categories = [{ id: 'cat-existing', name: { en: 'Frontend' }, sort_order: 0 }]
 
     const { categories, dropped } = validateHygiene({ categories: [
       { skill_id: placed.id, category_id: null, category_name: 'Backend' },
@@ -379,7 +379,7 @@ describe('registry hygiene — categories and prompt', () => {
       makeSkill({ name: { en: 'Terraform' } }),
     ]
     s.skill_categories = [
-      { id: 'cat-cloud', resume_id: 'resume-1', name: { en: 'Cloud' }, sort_order: 0 },
+      { id: 'cat-cloud', name: { en: 'Cloud' }, sort_order: 0 },
     ]
     return s
   }
@@ -593,7 +593,7 @@ describe('glossary', () => {
     const s = emptyStore()
     s.skills = [makeSkill({ name: { no: 'Skydrift', en: 'Cloud operations' } })]
     s.work_experiences = [{
-      id: 'we-1', resume_id: 'resume-1',
+      id: 'we-1',
       employer: { no: 'Statens vegvesen', en: 'Statens vegvesen' },
       role_title: { no: 'Løsningsarkitekt', en: 'Solution architect' },
       description: {}, long_description: {}, role_ids: [],
@@ -836,7 +836,7 @@ describe('validateHygiene — what it refuses', () => {
       makeSkill({ id: 's2', name: { en: 'K8s' } }),
       makeSkill({ id: 's3', name: { en: 'Go' }, category_id: 'c1' }),
     ]
-    s.skill_categories = [{ id: 'c1', resume_id: 'r', name: { en: 'Languages' }, sort_order: 0 } as never]
+    s.skill_categories = [{ id: 'c1', name: { en: 'Languages' }, sort_order: 0 } as never]
     return s
   }
   const reply = (over: Record<string, unknown>) => ({ merges: [], categories: [], ...over })
@@ -1164,8 +1164,8 @@ describe('applyHygiene and hygieneImpact', () => {
     s.projects = [makeProject({
       id: 'p1', customer: { en: 'Acme' },
       skills: [
-        { id: 'ps1', skill_id: 'drop', name: { en: 'K8s' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 0 },
-        { id: 'ps2', skill_id: 'other', name: { en: 'Go' }, duration_in_years: 0, offset_in_years: 0, total_duration_in_years: 0, sort_order: 1 },
+        { id: 'ps1', skill_id: 'drop', name: { en: 'K8s' }, sort_order: 0 },
+        { id: 'ps2', skill_id: 'other', name: { en: 'Go' }, sort_order: 1 },
       ],
     })]
     return s
@@ -1846,7 +1846,7 @@ describe('glossary — the limits and the payload', () => {
   it('sorts the do-not-translate list longest-first and caps it too', () => {
     const s = emptyStore()
     s.work_experiences = Array.from({ length: 60 }, (_, i) => ({
-      id: `w${i}`, resume_id: 'r', employer: { no: `Navn${i}xxx`, en: `Navn${i}xxx` },
+      id: `w${i}`, employer: { no: `Navn${i}xxx`, en: `Navn${i}xxx` },
       role_title: {}, description: {}, long_description: {}, role_ids: [],
       start: null, end: null, sort_order: i, starred: false, disabled: false,
     })) as never
@@ -1901,8 +1901,8 @@ describe('glossary — the guards around a harvested pair', () => {
   it('keeps one do-not-translate entry for a name written in two cases', () => {
     const s = emptyStore()
     s.work_experiences = [
-      { id: 'w1', resume_id: 'r', employer: { no: 'NAV', en: 'NAV' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 0, starred: false, disabled: false },
-      { id: 'w2', resume_id: 'r', employer: { no: 'nav', en: 'nav' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 1, starred: false, disabled: false },
+      { id: 'w1', employer: { no: 'NAV', en: 'NAV' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 0, starred: false, disabled: false },
+      { id: 'w2', employer: { no: 'nav', en: 'nav' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 1, starred: false, disabled: false },
     ] as never
     expect(buildGlossary(s, 'no', 'en').keep).toHaveLength(1)
   })
@@ -1911,7 +1911,7 @@ describe('glossary — the guards around a harvested pair', () => {
     const s = emptyStore()
     s.skills = [{ ...makeSkill({ id: 'a', name: { no: 'Sky', en: 'Cloud' } }), name: undefined } as never]
     s.work_experiences = [{
-      id: 'w1', resume_id: 'r', role_title: {}, description: {}, long_description: {},
+      id: 'w1', role_title: {}, description: {}, long_description: {},
       role_ids: [], start: null, end: null, sort_order: 0, starred: false, disabled: false,
     } as never]
     expect(() => buildGlossary(s, 'no', 'en')).not.toThrow()
@@ -1923,8 +1923,8 @@ describe('glossary — the guards around a harvested pair', () => {
     // possible effect on the sentence being translated.
     const s = emptyStore()
     s.work_experiences = [
-      { id: 'w1', resume_id: 'r', employer: { no: 'Cartavio', en: 'Cartavio' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 0, starred: false, disabled: false },
-      { id: 'w2', resume_id: 'r', employer: { no: 'Statens vegvesen', en: 'Statens vegvesen' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 1, starred: false, disabled: false },
+      { id: 'w1', employer: { no: 'Cartavio', en: 'Cartavio' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 0, starred: false, disabled: false },
+      { id: 'w2', employer: { no: 'Statens vegvesen', en: 'Statens vegvesen' }, role_title: {}, description: {}, long_description: {}, role_ids: [], start: null, end: null, sort_order: 1, starred: false, disabled: false },
     ] as never
     const scoped = scopeGlossary(buildGlossary(s, 'no', 'en'), 'Jobbet for Cartavio i fjor.')
     expect(scoped.keep).toEqual(['Cartavio'])
@@ -1935,7 +1935,7 @@ describe('glossary — the guards around a harvested pair', () => {
     // small model; a payload built only when there are PAIRS drops them.
     const s = emptyStore()
     s.work_experiences = [{
-      id: 'w1', resume_id: 'r', employer: { no: 'Cartavio', en: 'Cartavio' },
+      id: 'w1', employer: { no: 'Cartavio', en: 'Cartavio' },
       role_title: {}, description: {}, long_description: {}, role_ids: [],
       start: null, end: null, sort_order: 0, starred: false, disabled: false,
     } as never]

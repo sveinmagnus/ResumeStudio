@@ -12,11 +12,11 @@ import { CategorySelect, ShortDescriptionField, SkillLinks } from './sectionFiel
 import { ListSection } from './ListSection'
 
 export function CertificationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('certifications')
   const add = () => {
     const c: Certification = {
-      id: newId(), resume_id: data.resume!.id, name: {}, organiser: {}, description: {},
+      id: newId(), name: {}, organiser: {}, description: {},
       issued: null, expires: null, credential_url: null, skill_ids: [],
       sort_order: items.length, starred: false, disabled: false,
     }

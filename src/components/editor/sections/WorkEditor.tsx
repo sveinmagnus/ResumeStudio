@@ -15,11 +15,11 @@ import { RoleTypeLinks, ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function WorkEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('work_experiences')
   const add = () => {
     const w: WorkExperience = {
-      id: newId(), resume_id: data.resume!.id, employer: {}, role_title: {}, description: {},
+      id: newId(), employer: {}, role_title: {}, description: {},
       long_description: {}, employment_type: null, company_size: null, company_url: null,
       start: null, end: null, role_ids: [], sort_order: items.length, starred: false, disabled: false, internal_notes: null,
     }

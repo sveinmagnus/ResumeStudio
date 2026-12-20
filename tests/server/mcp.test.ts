@@ -12,11 +12,11 @@
  *  5. Agent saves never push a person's own snapshots out of History.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
 import { SESSION_COOKIE } from '../../server/auth/auth'
-import type { ResumeDb } from '../../server/persistence/db'
+import { SNAPSHOT_COALESCE_MS, type ResumeDb } from '../../server/persistence/db'
 import type { AccountsStore, UserRow, Viewer } from '../../server/auth/accounts'
 import { emptyStore, makeProject, makeView, makeKQ, makeKeyCompetency } from '../fixtures'
 import { pkceChallenge } from '../../server/mcp/oauth'
@@ -571,11 +571,24 @@ describe('applying (apply tier)', () => {
 
   it('saves as the agent, under its own snapshot cap that never evicts a person\'s', async () => {
     const person = viewerOf(kari)
-    for (let i = 0; i < 50; i++) db.saveResume(person, karis, resumeData({ marker: i }))
     const t = mint(kari, { tier: 'apply' })
-    for (let i = 0; i < 25; i++) {
-      const [ok] = await call(t, 'apply_changes', { resume_id: karis, summary: `batch ${i}`, ops: [{ op: 'add_highlight', item_id: 'p1', text: `Highlight ${i}` }] })
-      expect(ok).toBe(true)
+    // Saves within one window share a snapshot, so each save here steps the
+    // clock past it: this is about the caps, not about coalescing.
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const later = () => { now += SNAPSHOT_COALESCE_MS + 1000 }
+    try {
+      for (let i = 0; i < 50; i++) {
+        db.saveResume(person, karis, resumeData({ marker: i }))
+        later()
+      }
+      for (let i = 0; i < 25; i++) {
+        const [ok] = await call(t, 'apply_changes', { resume_id: karis, summary: `batch ${i}`, ops: [{ op: 'add_highlight', item_id: 'p1', text: `Highlight ${i}` }] })
+        expect(ok).toBe(true)
+        later()
+      }
+    } finally {
+      clock.mockRestore()
     }
     const snaps = db.listSnapshots(person, karis)
     expect(snaps.filter((s) => s.source === 'human')).toHaveLength(50)

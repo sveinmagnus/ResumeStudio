@@ -465,15 +465,6 @@ describe('importFromCVPartner — ID generation', () => {
     // UUID v4 shape (with dashes, 36 chars)
     expect(store.projects[0].id).toMatch(/^[0-9a-f-]{36}$/)
   })
-
-  it('produces unique resume_id values within one store', () => {
-    const store = importFromCVPartner({
-      project_experiences: [{ _id: 'p1', customer: { en: 'X' } }],
-      work_experiences: [{ _id: 'w1', employer: { en: 'Y' } }],
-    })
-    expect(store.projects[0].resume_id).toBe(store.resume!.id)
-    expect(store.work_experiences[0].resume_id).toBe(store.resume!.id)
-  })
 })
 
 // ─── Subsidiary sections ──────────────────────────────────────────────────────
@@ -546,101 +537,6 @@ describe('importFromCVPartner — subsidiary sections', () => {
     expect(store.key_competencies[1].title.en).toBe('Architecture')
     // Sort order is dense from zero so the editor renders them in import order.
     expect(store.key_competencies.map((c) => c.sort_order)).toEqual([0, 1])
-  })
-})
-
-/**
- * The per-skill experience an import derives from a project's dates.
- *
- * 19 mutants, none killed — nothing called it. It is not internal bookkeeping:
- * it lands on every ProjectSkill as duration_in_years, which is summed into the
- * Skill Matrix's Experience column, so getting it wrong overstates or
- * understates a number the reader treats as a fact about the person.
- */
-describe('importFromCVPartner — project duration', () => {
-  /** Import one project with the given dates and read back a skill's duration. */
-  const durationOf = (dates: Record<string, string>): number => {
-    const store = importFromCVPartner({
-      project_experiences: [{
-        _id: 'p1',
-        customer: { en: 'Acme' },
-        project_experience_skills: [{ _id: 'sk1', tags: { en: 'Go' } }],
-        ...dates,
-      }],
-    } as never)
-    return store.projects[0].skills[0].duration_in_years
-  }
-
-  it('spans January of the first year to DECEMBER of the last', () => {
-    // month_from defaults to January and month_to to December, so a project
-    // given only years covers both of them: 2020..2021 measures 23 months, not
-    // the 12 that defaulting month_to to January would give. That default is
-    // worth a year per project across a whole CV.
-    expect(durationOf({ year_from: '2020', year_to: '2021' })).toBeCloseTo(23 / 12, 2)
-  })
-
-  it('measures a single-year project as eleven months, not twelve', () => {
-    // Jan 1 to Dec 1 — the end month is a point, not an inclusive month. Worth
-    // stating so nobody "fixes" it into a rounder number by accident.
-    expect(durationOf({ year_from: '2020', year_to: '2020' })).toBeCloseTo(11 / 12, 2)
-  })
-
-  it('honours explicit months at both ends', () => {
-    // Jan 2020 → Jun 2020 is five months of elapsed time.
-    expect(durationOf({ year_from: '2020', month_from: '1', year_to: '2020', month_to: '6' }))
-      .toBeCloseTo(5 / 12, 1)
-  })
-
-  it('is zero when the project has no start year at all', () => {
-    expect(durationOf({ year_to: '2021' })).toBe(0)
-  })
-
-  it('treats an EMPTY year_to as ongoing, not as year zero', () => {
-    // '' is what the export writes for a running project. Parsed as a year it
-    // would produce a huge negative span; the guard is what makes it "until
-    // now" instead.
-    const ongoing = durationOf({ year_from: '2020', year_to: '' })
-    const thisYear = new Date().getFullYear()
-    expect(ongoing).toBeGreaterThan(thisYear - 2020 - 1)
-    expect(ongoing).toBeLessThan(thisYear - 2020 + 1.1)
-  })
-
-  it('treats a missing year_to as ongoing too', () => {
-    expect(durationOf({ year_from: '2020' })).toBeGreaterThan(1)
-  })
-
-  it('never reports a negative duration for a backwards range', () => {
-    // Real exports carry typos. A negative would subtract from the matrix.
-    expect(durationOf({ year_from: '2021', month_from: '6', year_to: '2020', month_to: '1' })).toBe(0)
-  })
-
-  it('adds the skill offset on top, keeping the two separate', () => {
-    const store = importFromCVPartner({
-      project_experiences: [{
-        _id: 'p1',
-        customer: { en: 'Acme' },
-        year_from: '2020', year_to: '2020',
-        project_experience_skills: [
-          { _id: 'sk1', tags: { en: 'Go' }, offset_duration_in_years: 3 },
-        ],
-      }],
-    } as never)
-    const skill = store.projects[0].skills[0]
-    expect(skill.duration_in_years).toBeCloseTo(11 / 12, 2)
-    expect(skill.offset_in_years).toBe(3)
-    expect(skill.total_duration_in_years).toBeCloseTo(3 + 11 / 12, 2)
-  })
-
-  it('defaults a missing offset to 0 rather than NaN', () => {
-    const store = importFromCVPartner({
-      project_experiences: [{
-        _id: 'p1', customer: { en: 'Acme' }, year_from: '2020', year_to: '2020',
-        project_experience_skills: [{ _id: 'sk1', tags: { en: 'Go' } }],
-      }],
-    } as never)
-    const skill = store.projects[0].skills[0]
-    expect(skill.offset_in_years).toBe(0)
-    expect(Number.isNaN(skill.total_duration_in_years)).toBe(false)
   })
 })
 
@@ -971,31 +867,6 @@ describe('importFromCVPartner — the project↔registry links', () => {
     expect(store.projects[0].skills[0].skill_id).toBe(store.projects[1].skills[0].skill_id)
   })
 
-  it('adds the project\u2019s own offset to the duration it inherits', () => {
-    const store = importFromCVPartner({
-      project_experiences: [{
-        _id: 'p1', customer: { en: 'AcmeCo' },
-        year_from: '2020', month_from: '1', year_to: '2022', month_to: '1',
-        project_experience_skills: [{ _id: 'ps1', tags: { en: 'Go' }, offset_duration_in_years: 3 }],
-      }],
-    })
-    const link = store.projects[0].skills[0]
-    expect(link.offset_in_years).toBe(3)
-    expect(link.total_duration_in_years).toBe(link.duration_in_years + 3)
-  })
-
-  it('defaults a missing offset to nothing rather than to the duration', () => {
-    const store = importFromCVPartner({
-      project_experiences: [{
-        _id: 'p1', customer: { en: 'AcmeCo' },
-        project_experience_skills: [{ _id: 'ps1', tags: { en: 'Go' } }],
-      }],
-    })
-    const link = store.projects[0].skills[0]
-    expect(link.offset_in_years).toBe(0)
-    expect(link.total_duration_in_years).toBe(link.duration_in_years)
-  })
-
   it('numbers a project\u2019s roles by their own order, falling back to their position', () => {
     const store = importFromCVPartner({
       project_experiences: [{
@@ -1230,37 +1101,6 @@ describe('importFromCVPartner — the locale list it declares', () => {
     expect(resumeOf({ language_code: 'no' }).default_locale).toBe('no')
     expect(resumeOf({ language_code: 'int' }).default_locale).toBe('en')
     expect(resumeOf({}).default_locale).toBe('en')
-  })
-})
-
-describe('importFromCVPartner — the derived project duration', () => {
-  const skillDuration = (over: Record<string, unknown>) => importFromCVPartner({
-    navn: 'Kari',
-    project_experiences: [{
-      _id: 'p1', customer: 'Acme', year_from: '2018', month_from: '01',
-      project_experience_skills: [{ _id: 's1', tags: 'Go' }],
-      ...over,
-    }],
-  } as never).projects[0].skills[0].duration_in_years
-
-  it('measures a finished project from its own two dates', () => {
-    expect(skillDuration({ year_to: '2020', month_to: '01' })).toBeCloseTo(2, 1)
-  })
-
-  it('runs an unfinished project up to today, whether the end is absent or BLANK', () => {
-    // CVpartner writes an empty string for "still running", and `parseInt('')`
-    // is NaN — a date built from it makes every derived duration NaN, which
-    // then renders as an empty experience column.
-    const absent = skillDuration({})
-    const blank = skillDuration({ year_to: '' })
-    expect(Number.isFinite(absent)).toBe(true)
-    expect(Number.isFinite(blank)).toBe(true)
-    expect(blank).toBeCloseTo(absent, 3)
-    expect(blank).toBeGreaterThan(5)
-  })
-
-  it('never reports a negative duration for an end before the start', () => {
-    expect(skillDuration({ year_to: '2010' })).toBe(0)
   })
 })
 

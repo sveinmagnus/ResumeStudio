@@ -12,11 +12,11 @@ import { CategorySelect, ShortDescriptionField, thisMonth } from './sectionField
 import { ListSection } from './ListSection'
 
 export function PresentationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('presentations')
   const add = () => {
     const p: Presentation = {
-      id: newId(), resume_id: data.resume!.id, title: {}, event: {}, description: {},
+      id: newId(), title: {}, event: {}, description: {},
       // New presentations default the "To" date to today and leave "From" blank;
       // a talk given once needs only "To", a recurring one carries both.
       url: null, date: null, start: null, end: thisMonth(), category: null,

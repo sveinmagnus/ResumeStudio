@@ -15,9 +15,10 @@
 import type {
   ResumeStore, LocalizedString, ProjectRole, ProjectIndustry, KeyCompetency, KeyPoint,
   WorkExperience, Industry, Project, Skill, SkillCategory, ViewStyle, Course, Presentation, YearMonth, ResumeView,
-} from '../../../shared/types'
+} from './types'
 import { uuidv4 } from './uuid'
-import { liftLegacyViewFields } from '../../../shared/viewProfile'
+import { liftLegacyViewFields } from './viewProfile'
+import { DOCUMENT_COLLECTIONS, normaliseCollections } from './documentShape'
 
 // ─── Shape versioning ─────────────────────────────────────────────────────────
 
@@ -89,6 +90,10 @@ import { liftLegacyViewFields } from '../../../shared/viewProfile'
  *                 profile's short summary), overrides held PER PART. See
  *                 `shared/viewProfile.ts → liftLegacyViewFields` for how each
  *                 view keeps exporting what it did.
+ *  - 16         — Three write-only fields removed (`stripWriteOnlyFields`):
+ *                 `resume_id` on every item, the duration trio on a project's
+ *                 skill links, and `include_photo` on views. Declared,
+ *                 written, read by nothing — the v14 class.
  *
  * Bump this ONLY for structural changes that need a migration (moving or
  * reshaping data). Additive optional fields are handled by render-boundary
@@ -97,7 +102,7 @@ import { liftLegacyViewFields } from '../../../shared/viewProfile'
  * (like `industries`) is NOT a tolerable "optional field" — it must be
  * guaranteed present, hence the bump + migration.
  */
-export const CURRENT_SHAPE_VERSION = 15
+export const CURRENT_SHAPE_VERSION = 16
 
 /**
  * True when `store` was written by a build with a NEWER shape than this one
@@ -121,11 +126,30 @@ export function isNewerShape(store: ResumeStore): boolean {
  *  - newer than this build → returned as-is, stamp untouched (never
  *    downgrade — see `isNewerShape`);
  *  - older / unstamped → idempotent migration chain, then stamped.
+ *
+ * TOTAL, whatever arrives: the structure is repaired first, whatever the
+ * stamp (`shared/documentShape.ts`), and a step that still throws on a
+ * malformed item is skipped rather than allowed to fail the load — the data
+ * that loads is recoverable from inside the editor, and data that does not
+ * load is not. `onStepError` lets a caller log the skip.
  */
-export function migrateStore(store: ResumeStore): ResumeStore {
-  const stored = store.shape_version ?? 1
-  if (stored >= CURRENT_SHAPE_VERSION) return store
-  const migrated = MIGRATIONS.reduce((s, step) => step(s), store)
+export function migrateStore(
+  store: ResumeStore,
+  onStepError?: (step: string, error: unknown) => void,
+): ResumeStore {
+  const input = typeof store === 'object' && store !== null && !Array.isArray(store)
+    ? store : ({} as ResumeStore)
+  const repaired = normaliseCollections(input)
+  const stored = typeof repaired.shape_version === 'number' ? repaired.shape_version : 1
+  if (stored >= CURRENT_SHAPE_VERSION) return repaired
+  const migrated = MIGRATIONS.reduce((s, step) => {
+    try {
+      return step(s)
+    } catch (error) {
+      onStepError?.(step.name, error)
+      return s
+    }
+  }, repaired)
   return { ...migrated, shape_version: CURRENT_SHAPE_VERSION }
 }
 
@@ -154,6 +178,7 @@ const MIGRATIONS: ReadonlyArray<(store: ResumeStore) => ResumeStore> = [
   migratePresentationDates,
   stripSkillTags,
   liftViewPackages,
+  stripWriteOnlyFields,
 ]
 
 /**
@@ -401,7 +426,6 @@ export function internProjectIndustries(store: ResumeStore): ResumeStore {
     const k = localizedKey(ind.name)
     if (k && !byKey.has(k)) byKey.set(k, ind.id)
   }
-  const resumeId = store.resume?.id ?? ''
   // A missing array is itself a change worth writing back.
   let changed = !Array.isArray(store.industries)
 
@@ -439,7 +463,7 @@ export function internProjectIndustries(store: ResumeStore): ResumeStore {
         if (!id) {
           id = uuidv4()
           byKey.set(key, id)
-          existing.push({ id, resume_id: resumeId, name: { ...(p.industry ?? {}) }, sort_order: existing.length, disabled: false })
+          existing.push({ id, name: { ...(p.industry ?? {}) }, sort_order: existing.length, disabled: false })
         }
         if (!industries.some((pi) => pi.industry_id === id)) {
           industries.push({ id: uuidv4(), industry_id: id, name: { ...(p.industry ?? {}) }, sort_order: industries.length })
@@ -545,7 +569,6 @@ export function unifyShowcaseCategories(store: ResumeStore): ResumeStore {
   )
   if (alreadyEntities && !legacyTechCats && !anySkillHasCategoryString) return store
 
-  const resumeId = store.resume?.id ?? ''
   const entities: SkillCategory[] = []
   // Normalized name → entity id.
   const byNameKey = new Map<string, string>()
@@ -559,7 +582,7 @@ export function unifyShowcaseCategories(store: ResumeStore): ResumeStore {
     }
     const id = uuidv4()
     if (key) byNameKey.set(key, id)
-    entities.push({ id, resume_id: resumeId, name: { ...name }, sort_order: entities.length })
+    entities.push({ id, name: { ...name }, sort_order: entities.length })
     return id
   }
 
@@ -695,7 +718,6 @@ export function extractKeyPointsToCompetencies(store: ResumeStore): ResumeStore 
   let nextOrder = competencies.length
     ? Math.max(...competencies.map((c) => c.sort_order)) + 1
     : 0
-  const resumeId = store.resume?.id ?? ''
 
   const key_qualifications = store.key_qualifications.map((kq) => {
     if (!kq.key_points || kq.key_points.length === 0) return kq
@@ -703,7 +725,6 @@ export function extractKeyPointsToCompetencies(store: ResumeStore): ResumeStore 
       if (!pointHasText(kp)) continue
       competencies.push({
         id: uuidv4(),
-        resume_id: resumeId,
         title: kp.name,
         description: kp.long_description,
         sort_order: nextOrder++,
@@ -830,4 +851,59 @@ function liftViewPackages(store: ResumeStore): ResumeStore {
     return lifted as unknown as ResumeView
   })
   return touched ? { ...store, views: next } : store
+}
+
+/**
+ * Shape v16: three fields every writer filled and no reader ever read, the
+ * same class as `skill_tags` (v14), dropped from stored documents:
+ *
+ *  - `resume_id` on every item and registry entry — the document IS one
+ *    resume, so the id was a copy of `resume.id` that importers, editors and
+ *    agents stamped and nothing consulted;
+ *  - `duration_in_years`, `offset_in_years` and `total_duration_in_years` on a
+ *    project's skill links — computed once by the CVpartner importer, zero
+ *    everywhere else, never shown (a skill's experience is computed from the
+ *    projects' dates, `lib/core/experience.ts`). The REGISTRY skill's
+ *    `total_duration_in_years` is a different, live field and stays;
+ *  - `include_photo` on views — the photo follows the view's header settings.
+ *
+ * Idempotent: a document holding none of them is returned by reference.
+ */
+const ITEM_SECTIONS = DOCUMENT_COLLECTIONS.filter((k) => k !== 'skill_categories' && k !== 'views')
+const LINK_DURATIONS = ['duration_in_years', 'offset_in_years', 'total_duration_in_years'] as const
+
+function without<T extends object>(item: T, keys: readonly string[]): T {
+  if (!keys.some((k) => k in item)) return item
+  const copy = { ...item } as Record<string, unknown>
+  for (const k of keys) delete copy[k]
+  return copy as T
+}
+
+export function stripWriteOnlyFields(store: ResumeStore): ResumeStore {
+  const raw = store as unknown as Record<string, unknown>
+  const patch: Record<string, unknown> = {}
+  const strip = (key: string, map: (item: Record<string, unknown>) => Record<string, unknown>) => {
+    const list = raw[key]
+    if (!Array.isArray(list)) return
+    let changed = false
+    const next = list.map((item: unknown) => {
+      if (!item || typeof item !== 'object') return item
+      const out = map(item as Record<string, unknown>)
+      if (out !== item) changed = true
+      return out
+    })
+    if (changed) patch[key] = next
+  }
+  for (const key of ITEM_SECTIONS) {
+    strip(key, (item) => {
+      const own = without(item, ['resume_id'])
+      if (key !== 'projects' || !Array.isArray(own.skills)) return own
+      const links = own.skills as Record<string, unknown>[]
+      const clean = links.map((l) => (l && typeof l === 'object' ? without(l, LINK_DURATIONS) : l))
+      return clean.some((l, i) => l !== links[i]) ? { ...own, skills: clean } : own
+    })
+  }
+  strip('skill_categories', (item) => without(item, ['resume_id']))
+  strip('views', (item) => without(item, ['resume_id', 'include_photo']))
+  return Object.keys(patch).length ? ({ ...store, ...patch } as ResumeStore) : store
 }

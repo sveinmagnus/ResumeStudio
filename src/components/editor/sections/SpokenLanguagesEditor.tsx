@@ -47,10 +47,10 @@ function LanguageCefrEditor({ lang }: { lang: SpokenLanguage }) {
 }
 
 export function SpokenLanguagesEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('spoken_languages')
   const add = () => {
-    const l: SpokenLanguage = { id: newId(), resume_id: data.resume!.id, name: {}, level: {}, sort_order: items.length, disabled: false }
+    const l: SpokenLanguage = { id: newId(), name: {}, level: {}, sort_order: items.length, disabled: false }
     addItem('spoken_languages', l)
   }
   return (

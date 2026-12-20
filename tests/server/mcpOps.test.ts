@@ -181,10 +181,11 @@ describe('what gets stored', () => {
     expect(links[1].registry).toBeTruthy()
   })
 
-  it('a new item has exactly its template shape, with a fresh id and the resume id', () => {
+  it('a new item has exactly its template shape, with a fresh id', () => {
     const r = ok(ctx(), { op: 'add_item', section: 'courses', fields: { name: { en: 'Go', no: 'Go' }, start: '2024-05', description: 'Learned Go.' } })
     const item = (r.patches[0] as { item: Rec }).item
-    expect(item).toMatchObject({ name: { en: 'Go', no: 'Go' }, start: { year: 2024, month: 5 }, description: { en: '<p>Learned Go.</p>' }, resume_id: 'resume-1' })
+    expect(item).toMatchObject({ name: { en: 'Go', no: 'Go' }, start: { year: 2024, month: 5 }, description: { en: '<p>Learned Go.</p>' } })
+    expect('resume_id' in item).toBe(false)
     expect(typeof item.id).toBe('string')
   })
 
@@ -238,14 +239,14 @@ describe('create_view takes everything but its content from the base view', () =
     const c = ctx()
     const base = (c.data.views as Rec[])[0]
     Object.assign(base, {
-      force_anonymized: true, template_id: 'tmpl', export_locale: 'no', include_photo: true,
+      force_anonymized: true, template_id: 'tmpl', export_locale: 'no',
       style: { accent: '#002E6E' }, header: { show_email: false }, footer: { text: 'x' },
       sections: [{ key: 'projects', detail: 'summary', sort_order: 0 }],
     })
     const view = (ok(c, { op: 'create_view', name: 'Bids' }).patches[0] as { view: Rec }).view
     // An agent's view of an anonymized CV must not export the real names.
     expect(view).toMatchObject({
-      force_anonymized: true, template_id: 'tmpl', export_locale: 'no', include_photo: true,
+      force_anonymized: true, template_id: 'tmpl', export_locale: 'no',
       style: { accent: '#002E6E' }, header: { show_email: false }, footer: { text: 'x' },
       sections: [{ key: 'projects', detail: 'summary', sort_order: 0 }],
       starred_only: false, page_limit: null, excluded_item_ids: [], last_exported_at: null, name: 'Bids',
@@ -270,7 +271,7 @@ describe('create_view takes everything but its content from the base view', () =
     expect(sections.find((s) => s.key === 'projects')?.detail).toBe('full')
     expect(sections.find((s) => s.key === 'promoted_projects')?.detail).toBe('off')
     expect(sections.find((s) => s.key === 'skill_matrix')?.detail).toBe('off')
-    expect(view).toMatchObject({ force_anonymized: false, include_photo: false, template_id: null, export_locale: null })
+    expect(view).toMatchObject({ force_anonymized: false, template_id: null, export_locale: null })
     expect('style' in view).toBe(false)
   })
 

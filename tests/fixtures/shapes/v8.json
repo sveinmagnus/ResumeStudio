@@ -1,0 +1,54 @@
+{
+  "$comment": "Frozen: a resume as a shape-v8 build stored it. Synthetic person. Never edit to match a new shape; add a new file instead.",
+  "shape_version": 8,
+  "resume": { "id": "res-v8", "name": "Bo Sample", "title": { "en": "Consultant" }, "supported_locales": ["en"] },
+  "skills": [
+    { "id": "sk1", "resume_id": "res-v8", "name": { "en": "SQL" }, "category_id": null, "total_duration_in_years": 0,
+      "proficiency": 0, "is_highlighted": false }
+  ],
+  "skill_categories": [],
+  "roles": [],
+  "industries": [],
+  "key_qualifications": [
+    { "id": "kq1", "resume_id": "res-v8", "label": { "en": "Main" }, "tag_line": { "en": "Data consultant" },
+      "summary": { "en": "<p>Profile.</p>" }, "summary_short": { "en": "<p>Intro.</p>" }, "key_points": [],
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "key_competencies": [
+    { "id": "kc2", "resume_id": "res-v8", "title": { "en": "Modelling" }, "description": {}, "profile_id": "kq1",
+      "sort_order": 1, "starred": false, "disabled": false },
+    { "id": "kc1", "resume_id": "res-v8", "title": { "en": "Reporting" }, "description": {}, "profile_id": "kq1",
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "recommendations": [],
+  "projects": [
+    { "id": "p1", "resume_id": "res-v8", "customer": { "en": "Retailer" }, "description": { "en": "BI" },
+      "industries": [], "roles": [], "start": { "year": 2021, "month": 1 }, "end": null,
+      "skills": [{ "id": "ps1", "skill_id": "sk1", "name": { "en": "SQL" }, "duration_in_years": 2.5,
+        "offset_in_years": 1, "total_duration_in_years": 3.5, "sort_order": 0 }],
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "work_experiences": [],
+  "educations": [],
+  "courses": [
+    { "id": "c1", "resume_id": "res-v8", "name": { "en": "Data course" }, "completed": { "year": 2022, "month": 2 },
+      "sort_order": 0, "starred": false, "disabled": false, "skill_tags": [] }
+  ],
+  "certifications": [],
+  "spoken_languages": [],
+  "positions": [],
+  "presentations": [
+    { "id": "pz1", "resume_id": "res-v8", "title": { "en": "Talk" }, "event": { "en": "Conf" },
+      "date": { "year": 2023, "month": 9 }, "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "honor_awards": [],
+  "publications": [],
+  "references": [],
+  "views": [
+    { "id": "v1", "resume_id": "res-v8", "name": "Data roles",
+      "sections": [{ "key": "key_qualifications", "detail": "full", "sort_order": 0 }],
+      "excluded_item_ids": [], "include_photo": true, "starred_only": false,
+      "style": { "heading_font": "condensed" },
+      "header": { "title_override": { "en": "Data lead" } } }
+  ]
+}

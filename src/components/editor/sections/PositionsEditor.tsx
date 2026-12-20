@@ -13,11 +13,11 @@ import { RoleTypeLinks, ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function PositionsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('positions')
   const add = () => {
     const p: Position = {
-      id: newId(), resume_id: data.resume!.id, name: {}, organisation: {}, description: {},
+      id: newId(), name: {}, organisation: {}, description: {},
       start: null, end: null, role_ids: [], sort_order: items.length, starred: false, disabled: false,
     }
     addItem('positions', p)

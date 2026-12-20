@@ -5,7 +5,7 @@ import { useStore } from '../store/useStore'
 /**
  * Best-effort warning shown when the loaded resume was last saved by a build
  * with a NEWER data shape than this one (`store.dataFromNewerApp` — see
- * `lib/core/migrate.ts → isNewerShape`). Typical cause: the cloud-folder sync
+ * `shared/migrate.ts → isNewerShape`). Typical cause: the cloud-folder sync
  * carried data from an auto-updated machine to one that hasn't updated yet.
  * Editing stays enabled (decision: load anyway, best-effort), but a save from
  * this build may lose details only the newer shape knows about — so nudge the

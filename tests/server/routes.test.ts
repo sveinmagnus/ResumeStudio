@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
+import { CURRENT_SHAPE_VERSION } from '../../shared/migrate'
 
 // The default DB singleton reads RESUME_DB_PATH lazily on first use; point it at
 // an in-memory database so these tests never touch data/resume.db. auth and
@@ -125,7 +126,8 @@ describe('single resume', () => {
     expect(res.status).toBe(200)
     expect(res.body.meta.id).toBe(id)
     expect(res.body.meta.name).toBe('Test CV')
-    expect(res.body.data).toEqual({})
+    // A resume created without data reads as an empty document in the current shape.
+    expect(res.body.data).toMatchObject({ shape_version: CURRENT_SHAPE_VERSION, projects: [] })
   })
 
   it('PUT /api/resumes/:id → 400 for a non-object body', async () => {
@@ -149,7 +151,7 @@ describe('single resume', () => {
     expect(put.body.saved_at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 
     const get = await request(app).get(`/api/resumes/${id}`)
-    expect(get.body.data).toEqual(payload.data)
+    expect(get.body.data).toMatchObject(payload.data)
   })
 
   it('GET and PUT expose the version + ETag', async () => {
@@ -176,11 +178,11 @@ describe('single resume', () => {
       .send({ data: { round: 3 }, base_version: 2 })
     expect(conflict.status).toBe(409)
     expect(conflict.body.current.meta.version).toBe(3)
-    expect(conflict.body.current.data).toEqual({ round: 2 })
+    expect(conflict.body.current.data).toMatchObject({ round: 2 })
 
     // The losing write did not land.
     const get = await request(app).get(`/api/resumes/${id}`)
-    expect(get.body.data).toEqual({ round: 2 })
+    expect(get.body.data).toMatchObject({ round: 2 })
   })
 
   it('PUT → 400 for a non-integer / negative base_version', async () => {
@@ -212,7 +214,7 @@ describe('single resume', () => {
     expect(patch.status).toBe(200)
     const get = await request(app).get(`/api/resumes/${id}`)
     expect(get.body.meta.name).toBe('Renamed')
-    expect(get.body.data).toEqual({ keep: true })
+    expect(get.body.data).toMatchObject({ keep: true })
   })
 
   it('PATCH /api/resumes/:id → 400 for missing/blank name', async () => {
@@ -263,6 +265,9 @@ describe('snapshot endpoints (scoped per resume)', () => {
   beforeEach(async () => {
     id = await createResume('Snap CV')
     await request(app).put(`/api/resumes/${id}`).send({ data: { v: 1 } })
+    // Two saves this close would share one snapshot; keeping the first (as a
+    // History restore does) gives the list its two entries.
+    await request(app).post(`/api/resumes/${id}/snapshots/keep`)
     await request(app).put(`/api/resumes/${id}`).send({ data: { v: 2 } })
   })
 
@@ -283,7 +288,7 @@ describe('snapshot endpoints (scoped per resume)', () => {
     const snapId = list.body.snapshots[0].id as number
     const res = await request(app).get(`/api/resumes/${id}/snapshots/${snapId}`)
     expect(res.status).toBe(200)
-    expect(res.body.data).toEqual({ v: 2 })
+    expect(res.body.data).toMatchObject({ v: 2 })
   })
 
   it('GET /api/resumes/:id/snapshots/:sid → 400 for non-integer sid', async () => {
@@ -418,5 +423,34 @@ describe('saved_by attribution over the API (named tokens)', () => {
     const list = await request(app).get('/api/resumes')
     const row = list.body.resumes.find((r: { id: string }) => r.id === id)
     expect(row.saved_by).toBeNull()
+  })
+})
+
+describe('the document structure check at the write boundary', () => {
+  it('PUT refuses a document the editor could not load, naming the issues, and stores nothing', async () => {
+    const id = await createResume('Shape check')
+    const res = await request(app).put(`/api/resumes/${id}`).send({ data: { projects: {}, courses: [null] } })
+    expect(res.status).toBe(422)
+    expect(res.body.issues).toEqual(['projects must be an array', 'courses[0] must be an object'])
+    const get = await request(app).get(`/api/resumes/${id}`)
+    expect(get.body.meta.version).toBe(1)
+  })
+
+  it('POST refuses malformed initial data, and an array where a document belongs', async () => {
+    const bad = await request(app).post('/api/resumes').send({ name: 'Bad', data: { views: 'all' } })
+    expect(bad.status).toBe(422)
+    const arr = await request(app).put('/api/resumes/whatever').send({ data: [] })
+    expect([404, 422]).toContain(arr.status)
+  })
+})
+
+describe('POST /api/resumes/:id/snapshots/keep', () => {
+  it('keeps the current state for a writer, and answers an unknown id like any other', async () => {
+    const id = await createResume('Keep me')
+    await request(app).put(`/api/resumes/${id}`).send({ data: { round: 1 } })
+    expect((await request(app).post(`/api/resumes/${id}/snapshots/keep`)).status).toBe(200)
+    const list = await request(app).get(`/api/resumes/${id}/snapshots`)
+    expect(list.body.snapshots[0].kept).toBe(true)
+    expect((await request(app).post('/api/resumes/00000000-0000-4000-8000-000000000000/snapshots/keep')).status).toBe(404)
   })
 })

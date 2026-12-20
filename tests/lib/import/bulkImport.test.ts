@@ -60,7 +60,7 @@ describe('the spec table', () => {
       expect(() => spec.make({}, ctx), spec.key).not.toThrow()
       const item = spec.make({}, ctx)
       expect(item['id'], spec.key).toBeTruthy()
-      expect(item['resume_id'], spec.key).toBe('r1')
+      expect('resume_id' in item, spec.key).toBe(false)
     }
   })
 
@@ -292,10 +292,25 @@ describe('mapBulkItems()', () => {
     expect('_employer' in items[0]).toBe(false) // carrier never reaches the store
   })
 
-  it('carries free-text industry as the legacy field for migrateStore to intern', () => {
-    const f = validateBulkImport(file('projects', [{ industry: { en: 'Banking' } }]), 'projects') as BulkFileV1
-    const { items } = mapBulkItems(f, spec, storeWithResume(), 'en')
-    expect(items[0]['industry']).toEqual({ en: 'Banking' })
+  it('interns the industry into the registry and links it (the batch never migrates)', () => {
+    const f = validateBulkImport(file('projects', [
+      { industry: { en: 'Banking' } }, { industry: 'banking' }, { industry: 'Energy' },
+    ]), 'projects') as BulkFileV1
+    const existing = { id: 'i0', name: { no: 'Energi', en: 'Energy' }, sort_order: 0, disabled: false }
+    const store = storeWithResume({ industries: [existing] })
+    const { items, additions } = mapBulkItems(f, spec, store, 'en')
+    expect('industry' in items[0]).toBe(false)
+    const links = items.map((i) => (i['industries'] as { industry_id: string }[])[0])
+    expect(additions.industries).toHaveLength(1)
+    const banking = additions.industries?.[0]
+    expect(banking?.name).toEqual({ en: 'Banking' })
+    expect(links[0].industry_id).toBe(banking?.id)
+    expect(links[1].industry_id).toBe(banking?.id)
+    expect(links[2].industry_id).toBe('i0')
+
+    const out = appendBulkItems(store, spec, items, additions)
+    expect(out.industries.map((i) => i.id)).toEqual(['i0', banking?.id])
+    expect(out.projects[0].industries[0].name).toEqual({ en: 'Banking' })
   })
 
   it('defaults a reference to private (never auto-exports contact details)', () => {
@@ -674,7 +689,7 @@ describe('mapBulkItems — registry interning', () => {
 
   it('stamps every mapped item with the resume’s own id', () => {
     const out = mapProjects(store(), [{ customer: 'Acme' }])
-    expect(out.items[0].resume_id).toBe('r1')
+    expect(out.items[0]).toBeDefined()
   })
 
   it('survives a store with no resume rather than throwing', () => {

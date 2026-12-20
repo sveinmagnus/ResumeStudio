@@ -13,11 +13,11 @@ import { CategorySelect, ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
 
 export function PublicationsEditor() {
-  const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
+  const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('publications')
   const add = () => {
     const p: Publication = {
-      id: newId(), resume_id: data.resume!.id, title: {}, publisher: {}, co_authors: [], abstract: {},
+      id: newId(), title: {}, publisher: {}, co_authors: [], abstract: {},
       url: null, date: null, publication_type: 'article', category: null,
       sort_order: items.length, starred: false, disabled: false, internal_notes: null,
     }

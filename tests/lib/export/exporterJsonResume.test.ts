@@ -221,7 +221,7 @@ describe('buildJsonResume — sections', () => {
         // Not highlighted → not in the showcase, and the matrix is off.
         makeSkill({ name: { en: 'Go' }, category_id: 'cat-fe' }),
       ],
-      skill_categories: [{ id: 'cat-fe', resume_id: 'resume-1', name: { en: 'Frontend' }, sort_order: 0 }],
+      skill_categories: [{ id: 'cat-fe', name: { en: 'Frontend' }, sort_order: 0 }],
     })
     expect(rows(buildJsonResume(store, makeView(), 'en'), 'skills')).toEqual([
       { name: 'Frontend', keywords: ['CSS', 'React'] },
@@ -231,7 +231,7 @@ describe('buildJsonResume — sections', () => {
   it('ships no skills at all when the view shows no skills section', () => {
     const store = seeded({
       skills: [makeSkill({ name: { en: 'React' }, is_highlighted: true, category_id: 'cat-fe' })],
-      skill_categories: [{ id: 'cat-fe', resume_id: 'resume-1', name: { en: 'Frontend' }, sort_order: 0 }],
+      skill_categories: [{ id: 'cat-fe', name: { en: 'Frontend' }, sort_order: 0 }],
     })
     const view = makeView({
       sections: [{ key: 'technology_categories', detail: 'off', sort_order: 0 }],
@@ -245,7 +245,7 @@ describe('buildJsonResume — sections', () => {
         makeSkill({ name: { en: 'React' }, is_highlighted: true, category_id: 'cat-fe', proficiency: 5 }),
         makeSkill({ name: { en: 'Go' }, proficiency: 3 }),
       ],
-      skill_categories: [{ id: 'cat-fe', resume_id: 'resume-1', name: { en: 'Frontend' }, sort_order: 0 }],
+      skill_categories: [{ id: 'cat-fe', name: { en: 'Frontend' }, sort_order: 0 }],
     })
     const view = makeView({ sections: [{ key: 'skill_matrix', detail: 'full', sort_order: 0 }] })
     expect(rows(buildJsonResume(store, view, 'en'), 'skills')).toEqual([
@@ -446,7 +446,7 @@ describe('buildJsonResume — boundaries and filters (mutation audit)', () => {
         makeSkill({ name: { en: 'React' }, is_highlighted: true, category_id: 'cat-fe' }),
         makeSkill({ name: { en: 'Go' }, proficiency: 3 }),
       ],
-      skill_categories: [{ id: 'cat-fe', resume_id: 'resume-1', name: { en: 'Frontend' }, sort_order: 0 }],
+      skill_categories: [{ id: 'cat-fe', name: { en: 'Frontend' }, sort_order: 0 }],
     })
     const view = makeView({
       sections: [

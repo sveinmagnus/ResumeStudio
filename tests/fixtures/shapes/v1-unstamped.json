@@ -1,0 +1,68 @@
+{
+  "$comment": "Frozen: a resume as a pre-versioning build stored it (no shape_version). Synthetic person. Never edit to match a new shape; add a new file instead.",
+  "resume": {
+    "id": "res-v1", "name": "Ada Example", "email": "ada@example.test",
+    "title": { "en": "Software architect", "no": "Programvarearkitekt" },
+    "supported_locales": ["en", "no"]
+  },
+  "skills": [
+    { "id": "sk1", "resume_id": "res-v1", "name": { "en": "Kubernetes" }, "category": "Platforms",
+      "total_duration_in_years": 3, "proficiency": 4 },
+    { "id": "sk2", "resume_id": "res-v1", "name": { "en": "Go" }, "category": "Languages",
+      "total_duration_in_years": 5, "proficiency": 5 }
+  ],
+  "technology_categories": [
+    { "id": "tc1", "resume_id": "res-v1", "name": { "en": "Cloud", "no": "Sky" }, "sort_order": 0, "disabled": false,
+      "skills": [{ "id": "tcs1", "skill_id": "sk1", "name": { "en": "Kubernetes" } }] }
+  ],
+  "roles": [
+    { "id": "ro1", "resume_id": "res-v1", "name": { "en": "Tech lead" }, "years_of_experience": 0,
+      "years_of_experience_offset": 0, "starred": false, "sort_order": 0, "disabled": false }
+  ],
+  "key_qualifications": [
+    { "id": "kq1", "resume_id": "res-v1", "label": { "en": "Default" }, "tag_line": { "en": "Architect" },
+      "summary": { "en": "<p>Long profile.</p>" }, "summary_short": { "en": "<p>Short profile.</p>" },
+      "sort_order": 0, "starred": false, "disabled": false,
+      "key_points": [
+        { "name": { "en": "Delivery" }, "long_description": { "en": "Ships on time." }, "disabled": false },
+        { "name": { "en": "" }, "long_description": {} }
+      ] }
+  ],
+  "key_competencies": [],
+  "recommendations": [
+    { "id": "rec1", "resume_id": "res-v1", "recommender_name": "Bo Sample", "recommender_title": "CTO",
+      "text": { "en": "Excellent." }, "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "projects": [
+    { "id": "p1", "resume_id": "res-v1", "customer": { "en": "Bank One" }, "description": { "en": "Payments" },
+      "long_description": { "en": "<p>Rebuilt payments.</p>" }, "industry": { "en": "Banking" },
+      "roles": [
+        { "id": "pr1", "role_id": "ro1", "name": { "en": "Tech lead" }, "sort_order": 0, "disabled": false,
+          "long_description": { "en": "Led a team of six." } }
+      ],
+      "skills": [], "start": { "year": 2020, "month": 1 }, "end": null,
+      "sort_order": 0, "starred": false, "disabled": false },
+    { "id": "p2", "resume_id": "res-v1", "customer": { "en": "Bank Two" }, "description": { "en": "Ledger" },
+      "industry": { "en": "banking" }, "roles": [], "skills": [], "skill_tags": ["ledger"],
+      "start": { "year": 2019, "month": null }, "end": { "year": 2019, "month": 12 },
+      "sort_order": 1, "starred": false, "disabled": false }
+  ],
+  "work_experiences": [
+    { "id": "w1", "resume_id": "res-v1", "employer": { "en": "Acme" }, "role_title": { "en": "Developer" },
+      "role_id": "ro1", "company_size": "500", "start": { "year": 2015, "month": 3 }, "end": null,
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "educations": [],
+  "courses": [
+    { "id": "c1", "resume_id": "res-v1", "name": { "en": "CKA" }, "completed": { "year": 2021, "month": 6 },
+      "sort_order": 0, "starred": false, "disabled": false }
+  ],
+  "certifications": [],
+  "spoken_languages": [],
+  "positions": [],
+  "presentations": [],
+  "honor_awards": [],
+  "publications": [],
+  "references": [],
+  "views": []
+}

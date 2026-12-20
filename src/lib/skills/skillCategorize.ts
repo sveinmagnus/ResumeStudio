@@ -99,7 +99,7 @@ export function assignSkillCategory(
       } else {
         const id = uuidv4()
         nextCategories = [...categories, {
-          id, resume_id: store.resume?.id ?? '', name: { [locale]: raw }, sort_order: categories.length,
+          id, name: { [locale]: raw }, sort_order: categories.length,
         }]
         category_id = id
       }
@@ -278,7 +278,7 @@ export function autoCategorizeSkills(
     if (existing) return existing
     const id = uuidv4()
     categories = [...categories, {
-      id, resume_id: store.resume?.id ?? '', name: { en: domainName }, sort_order: categories.length,
+      id, name: { en: domainName }, sort_order: categories.length,
     }]
     idByNameKey.set(key, id)
     return id

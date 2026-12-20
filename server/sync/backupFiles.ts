@@ -64,6 +64,7 @@ import {
   isStoreBackup, parseStoreBackup, parseStoreRegistry, UnreadableBackupError,
 } from './backup.js'
 import { isValidResumeId } from '../persistence/resumeId.js'
+import { clampInboundStamp, TOMBSTONE_TTL_MS } from '../persistence/stamps.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /**
@@ -338,10 +339,17 @@ export function parseRegistryEntries(value: unknown): RegistryEntry[] {
     isObj(e) && typeof e.id === 'string' && typeof e.key === 'string' && typeof e.kind === 'string')
 }
 
-export function parseTombstones(value: unknown): Tombstone[] {
+export function parseTombstones(value: unknown, now: number = Date.now()): Tombstone[] {
   if (!Array.isArray(value)) return []
-  return value.filter((t): t is Tombstone =>
-    isObj(t) && typeof t.id === 'string' && !!t.id && typeof t.deleted_at === 'string')
+  const out: Tombstone[] = []
+  for (const t of value) {
+    if (!isObj(t) || typeof t.id !== 'string' || !t.id) continue
+    // Clamped like a resume's saved_at: a deletion stamped in the future would
+    // otherwise beat every revival until that moment arrives.
+    const deletedAt = clampInboundStamp(t.deleted_at, now)
+    if (deletedAt) out.push({ id: t.id, deleted_at: deletedAt })
+  }
+  return out
 }
 
 // ─── Atomic write ───────────────────────────────────────────────────────────
@@ -391,6 +399,20 @@ export interface ScannedFolder {
   legacyFile: string | null
   /** Names of files we could not read, for the status readout. Never fatal. */
   unreadable: string[]
+  /**
+   * What each per-resume FILE says, by file name: whose it is and how new. The
+   * write pass compares against this, so it rewrites only a file whose content
+   * timestamp differs and never one holding something newer than the DB.
+   */
+  fileStamps: Map<string, FileStamp>
+}
+
+/** One resume file's identity and content timestamps, as read. */
+export interface FileStamp {
+  id: string
+  saved_at: string
+  /** The sort record's own timestamp; '' when the file carries none. */
+  sort_at: string
 }
 
 /** One already-parsed candidate file: its name and its JSON. */
@@ -415,7 +437,7 @@ export interface ParsedSource {
 export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
   const out: ScannedFolder = {
     resumes: [], registry: [], tombstones: [],
-    filesByResumeId: new Map(), legacyFile: null, unreadable: [],
+    filesByResumeId: new Map(), legacyFile: null, unreadable: [], fileStamps: new Map(),
   }
 
   // Newest-wins reconciliation across however many sources claim the same id.
@@ -423,7 +445,11 @@ export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
   const registryById = new Map<string, RegistryEntry>()
   const tombById = new Map<string, Tombstone>()
 
-  const addResume = (entry: ResumeBackupEntry) => {
+  const now = Date.now()
+  const addResume = (raw: ResumeBackupEntry) => {
+    const savedAt = clampInboundStamp(raw.saved_at, now)
+    if (!savedAt) return
+    const entry = savedAt === raw.saved_at ? raw : { ...raw, saved_at: savedAt }
     const seen = byId.get(entry.id)
     if (!seen || entry.saved_at > seen.saved_at) byId.set(entry.id, entry)
   }
@@ -437,6 +463,13 @@ export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
   for (const { name, json } of sources) {
     if (isResumeFile(json)) {
       addResume(json.resume)
+      const savedAt = clampInboundStamp(json.resume.saved_at, now)
+      if (savedAt) {
+        const sortAt = (json.resume.section_sort as { at?: unknown } | null | undefined)?.at
+        out.fileStamps.set(name, {
+          id: json.resume.id, saved_at: savedAt, sort_at: typeof sortAt === 'string' ? sortAt : '',
+        })
+      }
       const list = out.filesByResumeId.get(json.resume.id)
       if (list) list.push(name)
       else out.filesByResumeId.set(json.resume.id, [name])
@@ -450,7 +483,7 @@ export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
     }
 
     if (isTombstoneFile(json)) {
-      for (const t of parseTombstones(json.tombstones)) {
+      for (const t of parseTombstones(json.tombstones, now)) {
         const seen = tombById.get(t.id)
         if (!seen || t.deleted_at > seen.deleted_at) tombById.set(t.id, t)
       }
@@ -547,88 +580,163 @@ function statJsonFiles(dir: string): { name: string; st: fs.Stats }[] | null {
 // ─── Write pass ─────────────────────────────────────────────────────────────
 
 export interface WritePassResult {
+  /** Resume files written this pass. */
   written: number
+  /** Every byte written this pass: resume files, the registry, the tombstones. */
   bytes: number
-  /** Stale-named files removed after a rename, plus a superseded legacy monolith. */
+  /** Stale-named files removed after a rename, erased resumes' files, a superseded legacy monolith. */
   removed: string[]
+  /** Resume files already saying what the DB says, left untouched. */
+  unchanged: number
+  /**
+   * Resumes NOT written because the folder holds something this pass must not
+   * overwrite: a newer copy (another machine's edit not merged yet) or a file
+   * that would not read (a sync client mid-download). The caller retries.
+   */
+  deferred: number
+}
+
+/** Newest deletion per id across both lists, expired ones dropped. */
+function unionTombstones(a: Tombstone[], b: Tombstone[], now: number): Tombstone[] {
+  const cutoff = now - TOMBSTONE_TTL_MS
+  const byId = new Map<string, Tombstone>()
+  for (const t of [...a, ...b]) {
+    if (Date.parse(t.deleted_at) < cutoff) continue
+    const seen = byId.get(t.id)
+    if (!seen || t.deleted_at > seen.deleted_at) byId.set(t.id, t)
+  }
+  return [...byId.values()].sort((x, y) => x.id.localeCompare(y.id))
+}
+
+const sameTombstones = (a: Tombstone[], b: Tombstone[]): boolean =>
+  JSON.stringify([...a].sort((x, y) => x.id.localeCompare(y.id))) === JSON.stringify(b)
+
+/** A registry's entries in a stable order, for comparing file and DB. */
+const registryKey = (entries: RegistryEntry[]): string =>
+  JSON.stringify([...entries].sort((a, b) => a.id.localeCompare(b.id)))
+
+/** The registry the folder's own registry file holds, or null when it has none or it will not read. */
+function readRegistryFile(dir: string): RegistryEntry[] | null {
+  try {
+    const json: unknown = JSON.parse(fs.readFileSync(path.join(dir, REGISTRY_FILENAME), 'utf8'))
+    return isRegistryFile(json) ? parseRegistryEntries(json.registry) : null
+  } catch {
+    return null
+  }
 }
 
 /**
- * Publish every resume as its own file, refresh `resume-studio-registry.json`, and clean up
- * after itself.
+ * Publish the DB's resumes to the folder, one file each, plus the registry and
+ * the tombstones — writing ONLY what differs, and never over anything newer.
  *
- * Deliberately does NOT delete files for ids that aren't in `entries`: another
- * machine may have just published a resume this one hasn't merged yet, and
- * treating "not in my DB" as "delete" would make two machines erase each
- * other's new work. Removal is an explicit act — see `recordDeletion`.
+ * Rewriting every file on every change put fresh modification times on content
+ * that had not changed; started before a cloud client had pulled, those stale
+ * files then looked newest to the provider and could win its conflict over
+ * another machine's real edit. So, per resume:
+ *
+ *  - a file already carrying the same `saved_at` and sort timestamp is left
+ *    alone (`unchanged`);
+ *  - a file for this id carrying a NEWER `saved_at` than the DB is another
+ *    machine's edit the watcher has not merged yet: nothing is written or
+ *    removed for that id (`deferred`), and the merge will bring it in;
+ *  - a target file that would not read is never overwritten (`deferred`) —
+ *    it may be a newer copy caught mid-download.
+ *
+ * Files for ids not in `entries` are not deleted: another machine may have just
+ * published a resume this one has not merged yet, and "not in my DB" is not
+ * "delete". Removal is an explicit act: a resume this DB holds a tombstone for
+ * (`tombstones`, from `ResumeDb.listTombstones`) has its files removed — only
+ * the ones read and found saved at or before the deletion — and the tombstone
+ * file is brought up to the union of what the folder and the DB know. That is
+ * what carries a deletion made while the folder was unreachable.
  */
 export function writeResumeFiles(
   dir: string,
   entries: ResumeBackupEntry[],
   registry: RegistryEntry[],
+  tombstones: Tombstone[] = [],
 ): WritePassResult {
   fs.mkdirSync(dir, { recursive: true })
-  const result: WritePassResult = { written: 0, bytes: 0, removed: [] }
+  const result: WritePassResult = { written: 0, bytes: 0, removed: [], unchanged: 0, deferred: 0 }
+  const now = Date.now()
 
   const existing = scanBackupDir(dir)
-  const wantedNames = new Set<string>()
+  const unreadable = new Set(existing.unreadable)
+  const remove = (name: string) => {
+    try {
+      fs.unlinkSync(path.join(dir, name))
+      result.removed.push(name)
+    } catch { /* already gone */ }
+  }
 
   for (const entry of entries) {
     const filename = resumeFileName(entry.id, entry.name)
-    wantedNames.add(filename)
-    const { bytes } = writeJsonAtomic(dir, filename, buildResumeFile(entry, registry))
-    result.written++
-    result.bytes += bytes
+    const sortAt = entry.section_sort?.at ?? ''
+    const files = existing.filesByResumeId.get(entry.id) ?? []
+    const newerElsewhere = files.some((f) => {
+      const st = existing.fileStamps.get(f)
+      return !!st && (Date.parse(st.saved_at) > Date.parse(entry.saved_at) || st.sort_at > sortAt)
+    })
+    if (newerElsewhere || unreadable.has(filename)) {
+      result.deferred++
+      continue
+    }
+    const current = existing.fileStamps.get(filename)
+    if (current && current.saved_at === entry.saved_at && current.sort_at === sortAt) {
+      result.unchanged++
+    } else {
+      const { bytes } = writeJsonAtomic(dir, filename, buildResumeFile(entry, registry))
+      result.written++
+      result.bytes += bytes
+    }
+    // A rename changed the slug: drop the files written under older names, so
+    // the folder never accumulates one file per name a resume ever had. Every
+    // one of them was read above and is no newer than what was just kept.
+    for (const stale of files) if (stale !== filename) remove(stale)
+  }
 
-    // A rename changed the slug → drop the file written under the old name, so
-    // the folder never accumulates one file per name a resume ever had.
-    for (const stale of existing.filesByResumeId.get(entry.id) ?? []) {
-      if (stale === filename) continue
-      try {
-        fs.unlinkSync(path.join(dir, stale))
-        result.removed.push(stale)
-      } catch { /* already gone */ }
+  // Erasure: a deletion this DB knows about removes that resume's files — only
+  // those read and saved at or before the deletion (a later one is a revival).
+  const held = new Set(entries.map((e) => e.id))
+  const tombs = unionTombstones(existing.tombstones, tombstones, now)
+  for (const t of tombs) {
+    if (held.has(t.id)) continue
+    for (const name of existing.filesByResumeId.get(t.id) ?? []) {
+      const st = existing.fileStamps.get(name)
+      if (st && Date.parse(st.saved_at) <= Date.parse(t.deleted_at)) remove(name)
     }
   }
 
-  const reg = writeJsonAtomic(dir, REGISTRY_FILENAME, buildRegistryFile(registry))
-  result.bytes += reg.bytes
+  if (registryKey(readRegistryFile(dir) ?? []) !== registryKey(registry) || !fs.existsSync(path.join(dir, REGISTRY_FILENAME))) {
+    result.bytes += writeJsonAtomic(dir, REGISTRY_FILENAME, buildRegistryFile(registry)).bytes
+  }
 
-  // Retire the old `resume-studio-registry.json` now its replacement is on disk. Both parse
+  // Retire the old `registry.json` now its replacement is on disk. Both parse
   // (matching is by `$schema`), so leaving it would be harmless but would put
   // two registry files side by side — which is exactly the confusion the rename
   // set out to remove. Written first, deleted second: a crash between the two
   // leaves the folder with a registry either way, never with none.
-  const legacyRegistry = path.join(dir, LEGACY_REGISTRY_FILENAME)
-  if (fs.existsSync(legacyRegistry)) {
-    try {
-      fs.unlinkSync(legacyRegistry)
-      result.removed.push(LEGACY_REGISTRY_FILENAME)
-    } catch { /* already gone */ }
-  }
+  if (fs.existsSync(path.join(dir, LEGACY_REGISTRY_FILENAME))) remove(LEGACY_REGISTRY_FILENAME)
 
   /**
-   * Move the tombstones to the new name, CONTENT FIRST.
-   *
-   * The registry above can simply be rewritten from the live DB, so losing the
-   * old copy costs nothing. Tombstones exist only in this folder: they are the
-   * record of what was erased, and dropping one lets the next machine to sync
-   * restore a resume somebody deleted. So the entries are written under the new
-   * name before the old file is touched, and the old file is removed only if
-   * that write succeeded. `existing.tombstones` is already the union of both
-   * files (the scan matches on `$schema`), so nothing is lost if a folder
-   * somehow holds each.
+   * Tombstones, CONTENT FIRST. They are the record of what was erased, and
+   * dropping one lets the next machine to sync restore a resume somebody
+   * deleted. So the union is written under the current name before the legacy
+   * file is touched, and the legacy file is removed only if that write
+   * succeeded. `existing.tombstones` already unions both names (the scan
+   * matches on `$schema`).
    *
    * A legacy file that does not parse is left alone: we cannot prove what it
    * held, and an unexplained leftover file is a far better outcome than a
    * silently un-erased person.
    */
   const legacyTombstones = path.join(dir, LEGACY_TOMBSTONE_FILENAME)
-  if (fs.existsSync(legacyTombstones) && existing.tombstones.length > 0) {
+  const legacyPresent = fs.existsSync(legacyTombstones)
+  const fileHasAll = fs.existsSync(path.join(dir, TOMBSTONE_FILENAME)) && sameTombstones(existing.tombstones, tombs)
+  if (tombs.length > 0 && (!fileHasAll || legacyPresent) && !unreadable.has(TOMBSTONE_FILENAME)) {
     try {
-      writeJsonAtomic(dir, TOMBSTONE_FILENAME, buildTombstoneFile(existing.tombstones))
-      fs.unlinkSync(legacyTombstones)
-      result.removed.push(LEGACY_TOMBSTONE_FILENAME)
+      result.bytes += writeJsonAtomic(dir, TOMBSTONE_FILENAME, buildTombstoneFile(tombs)).bytes
+      if (legacyPresent && !unreadable.has(LEGACY_TOMBSTONE_FILENAME)) remove(LEGACY_TOMBSTONE_FILENAME)
     } catch { /* leave the legacy file in place — see above */ }
   }
 
@@ -637,12 +745,7 @@ export function writeResumeFiles(
   // CV in it, which per-person erasure cannot touch.
   if (existing.legacyFile && existing.resumes.length > 0) {
     const ids = new Set(entries.map((e) => e.id))
-    if (existing.resumes.every((e) => ids.has(e.id))) {
-      try {
-        fs.unlinkSync(path.join(dir, existing.legacyFile))
-        result.removed.push(existing.legacyFile)
-      } catch { /* ignore */ }
-    }
+    if (existing.resumes.every((e) => ids.has(e.id))) remove(existing.legacyFile)
   }
 
   return result
@@ -650,8 +753,7 @@ export function writeResumeFiles(
 
 // ─── Erasure ────────────────────────────────────────────────────────────────
 
-/** How long a tombstone is kept before it is pruned (a year of offline machines). */
-export const TOMBSTONE_TTL_MS = 365 * 24 * 60 * 60 * 1000
+export { TOMBSTONE_TTL_MS }
 
 /**
  * Erase a resume from the sync folder: delete its file(s) and record the

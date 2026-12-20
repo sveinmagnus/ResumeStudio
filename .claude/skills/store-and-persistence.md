@@ -26,12 +26,19 @@ silently (a) never enters the undo stack and (b) may never auto-save —
 exactly the bug that made registry merges non-undoable until they were switched
 to `replaceData`.
 
-`loadStore` also runs the data-shape migration chain (`lib/core/migrate.ts →
+`loadStore` also runs the data-shape migration chain (`shared/migrate.ts →
 migrateStore()` — the single choke point for data entering from outside; the
 snapshot-restore site calls it manually before `replaceData`) and seeds
 primary/secondary locale (from the caller's `locales` arg, else from
 `supported_locales`). `replaceData` never migrates — in-app computed data is
-current by construction.
+current by construction. The same chain runs on the server at its read
+boundary (`db.getResume`), so the GET, the 409's `current` and every MCP read
+hand out the current shape; the stored row only changes on the next real save.
+`migrateStore` is TOTAL: it repairs the document's structure first
+(`shared/documentShape.ts` — missing collections seeded, non-object rows
+dropped) and skips a step that still throws, so a malformed document still
+loads into the editor where History can recover it. The server refuses a
+structurally malformed document on PUT/POST with 422.
 
 Other loads (also reset `mutationCount`): `startFresh`, `unloadStore`. (The
 old `loadFromCVPartner` action is gone — CVpartner import goes through
@@ -86,7 +93,17 @@ The app is now multi-resume (router-driven, `/r/:id`):
 | `PUT` | `/api/resumes/:id/sort` | One section's editor sort mode. Bumps neither `version` nor `saved_at`, so it can never 409 a save. |
 | `PATCH` | `/api/resumes/:id` | Rename only (`{name}`). |
 | `DELETE` | `/api/resumes/:id` | Hard delete; snapshots cascade. |
-| `GET` | `/api/resumes/:id/snapshots[/:sid]` | Snapshot metadata list / one snapshot's data. |
+| `GET` | `/api/resumes/:id/snapshots[/:sid]` | Snapshot metadata list / one snapshot's data (raw: a snapshot is never migrated server-side, or two old ones would mint different ids and the History diff would show changes nobody made). |
+| `POST` | `/api/resumes/:id/snapshots/keep` | Keep the current state before a History restore replaces it. |
+
+**Snapshot retention** (`server/persistence/db.ts`): one snapshot per author
+per source per `SNAPSHOT_COALESCE_MS` window measured from its first save
+(later saves update it in place), capped at `MAX_SNAPSHOTS` (agents:
+`MAX_AGENT_SNAPSHOTS`). A state something replaces wholesale is marked `kept`
+and pruned only under `MAX_REPLACED_SNAPSHOTS`: the other writer's state when
+a save 409s (a merge or "keep mine" follows), the local state a sync merge
+overwrites, and the state a History restore replaces. A merged-in state is
+recorded sealed, so the next local edit opens its own snapshot.
 
 The `resumes` row carries a **`version`** column — an optimistic-concurrency
 token. Every save sends the client's `base_version`; a stale one gets a 409

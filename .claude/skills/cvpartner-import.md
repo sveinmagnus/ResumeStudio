@@ -1,6 +1,6 @@
 ---
 name: cvpartner-import
-description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/import/importer.ts, src/lib/core/migrate.ts, the localized()/scanLocales logic, or the data model in shared/types/ that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
+description: The reality of the CVpartner JSON export format and the invariants Resume Studio's importer must preserve. Use before changing src/lib/import/importer.ts, shared/migrate.ts, the localized()/scanLocales logic, or the data model in shared/types/ that the importer populates. Encodes the format quirks and importer invariants that have produced real bugs (e.g. project↔work links that were silently always null).
 ---
 
 # CVpartner import & data model
@@ -50,7 +50,6 @@ CLAUDE.md §9.
   There is a regression test; keep it.*
 - **`customer_selected: 'customer_anonymized'` → `use_anonymized: true`.**
 - **Fresh UUIDs for every entity** — never reuse CVpartner `_id` as our id.
-  `resume_id` on every entity points at the one resume.
 - **Role free-text is folded into the project description at import.** CVpartner
   project roles carry `long_description`/`summary`; our `ProjectRole` is a pure
   registry link with **no** free-text fields. The importer folds that text into

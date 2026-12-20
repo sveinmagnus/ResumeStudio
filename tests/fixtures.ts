@@ -7,7 +7,7 @@ import type {
 } from '../shared/types'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../src/lib/views/viewHeader'
-import { CURRENT_SHAPE_VERSION } from '../src/lib/core/migrate'
+import { CURRENT_SHAPE_VERSION } from '../shared/migrate'
 import type { ResumeMeta, SnapshotMeta } from '../shared/contracts'
 
 export function emptyStore(): ResumeStore {
@@ -54,7 +54,6 @@ export function makeResume(over: Partial<Resume> = {}): Resume {
 export function makeProject(over: Partial<Project> = {}): Project {
   return {
     id: id(),
-    resume_id: 'resume-1',
     work_experience_id: null,
     customer: { en: 'Acme', no: 'Acme' },
     customer_anonymized: {},
@@ -84,9 +83,6 @@ export function makeProjectSkill(over: Partial<ProjectSkill> = {}): ProjectSkill
     id: id(),
     skill_id: 'skill-1',
     name: { en: 'TypeScript' },
-    duration_in_years: 0,
-    offset_in_years: 0,
-    total_duration_in_years: 0,
     sort_order: 0,
     ...over,
   }
@@ -116,7 +112,6 @@ export function makeProjectIndustry(over: Partial<ProjectIndustry> = {}): Projec
 export function makeWork(over: Partial<WorkExperience> = {}): WorkExperience {
   return {
     id: id(),
-    resume_id: 'resume-1',
     employer: { en: 'BigCo' },
     role_title: { en: 'Engineer' },
     description: {},
@@ -138,7 +133,6 @@ export function makeWork(over: Partial<WorkExperience> = {}): WorkExperience {
 export function makeEducation(over: Partial<Education> = {}): Education {
   return {
     id: id(),
-    resume_id: 'resume-1',
     school: { en: 'University' },
     degree: { en: 'BSc' },
     description: {},
@@ -156,7 +150,6 @@ export function makeEducation(over: Partial<Education> = {}): Education {
 export function makeCourse(over: Partial<Course> = {}): Course {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'A Course' },
     program: {},
     description: {},
@@ -173,7 +166,6 @@ export function makeCourse(over: Partial<Course> = {}): Course {
 export function makeCertification(over: Partial<Certification> = {}): Certification {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'A Cert' },
     organiser: {},
     description: {},
@@ -191,7 +183,6 @@ export function makeCertification(over: Partial<Certification> = {}): Certificat
 export function makeSkill(over: Partial<Skill> = {}): Skill {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'TypeScript' },
     category_id: null,
     total_duration_in_years: 0,
@@ -205,7 +196,6 @@ export function makeSkill(over: Partial<Skill> = {}): Skill {
 export function makeSkillCategory(over: Partial<SkillCategory> = {}): SkillCategory {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'Frontend' },
     sort_order: 0,
     ...over,
@@ -215,7 +205,6 @@ export function makeSkillCategory(over: Partial<SkillCategory> = {}): SkillCateg
 export function makeRole(over: Partial<Role> = {}): Role {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'Developer' },
     years_of_experience: 0,
     years_of_experience_offset: 0,
@@ -229,7 +218,6 @@ export function makeRole(over: Partial<Role> = {}): Role {
 export function makeIndustry(over: Partial<Industry> = {}): Industry {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'Finance' },
     sort_order: 0,
     disabled: false,
@@ -240,7 +228,6 @@ export function makeIndustry(over: Partial<Industry> = {}): Industry {
 export function makeKQ(over: Partial<KeyQualification> = {}): KeyQualification {
   return {
     id: id(),
-    resume_id: 'resume-1',
     label: { en: 'Profile' },
     tag_line: {},
     summary: { en: 'Summary here' },
@@ -257,7 +244,6 @@ export function makeKQ(over: Partial<KeyQualification> = {}): KeyQualification {
 export function makeKeyCompetency(over: Partial<KeyCompetency> = {}): KeyCompetency {
   return {
     id: id(),
-    resume_id: 'resume-1',
     title: { en: 'Solution architecture' },
     description: { en: 'Designing scalable systems.' },
     sort_order: 0,
@@ -270,7 +256,6 @@ export function makeKeyCompetency(over: Partial<KeyCompetency> = {}): KeyCompete
 export function makeRecommendation(over: Partial<Recommendation> = {}): Recommendation {
   return {
     id: id(),
-    resume_id: 'resume-1',
     recommender_name: 'Jane Colleague',
     recommender_title: { en: 'CTO' },
     recommender_company: 'BigCo',
@@ -289,7 +274,6 @@ export function makeRecommendation(over: Partial<Recommendation> = {}): Recommen
 export function makeSpokenLanguage(over: Partial<SpokenLanguage> = {}): SpokenLanguage {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'English' },
     level: { en: 'Native' },
     sort_order: 0,
@@ -301,7 +285,6 @@ export function makeSpokenLanguage(over: Partial<SpokenLanguage> = {}): SpokenLa
 export function makePosition(over: Partial<Position> = {}): Position {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'Board Member' },
     organisation: { en: 'Org' },
     description: {},
@@ -317,7 +300,6 @@ export function makePosition(over: Partial<Position> = {}): Position {
 export function makePresentation(over: Partial<Presentation> = {}): Presentation {
   return {
     id: id(),
-    resume_id: 'resume-1',
     title: { en: 'A Talk' },
     event: { en: 'Conf' },
     description: {},
@@ -335,7 +317,6 @@ export function makePresentation(over: Partial<Presentation> = {}): Presentation
 export function makePublication(over: Partial<Publication> = {}): Publication {
   return {
     id: id(),
-    resume_id: 'resume-1',
     title: { en: 'A Paper' },
     publisher: { en: 'ACM' },
     co_authors: [],
@@ -354,7 +335,6 @@ export function makePublication(over: Partial<Publication> = {}): Publication {
 export function makeAward(over: Partial<HonorAward> = {}): HonorAward {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: { en: 'Hackathon Win' },
     issuer: { en: 'TechCo' },
     for_work: {},
@@ -369,7 +349,6 @@ export function makeAward(over: Partial<HonorAward> = {}): HonorAward {
 export function makeReference(over: Partial<Reference> = {}): Reference {
   return {
     id: id(),
-    resume_id: 'resume-1',
     name: 'Jane Doe',
     title: 'Engineering Manager',
     company: 'BigCo',
@@ -414,7 +393,6 @@ export function makeView(over: Partial<ResumeView> = {}): ResumeView {
     name: 'Default View',
     sections: [],
     excluded_item_ids: [],
-    include_photo: false,
     starred_only: false,
     page_limit: null,
     template_id: null,
