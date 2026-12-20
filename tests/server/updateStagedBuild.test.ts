@@ -74,8 +74,8 @@ function release(platform: NodeJS.Platform, bakedVersion: string) {
   const archive = fs.readFileSync(path.join(dir, 'pkg.tar.gz'))
   const assetUrl = 'https://github.com/x/y/releases/download/v2.0.0/pkg.tar.gz'
   const sidecar = `${sha(archive)}  pkg.tar.gz\n`
-  const routes: Record<string, Buffer | string> = {
-    [assetUrl]: archive, [`${assetUrl}.sha256`]: sidecar, [`${assetUrl}.sha256.sig`]: signSidecar(sidecar),
+  const routes: Record<string, ArrayBuffer | string> = {
+    [assetUrl]: archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) as ArrayBuffer, [`${assetUrl}.sha256`]: sidecar, [`${assetUrl}.sha256.sig`]: signSidecar(sidecar),
   }
   const fetchImpl = (async (url: string) => {
     const body = routes[String(url)]
