@@ -22,6 +22,7 @@
  */
 
 import type { Role } from '../../../shared/types'
+import type { FieldRow } from '../core/sectionRows'
 import { resolve } from '../core/locales'
 import { POSITION_TYPES, positionTypeLabel } from '../editor/positionTypes'
 import { PUBLICATION_TYPES, publicationTypeLabel } from '../editor/publicationTypes'
@@ -29,7 +30,7 @@ import { EMPLOYMENT_TYPES, employmentTypeLabel } from '../editor/employmentTypes
 import { COURSE_CATEGORIES, courseCategoryLabel } from '../editor/courseCategories'
 
 /** The shape bulk selection needs: an id, plus whatever facet field applies. */
-export type SelectableItem = { id: string } & Record<string, unknown>
+export type SelectableItem = FieldRow
 
 /** How much of a group is currently included in the view. */
 export type GroupState = 'all' | 'none' | 'some'

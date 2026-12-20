@@ -17,6 +17,7 @@
  * Pure except for `richToPlain` (DOMParser) — jsdom-testable, like viewText.
  */
 
+import { fieldRowsNamed } from '../core/sectionRows'
 import type { ResumeStore, LocalizedString } from '../../../shared/types'
 import { richToPlain } from '../core/richText'
 import { CV_FIELDS } from '../../../shared/cvFields'
@@ -153,8 +154,7 @@ export function emptySummaryTargets(
 ): SummaryTarget[] {
   const fields = summaryFields(section)
   if (!fields) return []
-  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
-  if (!Array.isArray(items)) return []
+  const items = fieldRowsNamed(store, section)
 
   const wanted = [...new Set(locales.filter(Boolean))]
   const out: SummaryTarget[] = []
@@ -209,8 +209,8 @@ export function applySummaries(
   }
   if (byId.size === 0) return store
 
-  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
-  if (!Array.isArray(items)) return store
+  const items = fieldRowsNamed(store, section)
+  if (items.length === 0) return store
 
   const next = items.map((item) => {
     const id = item['id']
@@ -297,8 +297,8 @@ export function startBulkRun(
 
 function targetText(store: ResumeStore, section: string, id: string, locale: string): string {
   const fields = summaryFields(section)
-  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
-  if (!fields || !Array.isArray(items)) return ''
+  const items = fieldRowsNamed(store, section)
+  if (!fields) return ''
   const item = items.find((it) => it && typeof it === 'object' && it['id'] === id)
   return (asLocalized(item?.[fields.target])[locale] ?? '').trim()
 }
@@ -315,9 +315,9 @@ export function continueTargets(store: ResumeStore, section: string, run: BulkRu
   failing: Array<{ id: string; locale: string }>
 } {
   const fields = summaryFields(section)
-  const items = (store[section as keyof ResumeStore] ?? []) as unknown as Record<string, unknown>[]
+  const items = fieldRowsNamed(store, section)
   const out = { targets: [] as SummaryTarget[], edited: 0, gone: 0, failing: [] as Array<{ id: string; locale: string }> }
-  if (!fields || !Array.isArray(items)) return out
+  if (!fields) return out
   const byId = new Map(items.filter((it) => it && typeof it === 'object').map((it) => [it['id'], it]))
   for (const p of run.pending) {
     const item = byId.get(p.id)

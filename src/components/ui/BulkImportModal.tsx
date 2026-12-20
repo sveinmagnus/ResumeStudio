@@ -1,3 +1,4 @@
+import { sectionFieldRowsOf } from '../../lib/core/sectionRows'
 import { useState, useRef, useCallback, useMemo } from 'react'
 import {
   Upload, Copy, Check, Download, AlertTriangle, FileCheck2, ListPlus,
@@ -84,7 +85,7 @@ export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
     reset()
     const r = readPastedJson(text, 'Paste the JSON your LLM produced, or choose a .json file.', (json): Staged => {
       const { items, additions } = mapBulkItems(validateBulkImport(json, spec.key), spec, data, primaryLocale)
-      const existing = (data[spec.key] ?? []) as unknown as Record<string, unknown>[]
+      const existing = sectionFieldRowsOf(data, spec.key)
       return { items, additions, duplicates: findDuplicates(items, existing, spec) }
     }, (e) => (e instanceof InvalidBulkImportError ? e.issues : null))
     if (r.kind === 'ok') {

@@ -1,5 +1,5 @@
 import { describe, it, expect, expectTypeOf } from 'vitest'
-import { sectionItemsOf, type SectionItem, type SectionRow } from '../src/lib/core/sectionRows'
+import { asFieldRow, fieldRowsNamed, sectionFieldRowsOf, sectionItemsOf, type SectionItem, type SectionRow } from '../src/lib/core/sectionRows'
 import { sortItems } from '../src/lib/editor/sectionSort'
 import { emptyStore, makeProject, makeSkill } from './fixtures'
 import type { Project, ResumeStore, SectionKey, Skill } from '../shared/types'
@@ -31,5 +31,21 @@ describe('sectionItemsOf', () => {
     const store = { ...emptyStore(), skills: [makeSkill({ id: 'b' }), makeSkill({ id: 'a' })] }
     const sorted = sortItems('skills', sectionItemsOf(store, 'skills'), 'custom', 'en')
     expect(sorted.map((s) => s.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('field rows — reading items by field name', () => {
+  it('keeps each row\'s identity, so a filter result can be matched back by reference', () => {
+    const store = { ...emptyStore(), projects: [makeProject({ id: 'p1' })] }
+    expect(sectionFieldRowsOf(store, 'projects')[0]).toBe(store.projects[0])
+    expect(asFieldRow(store.projects[0])['id']).toBe('p1')
+  })
+
+  it('a section named by string reads only an own array of the store', () => {
+    const store = { ...emptyStore(), courses: [] }
+    expect(fieldRowsNamed(store, 'projects')).toBe(store.projects)
+    for (const name of ['toString', 'constructor', 'resume', 'shape_version', 'nope']) {
+      expect(fieldRowsNamed(store, name)).toEqual([])
+    }
   })
 })

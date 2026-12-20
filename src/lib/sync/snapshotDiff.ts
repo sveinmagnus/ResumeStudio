@@ -12,6 +12,7 @@
  * save actually changed. Deterministic and unit-tested.
  */
 
+import { fieldRowsNamed } from '../core/sectionRows'
 import type { ResumeStore, LocalizedString } from '../../../shared/types'
 import { localeName } from '../core/locales'
 import { lookup } from '../../../shared/lookup'
@@ -196,9 +197,8 @@ export function describeSnapshotChanges(
   }
 
   for (const key of SECTION_ORDER) {
-    const a = (prev[key as keyof ResumeStore] ?? []) as unknown as Array<Record<string, unknown>>
-    const b = (next[key as keyof ResumeStore] ?? []) as unknown as Array<Record<string, unknown>>
-    if (!Array.isArray(a) || !Array.isArray(b)) continue
+    const a = fieldRowsNamed(prev, key)
+    const b = fieldRowsNamed(next, key)
     const section = SECTION_SINGULAR[key]
     const aById = new Map(a.map((x) => [String(x.id), x]))
     const bById = new Map(b.map((x) => [String(x.id), x]))

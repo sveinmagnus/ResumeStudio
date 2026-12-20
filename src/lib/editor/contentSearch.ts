@@ -12,6 +12,7 @@
  * are never meaningful to search.
  */
 
+import { sectionFieldRowsOf } from '../core/sectionRows'
 import type { ResumeStore } from '../../../shared/types'
 import { SECTIONS } from '../core/sections'
 import { getItemTitle } from '../views/itemTitle'
@@ -136,7 +137,7 @@ export function searchStore(
 
   SECTIONS.forEach((sec, order) => {
     if (!sec.storeKey || SKIP_SECTIONS.has(sec.key) || sec.virtual) return
-    const items = store[sec.storeKey] as unknown as Array<Record<string, unknown>>
+    const items = sectionFieldRowsOf(store, sec.storeKey)
     for (const item of items) {
       const strings: string[] = []
       collectStrings(item, sec.key, strings)

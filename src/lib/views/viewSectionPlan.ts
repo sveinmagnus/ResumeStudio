@@ -31,7 +31,7 @@ import type { SectionDef } from '../core/sections'
 import { SECTIONS } from '../core/sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from '../editor/sectionSort'
-import { sectionItemsOf, type SectionRow } from '../core/sectionRows'
+import { asFieldRows, sectionFieldRowsOf, sectionItemsOf, type FieldRow, type SectionRow } from '../core/sectionRows'
 import { applyViewOrder, supportsViewOrder, VIEW_ORDER } from './viewOrder'
 import { lookup } from '../../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '../core/countries'
@@ -245,7 +245,7 @@ export function sectionItems(
 }
 
 /** One row of the view editor's item list for a section: the item itself, or a category row. */
-export type SectionCandidate = { id: string; sort_order?: number; disabled?: boolean; starred?: boolean } & Record<string, unknown>
+export type SectionCandidate = FieldRow
 
 /**
  * The items the view EDITOR lists for a section — every item the view could
@@ -269,11 +269,12 @@ export function sectionCandidates(
   }
   if (section.key === 'key_competencies') {
     const byId = new Map(store.key_competencies.map((c) => [c.id, c]))
-    return (selectedViewProfile(store, view)?.competency_ids ?? [])
+    const bundle = (selectedViewProfile(store, view)?.competency_ids ?? [])
       .map((id) => byId.get(id))
-      .filter((c): c is (typeof store.key_competencies)[number] => !!c && !c.disabled) as unknown as SectionCandidate[]
+      .filter((c): c is (typeof store.key_competencies)[number] => !!c && !c.disabled)
+    return [...asFieldRows(bundle)]
   }
-  const items = store[def.storeKey] as unknown as Array<SectionCandidate & { sort_order: number }>
+  const items = sectionFieldRowsOf(store, def.storeKey)
   if (section.sort === VIEW_ORDER && supportsViewOrder(section.key)) return applyViewOrder(items, section.order)
   return sortItems(section.key, items, editorSort ?? 'custom', locale)
     .filter((it) => !it.disabled)

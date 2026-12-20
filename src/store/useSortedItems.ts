@@ -1,8 +1,8 @@
 import { useStore } from './useStore'
 import { useStableExpanded } from './useStableExpanded'
 import { sortItems } from '../lib/editor/sectionSort'
-import { itemsMatchingTypeFilter, type SelectableItem } from '../lib/views/viewItemSelect'
-import { sectionItemsOf, type SectionItem } from '../lib/core/sectionRows'
+import { itemsMatchingTypeFilter } from '../lib/views/viewItemSelect'
+import { asFieldRows, sectionItemsOf, type SectionItem } from '../lib/core/sectionRows'
 import type { SectionKey } from '../../shared/types'
 
 /**
@@ -28,7 +28,7 @@ export function useSortedItems<K extends SectionKey>(section: K): SectionItem<K>
   let filtered = sorted
   if (filterKey) {
     const match = itemsMatchingTypeFilter(
-      section, sorted as unknown as SelectableItem[], locale, { roles }, filterKey,
+      section, asFieldRows(sorted), locale, { roles }, filterKey,
     )
     if (match) filtered = sorted.filter((it) => match.has(it.id))
   }

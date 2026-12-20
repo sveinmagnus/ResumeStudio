@@ -31,6 +31,7 @@
  * values into markup anywhere.
  */
 
+import { sectionFieldRowsOf } from '../core/sectionRows'
 import { uuidv4 } from '../core/uuid'
 import { itemTemplate, newItem, newRole, newSkill } from '../../../shared/itemTemplates'
 import type {
@@ -911,7 +912,7 @@ export function mapBulkItems(
  */
 export function findDuplicates(
   incoming: Record<string, unknown>[],
-  existing: Record<string, unknown>[],
+  existing: readonly Record<string, unknown>[],
   spec: BulkSectionSpec,
 ): Set<number> {
   const seen = new Set<string>()
@@ -945,7 +946,7 @@ export function appendBulkItems(
   items: Record<string, unknown>[],
   additions: BulkRegistryAdditions = { skills: [], roles: [] },
 ): ResumeStore {
-  const existing = (store[spec.key] ?? []) as unknown as Record<string, unknown>[]
+  const existing = sectionFieldRowsOf(store, spec.key)
   // References carry no sort_order; everything else continues past the max.
   const maxOrder = existing.reduce((n, item) => {
     const so = item['sort_order']

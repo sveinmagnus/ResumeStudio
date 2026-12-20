@@ -249,7 +249,7 @@ export function ViewSectionRow({
                   hasStyle={hasStyle}
                   sort={vs.sort ?? 'custom'}
                   onSortChange={(m) => setSectionSort(vs.key, m, m === VIEW_ORDER
-                    ? sortItems(vs.key, storeItems as Array<{ id: string; sort_order: number }>,
+                    ? sortItems(vs.key, storeItems,
                         vs.sort ?? view.style?.sort ?? 'custom', primaryLocale).map((it) => it.id)
                     : undefined)}
                   viewStyle={viewStyle}

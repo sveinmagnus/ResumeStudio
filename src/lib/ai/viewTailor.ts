@@ -21,6 +21,7 @@
  * nothing here builds HTML. The render boundary still escapes everything.
  */
 
+import { sectionFieldRowsOf } from '../core/sectionRows'
 import { uuidv4 } from '../core/uuid'
 import type {
   ResumeStore, ResumeView, SectionDetail, ViewSection,
@@ -82,7 +83,7 @@ export function buildTailorCatalog(store: ResumeStore, locale: string): {
     // promoted_projects mirrors starred projects — listing it would duplicate ids.
     .filter((s) => !s.virtual)
     .map((s) => {
-      const items = (store[s.storeKey!] as unknown as Array<Record<string, unknown>>)
+      const items = sectionFieldRowsOf(store, s.storeKey!)
         .filter((it) => !it.disabled)
         .map((it): CatalogItem => ({
           id: String(it.id),
@@ -283,7 +284,7 @@ export function applyTailorResponse(
   // filter hallucinated ids and show excluded titles in the preview.
   const itemById = new Map<string, { sectionKey: string; item: Record<string, unknown> }>()
   for (const s of SECTIONS.filter(isExportableSection).filter((s) => !s.virtual)) {
-    for (const it of store[s.storeKey!] as unknown as Array<Record<string, unknown>>) {
+    for (const it of sectionFieldRowsOf(store, s.storeKey!)) {
       itemById.set(String(it.id), { sectionKey: s.key, item: it })
     }
   }

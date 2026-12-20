@@ -1,3 +1,4 @@
+import { asFieldRow } from '../../lib/core/sectionRows'
 import { useState, type ReactNode } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -64,7 +65,7 @@ export function ProjectsEditor() {
             p.roles.filter((r) => !r.disabled).map((r) => resolve(r.name, primaryLocale)).filter(Boolean).join(', '),
           ].filter(Boolean).join(' · ')}
           meta={fmtRange(p.start, p.end)}
-          facts={cardFacts('projects', p as unknown as Record<string, unknown>, primaryLocale)}
+          facts={cardFacts('projects', asFieldRow(p), primaryLocale)}
           preview={resolve(p.long_description, primaryLocale)}
           starred={p.starred} disabled={p.disabled}>
 

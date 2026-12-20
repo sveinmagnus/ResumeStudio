@@ -7,7 +7,8 @@ import { BulkImportModal } from '../lazyModals'
 import { SummarizeAllButton } from './SummarizeAllButton'
 import { SectionAdviceButton } from './SectionAdviceButton'
 import { summaryFields } from '../../lib/ai/summarizeBatch'
-import { typeGroups, typeFilterKey, type SelectableItem } from '../../lib/views/viewItemSelect'
+import { typeGroups, typeFilterKey } from '../../lib/views/viewItemSelect'
+import { asFieldRows, sectionItemsOf } from '../../lib/core/sectionRows'
 import type { SectionKey } from '../../../shared/types'
 
 type ArraySection = SectionKey
@@ -29,7 +30,7 @@ export function SortBar({ section }: { section: ArraySection }) {
   const mode = useStore((s) => s.sectionSort[section] ?? 'custom')
   const setSectionSort = useStore((s) => s.setSectionSort)
   // Editor type filter (UI-only, never touches views/exports).
-  const items = useStore((s) => s.data[section]) as unknown as SelectableItem[]
+  const items = asFieldRows(useStore((s) => sectionItemsOf(s.data, section)))
   const locale = useStore((s) => s.primaryLocale)
   const roles = useStore((s) => s.data.roles)
   const filterKey = useStore((s) => s.sectionTypeFilter[section] ?? '')

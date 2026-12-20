@@ -27,6 +27,7 @@
  * are still reading on another.
  */
 
+import { asFieldRow } from '../../lib/core/sectionRows'
 import { useMemo } from 'react'
 import { Check, X, HelpCircle, AlertTriangle } from 'lucide-react'
 import { AssistRun } from './AssistRun'
@@ -78,7 +79,7 @@ export function WritingAssist({
   const losesFormatting = hasRichFormatting(raw)
 
   const facts = useMemo(
-    () => itemFacts(section, item as unknown as Record<string, unknown>, locale),
+    () => itemFacts(section, asFieldRow(item), locale),
     [section, item, locale],
   )
   const canDraft = hasDraftableFacts(facts)

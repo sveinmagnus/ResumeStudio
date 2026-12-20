@@ -1,3 +1,4 @@
+import { asFieldRow } from '../../../lib/core/sectionRows'
 import { useStore, newId } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useSortedItems } from '../../../store/useSortedItems'
@@ -27,7 +28,7 @@ export function EducationEditor() {
         <EditorCard key={e.id} section="educations" id={e.id}
           title={resolve(e.school, primaryLocale)} subtitle={resolve(e.degree, primaryLocale)}
           meta={fmtRange(e.start, e.end)} preview={resolve(e.description, primaryLocale)}
-          facts={cardFacts('educations', e as unknown as Record<string, unknown>, primaryLocale)}
+          facts={cardFacts('educations', asFieldRow(e), primaryLocale)}
           starred={e.starred} disabled={e.disabled}>
           <DualField label="School" value={e.school} onChange={(v) => updateItem('educations', e.id, { school: v })} />
           <DualField label="Degree" value={e.degree} onChange={(v) => updateItem('educations', e.id, { degree: v })} />
