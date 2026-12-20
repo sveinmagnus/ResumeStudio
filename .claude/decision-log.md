@@ -191,3 +191,20 @@ written in the target language, temperature 0, and one retry when
 `looksWrongLanguage()` sees two neighbouring-language markers. Naming the wrong
 language ("not Swedish") puts it in the context, the opposite of the goal. Details:
 `.claude/architecture/translation.md`.
+
+## External agents (MCP)
+
+### Every editor field is offered; the inbox is the gate, not the op
+An agent could not change a project's industries the way it changed a job's
+roles: `set_field` had no `industries`, `link`/`unlink` moved one link at a
+time and `unlink` refused without a ten-character reason (reported by the owner,
+December 2026, reproduced from the op table: `set_field projects industries`
+answered "no plain field"). The same audit found `disabled`, ordering, the
+header, references, cover letters and the registries' own fields offered
+nowhere. The owner's decision: every editor field through MCP, nothing limiting
+what reaches the inbox, the person's review as the safety. So removals need no
+reason, `expect_rev` is optional (a rev that IS sent must match; every patch
+still carries its before-value, so accepting stays compare-and-swap), and the
+50-pending and 500-ops-a-day caps are gone; the per-token call rate stays.
+Guard: `tests/server/mcpEveryField.test.ts`, and `tests/mcpMirrors.test.ts`
+fails when a template field is offered nowhere.

@@ -90,6 +90,13 @@ export function storedText(field: AgentField, input: unknown): { value: string }
   }
   if (!paragraphs && !bullets) return { error: 'text must be a string, {paragraphs: string[]} or {bullets: string[]}' }
 
+  if (field.multiline) {
+    if (bullets) return { error: `${field.key} is plain paragraphs; bullets are not allowed` }
+    const v = paragraphs!.join('\n\n')
+    if (!v) return { error: 'text is empty' }
+    if (v.length > MAX_TEXT) return { error: `${field.key} is limited to ${MAX_TEXT} characters` }
+    return { value: v }
+  }
   if (!field.rich) {
     if (bullets) return { error: `${field.key} is a single line; bullets are not allowed` }
     if (paragraphs!.length > 1) return { error: `${field.key} is a single line; send one paragraph` }
@@ -149,9 +156,13 @@ function linkNames(raw: unknown, locale: string): string[] {
   return out
 }
 
-/** The first non-empty identity/title value, for a human-readable label. */
+/** Sections named by a plain field before any text: a person, a letter, the header. */
+const PLAIN_NAME_FIRST: Readonly<Record<string, string>> = { references: 'name', cover_letters: 'name', resume: 'full_name' }
+
 /** An item's name from its identity text fields (never prose); '' when it has none. */
 export function itemName(section: string, item: Rec, locale: string): string {
+  const plain = Object.hasOwn(PLAIN_NAME_FIRST, section) ? item[PLAIN_NAME_FIRST[section]] : undefined
+  if (typeof plain === 'string' && plain.trim()) return plain.trim()
   for (const f of agentFieldsOf(section)) {
     if (f.prose || f.list) continue
     const ls = localized(item[f.key])
@@ -239,7 +250,12 @@ export function itemView(
     if (f.key === 'internal_notes' && !(f.key in item)) continue
     const v = item[f.key] ?? null
     const entry: Rec = { value: v, rev: rev(v) }
-    if (opts.data && f.target && (f.kind === 'ids' || f.kind === 'ref') && v !== null) {
+    if (f.kind === 'links') {
+      entry.names = linkNames(v, opts.primary)
+    } else if (f.kind === 'image' && typeof v === 'string') {
+      // The picture itself is no use to read back and would fill the reply.
+      entry.value = `(image, ${v.length} characters)`
+    } else if (opts.data && f.target && (f.kind === 'ids' || f.kind === 'ref') && v !== null) {
       const names = refNames(opts.data, f.target, Array.isArray(v) ? v : [v], opts.primary)
       if (f.kind === 'ids') entry.names = names
       else if (names.length) entry.name = names[0]

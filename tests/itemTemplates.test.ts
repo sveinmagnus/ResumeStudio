@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  TEMPLATE_SECTIONS, itemTemplate, newItem, newIndustry, newViewBase, type TemplateSection,
+  TEMPLATE_SECTIONS, itemTemplate, newItem, newIndustry, newRole, newSkill, newViewBase, type TemplateSection,
 } from '../shared/itemTemplates'
 import { resolveOp, type OpContext } from '../server/mcp/ops'
 import { ITEM_SPECS } from '../server/mcp/itemSpecs'
@@ -59,7 +59,17 @@ const TITLE_FIELD: Record<string, string> = {
   projects: 'customer', work_experiences: 'employer', positions: 'name', educations: 'school',
   courses: 'name', certifications: 'name', presentations: 'title', publications: 'title',
   honor_awards: 'name', recommendations: 'recommender_title', key_qualifications: 'tag_line',
-  key_competencies: 'title', spoken_languages: 'name',
+  key_competencies: 'title', spoken_languages: 'name', references: 'name', cover_letters: 'name',
+  skills: 'name', roles: 'name', industries: 'name', skill_categories: 'name',
+}
+
+/** What the editor builds for the sections the shared templates leave out. */
+const EDITOR_KEYS: Record<string, string[]> = {
+  cover_letters: ['body', 'closing', 'company', 'created_at', 'greeting', 'id', 'name', 'place_dated', 'posting', 'recipient', 'role_applied', 'updated_at', 'view_id'],
+  skills: keys(newSkill('i', {}, 'now')),
+  roles: keys(newRole('i', {}, 0)),
+  industries: keys(newIndustry('i', {}, 0)),
+  skill_categories: ['id', 'name', 'sort_order'],
 }
 
 describe('an agent\'s add_item builds the same item as newItem', () => {
@@ -68,7 +78,7 @@ describe('an agent\'s add_item builds the same item as newItem', () => {
     if (!r.ok) throw new Error(r.error)
     const insert = r.resolved.patches.find((p) => p.kind === 'insert_item')
     if (!insert || insert.kind !== 'insert_item') throw new Error('no insert_item patch')
-    expect(keys(insert.item)).toEqual(keys(newItem(section as TemplateSection, 'i')))
+    expect(keys(insert.item)).toEqual(EDITOR_KEYS[section] ?? keys(newItem(section as TemplateSection, 'i')))
   })
 })
 

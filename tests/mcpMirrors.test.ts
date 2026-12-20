@@ -46,12 +46,14 @@ describe('field map', () => {
     }
   })
 
-  it('adds only identity (never prose) fields on top, so nothing extra lands without a person', () => {
+  it('adds only identity (never prose) fields on top, bar a cover letter\'s body', () => {
     for (const [section, fields] of Object.entries(AGENT_FIELDS)) {
       const extra = fields.slice((CV_FIELDS[section] ?? []).length)
-      for (const f of extra) expect(f.prose, `${section}.${f.key}`).toBe(false)
+      for (const f of extra) if (`${section}.${f.key}` !== 'cover_letters.body') expect(f.prose, `${section}.${f.key}`).toBe(false)
     }
-    expect(Object.keys(AGENT_FIELDS).filter((s) => !(s in CV_FIELDS))).toEqual(['spoken_languages'])
+    expect(Object.keys(AGENT_FIELDS).filter((s) => !(s in CV_FIELDS))).toEqual([
+      'spoken_languages', 'resume', 'references', 'cover_letters', 'skills', 'roles', 'industries', 'skill_categories',
+    ])
   })
 
   it('never marks an identity field as rich text', () => {
@@ -66,8 +68,10 @@ describe('item templates', () => {
 
   it('match what bulk add builds, section by section (references deliberately absent)', () => {
     // Bulk add has no languages (a section of a handful, typed in place); agents may add one.
+    // References come from the shared template too; the registries and letters from the editor's constructors.
     const bulkKeys = [...BULK_SPECS.map((s) => s.key).filter((k) => k !== 'references'), 'spoken_languages'].sort()
-    expect(Object.keys(ITEM_SPECS).sort()).toEqual(bulkKeys)
+    const notBulk = ['references', 'cover_letters', 'skills', 'roles', 'industries', 'skill_categories']
+    expect(Object.keys(ITEM_SPECS).filter((k) => !notBulk.includes(k)).sort()).toEqual(bulkKeys)
     for (const spec of BULK_SPECS) {
       if (spec.key === 'references') continue
       const built = spec.make({}, ctx as never)

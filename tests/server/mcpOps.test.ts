@@ -110,13 +110,12 @@ describe('rejections', () => {
   const c = ctx()
   const cases: Array<[string, Rec, RegExp]> = [
     ['an unknown op', { op: 'delete_resume' }, /unknown op/],
-    ['an unknown section', { op: 'set_text', section: 'references', item_id: 'x', field: 'name', locale: 'en', text: 'x' }, /unknown section/],
+    ['an unknown section', { op: 'set_text', section: 'settings', item_id: 'x', field: 'name', locale: 'en', text: 'x' }, /unknown section/],
     ['a prototype key as a section', { op: 'set_text', section: 'constructor', item_id: 'x', field: 'name', locale: 'en', text: 'x' }, /unknown section/],
     ['an unknown field', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'no_such_field', locale: 'en', text: 'x' }, /unknown field/],
     ['a plain field through set_text', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'internal_notes', locale: 'en', text: 'x' }, /use set_field/],
     ['an unknown item', { op: 'set_text', section: 'projects', item_id: 'ghost', field: 'long_description', locale: 'en', text: 'x' }, /no projects item/],
     ['an unsupported locale', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'de', text: 'x' }, /not writable/],
-    ['a replace without a rev', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'x' }, /expect_rev/],
     ['a replace with a stale rev', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'x', expect_rev: rev('old') }, /stale/],
     ['an unchanged text', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'Existing', expect_rev: rev('<p>Existing</p>') }, /unchanged/],
     ['two paragraphs in a single-line field', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'short_description', locale: 'en', text: 'a\nb' }, /single line/],
@@ -126,7 +125,7 @@ describe('rejections', () => {
     ['an empty text', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: '   ' }, /empty/],
     ['an over-long line', { op: 'set_text', section: 'projects', item_id: 'p1', field: 'short_description', locale: 'en', text: 'x'.repeat(601) }, /limited/],
     ['a duplicate highlight', { op: 'add_highlight', item_id: 'p1', text: 'One' }, /already exists/],
-    ['add_item to references', { op: 'add_item', section: 'references', fields: { name: 'x' } }, /does not support/],
+    ['add_item to the header', { op: 'add_item', section: 'resume', fields: { full_name: 'x' } }, /does not support/],
     ['add_item with an unknown field', { op: 'add_item', section: 'courses', fields: { name: 'x', internal_notes: 'y' } }, /has no field/],
     ['add_item with no name', { op: 'add_item', section: 'courses', fields: { short_description: 'x' } }, /name\/title/],
     ['add_item with a bad date', { op: 'add_item', section: 'courses', fields: { name: 'x', start: 'last year' } }, /YYYY-MM/],
@@ -134,12 +133,11 @@ describe('rejections', () => {
     ['add_item duplicating an existing one', { op: 'add_item', section: 'projects', fields: { customer: 'INITECH', start: '2021-03' } }, /duplicate/],
     ['a link of an unknown kind', { op: 'link', item_id: 'p1', kind: 'employer', name: 'x' }, /kind/],
     ['an over-long link name', { op: 'link', item_id: 'p1', kind: 'skill', name: 'x'.repeat(121) }, /1-120/],
-    ['starring a section without stars', { op: 'set_starred', section: 'honor_awards', item_id: 'x', starred: true }, /no starred/],
-    ['a remove with no reason', { op: 'remove_item', section: 'projects', item_id: 'p1', why: 'dup' }, /why/],
+    ['starring a section without stars', { op: 'set_starred', section: 'spoken_languages', item_id: 'x', starred: true }, /no starred/],
+    ['removing the header', { op: 'remove_item', section: 'resume', item_id: 'x' }, /cannot be removed/],
     ['a view with an unknown section', { op: 'create_view', name: 'X', sections: [{ key: 'settings' }] }, /unknown view section/],
     ['a view including an item from outside its sections', { op: 'create_view', name: 'X', sections: [{ key: 'courses' }], include_item_ids: ['p1'] }, /not in the view/],
     ['a view picking an unknown profile', { op: 'create_view', name: 'X', profile_id: 'nope' }, /no profile/],
-    ['updating a view without its rev', { op: 'update_view', view_id: 'v1', name: 'X' }, /expect_rev/],
   ]
   for (const [name, op, re] of cases) {
     it(`${name}`, () => { expect(err(c, op)).toMatch(re) })
@@ -228,7 +226,9 @@ describe('a BLANK slot is an empty one', () => {
   it('still treats a slot with words in it as text to replace', () => {
     const c = ctx()
     ;((c.data.projects as Rec[])[0].long_description as Rec).no = '<p>Ord</p>'
-    expect(err(c, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' })).toMatch(/expect_rev/)
+    const r = ok(c, { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' })
+    expect(r.cls).toBe('replace')
+    expect(r.patches[0]).toMatchObject({ before: '<p>Ord</p>' })
   })
 })
 
@@ -374,7 +374,7 @@ describe('update_view', () => {
     const v = (c.data.views as Rec[])[0]
     expect(err(c, { op: 'update_view', view_id: 'v1', expect_rev: rev(v), name: v.name })).toMatch(/no view changes/)
     expect(err(c, { op: 'update_view', view_id: 'nope', expect_rev: rev(v), name: 'X' })).toMatch(/no view with id "nope"/)
-    expect(err(c, { op: 'update_view', view_id: 'v1', expect_rev: 'old', name: 'X' })).toMatch(/^stale: the view changed/)
+    expect(err(c, { op: 'update_view', view_id: 'v1', expect_rev: 'old', name: 'X' })).toMatch(/^stale: it changed since you read it/)
   })
 })
 
@@ -407,9 +407,11 @@ describe('set_starred, set_dates, remove_item and link refusals', () => {
   it('remove_item', () => {
     expect(err(c, { op: 'remove_item', section: 'nowhere', item_id: 'p1', why: 'A good reason here' })).toMatch(/unknown section/)
     expect(err(c, { op: 'remove_item', section: 'projects', item_id: 'ghost', why: 'A good reason here' })).toMatch(/no projects item/)
-    // Ten characters after collapsing whitespace, no fewer.
-    expect(ok(c, { op: 'remove_item', section: 'projects', item_id: 'p1', why: 'Duplicated' }).why).toBe('Duplicated')
-    expect(err(c, { op: 'remove_item', section: 'projects', item_id: 'p1', why: '  Duplicat  ' })).toMatch(/needs a "why"/)
+    // A reason is the agent's to give, not a gate: the person decides in the inbox.
+    expect(ok(c, { op: 'remove_item', section: 'projects', item_id: 'p1', why: '  Duplicated  ' }).why).toBe('Duplicated')
+    const r = ok(c, { op: 'remove_item', section: 'projects', item_id: 'p1' })
+    expect(r.cls).toBe('replace')
+    expect(r.why).toBe('')
   })
 
   it('link and add_highlight', () => {

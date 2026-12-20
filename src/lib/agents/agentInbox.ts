@@ -163,11 +163,17 @@ function codeLabel(field: string, v: string, locale: string): string {
   }
 }
 
-/** A linked list's ids, or null for a value that is not one. */
+/** A project's link lists, and the key each link names its registry entry by. */
+const LINK_ID_KEYS: Readonly<Record<string, string>> = { skills: 'skill_id', roles: 'role_id', industries: 'industry_id' }
+
+/** A linked list's ids (a project's links by the entry they point at), or null for a value that is not one. */
 function idList(field: string, v: unknown): string[] | null {
-  if (!field.endsWith('_ids')) return null
+  const linkKey = lookup(LINK_ID_KEYS, field, '') || null
+  if (!field.endsWith('_ids') && !linkKey) return null
   if (v === null || v === undefined) return []
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null
+  if (!Array.isArray(v)) return null
+  if (linkKey) return v.map((l) => (l && typeof l === 'object' ? (l as Rec)[linkKey] : null)).filter((x): x is string => typeof x === 'string')
+  return v.filter((x): x is string => typeof x === 'string')
 }
 
 /** What a change to a linked list does to it: ids it gains and ids it loses. */
@@ -182,9 +188,9 @@ function idDiff(field: string, before: unknown, after: unknown): { added: string
 
 /** A plain field's value as a person reads it: names for linked ids, labels for codes. */
 function fieldLine(field: string, v: unknown, ctx: PreviewContext | undefined, created: readonly Rec[] = []): string {
-  if (field.endsWith('_ids') && Array.isArray(v) && (ctx || created.length)) {
-    return v.filter((x): x is string => typeof x === 'string').map((x) => nameForId(x, ctx, created)).join(', ')
-  }
+  const ids = idList(field, v)
+  if (ids && (ctx || created.length)) return ids.map((x) => nameForId(x, ctx, created)).join(', ')
+  if (typeof v === 'string' && v.startsWith('data:image/')) return 'A picture'
   if (ctx && field.endsWith('_id') && typeof v === 'string' && v) return nameForId(v, ctx, created)
   if (typeof v === 'string' && v) return codeLabel(field, v, ctx?.locale ?? 'en') || v
   return valueLine(v)
@@ -201,7 +207,7 @@ function previewOf(p: Patch, ctx: PreviewContext | undefined, created: readonly 
     case 'set_dates': return { before: dateLine(p.before), after: dateLine(p.after) }
     case 'set_value': {
       const d = idDiff(p.field, p.before, p.after)
-      if (d && !d.reordered) {
+      if (d && (d.added.length || d.removed.length)) {
         const names = (ids: string[]) => ids.map((x) => nameForId(x, ctx, created)).join(', ')
         return { before: names(d.removed), after: names(d.added), diff: true }
       }
@@ -252,6 +258,7 @@ function dateLine(d: Rec): string {
  */
 export function entryPreview(e: ChangesetEntry, ctx?: PreviewContext): EntryPreview {
   if (!e.patches.length) return { before: '', after: '' }
+  if (e.op === 'reorder') return reorderPreview(e.patches, ctx)
   const created = e.patches.slice(1).flatMap((x) => (x.kind === 'insert_item' ? [x.item] : []))
   const p = previewOf(e.patches[0], ctx, created)
   // A registry merge removes its source first; what a person judges is
@@ -262,6 +269,17 @@ export function entryPreview(e: ChangesetEntry, ctx?: PreviewContext): EntryPrev
     return { before: p.before, after: target }
   }
   return p
+}
+
+/** A reorder as the moved items' names, in the order they had and the order they get. */
+function reorderPreview(patches: readonly Patch[], ctx: PreviewContext | undefined): EntryPreview {
+  const moves = patches.flatMap((p) => (p.kind === 'set_value' && p.field === 'sort_order' ? [p] : []))
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0)
+  const line = (key: 'before' | 'after') => [...moves]
+    .sort((a, b) => num(a[key]) - num(b[key]))
+    .map((p) => nameForId(p.itemId, ctx, []))
+    .join(', ')
+  return { before: line('before'), after: line('after') }
 }
 
 /** True for an entry that takes something away — drawn as a warning. A merge keeps what it folds in. */
@@ -284,6 +302,7 @@ const isEmptyValue = (v: unknown) =>
 
 export function entryAction(e: ChangesetEntry): EntryAction {
   if (e.op === 'merge_registry_entries') return 'merges'
+  if (e.op === 'reorder') return 'reorders'
   if (e.patches.some((p) => p.kind === 'remove_item' || p.kind === 'remove_view')) return 'removes'
   const p = e.patches[0]
   if (!p) return 'changes'
@@ -301,6 +320,7 @@ export function entryAction(e: ChangesetEntry): EntryAction {
       const d = idDiff(p.field, p.before, p.after)
       if (d) {
         if (d.reordered) return 'reorders'
+        if (!d.added.length && !d.removed.length) return 'changes'
         if (!d.removed.length) return 'adds'
         if (!d.added.length) return 'removes'
         return 'changes'
@@ -336,6 +356,9 @@ const LINK_NOUNS: Record<string, string> = {
   role_ids: 'roles',
   skill_ids: 'skills',
   competency_ids: 'competencies',
+  roles: 'roles',
+  skills: 'skills',
+  industries: 'industries',
 }
 
 const LINK_VERBS: Partial<Record<EntryAction, string>> = {
@@ -448,6 +471,8 @@ function groupOf(cs: Changeset, index: number, e: ChangesetEntry): { key: string
   const p = e.patches[0]
   const after = e.label.split(' — ').slice(1).join(' — ')
   if (!p) return { key: `entry:${cs.id}:${index}`, section: null, title: e.label }
+  // A reorder moves several items at once: one group, named by its label.
+  if (e.op === 'reorder' && 'section' in p) return { key: `reorder:${cs.id}:${index}`, section: p.section, title: after || e.label }
   switch (p.kind) {
     case 'insert_item':
       // A new item has no id the resume knows yet: it is its own group.

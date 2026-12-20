@@ -3,8 +3,9 @@
  *
  * WHAT IS ABSENT IS THE POINT. There is no tool to delete a resume, delete an
  * item outright, change ownership or visibility, restore a snapshot, or change
- * settings. Removing an item, and removing or merging registry entries, exist
- * only as PROPOSAL ops a person must accept. A capability that is not exposed cannot be
+ * settings. Every field the editor shows IS reachable, but removing anything,
+ * and replacing anything that is there, exists only as a PROPOSAL a person
+ * accepts in the inbox. A capability that is not exposed cannot be
  * reached by a prompt injection, however persuasive. `tests/server/mcp.test.ts`
  * pins the exact tool list so adding one is a deliberate test change.
  *
@@ -19,7 +20,7 @@ import { AGENT_SECTIONS, agentFieldsOf, isAgentSection } from './fields.js'
 import { scalarFieldsOf, type ScalarField, type ScalarKind } from './scalars.js'
 import { itemView, itemMatches, itemLabel, rev } from './digest.js'
 import { scopeToView } from './viewScope.js'
-import { submitChanges, localesOf } from './submit.js'
+import { submitChanges, localesOf, MAX_OPS_PER_CALL } from './submit.js'
 import { OP_NAMES, VIEW_SECTION_KEYS, LINK_SITES } from './ops.js'
 import { resolveViewPackage } from '../../shared/viewProfile.js'
 import { isRec, str, items, type Rec } from './rec.js'
@@ -81,10 +82,15 @@ const KIND_DOC: Record<ScalarKind, (f: ScalarField) => string> = {
   int: (f) => `whole number ${f.min ?? 0}-${f.max}`,
   country: () => 'ISO code "NO", or "MULTI"',
   ref: (f) => `${f.target} id`,
-  ids: (f) => `[${f.target} ids] (from ${f.target === 'key_competencies' ? 'get_outline' : 'get_registry'})`,
+  ids: (f) => f.target === 'key_competencies' ? '[key_competencies ids] (from get_outline)' : `[${f.target} names or ids] (the whole list)`,
   strings: () => '[names]',
   cefr: () => '{listening|reading|spoken_interaction|spoken_production|writing: A1-C2}',
   contacts: () => '[{name, role?, phone?, email?, primary?}] (the whole list)',
+  email: () => 'email address',
+  number: (f) => `number ${f.min ?? 0} to ${f.max}, decimals allowed`,
+  date: () => '"YYYY-MM-DD"',
+  image: () => 'data:image/png|jpeg|webp|gif;base64,... URL',
+  links: (f) => `[${f.target} names or ids]${f.target === 'roles' ? ' or [{name|id, disabled?}]' : ''} (the whole list, in order)`,
 }
 
 const PLAIN_FIELDS_DOC = AGENT_SECTIONS
@@ -94,47 +100,53 @@ const PLAIN_FIELDS_DOC = AGENT_SECTIONS
 
 const OPS_DOC = `Each op is an object with "op" and its fields. Every op may carry "why": one line a person reads in the inbox.
 
+Every field the editor shows is reachable. Anything that replaces or removes what is there waits for the user in the review inbox, so send what you mean; the user decides.
+The header (name, contact details, title, photo) is section "resume": one item, its id from get_outline. Registries are sections too: skills, roles, industries, skill_categories.
+
 - set_text {section, item_id, field, locale, text, expect_rev?, index?}
     text: a string (newlines split paragraphs), {"paragraphs": [...]} or {"bullets": [...]} (bullets only for description-type fields). PLAIN TEXT ONLY — never HTML or Markdown.
-    Filling an EMPTY slot needs no expect_rev. Replacing existing text REQUIRES expect_rev: the slot's rev from get_items.
+    expect_rev is optional: the slot's rev from get_items; when sent and the text has changed since, the op is refused as stale.
     For project highlights pass "index" to change entry #index.
 - set_field {section, item_id, field, value, expect_rev?}
-    Plain (non-text) fields: links, types, categories, numbers, country, id lists, co-authors, CEFR levels, project contacts. value null clears it.
-    ALWAYS reviewed by the user, even when the field is empty. Replacing a value that is set REQUIRES expect_rev: the field's rev under "values" in get_items.
+    Plain (non-text) fields: links, types, categories, numbers, country, id lists, co-authors, CEFR levels, contacts, a project's skills/roles/industries, disabled. value null clears it.
+    A list field (role_ids, skill_ids, a project's skills/roles/industries) takes the WHOLE new list in order: add, remove, replace and reorder in one op. Names reuse registry entries in any language or create them.
+    Reviewed by the user unless it only appends to a list. expect_rev (under "values" in get_items) is optional, as for set_text.
     Fields per section:
 ${PLAIN_FIELDS_DOC}
 - add_highlight {item_id, text}            text: string (primary locale) or {"<locale>": text}. Projects only.
 - add_item {section, fields}               fields: {<text field>: text or {"<locale>": text}, <date>: "YYYY-MM"/"YYYY"/null, <plain field>: value as for set_field}. Projects also take skills/roles/industries: [names]; work_experiences and positions roles: [names]; courses and certifications skills: [names]. Names reuse existing registry entries.
 - link {section?, item_id, kind: skill|role|industry, name}
-    Adds a skill, role or industry BY NAME, reusing an existing entry in any language or creating one. section defaults to projects; roles also go on work_experiences and positions, skills on courses and certifications. An addition: nothing is overwritten.
-- unlink {section?, item_id, kind, entry_id or name, why}
-    Takes one skill/role/industry off ONE item; the registry entry and its other links stay. Always a proposal; "why" is required.
+    Adds ONE skill, role or industry by name (or registry id), reusing an existing entry in any language or creating one. section defaults to projects; roles also go on work_experiences and positions, skills on courses and certifications. An addition: nothing is overwritten.
+- unlink {section?, item_id, kind, entry_id or name}
+    Takes one skill/role/industry off ONE item; the registry entry and its other links stay. A proposal.
 - set_registry_name {kind, entry_id, locale, name, expect_rev?}
-    Names a registry entry in one language. Filling a missing translation is an addition; renaming needs expect_rev from get_registry "revs" and is reviewed. A name another entry already has is refused: merge them instead.
+    Names a registry entry in one language. Filling a missing translation is an addition; a rename is reviewed. A name another entry already has is refused: merge them instead.
 - set_starred {section, item_id, starred}
 - set_dates {section, item_id, dates: {start?, end?, ...}}
-- remove_item {section, item_id, why}      Always a proposal; "why" is required.
-- remove_registry_entry {kind: skill|role|industry, entry_id, why}
-    Removes a registry entry AND every reference to it (project links, role/skill id lists). Always a proposal; "why" is required. To fold a duplicate into the right entry, use merge_registry_entries instead.
-- merge_registry_entries {kind: skill|role|industry, from_id, into_id, why}
-    Points every reference to from_id at into_id, then removes from_id. Always a proposal; "why" is required. Ids from get_registry.
+- reorder {section, item_ids}              The listed items take the places they hold now, in this order; items left out stay where they are. A proposal.
+- remove_item {section, item_id}           A proposal. Removing a skill, role, industry, skill category or competency also removes every reference to it.
+- remove_registry_entry {kind: skill|role|industry, entry_id}
+    Removes a registry entry AND every reference to it (project links, role/skill id lists). A proposal. To fold a duplicate into the right entry, use merge_registry_entries instead.
+- merge_registry_entries {kind: skill|role|industry, from_id, into_id}
+    Points every reference to from_id at into_id, then removes from_id. A proposal. Ids from get_registry.
 - create_view {name, purpose?, title?, introduction?, sections?: [{key, detail: off|summary|full}], include_item_ids?, profile_id?, base_view_id?, starred_only?, page_limit?}
     title (under the name) and introduction (opens the document) are this view's own versions of its profile's title and introduction; left out, the view uses the profile's.
     Look and letterhead are copied from base_view_id (or the first view). Sections not listed are off. include_item_ids lists the items to show in the listed sections; everything else there is excluded.
-- update_view {view_id, expect_rev, ...same fields as create_view}
+- update_view {view_id, expect_rev?, ...same fields as create_view}
 
 Ops are checked together: if any op is invalid NOTHING is changed and every problem is listed. Later ops in one call see earlier ones (add a project, then set_text on it).`
 
 const OPS_SCHEMA = {
   type: 'array',
   minItems: 1,
-  maxItems: 50,
+  maxItems: MAX_OPS_PER_CALL,
   items: {
     type: 'object',
     properties: {
       op: { type: 'string', enum: OP_NAMES },
       section: { type: 'string', enum: [...AGENT_SECTIONS] },
       item_id: { type: 'string' },
+      item_ids: { type: 'array', items: { type: 'string' } },
       field: { type: 'string' },
       locale: { type: 'string' },
       index: { type: 'integer' },
@@ -245,7 +257,8 @@ export const TOOLS: readonly ToolDef[] = [
       properties: {
         resume_id: RESUME_ID,
         section: { type: 'string', enum: [...AGENT_SECTIONS] },
-        ids: { type: 'array', items: { type: 'string' }, description: 'Only these items (default: all, up to 100).' },
+        ids: { type: 'array', items: { type: 'string' }, description: 'Only these items (default: all, 100 at a time).' },
+        offset: { type: 'integer', minimum: 0, description: 'Skip this many items (paging; the result gives next_offset while more remain).' },
         fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (text or plain).' },
         locales: { type: 'array', items: { type: 'string' }, description: 'Only these languages.' },
       },
@@ -264,11 +277,14 @@ export const TOOLS: readonly ToolDef[] = [
         : r.locales
       const fields = Array.isArray(args.fields) ? args.fields.map(String) : undefined
       const list = items(r.data, section).filter((it) => !ids || ids.has(String(it.id)))
-      audit(ctx, 'get_items', r.meta.id, `${section} x${Math.min(list.length, 100)}`)
+      const from = typeof args.offset === 'number' && Number.isInteger(args.offset) && args.offset > 0 ? args.offset : 0
+      const page = list.slice(from, from + (ids ? 200 : 100))
+      audit(ctx, 'get_items', r.meta.id, `${section} x${page.length}`)
       return {
         section,
         total: list.length,
-        items: list.slice(0, ids ? 200 : 100).map((it) => itemView(section, it, locales, { fields, primary: r.primary, data: r.data })),
+        items: page.map((it) => itemView(section, it, locales, { fields, primary: r.primary, data: r.data })),
+        ...(from + page.length < list.length ? { next_offset: from + page.length } : {}),
       }
     },
   },
@@ -432,7 +448,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'apply_changes',
     title: 'Apply changes',
-    description: `Apply ADDITIONS directly (filling empty text slots, new items, highlights, links, new views, edits to your own unreviewed additions) and queue everything else (replacing existing text, identity fields, plain fields, dates, stars, removals, edits to existing views) for the user's review. The result says which ops were applied and which were queued. The user sees your applied additions flagged as unreviewed until they check them.\n\n${OPS_DOC}`,
+    description: `Apply ADDITIONS directly (filling empty text slots, new items, highlights, links and lists you only append to, new views, edits to your own unreviewed additions) and queue everything else (replacing existing text, identity fields, plain fields, dates, stars, order, removals, edits to existing views) for the user's review. The result says which ops were applied and which were queued. The user sees your applied additions flagged as unreviewed until they check them.\n\n${OPS_DOC}`,
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, summary: { type: 'string' }, ops: OPS_SCHEMA },

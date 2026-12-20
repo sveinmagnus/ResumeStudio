@@ -49,7 +49,8 @@ describe('the field table', () => {
     expect(scalarFieldOf('projects', undefined)).toBeNull()
     expect(scalarFieldsOf('constructor')).toEqual([])
     expect(scalarFieldsOf('toString')).toEqual([])
-    expect(scalarFieldsOf('references')).toEqual([])
+    expect(scalarFieldsOf('views')).toEqual([])
+    expect(scalarFieldOf('references', 'email')?.kind).toBe('email')
   })
 
   it('stores an empty list (or object, or default) where the type is not nullable', () => {

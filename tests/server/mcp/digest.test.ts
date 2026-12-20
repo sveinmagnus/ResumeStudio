@@ -207,8 +207,9 @@ describe('itemView', () => {
   it('has no link lists outside projects, and no values for a section without plain fields', () => {
     const v = itemView('honor_awards', { id: 'h', name: { en: 'Prize' } }, ['en'])
     expect('skills' in v).toBe(false)
-    expect('values' in v).toBe(false)
+    expect(Object.keys(v.values as Rec)).toEqual(['disabled'])
     expect(v.date).toBeNull()
+    expect('values' in itemView('skill_categories', { id: 'c', name: { en: 'Cloud' } }, ['en'])).toBe(false)
   })
 })
 

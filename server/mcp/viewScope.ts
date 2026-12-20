@@ -111,6 +111,15 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   out.references = []
   out.views = [view]
   out.cover_letters = []
+  // The header as an agent bound to a view may read it: who the CV is and in
+  // which languages, never the contact details or pictures a view may leave off.
+  if (isRec(data.resume)) {
+    const r = data.resume
+    out.resume = {
+      id: r.id, full_name: r.full_name, title: r.title,
+      default_locale: r.default_locale, supported_locales: r.supported_locales,
+    }
+  }
 
   // The registries, narrowed to what the view's items use. A skill or industry
   // can be named after a client, so a registry entry that only an excluded or

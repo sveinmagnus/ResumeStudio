@@ -12,7 +12,8 @@
 
 import { CV_FIELDS, type CvField } from '../../shared/cvFields.js'
 
-export type AgentField = CvField
+/** A cvField, or a plain field that keeps its line breaks (a cover letter's body). */
+export type AgentField = CvField & { multiline?: boolean }
 
 /** Localized fields only the agent surface reads and writes. Never prose: always a person's call. */
 const AGENT_ONLY_FIELDS: Readonly<Record<string, readonly AgentField[]>> = {
@@ -24,6 +25,26 @@ const AGENT_ONLY_FIELDS: Readonly<Record<string, readonly AgentField[]>> = {
     { key: 'name', label: 'Language', prose: false },
     { key: 'level', label: 'Level', prose: false },
   ],
+  resume: [
+    { key: 'title', label: 'Title', prose: false },
+    { key: 'nationality', label: 'Nationality', prose: false },
+    { key: 'place_of_residence', label: 'Place of residence', prose: false },
+  ],
+  references: [
+    { key: 'relationship', label: 'Relationship', prose: false },
+  ],
+  cover_letters: [
+    { key: 'company', label: 'Company', prose: false },
+    { key: 'recipient', label: 'Recipient', prose: false },
+    { key: 'role_applied', label: 'Role applied for', prose: false },
+    { key: 'greeting', label: 'Greeting', prose: false },
+    { key: 'body', label: 'Letter body', prose: true, multiline: true },
+    { key: 'closing', label: 'Closing', prose: false },
+  ],
+  skills: [{ key: 'name', label: 'Skill', prose: false }],
+  roles: [{ key: 'name', label: 'Role', prose: false }],
+  industries: [{ key: 'name', label: 'Industry', prose: false }],
+  skill_categories: [{ key: 'name', label: 'Skill category', prose: false }],
 }
 
 export const AGENT_FIELDS: Readonly<Record<string, readonly AgentField[]>> = (() => {
@@ -65,7 +86,15 @@ export function dateFieldsOf(section: string): readonly string[] {
   return Object.hasOwn(DATE_FIELDS, section) ? DATE_FIELDS[section] : []
 }
 
+const STARRED: ReadonlySet<string> = new Set([
+  'projects', 'work_experiences', 'positions', 'educations', 'courses', 'certifications', 'presentations',
+  'publications', 'honor_awards', 'recommendations', 'key_qualifications', 'key_competencies', 'roles', 'industries',
+])
+
 /** Sections whose items carry a `starred` flag. */
 export function hasStarred(section: string): boolean {
-  return isAgentSection(section) && section !== 'honor_awards' && section !== 'spoken_languages'
+  return STARRED.has(section)
 }
+
+/** The registries other items link to by id: removing an entry takes its references with it. */
+export const REGISTRY_SECTIONS: readonly string[] = ['skills', 'roles', 'industries', 'skill_categories']

@@ -58,6 +58,22 @@ function arr(data: Rec, section: string): Rec[] | null {
 }
 
 /**
+ * A section as a list, for the patches that change an item in place. The
+ * header (`resume`) is one object, not a list: it reads as a one-item list
+ * and `putList` writes it back as the object, so text and field patches reach it
+ * like any item while nothing can insert into it or remove it.
+ */
+function listOf(data: Rec, section: string): Rec[] | null {
+  const v = data[section]
+  if (Array.isArray(v)) return v as Rec[]
+  return v && typeof v === 'object' ? [v as Rec] : null
+}
+
+function putList(data: Rec, section: string, list: Rec[]): void {
+  data[section] = Array.isArray(data[section]) ? list : list[0]
+}
+
+/**
  * A slot's text, with a BLANK one read as ''. Whitespace or markup with no
  * words in it (`<p></p>`, `<p><br></p>`, `&nbsp;`) is what imports and older
  * editors left in "empty" fields. Read literally, it made an agent's fill of an
@@ -125,35 +141,35 @@ function locate(list: readonly Rec[] | null | undefined, id: unknown): { idx: nu
 function applyOne(data: Rec, p: Patch): boolean {
   switch (p.kind) {
     case 'set_text': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
       if (textOrEmpty(slot(item, p.field, p.locale, p.index)) !== textOrEmpty(p.before)) return false
       // Writing '' (a revert of a fill) removes the slot rather than leaving an
       // empty key behind, so a revert restores the exact shape it found.
-      const put = (ls: Rec | undefined): Rec => {
+      const withSlot = (ls: Rec | undefined): Rec => {
         const next: Rec = { ...(ls ?? {}), [p.locale]: p.after }
         if (p.after === '') delete next[p.locale]
         return next
       }
       let nextField: unknown
       if (p.index === undefined) {
-        nextField = put(item[p.field] as Rec | undefined)
+        nextField = withSlot(item[p.field] as Rec | undefined)
       } else {
         const entries = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
         if (p.index < 0 || p.index >= entries.length) return false
-        entries[p.index] = put(entries[p.index])
+        entries[p.index] = withSlot(entries[p.index])
         nextField = entries
       }
       const copy = [...list]
       copy[idx] = { ...item, [p.field]: nextField }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       return true
     }
     case 'add_list_entry':
     case 'remove_list_entry': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
@@ -170,7 +186,7 @@ function applyOne(data: Rec, p: Patch): boolean {
       }
       const copy = [...list]
       copy[idx] = { ...item, [p.field]: entries }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       return true
     }
     case 'insert_item': {
@@ -199,7 +215,7 @@ function applyOne(data: Rec, p: Patch): boolean {
     }
     case 'add_link':
     case 'remove_link': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
@@ -220,7 +236,7 @@ function applyOne(data: Rec, p: Patch): boolean {
       }
       const copy = [...list]
       copy[idx] = { ...item, [p.field]: links }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       if (p.kind === 'remove_link' && p.registry) {
         const regId = p.registry.entry.id as string
         if (!registryReferenced(data, p.registry.section, regId)) {
@@ -231,36 +247,36 @@ function applyOne(data: Rec, p: Patch): boolean {
       return true
     }
     case 'set_starred': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
       if ((item.starred === true) !== p.before) return false
       const copy = [...list]
       copy[idx] = { ...item, starred: p.after }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       return true
     }
     case 'set_dates': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
       for (const k of Object.keys(p.before)) if (!sameValue(item[k] ?? null, p.before[k])) return false
       const copy = [...list]
       copy[idx] = { ...item, ...p.after }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       return true
     }
     case 'set_value': {
-      const list = arr(data, p.section)
+      const list = listOf(data, p.section)
       const hit = locate(list, p.itemId)
       if (!list || !hit) return false
       const { idx, item } = hit
       if (!sameValue(valueOrNull(item[p.field]), valueOrNull(p.before))) return false
       const copy = [...list]
       copy[idx] = { ...item, [p.field]: p.after }
-      data[p.section] = copy
+      putList(data, p.section, copy)
       return true
     }
     case 'insert_view': {

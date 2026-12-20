@@ -609,12 +609,15 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   **OAuth 2.1** (PKCE, a consent page in the app). Ten tools: list/outline/read/
   search/registry/view reads plus `propose_changes`, `apply_changes` (apply tier
   only), `list_changesets`, `withdraw_changeset`, and four prompt templates.
-  Writes are typed, compare-and-swap ops; **an agent may only add** — every
-  rewrite, identity/date change, star and removal waits in the **Agent inbox**
+  Every field the editor shows is reachable (header, references, cover letters,
+  the registries' own fields, `disabled`, order, a project's skills/roles/
+  industries as one list). Writes are typed, compare-and-swap ops; **an agent
+  may only add** — every rewrite, identity/date change, star, reorder and
+  removal waits in the **Agent inbox**
   (header robot button) for the person, who applies ticked entries as one undo
   step. Apply-tier additions land at once and stay flagged (item card marker,
   view-editor export warning) until reviewed or reverted. Per-resume opt-out,
-  view-scoped read grants, budgets, a read-inclusive audit log, agent
+  view-scoped read grants, a per-token call rate, a read-inclusive audit log, agent
   snapshots under their own cap, and `scripts/mcp-bridge.mjs` for stdio-only
   clients (shipped in the desktop build).
 

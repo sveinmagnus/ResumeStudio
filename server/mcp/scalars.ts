@@ -5,15 +5,17 @@
  *
  * Localized text goes through `set_text` (fields.ts), dates through
  * `set_dates`, stars through `set_starred`. Everything here goes through ONE
- * op, `set_field`, and is ALWAYS a person's call (ops.ts): a URL, a team size
- * or a category an agent invents is a fact in an export, not prose, so even
- * filling an empty one waits in the inbox. The same table validates the plain
+ * op, `set_field`, and is a person's call (ops.ts): a URL, a team size or a
+ * category an agent invents is a fact in an export, not prose, so even filling
+ * an empty one waits in the inbox. Only appending to a linked list is not, as
+ * `link` is not. The same table validates the plain
  * fields of `add_item`.
  *
  * Left out on purpose: fields nothing in the app reads or writes any more
  * (`WorkExperience.description`, `KeyQualification.label`/`key_points`,
- * `Course.completed`, `Presentation.date`), editor workflow state
- * (`Project.debriefed_at`), ordering (`sort_order`) and `disabled`.
+ * `Course.completed`, `Presentation.date`), editor workflow state and
+ * stamps (`Project.debriefed_at`, `created_at`/`updated_at`), the
+ * cross-resume link (`canonical_id`) and ordering, which the `reorder` op owns.
  *
  * The category and position-type vocabularies are copies of the editor's
  * (`lib/editor/courseCategories.ts`, `lib/editor/positionTypes.ts`), which the
@@ -31,6 +33,7 @@ import { isRec, type Rec } from './rec.js'
 export type ScalarKind =
   | 'line' | 'notes' | 'url' | 'enum' | 'bool' | 'int' | 'country'
   | 'ref' | 'ids' | 'strings' | 'cefr' | 'contacts'
+  | 'email' | 'number' | 'date' | 'image' | 'links'
 
 export interface ScalarField {
   key: string
@@ -38,7 +41,7 @@ export interface ScalarField {
   kind: ScalarKind
   /** enum: the allowed values. */
   values?: readonly string[]
-  /** int: the inclusive range. */
+  /** int / number: the inclusive range. */
   min?: number
   max?: number
   /** ref / ids: the section (or registry) whose ids are valid. */
@@ -61,10 +64,12 @@ export const POSITION_TYPES = [
 ] as const
 export const CEFR_CATEGORIES = ['listening', 'reading', 'spoken_interaction', 'spoken_production', 'writing'] as const
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
+export const CONSENT_STATUSES = ['not_asked', 'asked', 'confirmed', 'declined'] as const
 
 const notes: ScalarField = { key: 'internal_notes', label: 'Internal notes', kind: 'notes' }
 const category: ScalarField = { key: 'category', label: 'Category', kind: 'enum', values: ITEM_CATEGORIES }
 const country: ScalarField = { key: 'location_country_code', label: 'Country', kind: 'country' }
+const disabled: ScalarField = { key: 'disabled', label: 'Disabled (left out of every export)', kind: 'bool' }
 
 export const SCALAR_FIELDS: Readonly<Record<string, readonly ScalarField[]>> = {
   projects: [
@@ -75,7 +80,11 @@ export const SCALAR_FIELDS: Readonly<Record<string, readonly ScalarField[]>> = {
     country,
     { key: 'work_experience_id', label: 'Employer (work experience)', kind: 'ref', target: 'work_experiences' },
     { key: 'contacts', label: 'Contacts', kind: 'contacts', empty: [] },
+    { key: 'industries', label: 'Industries', kind: 'links', target: 'industries', empty: [] },
+    { key: 'roles', label: 'Roles', kind: 'links', target: 'roles', empty: [] },
+    { key: 'skills', label: 'Skills', kind: 'links', target: 'skills', empty: [] },
     notes,
+    disabled,
   ],
   work_experiences: [
     { key: 'company_url', label: 'Company website', kind: 'url' },
@@ -87,28 +96,34 @@ export const SCALAR_FIELDS: Readonly<Record<string, readonly ScalarField[]>> = {
     country,
     { key: 'role_ids', label: 'Roles', kind: 'ids', target: 'roles', empty: [] },
     notes,
+    disabled,
   ],
   positions: [
     { key: 'position_type', label: 'Type', kind: 'enum', values: POSITION_TYPES },
     { key: 'role_ids', label: 'Roles', kind: 'ids', target: 'roles', empty: [] },
+    disabled,
   ],
   educations: [
     { key: 'grade', label: 'Grade', kind: 'line' },
     { key: 'exchange', label: 'Exchange', kind: 'bool' },
     country,
+    disabled,
   ],
   courses: [
     category,
     { key: 'skill_ids', label: 'Skills', kind: 'ids', target: 'skills', empty: [] },
+    disabled,
   ],
   certifications: [
     { key: 'credential_url', label: 'Credential link', kind: 'url' },
     category,
     { key: 'skill_ids', label: 'Skills', kind: 'ids', target: 'skills', empty: [] },
+    disabled,
   ],
   presentations: [
     { key: 'url', label: 'Link', kind: 'url' },
     category,
+    disabled,
   ],
   publications: [
     { key: 'url', label: 'Link', kind: 'url' },
@@ -116,22 +131,76 @@ export const SCALAR_FIELDS: Readonly<Record<string, readonly ScalarField[]>> = {
     category,
     { key: 'co_authors', label: 'Co-authors', kind: 'strings', empty: [] },
     notes,
+    disabled,
   ],
-  honor_awards: [],
+  honor_awards: [disabled],
   recommendations: [
     { key: 'recommender_name', label: 'Recommender name', kind: 'line', empty: '' },
     { key: 'recommender_company', label: 'Recommender company', kind: 'line' },
     { key: 'source', label: 'Source', kind: 'line' },
     { key: 'contact_url', label: 'Contact link', kind: 'url' },
+    disabled,
   ],
   key_qualifications: [
     { key: 'competency_ids', label: 'Competency bundle', kind: 'ids', target: 'key_competencies', empty: [] },
     notes,
+    disabled,
   ],
-  key_competencies: [],
+  key_competencies: [disabled],
   spoken_languages: [
     { key: 'cefr', label: 'CEFR levels', kind: 'cefr', empty: {} },
+    disabled,
   ],
+  resume: [
+    { key: 'full_name', label: 'Full name', kind: 'line', empty: '' },
+    { key: 'date_of_birth', label: 'Date of birth', kind: 'date' },
+    { key: 'phone', label: 'Phone', kind: 'line' },
+    { key: 'email', label: 'Email', kind: 'email', empty: '' },
+    { key: 'website_url', label: 'Business website', kind: 'url' },
+    { key: 'personal_website_url', label: 'Personal website', kind: 'url' },
+    { key: 'linkedin_url', label: 'LinkedIn URL', kind: 'url' },
+    { key: 'twitter', label: 'Other social media URL or handle', kind: 'line' },
+    { key: 'company_name', label: 'Company name', kind: 'line' },
+    { key: 'profile_image_url', label: 'Profile image URL', kind: 'url' },
+    { key: 'profile_photo', label: 'Profile photo', kind: 'image' },
+    { key: 'company_logo', label: 'Company logo', kind: 'image' },
+  ],
+  references: [
+    { key: 'name', label: 'Name', kind: 'line', empty: '' },
+    { key: 'title', label: 'Title', kind: 'line' },
+    { key: 'company', label: 'Company', kind: 'line' },
+    { key: 'email', label: 'Email', kind: 'email' },
+    { key: 'phone', label: 'Phone', kind: 'line' },
+    { key: 'linkedin_url', label: 'LinkedIn URL', kind: 'url' },
+    { key: 'project_id', label: 'Project', kind: 'ref', target: 'projects' },
+    { key: 'work_experience_id', label: 'Employer (work experience)', kind: 'ref', target: 'work_experiences' },
+    { key: 'include_in_exports', label: 'Include in exports', kind: 'bool' },
+    { key: 'consent_status', label: 'Consent', kind: 'enum', values: CONSENT_STATUSES },
+    notes,
+  ],
+  cover_letters: [
+    { key: 'name', label: 'Name', kind: 'line', empty: '' },
+    { key: 'view_id', label: 'View it accompanies', kind: 'ref', target: 'views' },
+    { key: 'place_dated', label: 'Place and date', kind: 'line' },
+    { key: 'posting', label: 'Job posting', kind: 'notes', empty: '' },
+  ],
+  skills: [
+    { key: 'category_id', label: 'Category', kind: 'ref', target: 'skill_categories' },
+    { key: 'proficiency', label: 'Proficiency (0-5)', kind: 'int', min: 0, max: 5, empty: 0 },
+    { key: 'is_highlighted', label: 'Highlighted in the Skills Showcase', kind: 'bool' },
+    { key: 'experience_offset_years', label: 'Experience adjustment (years)', kind: 'number', min: -60, max: 60, empty: 0 },
+    { key: 'total_duration_in_years', label: 'Years of experience (fallback)', kind: 'number', min: 0, max: 80, empty: 0 },
+    { key: 'classification', label: 'Classification', kind: 'line' },
+    disabled,
+  ],
+  roles: [
+    { key: 'category', label: 'Category', kind: 'line' },
+    { key: 'years_of_experience_offset', label: 'Experience adjustment (years)', kind: 'number', min: -60, max: 60, empty: 0 },
+    { key: 'years_of_experience', label: 'Years of experience (fallback)', kind: 'number', min: 0, max: 80, empty: 0 },
+    disabled,
+  ],
+  industries: [disabled],
+  skill_categories: [],
 }
 
 export function scalarFieldsOf(section: string): readonly ScalarField[] {
@@ -257,8 +326,42 @@ export function parseScalar(f: ScalarField, input: unknown, ctx: ScalarCtx): { v
     }
     case 'contacts':
       return parseContacts(f, input, ctx)
+    case 'email': {
+      if (input === null || input === '') return none
+      const e = typeof input === 'string' ? input.trim() : ''
+      if (e.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { error: `${f.key}: an email address or null` }
+      return { value: e }
+    }
+    case 'number': {
+      if (input === null) return none
+      if (typeof input !== 'number' || !Number.isFinite(input) || input < (f.min ?? 0) || input > (f.max ?? Number.MAX_SAFE_INTEGER)) {
+        return { error: `${f.key}: a number ${f.min ?? 0} to ${f.max} (decimals allowed) or null` }
+      }
+      return { value: Math.round(input * 100) / 100 }
+    }
+    case 'date': {
+      if (input === null || input === '') return none
+      const d = typeof input === 'string' ? input.trim() : ''
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) return { error: `${f.key}: a date "YYYY-MM-DD" or null` }
+      return { value: d }
+    }
+    case 'image': {
+      if (input === null || input === '') return none
+      if (typeof input !== 'string' || !IMAGE_DATA_URL.test(input) || input.length > MAX_IMAGE) {
+        return { error: `${f.key}: a base64 data URL of a PNG, JPEG, WebP or GIF image (at most ${MAX_IMAGE / 1_000_000} MB as text), or null` }
+      }
+      return { value: input }
+    }
+    case 'links':
+      // Resolved by the op layer, which interns names into the registry.
+      return { error: `${f.key}: a list of ${f.target} names or ids` }
   }
 }
+
+/** SVG is refused: it is a document that can carry script, not a picture. */
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/
+// Under the 2 MB request limit every /mcp call shares, with room for the rest of the call.
+const MAX_IMAGE = 1_500_000
 
 /**
  * Project contacts as a whole list. An entry at an index that already exists

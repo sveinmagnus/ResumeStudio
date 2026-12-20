@@ -86,10 +86,10 @@ describe('set_field', () => {
     expect(ok(own, { op: 'set_field', section: 'courses', item_id: 'c1', field: 'category', value: 'finance' }).cls).toBe('add')
   })
 
-  it('needs the rev to replace a value that is set, and refuses a stale one', () => {
+  it('replaces a value that is set with or without a rev, and refuses a stale one', () => {
     const c = ctx()
     const op = { op: 'set_field', section: 'projects', item_id: 'p1', field: 'external_url', value: 'https://new.example/' }
-    expect(err(c, op)).toMatch(/expect_rev/)
+    expect(ok(c, op).patches[0]).toMatchObject({ before: 'https://old.example/', after: 'https://new.example/' })
     expect(err(c, { ...op, expect_rev: rev('https://older.example/') })).toMatch(/stale/)
     expect(ok(c, { ...op, expect_rev: rev('https://old.example/') }).label).toMatch(/^Change Link/)
   })
@@ -126,7 +126,9 @@ describe('set_field', () => {
 
   it('reads id lists against what exists, and keeps their order without repeats', () => {
     const c = ctx()
-    expect(err(c, { op: 'set_field', section: 'work_experiences', item_id: 'w1', field: 'role_ids', value: ['ghost'] })).toMatch(/not an existing roles id/)
+    expect(err(c, { op: 'set_field', section: 'key_qualifications', item_id: 'k1', field: 'competency_ids', value: ['ghost'] })).toMatch(/not an existing key_competencies id/)
+    // A registry list also takes names; an id that matches nothing is refused, never turned into a name.
+    expect(err(c, { op: 'set_field', section: 'work_experiences', item_id: 'w1', field: 'role_ids', value: ['0b6f0c0e-1111-4222-8333-944455556666'] })).toMatch(/no role with id/)
     const r = ok(c, { op: 'set_field', section: 'key_qualifications', item_id: 'k1', field: 'competency_ids', value: ['kc2', 'kc1', 'kc2'], expect_rev: rev(['kc1']) })
     expect(r.patches[0]).toMatchObject({ kind: 'set_value', after: ['kc2', 'kc1'] })
   })

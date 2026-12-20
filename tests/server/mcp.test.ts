@@ -325,12 +325,12 @@ describe('proposing', () => {
     expect(list[0].entries[0].patches[0]).toMatchObject({ kind: 'set_text', before: '', after: '<p>Bygde plattformen.</p>' })
   })
 
-  it('refuses to replace text without the rev it read, and with a stale one', async () => {
+  it('queues a replacement sent without a rev, and refuses one with a stale rev', async () => {
     const t = mint(kari)
     const op = { op: 'set_text', section: 'projects', item_id: 'p1', field: 'long_description', locale: 'en', text: 'New' }
-    const [ok1, e1] = await call(t, 'propose_changes', { resume_id: karis, summary: 'rewrite', ops: [op] })
-    expect(ok1).toBe(false)
-    expect(JSON.stringify(e1)).toMatch(/expect_rev/)
+    const [ok1, r1] = await call(t, 'propose_changes', { resume_id: karis, summary: 'rewrite', ops: [op] })
+    expect(ok1).toBe(true)
+    expect(r1.queued).toBeTruthy()
     const [ok2, e2] = await call(t, 'propose_changes', { resume_id: karis, summary: 'rewrite', ops: [{ ...op, expect_rev: 'abcdefabcdef' }] })
     expect(ok2).toBe(false)
     expect(JSON.stringify(e2)).toMatch(/stale/)
@@ -363,10 +363,11 @@ describe('proposing', () => {
     expect(db.agents.listChangesets(karis)).toHaveLength(0)
   })
 
-  it('remove_item needs a reason and is only ever a proposal', async () => {
+  it('remove_item is only ever a proposal, with or without a reason', async () => {
     const t = mint(kari, { tier: 'apply' })
-    const [okNoWhy] = await call(t, 'apply_changes', { resume_id: karis, summary: 'test batch', ops: [{ op: 'remove_item', section: 'projects', item_id: 'p1' }] })
-    expect(okNoWhy).toBe(false)
+    const [okNoWhy, rNoWhy] = await call(t, 'apply_changes', { resume_id: karis, summary: 'test batch', ops: [{ op: 'remove_item', section: 'projects', item_id: 'p1' }] })
+    expect(okNoWhy).toBe(true)
+    expect(rNoWhy.applied).toBeUndefined()
     const [ok, r] = await call(t, 'apply_changes', {
       resume_id: karis, summary: 'cleanup', ops: [{ op: 'remove_item', section: 'projects', item_id: 'p1', why: 'Duplicate of another project' }],
     })
@@ -443,15 +444,13 @@ describe('proposing', () => {
     expect(db.agents.getChangeset(id)!.status).toBe('withdrawn')
   })
 
-  it('stops accepting proposals while 50 wait for review', async () => {
+  it('does not cap what waits in the inbox', async () => {
     const t = mint(kari)
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 51; i++) {
       const [ok] = await call(t, 'propose_changes', { resume_id: karis, summary: `batch ${i}`, ops: [{ op: 'add_highlight', item_id: 'p1', text: `h${i}` }] })
       expect(ok).toBe(true)
     }
-    const [ok, err] = await call(t, 'propose_changes', { resume_id: karis, summary: 'one more', ops: [{ op: 'add_highlight', item_id: 'p1', text: 'z' }] })
-    expect(ok).toBe(false)
-    expect(err.error).toMatch(/review the inbox/)
+    expect(db.agents.listChangesets(karis).filter((c) => c.status === 'pending')).toHaveLength(51)
   })
 
   it('a view-scoped token cannot write at all', async () => {

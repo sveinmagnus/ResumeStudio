@@ -16,7 +16,7 @@ import { TEMPLATE_SECTIONS, itemTemplate, type TemplateSection } from '../../../
 describe('isAgentSection', () => {
   it('knows every section with agent fields, and nothing inherited from Object', () => {
     for (const s of AGENT_SECTIONS) expect(isAgentSection(s), s).toBe(true)
-    for (const s of ['references', 'skills', 'roles', 'views', 'resume', 'constructor', 'toString', '__proto__', '', 5, null]) {
+    for (const s of ['views', 'settings', 'constructor', 'toString', '__proto__', '', 5, null]) {
       expect(isAgentSection(s), String(s)).toBe(false)
     }
   })
@@ -46,11 +46,12 @@ describe('agentFieldsOf / agentFieldOf', () => {
   })
 
   it('answers nothing for an unknown section or key, or a key that is not text', () => {
-    expect(agentFieldsOf('references')).toEqual([])
+    expect(agentFieldsOf('views')).toEqual([])
     expect(agentFieldsOf('constructor')).toEqual([])
     expect(agentFieldOf('projects', 'no_such_field')).toBeNull()
     expect(agentFieldOf('projects', 7)).toBeNull()
     expect(agentFieldOf('projects', undefined)).toBeNull()
+    // A reference's name is a plain field (set_field), not text.
     expect(agentFieldOf('references', 'name')).toBeNull()
   })
 
@@ -97,9 +98,12 @@ describe('hasStarred', () => {
     for (const section of AGENT_SECTIONS) {
       if (!TEMPLATE_SECTIONS.includes(section as TemplateSection)) continue
       const item = itemTemplate(section as TemplateSection) as Record<string, unknown>
-      expect(hasStarred(section), section).toBe('starred' in item)
+      // An award's star is optional in its type, and the editor offers it.
+      expect(hasStarred(section), section).toBe('starred' in item || section === 'honor_awards')
     }
-    expect(hasStarred('honor_awards')).toBe(false)
+    expect(hasStarred('honor_awards')).toBe(true)
+    expect(hasStarred('roles')).toBe(true)
+    expect(hasStarred('skills')).toBe(false)
     expect(hasStarred('spoken_languages')).toBe(false)
     expect(hasStarred('projects')).toBe(true)
   })

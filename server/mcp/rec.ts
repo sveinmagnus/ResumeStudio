@@ -10,10 +10,15 @@ export function str(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
 
+/** A section's items; the header (`resume`, one object) reads as a one-item list. */
 export function items(data: Rec, section: string): Rec[] {
   const v = data[section]
+  if (isRec(v)) return [v]
   return Array.isArray(v) ? (v as Rec[]).filter(isRec) : []
 }
+
+/** Sections that are one object rather than a list: nothing is added to or removed from them. */
+export const SINGLE_SECTIONS: readonly string[] = ['resume']
 
 /** An op's stated reason, flattened to one capped line. */
 export function why(op: Rec): string {

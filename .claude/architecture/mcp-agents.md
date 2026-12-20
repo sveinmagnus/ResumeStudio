@@ -18,21 +18,37 @@ resolves every op against the resume as it stands and classes it:
   reviewed yet;
 - **replace** — overwrites non-empty text, touches an identity field (even an
   empty one), a plain field (even an empty one) or a date, stars/unstars,
-  removes, edits an existing view.
+  reorders, removes, edits an existing view. Appending to a linked list
+  (`role_ids`, a project's `industries`) is an add, as `link` is.
 
-**Every field of every section is offered**, through one of four doors:
-localized text through `set_text` (`fields.ts`: the advisors' `cvFields` plus
-identity-only extras such as the anonymized customer and spoken languages),
-dates through `set_dates`, stars through `set_starred`, and every plain field
-(links, types, categories, numbers, country, id lists, co-authors, CEFR,
-project contacts, internal notes) through `set_field` (`scalars.ts`), which
-`get_items` returns under `values` with a rev each. A plain field is a FACT in
-an export, so filling even an empty one waits for a person. The few fields
-left out are retired ones nothing reads; `tests/mcpMirrors.test.ts` fails when
-a template field is offered nowhere, and pins the server's copies of the
-editor's vocabularies. Project contacts are offered (the owner's choice);
-the References section and a view-scoped read still expose no one's contact
-details.
+**Every field the editor shows is offered** (the owner's decision, December
+2026: see the decision log), through one of five doors: localized text through
+`set_text` (`fields.ts`: the advisors' `cvFields` plus identity-only extras —
+the anonymized customer, spoken languages, the header, references, cover
+letters, registry names), dates through `set_dates`, stars through
+`set_starred`, order through `reorder`, and every plain field (links, types,
+categories, numbers, country, id lists, a project's skills/roles/industries,
+co-authors, CEFR, contacts, notes, `disabled`, the header's contact details and
+pictures, a skill's proficiency and category) through `set_field`
+(`scalars.ts`), which `get_items` returns under `values` with a rev each. A
+plain field is a FACT in an export, so filling even an empty one waits for a
+person. The header is section `resume`, ONE object: `rec.items` reads it as a
+one-item list and the patch applier (`listOf`/`putList`) writes it back as the
+object, so nothing can insert or remove it. The registries (`skills`, `roles`,
+`industries`, `skill_categories`) are sections too; removing an entry through
+`remove_item` takes its references with it, as the editor's delete does. The
+fields left out are retired ones nothing reads, stamps and `canonical_id`;
+`tests/mcpMirrors.test.ts` fails when a template field is offered nowhere, and
+pins the server's copies of the editor's vocabularies. A view-scoped read still
+exposes no one's contact details, and the header only as name, title and
+languages.
+
+**A list of links is set whole.** `set_field` on a project's `skills`, `roles`
+or `industries`, or a job's `role_ids`, takes the entire new list in order, by
+name (reusing an entry in any language, or creating one) or by id, so one op
+adds, removes, replaces and reorders. A link the project already has keeps its
+id and snapshot name; a UUID that matches nothing is refused rather than
+becoming an entry named after it. `link` and `unlink` remain for one link at a time.
 
 **Ids are for the agent, names are for the person.** A plain field that links
 by id (`role_ids`, `skill_ids`, `competency_ids`, `work_experience_id`) is
@@ -62,12 +78,12 @@ replacement never lands without a person, whatever tool it came through.
 
 There is **no** tool to delete a resume, delete an item outright, change
 ownership, visibility or the agent opt-out, restore a snapshot, or change
-settings. `remove_item` exists only as a PROPOSAL op that needs a written
-reason and is drawn in red. Registry hygiene goes the same way
-(`mcp/registryOps.ts`): `remove_registry_entry` (the entry AND every reference
-to it) and `merge_registry_entries` (references move to the target, the source
-goes) are always replacements, need a reason, and resolve into the ordinary
-patches — a `remove_item` of the entry first (the inbox previews and groups by
+settings. `remove_item` exists only as a PROPOSAL op, drawn in red; a reason
+is welcome but not required, since the person judges the change itself.
+Registry hygiene goes the same way (`mcp/registryOps.ts`): `remove_registry_entry`
+(the entry AND every reference to it) and `merge_registry_entries` (references
+move to the target, the source goes) are always replacements and resolve into
+the ordinary patches — a `remove_item` of the entry first (the inbox previews and groups by
 it), then one whole-field `set_value` per referencing item — so the entry
 applies, reverts and goes stale as one unit with no new patch kind. The
 reference sites mirror `lib/core/merge.ts` plus course/certification
@@ -82,9 +98,9 @@ attach a role is always a place a merge repoints. It reuses an entry in any
 language or creates one, and is an ADDITION everywhere: a role on a position
 used to need the whole id list through `set_field` (always reviewed, ids
 only), while the same role on a project applied at once. `unlink` takes one
-link off one item and leaves the entry — a removal with a reason, the narrow
+link off one item and leaves the entry — a removal, the narrow
 alternative to deleting the entry everywhere. `set_registry_name` fills a
-missing translation (an addition) or renames (a replacement, by rev); like a
+missing translation (an addition) or renames (a replacement); like a
 rename in the editor it leaves the name snapshots on project links alone, and
 a name another entry already has is refused in favour of a merge.
 `get_registry` counts uses across every link site, not projects alone: a role
@@ -99,10 +115,11 @@ pins the exact tool list: adding a tool is a deliberate test change.
 - **No whole-document writes.** Agents send typed ops; there is no
   `save_resume(data)`. A model that read 12 of 50 projects must not be able to
   save a CV holding 12.
-- **Every patch is compare-and-swap.** Reads return a `rev` per slot; replacing
-  non-empty text requires the `rev` the agent read. Stored patches carry their
+- **Every patch is compare-and-swap.** Stored patches carry their
   before-value, and applying (server, apply tier) or accepting (browser) skips —
   never forces — a patch whose before-value is gone. Revert works the same way.
+  Reads return a `rev` per slot; `expect_rev` is optional, but one that is sent
+  and no longer matches refuses the op as stale.
 - **A blank slot is an empty slot** (`agentPatches.textOrEmpty`). Whitespace or
   markup with no words (`<p></p>`, `&nbsp;`) is read as `''` by the op
   resolver (so filling it is an *add*, needing no `rev`) AND by the set_text
@@ -181,8 +198,9 @@ nothing.
 ### Budgets and audit
 
 A runaway loop SUCCEEDS, so failure-counted limiters never see it: 120 calls per
-token per minute, 50 ops per call, 500 ops per day, and no new proposals while
-50 wait for review. Every call, reads included, goes in `agent_audit` (ids,
+token per minute, and 500 ops per call (one call is one changeset, under the
+2 MB request limit). What waits in the inbox is NOT capped (the owner's
+decision): a person rejects a whole batch at once. Every call, reads included, goes in `agent_audit` (ids,
 tool names, counts — never CV text), kept 90 days, shown per token in Settings.
 
 ### The mirrors

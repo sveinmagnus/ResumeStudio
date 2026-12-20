@@ -7,15 +7,16 @@
  * text from `fields.ts`, its plain fields from `scalars.ts` and its dates
  * from `dates` here.
  *
- * The References section is absent: an agent adding whole people to somebody's
- * CV is not a use case. (A project's contacts are a field of the project, in
- * scalars.ts, and every change to them waits for a person.)
+ * The registries and cover letters have no shared template: they start from
+ * the same constructors the editor's own "add" uses (`newSkill`, `newRole`,
+ * `newIndustry`) or its shape (`CoverLettersEditor`), stamped when built.
  */
 
-import { itemTemplate } from '../../shared/itemTemplates.js'
+import { itemTemplate, newIndustry, newRole, newSkill } from '../../shared/itemTemplates.js'
 
 export interface ItemSpec {
-  template: Record<string, unknown>
+  /** The empty item, without its id. A function where it carries a timestamp. */
+  template: Record<string, unknown> | (() => Record<string, unknown>)
   /** The date fields a new item may set ("YYYY-MM", "YYYY" or null). */
   dates: readonly string[]
 }
@@ -34,6 +35,31 @@ export const ITEM_SPECS: Readonly<Record<string, ItemSpec>> = {
   key_qualifications: { template: itemTemplate('key_qualifications'), dates: [] },
   key_competencies: { template: itemTemplate('key_competencies'), dates: [] },
   spoken_languages: { template: itemTemplate('spoken_languages'), dates: [] },
+  references: { template: itemTemplate('references'), dates: [] },
+  cover_letters: {
+    template: () => {
+      const now = new Date().toISOString()
+      return {
+        name: '', view_id: null, company: {}, recipient: {}, role_applied: {}, greeting: {}, body: {}, closing: {},
+        place_dated: null, posting: '', created_at: now, updated_at: now,
+      }
+    },
+    dates: [],
+  },
+  skills: { template: () => withoutId(newSkill('', {}, new Date().toISOString())), dates: [] },
+  roles: { template: withoutId(newRole('', {}, 0)), dates: [] },
+  industries: { template: withoutId(newIndustry('', {}, 0)), dates: [] },
+  skill_categories: { template: { name: {}, sort_order: 0 }, dates: [] },
+}
+
+function withoutId(o: object): Record<string, unknown> {
+  const { id: _id, ...rest } = o as Record<string, unknown>
+  return rest
+}
+
+/** A fresh empty item of a spec, without its id. */
+export function emptyItemOf(spec: ItemSpec): Record<string, unknown> {
+  return typeof spec.template === 'function' ? spec.template() : structuredClone(spec.template)
 }
 
 export function itemSpecOf(section: string): ItemSpec | null {

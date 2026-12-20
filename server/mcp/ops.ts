@@ -6,11 +6,11 @@
  * classified:
  *
  *  - `add` — fills an EMPTY prose slot, appends a highlight, creates an item,
- *    a link or a view, or edits something this same token added that nobody
- *    has reviewed yet.
- *  - `replace` — overwrites non-empty text, touches an identity field or a
- *    date, stars/unstars, removes, merges registry entries, or edits an
- *    existing view.
+ *    a link or a view, appends to a linked list, or edits something this same
+ *    token added that nobody has reviewed yet.
+ *  - `replace` — overwrites non-empty text, touches an identity field, a plain
+ *    field or a date, stars/unstars, reorders, removes, merges registry
+ *    entries, or edits an existing view.
  *
  * The tier (`policy.ts`) decides what each class may do; this module never
  * writes anything. A malformed op is an ERROR with a message the model can act
@@ -19,15 +19,15 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection } from './fields.js'
-import { itemSpecOf } from './itemSpecs.js'
-import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './scalars.js'
+import { agentFieldOf, agentFieldsOf, dateFieldsOf, hasStarred, isAgentSection, REGISTRY_SECTIONS } from './fields.js'
+import { emptyItemOf, itemSpecOf } from './itemSpecs.js'
+import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx, type ScalarField } from './scalars.js'
 import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
-import { newIndustry, newItem, newRole, newSkill, newViewBase, type TemplateSection } from '../../shared/itemTemplates.js'
+import { newIndustry, newItem, newRole, newSkill, newViewBase, TEMPLATE_SECTIONS, type TemplateSection } from '../../shared/itemTemplates.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
-import { isRec, str, items, why, type Rec } from './rec.js'
+import { isRec, str, items, why, SINGLE_SECTIONS, type Rec } from './rec.js'
 
 export type OpClass = 'add' | 'replace'
 
@@ -129,7 +129,7 @@ export function parseYearMonth(v: unknown): { year: number; month: number | null
 /** A localized value from `string | {locale: text}`, every slot stored via `storedText`. */
 function localizedInput(
   ctx: OpContext,
-  field: { key: string; rich?: boolean; prose: boolean },
+  field: { key: string; rich?: boolean; prose: boolean; multiline?: boolean },
   v: unknown,
 ): { value: LocalizedString } | { error: string } {
   const out: LocalizedString = {}
@@ -139,7 +139,7 @@ function localizedInput(
   if (!entries.length) return { error: `${field.key}: expected text or {locale: text}` }
   for (const [locale, text] of entries) {
     if (!canWriteLocale(ctx, locale)) return { error: `${field.key}: ${localeError(ctx, locale)}` }
-    const r = storedText({ key: field.key, label: field.key, prose: field.prose, rich: field.rich }, text)
+    const r = storedText({ key: field.key, label: field.key, prose: field.prose, rich: field.rich, multiline: field.multiline }, text)
     if ('error' in r) return { error: `${field.key}.${locale}: ${r.error}` }
     out[locale] = r.value
   }
@@ -210,6 +210,14 @@ function internEntry(
 ): { entry: Rec; isNew: boolean } | { error: string } {
   const name = str(rawName).replace(/\s+/g, ' ').trim()
   if (!name || name.length > 120) return { error: `${kind} name must be 1-120 characters` }
+  // An id from get_registry names its entry as well as its name does.
+  const byId = items(ctx.data, LINK_KINDS[kind].registry).find((e) => e.id === name)
+  if (byId) return { entry: byId, isNew: false }
+  // An id that matches nothing is a stale read, not a name: as a name it
+  // would create an entry called after the id.
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(name)) {
+    return { error: `no ${kind} with id ${JSON.stringify(name)} (ids from get_registry)` }
+  }
   const ck = `${kind}:${norm(name)}`
   const found = findRegistry(ctx, kind, name) ?? created.get(ck)
   if (found) return { entry: found, isNew: false }
@@ -241,6 +249,90 @@ function linkPatch(
       ...(registry ? { registry } : {}),
     },
   }
+}
+
+/** The registry kind an id list or link list points into, or null for one that is not a registry. */
+function registryKindOf(f: ScalarField): LinkKind | null {
+  return f.target === 'skills' ? 'skill' : f.target === 'roles' ? 'role' : f.target === 'industries' ? 'industry' : null
+}
+
+/** A list of registry references as an agent may send it: ids or names, or objects carrying one. */
+function refList(f: ScalarField, input: unknown): { value: unknown[] } | { error: string } {
+  if (input === null) return { value: [] }
+  if (!Array.isArray(input) || input.length > 200) return { error: `${f.key}: a list (max 200) of ${f.target} names or ids` }
+  return { value: input }
+}
+
+/**
+ * An id list into a registry (`role_ids`, `skill_ids`), from ids or names: a
+ * name reuses its entry in any language or creates one, as `link` does.
+ */
+function registryIds(
+  ctx: OpContext, f: ScalarField, input: unknown, created: Map<string, Rec>,
+): { ids: string[]; patches: Patch[] } | { error: string } {
+  const kind = registryKindOf(f)!
+  const list = refList(f, input)
+  if ('error' in list) return list
+  const ids: string[] = []
+  const patches: Patch[] = []
+  for (const v of list.value) {
+    const ref = isRec(v) ? (v.id ?? v.name) : v
+    const r = internEntry(ctx, kind, ref, created)
+    if ('error' in r) return { error: `${f.key}: ${r.error}` }
+    if (ids.includes(String(r.entry.id))) continue
+    ids.push(String(r.entry.id))
+    if (r.isNew) patches.push({ kind: 'insert_item', section: LINK_KINDS[kind].registry, item: r.entry, keepOrder: true })
+  }
+  return { ids, patches }
+}
+
+/**
+ * A project's whole skill, role or industry list, in the order given, from
+ * names or ids (a role may be `{name, disabled}`). A link the project already
+ * has keeps its id and its snapshot name, so re-sending the list unchanged
+ * changes nothing; a new one snapshots the registry name now, as the editor does.
+ */
+function projectLinks(
+  ctx: OpContext, project: Rec, f: ScalarField, input: unknown, created: Map<string, Rec>,
+): { links: Rec[]; patches: Patch[] } | { error: string } {
+  const kind = registryKindOf(f)!
+  const spec = LINK_KINDS[kind]
+  const list = refList(f, input)
+  if ('error' in list) return list
+  const existing = Array.isArray(project[spec.field]) ? (project[spec.field] as unknown[]).filter(isRec) : []
+  const links: Rec[] = []
+  const patches: Patch[] = []
+  for (const v of list.value) {
+    const ref = isRec(v) ? (v.id ?? v.name) : v
+    const r = internEntry(ctx, kind, ref, created)
+    if ('error' in r) return { error: `${f.key}: ${r.error}` }
+    if (links.some((l) => l[spec.idKey] === r.entry.id)) continue
+    if (r.isNew) patches.push({ kind: 'insert_item', section: spec.registry, item: r.entry, keepOrder: true })
+    const had = existing.find((l) => l[spec.idKey] === r.entry.id)
+    const link: Rec = had
+      ? { ...had }
+      : { id: randomUUID(), [spec.idKey]: r.entry.id, name: r.entry.name, sort_order: 0, ...(kind === 'role' ? { disabled: false } : {}) }
+    if (kind === 'role' && isRec(v) && 'disabled' in v) {
+      if (typeof v.disabled !== 'boolean') return { error: `${f.key}: disabled must be true or false` }
+      link.disabled = v.disabled
+    }
+    link.sort_order = links.length
+    links.push(link)
+  }
+  return { links, patches }
+}
+
+/** True when `after` only appends to `before`: nothing there is taken away, moved or changed. */
+function onlyAppends(before: unknown, after: unknown): boolean {
+  const b = Array.isArray(before) ? before : []
+  const a = Array.isArray(after) ? after : []
+  return a.length >= b.length && b.every((x, i) => sameValue(x, a[i]))
+}
+
+/** The compare-and-swap check an agent MAY ask for: a rev it read that no longer matches is stale. */
+function staleRev(op: Rec, current: unknown): string | null {
+  if (op.expect_rev === undefined || op.expect_rev === null || op.expect_rev === '') return null
+  return op.expect_rev === rev(current) ? null : 'stale: it changed since you read it (expect_rev does not match); read it again'
 }
 
 // ─── The ops ─────────────────────────────────────────────────────────────────
@@ -282,15 +374,13 @@ function setText(ctx: OpContext, op: Rec): OpResult {
   if ('error' in stored) return { ok: false, error: stored.error }
   if (stored.value === before) return { ok: false, error: 'the text is unchanged' }
 
-  // Replacing text requires having read it: the rev proves which version the
-  // agent is replacing, and a mismatch means someone changed it since.
-  if (before !== '' && op.expect_rev !== rev(before)) {
-    return {
-      ok: false,
-      error: op.expect_rev === undefined
-        ? 'this slot already has text; send expect_rev (from get_items) to propose replacing it'
-        : 'stale: the text changed since you read it (expect_rev does not match); read it again',
-    }
+  // The patch carries the text it replaces, so accepting it is compare-and-swap
+  // whatever the agent sent; a rev it does send must still match.
+  const stale = before !== '' ? staleRev(op, before) : null
+  if (stale) return { ok: false, error: stale }
+  if (REGISTRY_SECTIONS.includes(section) && field.key === 'name') {
+    const clash = registryClash(ctx, section, String(item.id), stored.value)
+    if (clash) return { ok: false, error: clash }
   }
 
   const own = agentOwns(ctx, item)
@@ -338,7 +428,10 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   if (!isRec(op.fields)) return { ok: false, error: 'add_item needs "fields": an object of field values' }
   const fields = op.fields
 
-  const item: Rec = { ...newItem(section as TemplateSection, randomUUID()) }
+  const id = randomUUID()
+  const item: Rec = (TEMPLATE_SECTIONS as readonly string[]).includes(section)
+    ? { ...newItem(section as TemplateSection, id) }
+    : { id, ...emptyItemOf(spec) }
   const allowed = new Set<string>([
     ...agentFieldsOf(section).map((f) => f.key),
     ...spec.dates,
@@ -375,8 +468,18 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
     item[key] = d
   }
   const sctx = scalarCtx(ctx, item)
+  const created = new Map<string, Rec>()
+  const refPatches: Patch[] = []
   for (const f of scalarFieldsOf(section)) {
-    if (!(f.key in fields)) continue
+    // Project links take names below, with the rest of the link fields.
+    if (!(f.key in fields) || f.kind === 'links') continue
+    if (f.kind === 'ids' && registryKindOf(f)) {
+      const r = registryIds(ctx, f, fields[f.key], created)
+      if ('error' in r) return { ok: false, error: r.error }
+      item[f.key] = r.ids
+      refPatches.push(...r.patches)
+      continue
+    }
     const r = parseScalar(f, fields[f.key], sctx)
     if ('error' in r) return { ok: false, error: r.error }
     item[f.key] = r.value
@@ -387,6 +490,8 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
 
   // Refuse a duplicate: same name in any language and the same start. An agent
   // retrying a batch is the commonest way the same project gets added twice.
+  // A reference or a letter is named by a person's or a job's name, which two
+  // of them may share.
   const startKey = JSON.stringify(item.start ?? item.date ?? item.issued ?? null)
   const names = new Set<string>()
   for (const f of agentFieldsOf(section)) {
@@ -394,7 +499,7 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
     for (const v of Object.values(item[f.key] as Rec)) if (typeof v === 'string' && v) names.add(norm(v))
     break
   }
-  for (const existing of items(ctx.data, section)) {
+  for (const existing of section === 'references' || section === 'cover_letters' ? [] : items(ctx.data, section)) {
     const first = agentFieldsOf(section).find((f) => !f.prose && !f.list)
     if (!first || !isRec(existing[first.key])) continue
     const theirs = Object.values(existing[first.key] as Rec).filter((v): v is string => typeof v === 'string').map(norm)
@@ -405,9 +510,8 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   }
 
   const patches: Patch[] = []
-  const linkPatches: Patch[] = []
+  const linkPatches: Patch[] = [...refPatches]
   if (section === 'projects') {
-    const created = new Map<string, Rec>()
     for (const kind of ['skill', 'role', 'industry'] as const) {
       const key = LINK_KINDS[kind].field
       if (!(key in fields)) continue
@@ -428,7 +532,6 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   } else {
     // Roles on a job or position, skills on a course or certification: an id
     // list on the item itself, with any new registry entry inserted after it.
-    const created = new Map<string, Rec>()
     for (const kind of ['skill', 'role', 'industry'] as const) {
       const site = linkSite(kind, section)
       const key = LINK_KINDS[kind].field
@@ -522,7 +625,6 @@ function unlink(ctx: OpContext, op: Rec): OpResult {
     ? items(ctx.data, registry).find((e) => e.id === op.entry_id) ?? null
     : findRegistry(ctx, kind, str(op.name))
   if (!entry) return { ok: false, error: `no ${kind} matching ${JSON.stringify(op.entry_id ?? op.name)} (send entry_id from get_registry, or its name)` }
-  if (why(op).length < 10) return { ok: false, error: 'unlink needs a "why" a person can judge (10+ characters)' }
   const name = registryName(entry, ctx.primary)
   const label = `Unlink ${kind} "${name}" — ${itemLabel(section, item, ctx.primary)}`
   let patch: Patch
@@ -537,6 +639,16 @@ function unlink(ctx: OpContext, op: Rec): OpResult {
     patch = { kind: 'set_value', section, itemId: String(item.id), field: site, before, after: before.filter((x) => x !== entry.id) }
   }
   return { ok: true, resolved: { op: 'unlink', label, why: why(op), cls: 'replace', patches: [patch] } }
+}
+
+/** Why `name` cannot be this entry's: another entry of the registry already has it. */
+function registryClash(ctx: OpContext, registry: string, id: string, name: string): string | null {
+  const clash = items(ctx.data, registry).find((e) => e.id !== id && isRec(e.name)
+    && Object.values(e.name).some((v) => typeof v === 'string' && norm(v) === norm(name)))
+  if (!clash) return null
+  return registry === 'skill_categories'
+    ? `another skill category is already called that (${String(clash.id)})`
+    : `another entry is already called that (${String(clash.id)}); to make them one, use merge_registry_entries`
 }
 
 function registryName(entry: Rec, locale: string): string {
@@ -567,19 +679,10 @@ function setRegistryName(ctx: OpContext, op: Rec): OpResult {
   const slots = isRec(entry.name) ? entry.name : {}
   const before = typeof slots[op.locale] === 'string' ? (slots[op.locale] as string) : ''
   if (before === name) return { ok: false, error: 'the name is unchanged' }
-  if (before && op.expect_rev !== rev(before)) {
-    return {
-      ok: false,
-      error: op.expect_rev === undefined
-        ? 'this language already has a name; send expect_rev (from get_registry "revs") to propose renaming it'
-        : 'stale: the name changed since you read it (expect_rev does not match); read it again',
-    }
-  }
-  const clash = items(ctx.data, registry).find((e) => e.id !== entry.id && isRec(e.name)
-    && Object.values(e.name).some((v) => typeof v === 'string' && norm(v) === norm(name)))
-  if (clash) {
-    return { ok: false, error: `another ${kind} is already called that (${String(clash.id)}); to make them one, use merge_registry_entries` }
-  }
+  const stale = before ? staleRev(op, before) : null
+  if (stale) return { ok: false, error: stale }
+  const clash = registryClash(ctx, registry, String(entry.id), name)
+  if (clash) return { ok: false, error: clash }
   return {
     ok: true,
     resolved: {
@@ -644,10 +747,29 @@ function setDates(ctx: OpContext, op: Rec): OpResult {
 function removeItem(ctx: OpContext, op: Rec): OpResult {
   const section = str(op.section)
   if (!isAgentSection(section)) return { ok: false, error: `unknown section ${JSON.stringify(op.section)}` }
+  if (SINGLE_SECTIONS.includes(section)) return { ok: false, error: `${section} cannot be removed; clear its fields with set_text/set_field instead` }
   const item = findItem(ctx.data, section, op.item_id)
   if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
-  // A removal always says why: it is drawn in red in the inbox with this text.
-  if (why(op).length < 10) return { ok: false, error: 'remove_item needs a "why" a person can judge (10+ characters)' }
+  // A skill, role or industry takes every reference to it along, as the
+  // editor's delete does: links left behind print with nothing to edit.
+  const kind = section === 'skills' ? 'skill' : section === 'roles' ? 'role' : section === 'industries' ? 'industry' : null
+  if (kind) return removeRegistryEntry(ctx, { ...op, kind, entry_id: op.item_id })
+  const patches: Patch[] = [{ kind: 'remove_item', section, itemId: String(item.id), before: item }]
+  // What else names the item, mirroring the editor's deletes
+  // (`removeCompetency`, `deleteSkillCategory`).
+  const refs: Array<[string, string]> = section === 'key_competencies'
+    ? [['key_qualifications', 'competency_ids']]
+    : section === 'skill_categories' ? [['skills', 'category_id']] : []
+  for (const [where, field] of refs) {
+    for (const it of items(ctx.data, where)) {
+      const v = it[field]
+      if (Array.isArray(v) && v.includes(item.id)) {
+        patches.push({ kind: 'set_value', section: where, itemId: String(it.id), field, before: v, after: v.filter((x) => x !== item.id) })
+      } else if (v === item.id) {
+        patches.push({ kind: 'set_value', section: where, itemId: String(it.id), field, before: v, after: null })
+      }
+    }
+  }
   return {
     ok: true,
     resolved: {
@@ -655,7 +777,46 @@ function removeItem(ctx: OpContext, op: Rec): OpResult {
       label: `Remove ${section.replace(/_/g, ' ')}: ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
       cls: 'replace',
-      patches: [{ kind: 'remove_item', section, itemId: String(item.id), before: item }],
+      patches,
+    },
+  }
+}
+
+/**
+ * Put items of one section in a new order. The listed items are rearranged
+ * among the places they hold now, so an item left out keeps its position — the
+ * same rule as a drag in the editor, which reorders the rows a person sees.
+ */
+function reorder(ctx: OpContext, op: Rec): OpResult {
+  const section = str(op.section)
+  if (!isAgentSection(section) || SINGLE_SECTIONS.includes(section)) return { ok: false, error: `cannot reorder ${JSON.stringify(op.section)}` }
+  const list = items(ctx.data, section)
+  if (!list.some((it) => 'sort_order' in it)) return { ok: false, error: `${section} has no order of its own` }
+  const ids = Array.isArray(op.item_ids) ? op.item_ids.map(String) : null
+  if (!ids || ids.length < 2) return { ok: false, error: 'reorder needs item_ids: at least two ids of the section, in the new order' }
+  if (new Set(ids).size !== ids.length) return { ok: false, error: 'item_ids lists an item twice' }
+  const byId = new Map(list.map((it) => [String(it.id), it]))
+  const unknown = ids.filter((id) => !byId.has(id))
+  if (unknown.length) return { ok: false, error: `no ${section} item with id ${unknown.slice(0, 3).map((x) => JSON.stringify(x)).join(', ')}` }
+  const num = (it: Rec) => (typeof it.sort_order === 'number' ? it.sort_order : 0)
+  const current = list.map((it, i) => ({ it, i })).sort((a, b) => num(a.it) - num(b.it) || a.i - b.i).map((x) => x.it)
+  const chosen = new Set(ids)
+  let k = 0
+  const next = current.map((it) => (chosen.has(String(it.id)) ? byId.get(ids[k++])! : it))
+  const patches: Patch[] = []
+  next.forEach((it, i) => {
+    if (num(it) === i) return
+    patches.push({ kind: 'set_value', section, itemId: String(it.id), field: 'sort_order', before: it.sort_order ?? null, after: i })
+  })
+  if (next.every((it, i) => it === current[i])) return { ok: false, error: 'that is already the order' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'reorder',
+      label: `Reorder ${section.replace(/_/g, ' ')} — ${ids.map((id) => itemLabel(section, byId.get(id)!, ctx.primary)).join(', ')}`,
+      why: why(op),
+      cls: 'replace',
+      patches,
     },
   }
 }
@@ -803,9 +964,8 @@ function updateView(ctx: OpContext, op: Rec): OpResult {
   if ('introduction' in view || (isRec(view.header) && 'title_override' in view.header)) {
     return { ok: false, error: 'this view was saved by an older version of the app; ask the user to open the resume once, then try again' }
   }
-  if (op.expect_rev !== rev(view)) {
-    return { ok: false, error: op.expect_rev === undefined ? 'update_view needs expect_rev (the view rev from get_view)' : 'stale: the view changed since you read it' }
-  }
+  const stale = staleRev(op, view)
+  if (stale) return { ok: false, error: stale }
   const r = viewFields(ctx, op, view)
   if ('error' in r) return { ok: false, error: r.error }
   const before: Rec = {}
@@ -843,8 +1003,8 @@ function scalarCtx(ctx: OpContext, current?: unknown): ScalarCtx {
  * first — and a value says whether it was empty.
  */
 function setFieldVerb(kind: string, current: unknown, next: unknown): string {
-  if (kind === 'ids') {
-    const ids = (v: unknown) => (Array.isArray(v) ? v.map(String) : [])
+  if (kind === 'ids' || kind === 'links') {
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map((x) => (isRec(x) ? String(x.skill_id ?? x.role_id ?? x.industry_id) : String(x))) : [])
     const b = ids(current)
     const a = ids(next)
     const added = a.some((x) => !b.includes(x))
@@ -861,8 +1021,12 @@ function setFieldVerb(kind: string, current: unknown, next: unknown): string {
  * Set one plain (non-localized) field of an existing item: a URL, a category,
  * a type, a number, a country, an id list, a project's contacts. ALWAYS a
  * person's call, filled or not (see scalars.ts) — unless the item is this
- * token's own unreviewed addition. Replacing a value that is there requires
- * the field's rev from get_items, as replacing text does.
+ * token's own unreviewed addition, or the change only appends to a linked
+ * list (as `link` does). A rev the agent sends must match what is there.
+ *
+ * A project's skills, roles and industries are set here as a WHOLE list of
+ * names or ids, so one op adds, removes, replaces and reorders them, like the
+ * \`role_ids\` of a job; a name not in the registry creates the entry.
  */
 function setField(ctx: OpContext, op: Rec): OpResult {
   const section = str(op.section)
@@ -879,27 +1043,44 @@ function setField(ctx: OpContext, op: Rec): OpResult {
   const item = findItem(ctx.data, section, op.item_id)
   if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
 
-  const r = parseScalar(field, op.value, scalarCtx(ctx, item))
-  if ('error' in r) return { ok: false, error: r.error }
   const current = item[field.key] ?? null
-  if (sameValue(valueOrNull(r.value), valueOrNull(current))) return { ok: false, error: 'the value is unchanged' }
-  if (valueOrNull(current) !== null && op.expect_rev !== rev(current)) {
-    return {
-      ok: false,
-      error: op.expect_rev === undefined
-        ? 'this field already has a value; send expect_rev (from get_items "values") to propose replacing it'
-        : 'stale: the value changed since you read it (expect_rev does not match); read it again',
-    }
+  let value: unknown
+  const extra: Patch[] = []
+  const created = new Map<string, Rec>()
+  if (field.kind === 'links') {
+    const r = projectLinks(ctx, item, field, op.value, created)
+    if ('error' in r) return { ok: false, error: r.error }
+    // The same links in the same order, re-sent: nothing to propose, whatever
+    // sort_order numbers the stored list happens to carry.
+    const key = (ls: unknown) => (Array.isArray(ls) ? ls.filter(isRec).map((l) => `${String(l.id)}:${l.disabled === true}`).join() : '')
+    value = key(r.links) === key(current) ? current : r.links
+    extra.push(...r.patches)
+  } else if (field.kind === 'ids' && registryKindOf(field)) {
+    const r = registryIds(ctx, field, op.value, created)
+    if ('error' in r) return { ok: false, error: r.error }
+    value = r.ids
+    extra.push(...r.patches)
+  } else {
+    const r = parseScalar(field, op.value, scalarCtx(ctx, item))
+    if ('error' in r) return { ok: false, error: r.error }
+    value = r.value
   }
-  const own = agentOwns(ctx, item)
+  if (sameValue(valueOrNull(value), valueOrNull(current))) return { ok: false, error: 'the value is unchanged' }
+  const stale = valueOrNull(current) !== null ? staleRev(op, current) : null
+  if (stale) return { ok: false, error: stale }
+  // A confirmation is dated, as the editor dates it when a person sets it.
+  if (section === 'references' && field.key === 'consent_status' && value === 'confirmed') {
+    extra.push({ kind: 'set_value', section, itemId: String(item.id), field: 'consent_confirmed_at', before: item.consent_confirmed_at ?? null, after: new Date().toISOString() })
+  }
+  const appends = (field.kind === 'links' || (field.kind === 'ids' && !!registryKindOf(field))) && onlyAppends(current, value)
   return {
     ok: true,
     resolved: {
       op: 'set_field',
-      label: `${setFieldVerb(field.kind, current, r.value)} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
+      label: `${setFieldVerb(field.kind, current, value)} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
-      cls: own ? 'add' : 'replace',
-      patches: [{ kind: 'set_value', section, itemId: String(item.id), field: field.key, before: current, after: r.value }],
+      cls: agentOwns(ctx, item) || appends ? 'add' : 'replace',
+      patches: [{ kind: 'set_value', section, itemId: String(item.id), field: field.key, before: current, after: value }, ...extra],
     },
   }
 }
@@ -915,6 +1096,7 @@ const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   set_starred: setStarred,
   set_dates: setDates,
   remove_item: removeItem,
+  reorder,
   remove_registry_entry: removeRegistryEntry,
   merge_registry_entries: mergeRegistryEntries,
   create_view: createView,
