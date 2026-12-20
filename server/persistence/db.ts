@@ -1062,14 +1062,13 @@ export function createResumeDb(dbPath: string): ResumeDb {
         }
         const e = { ...raw, saved_at: savedAt }
         const tomb = selectTombstone.get(e.id) as { deleted_at: string } | undefined
-        if (tomb) {
-          if (opts?.honourTombstones && Date.parse(e.saved_at) <= Date.parse(tomb.deleted_at)) {
-            summary.skipped++
-            continue
-          }
-          // Saved after the deletion, or imported on purpose: the resume is back.
-          dropTombstone.run(e.id)
+        if (tomb && opts?.honourTombstones && Date.parse(e.saved_at) <= Date.parse(tomb.deleted_at)) {
+          summary.skipped++
+          continue
         }
+        // Saved after the deletion, or imported on purpose: once the row is
+        // written, the resume is back and its tombstone goes.
+        const revived = () => { if (tomb) dropTombstone.run(e.id) }
         const existing = selectResumeFull.get(e.id) as FullRow | undefined
         const json = JSON.stringify(e.data)
         const snapJson = JSON.stringify(stripSnapshotImages(e.data))
@@ -1080,6 +1079,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
           )
           mergeSort(e.id, e.section_sort, null)
           snapshot(e.id, snapJson, e.saved_at)
+          revived()
           summary.inserted++
           continue
         }
@@ -1114,6 +1114,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
           e.name, json, e.primary_locale, e.secondary_locale, e.saved_at, e.id,
         )
         snapshot(e.id, snapJson, e.saved_at)
+        revived()
         summary.updated++
       }
       if (opts?.mode === 'replace') {

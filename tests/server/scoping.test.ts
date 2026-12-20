@@ -208,6 +208,13 @@ const CASES: RouteCase[] = [
     expected: { owner: 200, mine: 200, other: 404, shared: 404 },
   },
   {
+    route: 'POST /api/resumes/:id/snapshots/keep',
+    // It changes which history survives pruning, so it is a write.
+    call: (cookie, id) =>
+      status(request(app).post(`/api/resumes/${id}/snapshots/keep`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)),
+    expected: { owner: 200, mine: 200, other: 404, shared: 404 },
+  },
+  {
     route: 'DELETE /api/resumes/:id',
     call: (cookie, id) => status(request(app).delete(`/api/resumes/${id}`).set('Cookie', cookie).set('x-csrf-token', TEST_CSRF)),
     expected: { owner: 200, mine: 200, other: 404, shared: 404 },
@@ -245,6 +252,13 @@ describe('a refused write changes nothing', () => {
     const after = stored(fx.karisPrivate)!
     expect(after.data).toEqual(before.data)
     expect(after.meta.version).toBe(before.meta.version)
+  })
+
+  it('keep by a member who may only read it marks nothing', async () => {
+    const kept = () => db.listSnapshots(SYSTEM_VIEWER, fx.karisShared).filter((s) => s.kept).length
+    const before = kept()
+    await request(app).post(`/api/resumes/${fx.karisShared}/snapshots/keep`).set('Cookie', asOla).set('x-csrf-token', TEST_CSRF)
+    expect(kept()).toBe(before)
   })
 
   it('PUT on a SHARED resume leaves the data alone', async () => {
