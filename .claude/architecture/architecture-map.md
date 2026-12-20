@@ -99,7 +99,10 @@ src/
 │   │     an export: http(s) only, re-serialised; SECURITY-CRITICAL),
 │   │   viewSectionPlan (planViewSections + sectionItems + renderKeyFor — the
 │   │     section PLAN all four render adapters share; owns isExportableSection/
-│   │     defaultViewDetail/promotedProjectItems),
+│   │     defaultViewDetail/promotedProjectItems; sectionCandidates — the editor's
+│   │     item list per section, beside sectionItems),
+│   │   viewEdits (the view editor's section edits as pure functions, and
+│   │     countPrintedItems — what the toolbar says the view shows),
 │   │   sectionMode (the Off/Tabulated/Summary/Full control over detail + tabulate,
 │   │     reading the view's inherited "Tabulated" as the exports do),
 │   │   sectionBody (planSectionBody: what one section prints — matrix, grid, summary
