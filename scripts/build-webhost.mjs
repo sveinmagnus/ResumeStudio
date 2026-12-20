@@ -14,7 +14,7 @@
  *     package.json       ← name, version, engines (Node 24+), `npm start`
  *     .env.example       ← the settings a hosted instance usually needs
  *     WEBHOSTING.md      ← host requirements and panel settings
- *     README.txt, LICENSE, THIRD-PARTY-LICENSES.md, PRIVACY.md
+ *     README.txt, LICENSE, THIRD-PARTY-LICENSES.md, THIRD-PARTY-NOTICES.txt, PRIVACY.md
  *   release-dist/resume-studio-webhost.zip (+ .sha256)
  *
  * Platform-independent: unlike the desktop build there is no Node binary in
@@ -31,6 +31,7 @@ import { fileURLToPath } from 'url'
 import { createHash } from 'crypto'
 import { zipSync } from 'fflate'
 import { buildInfo } from './buildInfo.mjs'
+import { packagesInMetafile, writeNotices } from './third-party-notices.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outRoot = path.join(root, 'release-webhost')
@@ -61,7 +62,7 @@ fs.mkdirSync(versionOut, { recursive: true })
 
 // ── 1. Bundle the server, and the loader in front of it ─────────────────────
 log(`bundling server → versions/${VERSION}/server.js …`)
-await esbuild.build({
+const serverBuild = await esbuild.build({
   entryPoints: [path.join(root, 'server', 'webhost', 'webhost.ts')],
   outfile: path.join(versionOut, 'server.js'),
   bundle: true,
@@ -69,6 +70,7 @@ await esbuild.build({
   format: 'cjs',
   target: 'node24',
   legalComments: 'none',
+  metafile: true,
   logLevel: 'warning',
   // Same reason as the desktop bundle: app.ts / db.ts guard the "" case.
   logOverride: { 'empty-import-meta': 'silent' },
@@ -80,7 +82,7 @@ await esbuild.build({
 })
 
 log('bundling loader → app.js …')
-await esbuild.build({
+const loaderBuild = await esbuild.build({
   entryPoints: [path.join(root, 'server', 'webhost', 'webhostLoader.ts')],
   outfile: path.join(out, 'app.js'),
   bundle: true,
@@ -88,6 +90,7 @@ await esbuild.build({
   format: 'cjs',
   target: 'node24',
   legalComments: 'none',
+  metafile: true,
   logLevel: 'warning',
 })
 // A manual upload over an existing install brings this file with it, so the
@@ -173,6 +176,14 @@ for (const doc of ['WEBHOSTING.md', 'LICENSE', 'THIRD-PARTY-LICENSES.md', 'PRIVA
   }
   fs.copyFileSync(src, path.join(out, doc))
 }
+// The package has no node_modules: every npm package is inlined into server.js,
+// app.js or the client, so their licence texts and copyright notices go here.
+const notices = writeNotices(path.join(out, 'THIRD-PARTY-NOTICES.txt'), {
+  root,
+  extraDirs: [...packagesInMetafile(root, serverBuild.metafile), ...packagesInMetafile(root, loaderBuild.metafile)],
+  title: `Resume Studio ${VERSION} (web-host package) — third-party notices`,
+})
+log(`notices    : ${notices.count} packages → THIRD-PARTY-NOTICES.txt`)
 fs.writeFileSync(path.join(out, 'README.txt'),
 `Resume Studio ${VERSION} — web-host package
 ${'='.repeat(40)}

@@ -10,6 +10,8 @@ playwright-report/
 release/
 release-dist/
 release-webhost/
+# The release workflow stages the download zip here.
+staging/
 
 # Runtime data — database lives here, never commit it
 data/
@@ -39,3 +41,6 @@ reports/
 # quietly untrack it.
 vitest.mutation.*.config.ts
 stryker.mutation.*.json
+
+# Claude Code session worktrees: full checkouts of other branches, never content.
+.claude/worktrees/

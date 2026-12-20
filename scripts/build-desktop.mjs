@@ -28,6 +28,7 @@ import { fileURLToPath } from 'url'
 import { execFileSync } from 'child_process'
 import { createHash } from 'crypto'
 import { buildInfo } from './buildInfo.mjs'
+import { packageClosure, packagesInMetafile, writeNotices, findNodeLicense } from './third-party-notices.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const release = path.join(root, 'release')
@@ -106,7 +107,7 @@ fs.mkdirSync(appDir, { recursive: true })
 // comes from the Node binary itself, so there is no native addon to keep
 // external and no package subtree to ship for it.
 log('bundling server with esbuild …')
-await esbuild.build({
+const serverBuild = await esbuild.build({
   entryPoints: [path.join(root, 'server', 'desktop', 'launcher.ts')],
   outfile: path.join(appDir, 'launcher.cjs'),
   bundle: true,
@@ -118,6 +119,8 @@ await esbuild.build({
   // (see below). `node:sqlite` is a builtin, so esbuild leaves it alone.
   external: ['systray2'],
   legalComments: 'none',
+  // Read below to list the inlined packages in THIRD-PARTY-NOTICES.txt.
+  metafile: true,
   logLevel: 'warning',
   // app.ts / db.ts read import.meta.url for their __dirname, but only use it for
   // fallbacks the launcher overrides via env. We guard the "" case explicitly
@@ -163,28 +166,24 @@ if (!assetFiles.some((f) => /^skillDomainModel-.*\.js$/.test(f))) failGuard('ski
 log('skill-library data present in bundle ✓')
 
 // ── 4. Vendor the deps esbuild left external ────────────────────────────────
-// Only systray2's closure remains (itself + debug/ms +
-// fs-extra/graceful-fs/jsonfile/universalify). The bundle's require()s resolve
-// these from app/node_modules at runtime. Nothing in this list is REQUIRED:
-// SQLite comes from the Node binary, and systray2 is best-effort by design
-// (its absence only costs the tray icon).
-const requiredDeps = new Set()
-const vendoredDeps = [
-  'systray2', 'debug', 'ms', 'fs-extra', 'graceful-fs', 'jsonfile', 'universalify',
-]
-const nmOut = path.join(appDir, 'node_modules')
-for (const dep of vendoredDeps) {
-  const src = path.join(root, 'node_modules', dep)
-  if (!fs.existsSync(src)) {
-    if (requiredDeps.has(dep)) {
-      console.error(`[build-desktop] required dependency ${dep} not found — run npm install`)
-      process.exit(1)
-    }
-    log(`(optional dep ${dep} absent — skipping; its feature will be unavailable)`)
-    continue
-  }
-  fs.cpSync(src, path.join(nmOut, dep), { recursive: true, dereference: true })
+// Only systray2 and its dependency closure, computed from the installed
+// package.json files rather than listed by hand: a list goes stale the first
+// time systray2 gains a dependency, and the build then ships a tray that cannot
+// load. The tray is REQUIRED: on a windowless launch it is the only Quit control,
+// so a build without it hard-fails here instead of shipping an app nobody can stop.
+const tray = packageClosure(root, ['systray2'])
+if (tray.missing.length) {
+  console.error(`[build-desktop] ERROR: ${tray.missing.join(', ')} not installed — the tray (the only Quit control) would not load. Run npm ci.`)
+  process.exit(1)
 }
+const nmOut = path.join(appDir, 'node_modules')
+const topLevel = path.join(root, 'node_modules')
+for (const dep of tray.packages) {
+  // A nested copy (node_modules/a/node_modules/b) rides along with its parent.
+  if (path.relative(topLevel, dep.dir).split(path.sep).join('/') !== dep.name) continue
+  fs.cpSync(dep.dir, path.join(nmOut, dep.name), { recursive: true, dereference: true })
+}
+log(`vendored    : ${tray.packages.map((d) => d.name).join(', ')}`)
 // Prune systray2's tray helpers to just this platform's (~3.5 MB each, 3 shipped).
 const trayDir = path.join(nmOut, 'systray2', 'traybin')
 const keepTrayBin = {
@@ -249,6 +248,17 @@ for (const legal of ['LICENSE', 'THIRD-PARTY-LICENSES.md', 'PRIVACY.md']) {
   }
   fs.copyFileSync(src, path.join(release, legal))
 }
+// The licence text and copyright notice of every npm package inlined into the
+// client and the launcher bundle, plus the Node runtime's own licence.
+const nodeLicense = findNodeLicense()
+if (!nodeLicense) log('(no LICENSE beside the Node binary — the notices omit the Node runtime\'s licence)')
+const notices = writeNotices(path.join(release, 'THIRD-PARTY-NOTICES.txt'), {
+  root,
+  extraDirs: packagesInMetafile(root, serverBuild.metafile),
+  nodeLicense,
+  title: `Resume Studio ${VERSION} (desktop) — third-party notices`,
+})
+log(`notices    : ${notices.count} packages → THIRD-PARTY-NOTICES.txt`)
 
 
 // ── 6. Write launcher shim(s) for this platform ─────────────────────────────
@@ -483,18 +493,27 @@ Your data:
     Linux   : ~/.local/share/resume-studio
 
 Backup & sync across computers (optional):
-  Set RESUME_BACKUP_DIR to a cloud-synced folder (Google Drive / Dropbox /
-  OneDrive) before launching — see the commented line in the launcher shim.
-  Resume Studio then keeps a single JSON backup of all your CVs in that folder
-  and, on every launch, merges in anything newer from it. Open the app on a
-  second computer pointed at the same folder to get your CVs there too.
-  (The live database itself stays local — only the safe JSON backup syncs.)
+  In Settings (the gear icon), choose a cloud-synced folder (Google Drive /
+  Dropbox / OneDrive) as the sync folder. Resume Studio keeps one JSON file per
+  CV there, current in both directions while it runs. Open the app on a second
+  computer pointed at the same folder to get your CVs there too.
+  (The live database itself stays local — only the JSON files sync.)
+
+Something wrong?
+  Settings -> Version -> "Copy diagnostics" copies the version, the data
+  folder, the last sync and update errors and the end of the log, ready to
+  paste into a bug report. The log itself is resume-studio.log in the data
+  folder below.
 
 AI agents (optional):
   Settings -> AI agents lets tools such as Claude Code connect over MCP and
   propose changes, which wait in the app's Agent inbox. Clients that can only
   start a local command use the bundled bridge: run mcp-bridge.mjs with this
   folder's node, with RESUME_MCP_URL and RESUME_MCP_TOKEN set.
+
+Licences: LICENSE (Resume Studio), THIRD-PARTY-LICENSES.md (fonts, data and
+other bundled components) and THIRD-PARTY-NOTICES.txt (the licence and
+copyright notice of every npm package inside, and of the Node runtime).
 
 See DESKTOP.md in the source repo for full details.
 `)
