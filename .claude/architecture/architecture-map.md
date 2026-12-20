@@ -105,7 +105,9 @@ src/
 │   │     settings so un-arranged views render unchanged — see §7),
 │   │   sectionIcon (the heading glyph as a standalone SVG, for PDF + DOCX),
 │   │   exporter (LAZY-LOADED docx; SECURITY: TextRun escapes),
-│   │   pdfExporter (LAZY-LOADED pdfmake; the vector .pdf, same catalog),
+│   │   pdfExporter (LAZY-LOADED pdfmake; the vector .pdf, same catalog) +
+│   │     pdfFontFallback (text a standard-14 font cannot encode — outside
+│   │     Windows-1252 — set in the embedded Roboto, per node),
 │   │   viewText (ATS text/MD),
 │   │   htmlExport (the single-file standalone .html: buildViewHtml with the six
 │   │     brand fonts inlined as data: URIs and the CSP rewritten for file:// —

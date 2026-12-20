@@ -53,6 +53,7 @@ import {
   type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
 } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
+import { withUnicodeFallback } from './pdfFontFallback'
 import { sectionIconSvg } from './sectionIcon'
 // Type-only: erased at compile time, so this does NOT pull pdfmake into any
 // bundle that imports this module — the library stays behind the lazy imports
@@ -799,7 +800,7 @@ async function buildPdfDoc(
   const breaks = breakRecorder()
   const hasBreaks = content.some((n) => typeof n !== 'string' && typeof n.id === 'string' && n.id.startsWith(BREAK_ID_PREFIX))
   return {
-    def: {
+    def: withUnicodeFallback({
       pageSize: 'A4',
       pageMargins,
       defaultStyle: { font: baseTokens.bodyPdfFont, fontSize: baseTokens.bodyFontSizePt, lineHeight: baseTokens.lineHeight, color: INK },
@@ -807,7 +808,7 @@ async function buildPdfDoc(
       // Only when a section asks for one, so every other document is the
       // definition it always was.
       ...(hasBreaks ? { pageBreakBefore: breaks.pageBreakBefore } : {}),
-    },
+    }),
     log: breaks.log,
   }
 }
@@ -975,12 +976,12 @@ export function buildCoverLetterPdfDef(
     if (parts.senderName) content.push({ text: parts.senderName, fontSize: size, bold: true, margin: M(2, 0) })
   }
 
-  return {
+  return withUnicodeFallback({
     pageSize: 'A4',
     pageMargins: [64, 64, 64, 64] as Margin,
     defaultStyle: { font: tokens.bodyPdfFont, fontSize: size, lineHeight: tokens.lineHeight, color: INK },
     content,
-  }
+  })
 }
 
 /** Render a cover letter straight to a downloadable .pdf (lazy pdfmake). */

@@ -37,7 +37,7 @@ describe('item bullets', () => {
     expect(bulletGlyph({ item_bullets: true, bullet_style: 'disc' })).toBe('•')
     expect(bulletGlyph({ item_bullets: true, bullet_style: 'dash' })).toBe('–')
     expect(bulletGlyph({ item_bullets: true, bullet_style: 'arrow' })).toBe('›')
-    expect(bulletGlyph({ item_bullets: true, bullet_style: 'square' })).toBe('▪')
+    expect(bulletGlyph({ item_bullets: true, bullet_style: 'square' })).toBe('■')
     // Unknown → disc.
     expect(bulletGlyph({ item_bullets: true, bullet_style: 'nope' as never })).toBe('•')
   })

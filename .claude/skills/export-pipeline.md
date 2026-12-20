@@ -156,7 +156,13 @@ CLAUDE.md §12. Don't import `exportStrings.ts` from `components/`.
   `deriveTokens` (colors sanitised, enums coerced, fonts from the catalog).
   PDF can't embed arbitrary fonts, so each family maps onto a pdfmake
   standard-14 base font; brand defaults are the Cartavio tokens (see the
-  cartavio-brand skill).
+  cartavio-brand skill). **A standard-14 font encodes Windows-1252 only**, so
+  every PDF doc definition goes through `pdfFontFallback.withUnicodeFallback`,
+  which sets any text node it cannot encode in the embedded Roboto (Polish,
+  Russian and Ukrainian printed as garbage under twelve of fourteen fonts
+  before). A new glyph in export chrome (a bullet, a separator) must exist in
+  Roboto — `▪` does not, which is why the square bullet is `■`.
+  `tests/pdfUnicodeFonts.test.ts` pins both.
 - `view.template_id` seeds a named **export template** (`lib/views/viewTemplates.ts`)
   — style/header/footer + section detail presets. It's applied at view-edit
   time, not at render; the renderers see only the resulting concrete config.

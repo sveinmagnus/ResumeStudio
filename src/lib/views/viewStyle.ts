@@ -566,14 +566,16 @@ export function dividerSpec(
 
 /**
  * The concrete character for each bullet style. One source so HTML, PDF, DOCX
- * and ATS-text all draw the same glyph. All four are single BMP characters that
- * exist in the standard PDF/DOCX fonts, so no font embedding is needed.
+ * and ATS-text all draw the same glyph. Each must exist in the embedded Roboto:
+ * the square is U+25A0, because the smaller U+25AA is in neither Roboto nor
+ * WinAnsi and printed nothing in any PDF. It is outside WinAnsi, so under a
+ * standard-14 font the PDF draws it in Roboto (lib/export/pdfFontFallback).
  */
 const BULLET_GLYPHS: Record<BulletStyle, string> = {
   disc: '•',
   dash: '–',
   arrow: '›',
-  square: '▪',
+  square: '■',
 }
 
 /** The glyph a resolved section style draws before each item heading. */
