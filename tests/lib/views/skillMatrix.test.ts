@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { skillMatrixRows, fmtLastUsed, fmtProficiency } from '../../../src/lib/views/skillMatrix'
-import { buildViewHtml, buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { emptyStore, makeProject, makeProjectSkill, makeSkill, makeSkillCategory, makeView } from '../../fixtures'
 import { xs } from '../../../src/lib/export/exportStrings'
 import { fmtDate } from '../../../src/lib/core/locales'

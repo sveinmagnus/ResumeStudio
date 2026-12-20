@@ -6,9 +6,8 @@ import {
 } from '../../../src/lib/views/viewProfile'
 import { applyDraftToVariant } from '../../../src/lib/views/viewProfileDraft'
 import { normalizeViewProfile, resolveViewPackage, withViewProfile } from '../../../shared/viewProfile'
-import {
-  applyView, buildViewHtml, selectedViewProfile, viewIntroParagraphs, viewTitle,
-} from '../../../src/lib/views/viewFilter'
+import { applyView, selectedViewProfile, viewIntroParagraphs, viewTitle } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { buildViewText } from '../../../src/lib/export/viewText'
 import { scopeToView } from '../../../server/mcp/viewScope'
 import { emptyStore, makeKQ, makeKeyCompetency, makeResume, makeView, viewPackage } from '../../fixtures'

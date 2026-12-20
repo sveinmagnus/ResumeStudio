@@ -24,7 +24,10 @@ shared/              ← imported by BOTH the browser and the server: ES2020, no
 ├── agentPatches.ts  ← the CAS patch applier: the server applies, the browser accepts/reverts
 ├── viewProfile.ts   ← a view's profile PACKAGE (title, introduction, description, competencies),
 │                      overrides per part laid over its master; the v15 lift of the old
-│                      title/introduction fields (exports, migrate, MCP view scope + ops)
+│                      title/introduction fields (exports, migrate, MCP view scope + ops);
+│                      selectedMasterOf is THE answer to "which profile does a view present"
+├── plainText.ts     ← the one HTML escaper (escapeHtml / escapeText) and the one line-break
+│                      rule for plain text (plainParagraphs / plainToRich)
 ├── skillKey.ts      ← the skill match key both the editor and registry promotion intern on
 ├── llmReply.ts      ← stripReasoning: what is thinking and what is answer, at both boundaries
 ├── updateProgress.ts ← an install in progress: its label (no "0%" before a reading) and how
@@ -89,14 +92,19 @@ src/
 │   │   export-only by design — see §12), sectionCatalog (one descriptor feeds ALL render adapters),
 │   │   sectionExtras (the OPTIONAL fact groups a view switches on — links/metrics/
 │   │     contact/…; declared per section, normalised at the render boundary),
-│   │   viewFilter (applyView + buildViewHtml; escapeHtml; SECURITY-CRITICAL),
+│   │   viewFilter (applyView: which items, which profile, the title and
+│   │     introduction — the filter every export reads) + itemTitle (the
+│   │     EDITOR's item title/subtitle: item lists, search, completeness),
 │   │   safeUrl (exportHref — the ONE gate before a stored URL becomes a link in
 │   │     an export: http(s) only, re-serialised; SECURITY-CRITICAL),
 │   │   viewSectionPlan (planViewSections + sectionItems + renderKeyFor — the
 │   │     section PLAN all four render adapters share; owns isExportableSection/
-│   │     defaultViewDetail/promotedProjectItems, re-exported by viewFilter),
+│   │     defaultViewDetail/promotedProjectItems),
 │   │   sectionMode (the Off/Tabulated/Summary/Full control over detail + tabulate,
 │   │     reading the view's inherited "Tabulated" as the exports do),
+│   │   sectionBody (planSectionBody: what one section prints — matrix, grid, summary
+│   │     lines or full items, or nothing — decided once; each adapter serialises it
+│   │     with an exhaustive switch),
 │   │   itemLayout (summary slot order + full-item date placement — the LAYOUT all
 │   │     four adapters share, as viewSectionPlan is the plan they share),
 │   │   itemParts (every section's PARTS + a view's per-mode part list — order,
@@ -109,9 +117,11 @@ src/
 │   │     pdfFontFallback (text a standard-14 font cannot encode — outside
 │   │     Windows-1252 — set in the embedded Roboto, per node),
 │   │   viewText (ATS text/MD),
+│   │   viewHtml (buildViewHtml — the HTML document for the preview, print and
+│   │     .html export; escapeHtml + isDataImage; SECURITY-CRITICAL),
 │   │   htmlExport (the single-file standalone .html: buildViewHtml with the six
 │   │     brand fonts inlined as data: URIs and the CSP rewritten for file:// —
-│   │     its tests pin the exact font paths + CSP literals so viewFilter can't
+│   │     its tests pin the exact font paths + CSP literals so viewHtml can't
 │   │     drift under it silently),
 │   │   exporterEuropass (SkillsPassport XML; DOM+XMLSerializer, NOT string XML; round-trips importerEuropass),
 │   │   exporterJsonResume (jsonresume.org v1 over a VIEW: applyView first, so
@@ -341,7 +351,7 @@ tests/               ← Vitest (lib/store/components/server); e2e/ holds the Pl
 
 ### Layered design — these layers must stay clean
 1. **`types/`** has zero runtime imports. Pure type definitions.
-2. **`lib/`** is pure logic. No React. A few touch DOM/browser APIs but stay unit-testable (jsdom): `exporter.ts`, `viewFilter.ts`, `localCache.ts`, `richText.ts`, `image.ts`.
+2. **`lib/`** is pure logic. No React. A few touch DOM/browser APIs but stay unit-testable (jsdom): `exporter.ts`, `viewHtml.ts`, `localCache.ts`, `richText.ts`, `image.ts`.
 3. **`store/`** owns mutable state. Only place where data lives.
 4. **`components/`** read from the store and call store actions. **No business logic in components — if a computation is more than one line, it goes in `lib/`** (see `lib/insights/completeness.ts`).
 

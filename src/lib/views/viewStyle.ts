@@ -71,7 +71,7 @@ export function withDefaults(style: Partial<ViewStyle> | undefined): ViewStyle {
  * to the Cartavio navy default.
  *
  * SECURITY: `accent_color` flows verbatim into the `<style>` block of the
- * exported / previewed document (see viewFilter.buildViewHtml). The editor UI
+ * exported / previewed document (see lib/export/viewHtml.buildViewHtml). The editor UI
  * constrains it to a hex value, but a crafted backup / snapshot import does
  * not — an unvalidated value such as `</style><img src=x onerror=…>` would
  * break out of the `<style>` element. Validating at this single render-boundary

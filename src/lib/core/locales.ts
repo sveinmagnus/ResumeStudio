@@ -1,4 +1,4 @@
-import type { LocalizedString, ResumeStore } from '../../../shared/types'
+import type { DateFormat, LocalizedString, ResumeStore } from '../../../shared/types'
 import { lookup } from '../../../shared/lookup'
 
 /**
@@ -81,11 +81,8 @@ export function resolve(ls: LocalizedString | undefined, locale: string, fallbac
   return ''
 }
 
-/** Date format for exported views. See the DateFormat type. */
-export type DateFormat =
-  | 'month-year' | 'year-month'
-  | 'month-year-num' | 'year-month-num'
-  | 'year-only'
+/** Date format for exported views — declared once, in shared/types. */
+export type { DateFormat }
 
 // Localized month abbreviations for exported views — one entry per
 // LOCALE_LABELS code (pinned by tests). Each follows its own language's CLDR

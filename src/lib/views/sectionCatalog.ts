@@ -2,13 +2,13 @@
  * PURE: the section-descriptor catalog (roadmap A5). One entry per content
  * section declaring how its items present as *data* — editor title/subtitle,
  * one-line summary, and the full item view. Every render adapter
- * (`viewFilter.renderItem`, `viewFilter.getItemTitle/getItemSubtitle`,
+ * (`viewHtml.renderItem`, `itemTitle.getItemTitle/getItemSubtitle`,
  * `exporter.renderSection`) reads this catalog rather than enumerating sections
  * in a switch of its own.
  *
  * SECURITY: descriptors return plain text or allowlisted rich-text *strings* —
  * never HTML/XML markup. The two render adapters own the escape boundary:
- * `viewFilter.ts` (escapeHtml / renderRichHtml) for the HTML/PDF path and
+ * `export/viewHtml.ts` (escapeHtml / renderRichHtml) for the HTML path and
  * `exporter.ts` (TextRun, which XML-escapes) for DOCX. Do not concatenate
  * markup in this file.
  *

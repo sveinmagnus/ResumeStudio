@@ -1,6 +1,6 @@
 ---
 name: export-pipeline
-description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/views/viewFilter.ts, src/lib/export/pdfExporter.ts, src/lib/export/exporter.ts, src/lib/export/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
+description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/views/viewFilter.ts, src/lib/export/viewHtml.ts, src/lib/export/pdfExporter.ts, src/lib/export/exporter.ts, src/lib/export/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
 ---
 
 # Export pipeline (HTML preview, PDF, DOCX, text/Markdown)
@@ -16,7 +16,7 @@ security-review skill (escaping).
 All consume the **filtered** store from `applyView(store, view)` (drops hidden
 sections, excluded items, and — if set — non-starred items). Then:
 
-- **HTML** → `viewFilter.ts → buildViewHtml()` builds an HTML string, rendered
+- **HTML** → `lib/export/viewHtml.ts → buildViewHtml()` builds an HTML string, rendered
   two ways: the live preview pane (`<iframe srcDoc={previewHtml}>` in
   `ViewEditor`) and an optional pop-out preview window (`win.document.write`,
   kept in sync while it's open).
@@ -47,7 +47,7 @@ sections, excluded items, and — if set — non-starred items). Then:
   round-trip in `tests/exporterEuropass.test.ts`.
 
 Every full render path (plus one more consumer — `getItemTitle` /
-`getItemSubtitle` in `viewFilter.ts`, which feed the View-editor's item-toggle
+`getItemSubtitle` in `lib/views/itemTitle.ts`, which feed the View-editor's item-toggle
 list) is driven by a **single section-descriptor catalog**
 (`lib/views/sectionCatalog.ts`, one descriptor per section with `summary()` /
 `full()` data views returning **data only**). The per-path adapters own
@@ -169,7 +169,7 @@ CLAUDE.md §12. Don't import `exportStrings.ts` from `components/`.
   — style/header/footer + section detail presets. It's applied at view-edit
   time, not at render; the renderers see only the resulting concrete config.
 
-## 3. HTML/PDF specifics (`viewFilter.ts`) — escaping is mandatory
+## 3. HTML specifics (`lib/export/viewHtml.ts`) — escaping is mandatory
 
 This path builds HTML by **string concatenation**, so every interpolated value
 MUST be escaped. This is a security boundary, not a nicety — see the
@@ -177,7 +177,7 @@ security-review skill for the full rationale (imported content → preview/expor
 → XSS → drive the API as the user via the session cookie).
 
 - Every `${...}` that lands inside `<...>` goes through `escapeHtml(...)`
-  (exported from `viewFilter.ts`), and description-shaped fields through
+  (exported from `viewHtml.ts`), and description-shaped fields through
   `renderRichHtml`. `resolve()` returns raw text and does **not** escape.
 - `buildViewHtml` emits a `<meta http-equiv="Content-Security-Policy">`
   defence-in-depth header. Keep it. Any *new* document/popup/iframe you open
@@ -236,7 +236,7 @@ security-review skill for the full rationale (imported content → preview/expor
    four adapters read — not in the adapter you happened to be editing — and
    it needs a row in `exportVisualParity.test.ts`.
 2. Added a section? One descriptor in the catalog + the §4 steps.
-3. Touched `viewFilter` string HTML? Every interpolation escaped? Run the XSS
+3. Touched `viewHtml` string HTML? Every interpolation escaped? Run the XSS
    test.
 4. Touched `exporter.ts`/`pdfExporter.ts` imports? Re-run `npm run build`;
    confirm the `exporter-*.js`/`pdfmake-*.js` chunks are still separate and

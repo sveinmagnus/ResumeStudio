@@ -31,23 +31,23 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG, catalogCtx, sectionShape,
-  type AnyItem as CatalogItem, type ItemView,
+  type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, isEmptySummary, POINT_LABEL_SEP,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
+import { matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
-import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
+import { planViewSections } from '../views/viewSectionPlan'
+import { planSectionBody, unhandledBody, type SectionBody } from '../views/sectionBody'
+import { NO_FIT, type SpillFit } from '../views/pageBreaks'
 import { parseRichBlocks, inlineListMarker, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, DOCX_IMAGE_TYPES, type ImageInfo } from '../core/image'
@@ -513,32 +513,11 @@ export async function exportDocx(
 
   // ── Content sections in the view's chosen order ─────────────────────────
   for (const def of planViewSections(view)) {
-    if (!def.storeKey) continue
-    // Synthetic skill matrix: a real Word table over the registry.
-    if (def.key === 'skill_matrix') {
-      const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary', sort: def.sort })
-      if (!rows.length) continue
-      const tokens = deriveTokens(resolved)
-      if (resolved.page_break_before) children.push(pageBreakParagraph())
-      if (!resolved.hide_heading) children.push(sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null))
-      else children.push(topSpacer(tokens.itemGapTwips * 2))
-      children.push(skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format, matrixRowStyle(resolved, tokens)))
-      continue
-    }
-    // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
-    const items = sectionItems(store, view, filtered, def, locale)
-    if (!items.length) continue
-    const renderKey = renderKeyFor(def.key)
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
-    const ctx: ExportCtx = {
-      locale,
-      detail: def.detail,
-      resolved,
-      tokens: deriveTokens(resolved),
-      icon: def.icon,
-    }
-    const block = renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx)
+    const plan = planSectionBody(store, view, filtered, def, locale, viewStyle, { fit })
+    if (!plan) continue
+    const { resolved } = plan
+    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
+    const block = renderSection(plan, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), ctx)
     if (block.length) {
       if (resolved.page_break_before) children.push(pageBreakParagraph())
       children.push(...block)
@@ -784,37 +763,30 @@ type DocBlock = Paragraph | Table
  * catalog; this file only owns DOCX layout. The skill/role registries have no
  * `full` renderer in the catalog, so they fall through to [] as before.
  */
-function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
-  const desc = SECTION_CATALOG[key]
-  if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail)
-  // Items arrive already ordered by the caller (the view's per-section sort).
-  const list = items as CatalogItem[]
+function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): DocBlock[] {
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
-  const shape = sectionShape(desc, ctx.detail, ctx.resolved.tabulate)
-  if (shape === 'tabulated') {
-    const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
-      .filter((v): v is SummaryView => !!v)
-    const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
-      : null
-    return table ? wrap(label, [table], ctx) : []
-  }
+  const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
   // One item's paragraphs per entry, so a divider can go BETWEEN items
   // rather than after every paragraph.
-  const blocks: Paragraph[][] = []
-  // The section's tab stops, from every summary line it will draw.
-  const stopsEm = shape === 'summary'
-    ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
-    : null
-  for (const it of list) {
-    const out: Paragraph[] = []
-    if (shape === 'summary') {
-      const s = desc.summary?.(it, cctx)
-      if (s && !isEmptySummary(s)) {
-        const segments = orderedSegments(s)
-        const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
-        out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
+  let blocks: Paragraph[][]
+  switch (plan.kind) {
+    case 'matrix': {
+      // A real Word table over the skill registry.
+      const head = ctx.resolved.hide_heading
+        ? topSpacer(ctx.tokens.itemGapTwips * 2)
+        : sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null)
+      return [head, skillMatrixTable(plan.rows, !ctx.resolved.hide_dates, ctx.tokens, ctx.locale, ctx.resolved.date_format, matrixRowStyle(ctx.resolved, ctx.tokens))]
+    }
+    case 'tabulated': {
+      // Null when no part has a column to draw.
+      const table = tabulatedSummary(plan.summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      return table ? wrap(label, [table], ctx) : []
+    }
+    case 'summary': {
+      // The section's tab stops, from every summary line it draws.
+      const stopsEm = tabStopsEm(plan.lines)
+      blocks = plan.lines.map((s) => {
+        const out: Paragraph[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet)]
         const below = summaryRuns(s.below, s.belowSegs)
         if (below.length === 1 && !below[0].bold) {
           out.push(para(below[0].text, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
@@ -828,16 +800,16 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
             })),
           }))
         }
-      }
-      if (out.length) blocks.push(out)
-      continue
+        return out
+      })
+      break
     }
-    const v = desc.full?.(it, cctx)
-    if (v) {
-      out.push(...renderItemDocx(v, ctx, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
-    }
-    if (out.length) blocks.push(out)
+    case 'full':
+      blocks = plan.items.map((v) => renderItemDocx(v, ctx, bullet))
+      break
+    default: return unhandledBody(plan)
   }
+  blocks = blocks.filter((b) => b.length)
   const divider = ctx.resolved.item_divider
     ? itemDivider(spec, ctx.tokens.itemGapTwips)
     : null
@@ -845,7 +817,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     divider && i < bs.length - 1 ? [...b, divider] : b)
   // Plain summary items can flow into 2–3 side-by-side columns, the same
   // chunks the preview and the PDF lay out (itemLayout → columnChunks).
-  const sumCols = shape === 'summary' ? ctx.resolved.summary_columns : 1
+  const sumCols = plan.kind === 'summary' ? plan.columns : 1
   if (sumCols > 1 && blocks.length) {
     return wrap(label, [summaryColumnsTable(columnChunks(blocks, sumCols).map(joined), ctx.tokens)], ctx)
   }

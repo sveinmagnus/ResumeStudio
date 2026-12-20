@@ -7,7 +7,7 @@
  */
 
 import type { ResumeStore, LocalizedString } from '../../../shared/types'
-import { getItemTitle } from '../views/viewFilter'
+import { getItemTitle } from '../views/itemTitle'
 import { richToPlain } from '../core/richText'
 import { resolve } from '../core/locales'
 import { SECTIONS } from '../core/sections'

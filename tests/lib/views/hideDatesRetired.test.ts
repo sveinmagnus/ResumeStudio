@@ -5,7 +5,7 @@
  * print, which it did not while every descriptor still blanked dates itself.
  */
 import { describe, it, expect } from 'vitest'
-import { buildViewHtml } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { buildViewText } from '../../../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../../../src/lib/export/pdfExporter'
 import { defaultFullParts, defaultSummaryParts } from '../../../src/lib/views/itemParts'

@@ -26,9 +26,11 @@ import type {
   ResumeStore, ResumeView, SectionDetail, ViewSection,
 } from '../../../shared/types'
 import { SECTIONS } from '../core/sections'
-import { buildViewSections, isExportableSection, getItemTitle, selectedMasterProfile } from '../views/viewFilter'
+import { buildViewSections, isExportableSection } from '../views/viewSectionPlan'
+import { getItemTitle } from '../views/itemTitle'
+import { selectedMasterProfile } from '../views/viewFilter'
 import { overrideField } from '../views/viewProfile'
-import { plainToRich } from '../../../shared/viewProfile'
+import { plainToRich } from '../../../shared/plainText'
 import { DEFAULT_VIEW_STYLE } from '../views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../views/viewHeader'
 import { resolve } from '../core/locales'

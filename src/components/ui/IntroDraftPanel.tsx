@@ -20,7 +20,7 @@ import { useAdvisorRun } from '../../store/useAdvisorRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
 import { buildIntroPrompt, tidyIntro, type IntroFocus } from '../../lib/ai/advanced/introDraft'
 import { richToPlain } from '../../lib/core/richText'
-import { plainToRich } from '../../../shared/viewProfile'
+import { plainToRich } from '../../../shared/plainText'
 import type { LocalizedString, ResumeView } from '../../../shared/types'
 
 interface Props {

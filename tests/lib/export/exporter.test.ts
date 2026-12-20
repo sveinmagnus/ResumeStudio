@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync } from 'fflate'
 import { exportDocx, exportCoverLetterDocx } from '../../../src/lib/export/exporter'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { viewPackage,
   emptyStore, makeProject, makeWork, makeEducation, makeView,
   makeKQ, makeReference, makeResume, makeSpokenLanguage,

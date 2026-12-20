@@ -9,7 +9,7 @@ import {
 } from '../../../src/lib/views/duration'
 import { resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 import { buildViewText } from '../../../src/lib/export/viewText'
-import { buildViewHtml } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { emptyStore, makeResume, makeWork, makeView } from '../../fixtures'
 import type { ResumeView } from '../../../shared/types'
 

@@ -4,7 +4,7 @@
  * A ResumeView stores a sparse `sections[]`: only what the user has touched,
  * in their chosen order. Turning that into "which sections render, in what
  * order, with which items" is the same job for all four adapters — HTML
- * (`viewFilter.buildViewHtml`), DOCX (`exporter`), PDF (`pdfExporter`) and ATS
+ * (`viewHtml.buildViewHtml`), DOCX (`exporter`), PDF (`pdfExporter`) and ATS
  * text/Markdown (`viewText`) — and it was written out identically in each,
  * plus a fifth partial copy in the view editor.
  *
@@ -21,8 +21,7 @@
  *
  * It also owns the section-level vocabulary the plan is built from
  * (`isExportableSection`, `defaultViewDetail`, `renderKeyFor`, the view's
- * section-list builders). `viewFilter` re-exports those so existing imports —
- * and the many tests that use them — keep working unchanged.
+ * section-list builders); import them from here.
  */
 
 import type {

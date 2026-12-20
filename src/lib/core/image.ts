@@ -21,7 +21,7 @@
  * anyway, refusing SVG here — before it ever touches an <img>/canvas — removes
  * the question entirely (an SVG referencing external resources can also taint
  * the canvas and make toDataURL throw a confusing error). Mirrors the
- * raster-only guard in viewFilter.isDataImage.
+ * raster-only guard in lib/export/viewHtml.isDataImage.
  */
 function isRasterImageFile(file: File): boolean {
   return file.type.startsWith('image/') && file.type !== 'image/svg+xml'
@@ -304,13 +304,16 @@ export async function exportableImage(
   return png && imageInfoFromDataUrl(png) ? png : null
 }
 
+/** A 2-D context, or null where there is no canvas (a test DOM throws or answers null). */
+function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  try { return canvas.getContext('2d') } catch { return null }
+}
+
 function reencodeAsPng(dataUrl: string): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null)
   const canvas = document.createElement('canvas')
-  let ctx: CanvasRenderingContext2D | null = null
-  try { ctx = canvas.getContext('2d') } catch { ctx = null }
-  if (!ctx) return Promise.resolve(null)
-  const draw = ctx
+  const draw = canvasContext(canvas)
+  if (!draw) return Promise.resolve(null)
   return new Promise((done) => {
     const img = new Image()
     // A decoder that never answers must not hold the export forever.

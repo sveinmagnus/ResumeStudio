@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   contactsOf, splitContacts, contactLine, setPrimaryContact, removeContact, newContact,
 } from '../../../src/lib/core/projectContacts'
-import { buildViewHtml } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { buildViewText } from '../../../src/lib/export/viewText'
 import { scopeToView } from '../../../server/mcp/viewScope'
 import { emptyStore, makeProject, makeResume, makeView } from '../../fixtures'

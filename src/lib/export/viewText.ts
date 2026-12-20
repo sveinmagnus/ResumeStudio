@@ -14,12 +14,13 @@
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
-import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { SECTION_CATALOG, catalogCtx, sectionShape, type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
+import { planViewSections } from '../views/viewSectionPlan'
+import { planSectionBody, unhandledBody } from '../views/sectionBody'
+import { type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, isEmptySummary, POINT_LABEL_SEP, type SummarySegment } from '../views/itemLayout'
-import { skillMatrixRows, matrixCells } from '../views/skillMatrix'
-import { resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, POINT_LABEL_SEP, type SummarySegment } from '../views/itemLayout'
+import { matrixCells } from '../views/skillMatrix'
+import { sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { parseRichBlocks, type RichRun } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -189,63 +190,52 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     out.push('')
   }
 
-  // ── Sections in the view's order (same walk as the HTML/DOCX adapters) ────
+  // ── Sections in the view's order (lib/views/sectionBody decides each) ────
   for (const s of planViewSections(view)) {
-    if (!s.storeKey) continue
-    // Synthetic skill matrix: rows, not items. Markdown gets a real table;
-    // plain text gets dash lines (ATS parsers dislike column art).
-    if (s.key === 'skill_matrix') {
-      const resolved = resolveSectionStyle(viewStyle, s.sectionStyle)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: s.detail === 'summary', sort: s.sort })
-      if (!rows.length) continue
-      const { header, cells } = matrixCells(rows, locale, !resolved.hide_dates, resolved.date_format)
-      const heading = resolved.hide_heading ? '' : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
-      if (md) {
-        if (heading) out.push(`## ${heading}`)
-        out.push(`| ${header.join(' | ')} |`)
-        out.push(`| ${header.map(() => '---').join(' | ')} |`)
-        for (const row of cells) out.push(`| ${row.join(' | ')} |`)
-      } else {
-        if (heading) { out.push(heading.toUpperCase()); out.push('-'.repeat(Math.max(4, heading.length))) }
-        for (const [name, ...rest] of cells) out.push([`- ${name}`, ...rest].filter(Boolean).join(' — '))
-      }
-      out.push('')
-      continue
-    }
-    // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
-    const items = sectionItems(store, view, filtered, s, locale)
-    if (!items.length) continue
-    const renderKey = renderKeyFor(s.key)
-    const desc = SECTION_CATALOG[renderKey]
-    if (!desc || (!desc.full && !desc.summary)) continue
-    const resolved = resolveSectionStyle(viewStyle, s.sectionStyle, renderKey)
-    const cctx = catalogCtx(resolved, locale, s.detail)
-    const summary = sectionShape(desc, s.detail, false) === 'summary'
-
+    // Text has no grid: a tabulated section prints as summary lines.
+    const plan = planSectionBody(store, view, filtered, s, locale, viewStyle, { grid: false })
+    if (!plan) continue
+    const { resolved } = plan
+    const bullet = resolved.item_bullets ? bulletGlyph(resolved) : null
+    const heading = resolved.hide_heading ? '' : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
     const body: string[] = []
-    for (const item of items as Array<Record<string, unknown>>) {
-      if (summary) {
-        const sum = desc.summary?.(item, cctx)
-        if (sum && !isEmptySummary(sum)) {
-          const segments = orderedSegments(sum)
-          const trail = summaryRuns(sum.trail, sum.trailSegs)
-            .map((r) => strong(r, fmt)).join('')
-          body.push(summaryLine(segments, trail, headingSep(sum), fmt, resolved.item_bullets ? bulletGlyph(resolved) : null))
-          const below = summaryRuns(sum.below, sum.belowSegs)
-            .map((r) => strong(r, fmt)).join('')
-          if (below) body.push(`  ${below}`)
+    switch (plan.kind) {
+      case 'matrix': {
+        // Markdown gets a real table; plain text gets dash lines (ATS parsers
+        // dislike column art).
+        const { header, cells } = matrixCells(plan.rows, locale, !resolved.hide_dates, resolved.date_format)
+        if (md) {
+          if (heading) out.push(`## ${heading}`)
+          out.push(`| ${header.join(' | ')} |`)
+          out.push(`| ${header.map(() => '---').join(' | ')} |`)
+          for (const row of cells) out.push(`| ${row.join(' | ')} |`)
+        } else {
+          if (heading) { out.push(heading.toUpperCase()); out.push('-'.repeat(Math.max(4, heading.length))) }
+          for (const [name, ...rest] of cells) out.push([`- ${name}`, ...rest].filter(Boolean).join(' — '))
         }
+        out.push('')
         continue
       }
-      const v = desc.full?.(item, cctx)
-      if (!v) continue
-      const lines = renderItemLines(v, fmt, resolved.item_bullets ? bulletGlyph(resolved) : null)
-      if (lines.length) { body.push(...lines); body.push('') }
+      case 'tabulated':
+      case 'summary':
+        for (const sum of plan.kind === 'summary' ? plan.lines : plan.summaries) {
+          const trail = summaryRuns(sum.trail, sum.trailSegs).map((r) => strong(r, fmt)).join('')
+          body.push(summaryLine(orderedSegments(sum), trail, headingSep(sum), fmt, bullet))
+          const below = summaryRuns(sum.below, sum.belowSegs).map((r) => strong(r, fmt)).join('')
+          if (below) body.push(`  ${below}`)
+        }
+        break
+      case 'full':
+        for (const v of plan.items) {
+          const lines = renderItemLines(v, fmt, bullet)
+          if (lines.length) { body.push(...lines); body.push('') }
+        }
+        break
+      default: unhandledBody(plan)
     }
     while (body.length && body[body.length - 1] === '') body.pop()
     if (!body.length) continue
 
-    const heading = resolved.hide_heading ? '' : sectionHeadingText(resolved, localizedSectionHeading(s.key, locale), locale)
     if (md) {
       if (heading) out.push(`## ${heading}`)
     } else if (heading) {

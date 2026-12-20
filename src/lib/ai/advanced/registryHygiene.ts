@@ -35,19 +35,19 @@
 
 import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
-import { countRegistryReferences, mergeRegistry, type RegistryKind } from '../../core/merge'
+import { countRegistryReferences, mergeRegistry, type RegistrySection } from '../../core/merge'
 import { assignSkillCategory, skillCategoryList } from '../../skills/skillCategorize'
 import { resolve } from '../../core/locales'
 import { replyObject } from '../replyShape'
 
 export const HYGIENE_SCHEMA = 'resumestudio-registry-hygiene/v1'
 
-const KINDS: readonly RegistryKind[] = ['skills', 'roles', 'industries']
+const KINDS: readonly RegistrySection[] = ['skills', 'roles', 'industries']
 
 /** A proposal to fold one registry entry into another. */
 export interface MergeProposal {
   key: string
-  kind: RegistryKind
+  kind: RegistrySection
   /** The entry that SURVIVES. */
   keepId: string
   keepName: string
@@ -190,7 +190,7 @@ export function validateHygiene(json: unknown, store: ResumeStore, locale: strin
     if (!entry || typeof entry !== 'object') { dropped.push(`Merge ${i + 1} was not an object.`); continue }
     const e = entry as Record<string, unknown>
 
-    const kind = capStr(e.kind, 20) as RegistryKind
+    const kind = capStr(e.kind, 20) as RegistrySection
     if (!KINDS.includes(kind)) { dropped.push(`Merge ${i + 1} named an unknown registry ("${kind || '—'}").`); continue }
 
     const list = store[kind]

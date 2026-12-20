@@ -6,7 +6,8 @@
  */
 import { describe, it, expect } from 'vitest'
 import { migrateStore, CURRENT_SHAPE_VERSION } from '../../../src/lib/core/migrate'
-import { viewIntroParagraphs, viewTitle, buildViewHtml } from '../../../src/lib/views/viewFilter'
+import { viewIntroParagraphs, viewTitle } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { liftLegacyViewFields } from '../../../shared/viewProfile'
 import { scopeToView } from '../../../server/mcp/viewScope'
 import { emptyStore, makeKQ, makeResume, makeView } from '../../fixtures'

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
-import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'

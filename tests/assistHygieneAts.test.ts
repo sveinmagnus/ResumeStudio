@@ -4,7 +4,7 @@ import {
   makeIndustry, makeProjectSkill, makeProjectRole
 } from './fixtures'
 import type { ResumeStore, ResumeView } from '../shared/types'
-import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewSectionPlan'
 import {
   auditCoverage, containsTerm, coverageTally, extractPostingTerms,
   validateAtsResponse, InvalidAtsResponseError, runLiteralAudit, buildAtsPrompt,

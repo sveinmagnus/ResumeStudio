@@ -19,7 +19,8 @@
 
 import type { ResumeStore, LocalizedString } from '../../../shared/types'
 
-export type RegistryKind = 'skills' | 'roles' | 'industries'
+/** The store section a registry lives in — not shared/types' RegistryKind, which names the server's cross-resume registry kinds. */
+export type RegistrySection = 'skills' | 'roles' | 'industries'
 
 interface RegistryEntry { id: string; name: LocalizedString }
 
@@ -38,7 +39,7 @@ interface RegistryDescriptor {
 }
 
 
-const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
+const REGISTRIES: Record<RegistrySection, RegistryDescriptor> = {
   skills: {
     rewrite: (store, sourceId, target) => ({
       ...store,
@@ -145,7 +146,7 @@ const REGISTRIES: Record<RegistryKind, RegistryDescriptor> = {
  */
 export function mergeRegistry(
   store: ResumeStore,
-  kind: RegistryKind,
+  kind: RegistrySection,
   sourceId: string,
   targetId: string,
 ): ResumeStore {
@@ -169,7 +170,7 @@ export function mergeRegistry(
  * from their snapshot name, and no longer editable from anywhere. No-op (same
  * reference) when the id is unknown.
  */
-export function removeRegistryEntry(store: ResumeStore, kind: RegistryKind, id: string): ResumeStore {
+export function removeRegistryEntry(store: ResumeStore, kind: RegistrySection, id: string): ResumeStore {
   const list = store[kind] as RegistryEntry[]
   if (!list.some((x) => x.id === id)) return store
   const dropped = REGISTRIES[kind].drop(store, id)
@@ -177,7 +178,7 @@ export function removeRegistryEntry(store: ResumeStore, kind: RegistryKind, id: 
 }
 
 /** What deleting a registry entry takes with it, in one sentence for the confirm dialog. */
-export function registryDeleteNote(store: ResumeStore, kind: RegistryKind, id: string): string {
+export function registryDeleteNote(store: ResumeStore, kind: RegistrySection, id: string): string {
   const n = REGISTRIES[kind].count(store, id)
   return n === 0
     ? 'Nothing links to it.'
@@ -215,12 +216,12 @@ export function deleteItemNote(store: ResumeStore, section: string, id: string):
 }
 
 /** True for the three registries whose entries other items reference by id. */
-export function isRegistryKind(section: string): section is RegistryKind {
+export function isRegistryKind(section: string): section is RegistrySection {
   return section === 'skills' || section === 'roles' || section === 'industries'
 }
 
 /** Count how many entities reference a registry entry of the given kind. */
-export function countRegistryReferences(store: ResumeStore, kind: RegistryKind, id: string): number {
+export function countRegistryReferences(store: ResumeStore, kind: RegistrySection, id: string): number {
   return REGISTRIES[kind].count(store, id)
 }
 

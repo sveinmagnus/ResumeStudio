@@ -77,7 +77,7 @@ CLAUDE.md §9.
 ## 4. Security note (see security-review skill)
 
 Imported text becomes resume fields that later flow into the export pipeline.
-**Escaping happens in `viewFilter.ts`, not the importer** — do not escape on
+**Escaping happens in `lib/export/viewHtml.ts`, not the importer** — do not escape on
 import (it would corrupt the edit view). Prototype-pollution surface is
 currently nil because `result[key] = string` on a plain `{}` is safe; never
 switch to `Object.assign(target, untrustedJson)` or spread an untrusted object

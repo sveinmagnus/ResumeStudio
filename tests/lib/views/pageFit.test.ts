@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import {
   buildPageFitPrompt, validatePageFit, applyCuts, InvalidPageFitError, PAGE_FIT_SCHEMA,
 } from '../../../src/lib/views/pageFit'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { emptyStore, makeProject, makeView, makeResume } from '../../fixtures'
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 

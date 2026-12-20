@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mergeStores, deepEqual } from '../../../src/lib/sync/threeWayMerge'
 import { emptyStore, makeProject, makeSkill, makeResume, makeView, makeKQ, makeCoverLetter, makeSkillCategory } from '../../fixtures'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import type { ResumeStore, Project } from '../../../shared/types'
 
 /**

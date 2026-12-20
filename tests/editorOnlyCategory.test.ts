@@ -19,7 +19,7 @@
  * the editor label, across every adapter that renders these sections.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'

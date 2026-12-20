@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import {
-  applyView, buildViewSections, reorderViewSections,
-  getItemTitle, getItemSubtitle, buildViewHtml, isDataImage, escapeHtml,
-  normalizeViewSections, defaultViewDetail, promotedProjectItems, sectionStarredOnly,
-  viewTitle,
-} from '../../../src/lib/views/viewFilter'
+import { applyView, sectionStarredOnly, viewTitle } from '../../../src/lib/views/viewFilter'
+import { buildViewSections, reorderViewSections, normalizeViewSections, defaultViewDetail, promotedProjectItems } from '../../../src/lib/views/viewSectionPlan'
+import { getItemTitle, getItemSubtitle } from '../../../src/lib/views/itemTitle'
+import { buildViewHtml, isDataImage, escapeHtml } from '../../../src/lib/export/viewHtml'
 import { SECTIONS } from '../../../src/lib/core/sections'
 import { DEFAULT_VIEW_STYLE, deriveTokens, withDefaults } from '../../../src/lib/views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults } from '../../../src/lib/views/viewHeader'

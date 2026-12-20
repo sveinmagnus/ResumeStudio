@@ -11,7 +11,8 @@ import { resetStore } from '../helpers/store-reset'
 import { resolveConfirm } from '../helpers/confirm'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../src/components/layout/headerSlot'
 import { emptyStore, makeView, makeCourse, makeProject } from '../fixtures'
-import { buildViewHtml, buildViewSections } from '../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../src/lib/export/viewHtml'
+import { buildViewSections } from '../../src/lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
 
 /**

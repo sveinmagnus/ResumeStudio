@@ -24,7 +24,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
 import { exportDocx, exportCoverLetterDocx } from '../src/lib/export/exporter'
-import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewSectionPlan'
 import {
   emptyStore, makeResume, makeView, makeProject, makeWork, makeEducation,
   makeKQ, makeKeyCompetency, makeSkill, makeSkillCategory, makeReference,

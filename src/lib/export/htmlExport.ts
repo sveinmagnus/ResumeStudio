@@ -17,7 +17,7 @@
  * ever change shape there.
  */
 import { NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { buildViewHtml } from '../views/viewFilter'
+import { buildViewHtml } from './viewHtml'
 import { lookup } from '../../../shared/lookup'
 import type { GlobalFonts } from '../views/fonts'
 import type { ResumeStore, ResumeView } from '../../../shared/types'

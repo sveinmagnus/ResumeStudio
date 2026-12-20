@@ -18,7 +18,7 @@ import {
 import { validateProfileDraft, applyProfileDraft, buildProfilePrompt } from '../src/lib/ai/advanced/profileGenerator'
 import { tidyIntro, buildIntroPrompt, DEFAULT_INTRO_FOCUS } from '../src/lib/ai/advanced/introDraft'
 import { buildCvReviewPrompt } from '../src/lib/ai/advanced/cvReview'
-import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewSectionPlan'
 import { buildVoicePassPrompt } from '../src/lib/ai/advanced/voicePass'
 
 /** A store with one project carrying text in both languages. */

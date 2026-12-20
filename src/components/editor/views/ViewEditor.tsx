@@ -11,9 +11,8 @@ import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, close
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { LOCALE_LABELS } from '../../../lib/core/locales'
-import {
-  getItemTitle, getItemSubtitle, selectedViewProfile, selectedMasterProfile, viewIntroduction,
-} from '../../../lib/views/viewFilter'
+import { getItemTitle, getItemSubtitle } from '../../../lib/views/itemTitle'
+import { selectedViewProfile, selectedMasterProfile, viewIntroduction } from '../../../lib/views/viewFilter'
 import { activeVariant, overrideField, rebaseVariant, viewVariant } from '../../../lib/views/viewProfile'
 import {
   planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,

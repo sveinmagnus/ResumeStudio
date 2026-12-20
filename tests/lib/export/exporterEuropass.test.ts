@@ -14,7 +14,7 @@ import { exportEuropassXml } from '../../../src/lib/export/exporterEuropass'
 import { importFromEuropassXml, isEuropassXml } from '../../../src/lib/import/importerEuropass'
 import { emptyStore, makeResume, makeWork, makeView, makeSpokenLanguage,
 } from '../../fixtures'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_HEADER, defaultHeaderFields } from '../../../src/lib/views/viewHeader'
 import type { Education, ResumeStore, SpokenLanguage } from '../../../shared/types'
 

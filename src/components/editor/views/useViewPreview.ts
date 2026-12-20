@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ResumeStore, ResumeView } from '../../../../shared/types'
-import { buildViewHtml } from '../../../lib/views/viewFilter'
+import { buildViewHtml } from '../../../lib/export/viewHtml'
 import { NO_FIT, sameFit, type SpillFit } from '../../../lib/views/pageBreaks'
 import type { GlobalFonts } from '../../../lib/views/fonts'
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { buildViewSections } from '../../lib/views/viewFilter'
+import { buildViewSections } from '../../lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE } from '../../lib/views/viewStyle'
 import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../../lib/views/viewHeader'
 import { getDefaultFonts, onDefaultFontsChanged } from '../../lib/core/appPrefs'

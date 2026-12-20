@@ -30,7 +30,8 @@ import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
-import { hasPart, plainToRich } from '../../../shared/viewProfile'
+import { hasPart } from '../../../shared/viewProfile'
+import { plainToRich } from '../../../shared/plainText'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
 

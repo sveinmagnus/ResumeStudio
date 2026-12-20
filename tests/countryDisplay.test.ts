@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { applyCountryDisplay, normalizeCountryDisplay, withHomeCountry } from '../src/lib/core/countries'
-import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText } from '../src/lib/export/viewText'
 import { emptyStore, makeResume, makeWork, makeEducation, makeProject, makeView } from './fixtures'
 import type { ResumeView, SectionStyle } from '../shared/types'

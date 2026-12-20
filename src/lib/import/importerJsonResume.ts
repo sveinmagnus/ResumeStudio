@@ -23,7 +23,7 @@ import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { isPlainObject, str, strOrNull, toNames, norm } from '../core/coerce'
 import { skillKey } from '../../../shared/skillKey'
 import { plainParagraphs } from '../core/richText'
-import { escapeHtml } from '../views/viewFilter'
+import { escapeHtml } from '../export/viewHtml'
 import { isBackupFormat, isMergeableBackupFormat, looksLikeResumeStore } from '../sync/backup'
 import { isCVPartnerFormat } from './importer'
 import type {

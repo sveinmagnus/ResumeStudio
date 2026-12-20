@@ -4,7 +4,7 @@
 // jsdom: the rich-text flattening goes through lib/core/richText's DOMParser.
 import { describe, it, expect } from 'vitest'
 import { buildViewText, buildViewMarkdown } from '../../../src/lib/export/viewText'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 import { withFooterDefaults } from '../../../src/lib/views/viewHeader'
 import { viewPackage,

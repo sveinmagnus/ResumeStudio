@@ -34,6 +34,8 @@
  * via DOMParser inside helpers (used in both browser and jsdom tests).
  */
 
+import { plainParagraphs, plainToRich, escapeText } from '../../../shared/plainText'
+
 const ALLOWED_TAGS = new Set([
   'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'UL', 'OL', 'LI',
 ])
@@ -394,19 +396,12 @@ function unwrapSingleParagraph(html: string): string {
 }
 
 /**
- * Split plain text into paragraphs. EVERY newline is a paragraph break — a
- * blank line and a single newline mean the same thing, because the user cannot
- * see which one a stored value holds. This is the plain-text twin of
- * `blockify`, and the one rule every plain-text source (CVpartner and LinkedIn
- * imports, AI/bulk imports, translation drafts) is read with.
+ * Split plain text into paragraphs, every newline a break — the one rule every
+ * plain-text source (CVpartner and LinkedIn imports, AI/bulk imports,
+ * translation drafts) is read with. Defined once in shared/plainText, where the
+ * server's migrations read it too.
  */
-export function plainParagraphs(text: string): string[] {
-  if (!text) return []
-  return text.replace(/\r\n?/g, '\n').split('\n').map((p) => p.trim()).filter(Boolean)
-}
-
-/** Escape the three characters that matter in element text. */
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export { plainParagraphs }
 
 /**
  * Convert plain clipboard text into the storage shape: every line becomes a
@@ -417,8 +412,8 @@ export function plainToRichHtml(text: string): string {
   if (!text) return ''
   const paras = plainParagraphs(text)
   if (!paras.length) return ''
-  if (paras.length === 1 && !/\n/.test(text)) return esc(text)
-  return paras.map((p) => `<p>${esc(p)}</p>`).join('')
+  if (paras.length === 1 && !/\n/.test(text)) return escapeText(text)
+  return plainToRich(text)
 }
 
 /** Non-breaking space (U+00A0), via charCode so the source stays ASCII-visible. */
@@ -748,7 +743,7 @@ export function stripRichFormatting(html: string): string {
     .flatMap((b) => b.runs.map((r) => r.text).join('').split('\n'))
     .map((t) => t.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-  return paras.map((p) => `<p>${esc(p)}</p>`).join('')
+  return paras.map((p) => `<p>${escapeText(p)}</p>`).join('')
 }
 
 /**
@@ -1000,7 +995,7 @@ export function richTranslationUnits(html: string): {
       let out = ''
       let open: 'ul' | 'ol' | null = null
       blocks.forEach((b, i) => {
-        const text = esc((translated[i] ?? b.text).trim())
+        const text = escapeText((translated[i] ?? b.text).trim())
         if (b.kind === 'list-item') {
           const tag = b.ordered ? 'ol' : 'ul'
           if (open !== tag) {
