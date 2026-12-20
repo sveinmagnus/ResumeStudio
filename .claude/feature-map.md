@@ -465,8 +465,10 @@ prescriptive.
   through the server to a self-hosted LibreTranslate instance (drafts are
   review-required). The Draft button only appears when the server reports a
   backend is configured (`LIBRETRANSLATE_URL`). See §8.
-- **Server-side snapshot history**, **per resume** — every save appends a
-  snapshot (deduped, last 50 kept *per resume*); the header's **History**
+- **Server-side snapshot history**, **per resume** — saves are snapshotted,
+  one snapshot per author per 10-minute window (deduped, last 50 kept *per
+  resume*), plus up to 20 states a sync merge, the losing side of a conflict or
+  a History restore REPLACED, kept under their own cap; the header's **History**
   button restores any of them. Each row **expands to show what changed** vs the
   previous snapshot — items added/removed by title, plus per-field character
   deltas that name the field and language box ("Description (Norsk): +42

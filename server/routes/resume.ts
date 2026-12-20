@@ -87,6 +87,19 @@ export function createResumeRouter(db: () => ResumeDb): Router {
     res.json({ snapshots: db().listSnapshots(viewer, req.params.id) })
   })
 
+  /**
+   * POST /api/resumes/:id/snapshots/keep — keep the current state in History
+   * before a restore replaces it (see ResumeDb.keepCurrentState). Writers only;
+   * anyone else gets the same 404 as an unknown id.
+   */
+  router.post('/:id/snapshots/keep', (req: Request<IdParams>, res: Response): void => {
+    if (!db().keepCurrentState(viewerOf(res), req.params.id)) {
+      res.status(404).json({ error: 'Resume not found' })
+      return
+    }
+    res.json({ ok: true })
+  })
+
   /** GET /api/resumes/:id/snapshots/:sid — return one snapshot's full data. */
   router.get('/:id/snapshots/:sid', (req: Request<IdSidParams>, res: Response): void => {
     const sid = Number(req.params.sid)

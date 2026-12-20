@@ -440,3 +440,14 @@ describe('the document structure check at the write boundary', () => {
     expect([404, 422]).toContain(arr.status)
   })
 })
+
+describe('POST /api/resumes/:id/snapshots/keep', () => {
+  it('keeps the current state for a writer, and answers an unknown id like any other', async () => {
+    const id = await createResume('Keep me')
+    await request(app).put(`/api/resumes/${id}`).send({ data: { round: 1 } })
+    expect((await request(app).post(`/api/resumes/${id}/snapshots/keep`)).status).toBe(200)
+    const list = await request(app).get(`/api/resumes/${id}/snapshots`)
+    expect(list.body.snapshots[0].kept).toBe(true)
+    expect((await request(app).post('/api/resumes/00000000-0000-4000-8000-000000000000/snapshots/keep')).status).toBe(404)
+  })
+})

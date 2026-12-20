@@ -392,8 +392,9 @@ has been followed.
 - **Export and import everything.** "Export all resumes" downloads one `.zip`
   of every CV; importing it (or a single file from a sync folder) on another
   instance merges by CV instead of creating copies.
-- **Server-side snapshot history.** Every save is snapshotted (last 50 per
-  resume, duplicates skipped). The header's **History** button restores any
+- **Server-side snapshot history.** Saves are snapshotted — one restore point
+  per 10 minutes of editing, the last 50 per resume, plus up to 20 versions a
+  sync, a conflict or a restore replaced. The header's **History** button restores any
   version — and the restore itself is undoable.
 
 ## Persistence & offline tolerance

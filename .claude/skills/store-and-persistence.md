@@ -91,7 +91,17 @@ The app is now multi-resume (router-driven, `/r/:id`):
 | `PUT` | `/api/resumes/:id` | `{data, primary_locale?, secondary_locale?, base_version?}` — locales in pairs (400 if only one). 404 unknown; **409** `{error, current}` if `base_version` stale; else `{ok, saved_at, version}`. |
 | `PATCH` | `/api/resumes/:id` | Rename only (`{name}`). |
 | `DELETE` | `/api/resumes/:id` | Hard delete; snapshots cascade. |
-| `GET` | `/api/resumes/:id/snapshots[/:sid]` | Snapshot metadata list / one snapshot's data. |
+| `GET` | `/api/resumes/:id/snapshots[/:sid]` | Snapshot metadata list / one snapshot's data (raw: a snapshot is never migrated server-side, or two old ones would mint different ids and the History diff would show changes nobody made). |
+| `POST` | `/api/resumes/:id/snapshots/keep` | Keep the current state before a History restore replaces it. |
+
+**Snapshot retention** (`server/persistence/db.ts`): one snapshot per author
+per source per `SNAPSHOT_COALESCE_MS` window measured from its first save
+(later saves update it in place), capped at `MAX_SNAPSHOTS` (agents:
+`MAX_AGENT_SNAPSHOTS`). A state something replaces wholesale is marked `kept`
+and pruned only under `MAX_REPLACED_SNAPSHOTS`: the other writer's state when
+a save 409s (a merge or "keep mine" follows), the local state a sync merge
+overwrites, and the state a History restore replaces. A merged-in state is
+recorded sealed, so the next local edit opens its own snapshot.
 
 The `resumes` row carries a **`version`** column — an optimistic-concurrency
 token. Every save sends the client's `base_version`; a stale one gets a 409

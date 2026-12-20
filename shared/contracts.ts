@@ -62,6 +62,11 @@ export interface SnapshotMeta {
   saved_by: string | null
   /** 'agent' for a save an external agent made; pruned under its own cap. */
   source: SnapshotSource
+  /**
+   * Present (true) on a state something replaced wholesale — a sync merge, the
+   * other side of a conflict, a History restore. Kept under a cap of its own.
+   */
+  kept?: true
 }
 
 /**

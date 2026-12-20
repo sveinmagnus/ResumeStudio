@@ -28,6 +28,15 @@ describe('<SnapshotHistory>', () => {
     expect(screen.getByText('latest')).toBeInTheDocument()
   })
 
+  it('marks a version that a sync, a conflict or a restore replaced', async () => {
+    vi.spyOn(api, 'listSnapshots').mockResolvedValue([
+      SNAPSHOTS[0], { ...SNAPSHOTS[1], kept: true },
+    ])
+    render(<SnapshotHistory resumeId="r1" onClose={() => {}} />)
+    expect(await screen.findByText('replaced')).toBeInTheDocument()
+    expect(screen.getAllByText(/replaced/)).toHaveLength(2) // the badge + the retention note
+  })
+
   // ── Shared dialog behaviour (useDialog) ─────────────────────────────────
 
   it('moves focus into the dialog on open and closes on Escape', async () => {
@@ -55,6 +64,11 @@ describe('<SnapshotHistory>', () => {
     const restored = { ...emptyStore(), resume: makeResume({ full_name: 'Restored Person' }) }
     vi.spyOn(api, 'listSnapshots').mockResolvedValue(SNAPSHOTS)
     vi.spyOn(api, 'getSnapshot').mockResolvedValue(restored)
+    // The state being replaced is kept in History BEFORE the restore's save.
+    const keep = vi.spyOn(api, 'keepCurrentState').mockImplementation(async () => {
+      expect(useStore.getState().data.resume?.full_name).not.toBe('Restored Person')
+      return true
+    })
     const onClose = vi.fn()
 
     render(<SnapshotHistory resumeId="r1" onClose={onClose} />)
@@ -64,6 +78,7 @@ describe('<SnapshotHistory>', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(api.getSnapshot).toHaveBeenCalledWith('r1', 2)
+    expect(keep).toHaveBeenCalledWith('r1')
     // replaceData stored the restored payload and treated it as a mutation.
     expect(useStore.getState().data.resume?.full_name).toBe('Restored Person')
     expect(useStore.getState().mutationCount).toBeGreaterThan(0)

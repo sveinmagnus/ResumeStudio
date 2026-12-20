@@ -38,6 +38,24 @@ export const DATA_DIR = path.join(__dirname, '..', '..', 'data')
 export const MAX_SNAPSHOTS = 50
 
 /**
+ * Saves by the same author within this window share ONE snapshot, updated in
+ * place. Auto-save fires after every pause in typing, so one snapshot per save
+ * made "the last 50 saves" about ten minutes of work — History was thinnest
+ * exactly when a sync or a merge had just gone wrong. The window runs from the
+ * snapshot's FIRST save, not its last, so an hour of steady typing still leaves
+ * one restore point per window rather than one for the whole hour.
+ */
+export const SNAPSHOT_COALESCE_MS = 10 * 60 * 1000
+
+/**
+ * States something REPLACED wholesale — a sync or import merge, the losing side
+ * of a conflict, a History restore — are kept under this cap of their own, so
+ * ordinary edits afterwards never push the state you might want back out of
+ * History.
+ */
+export const MAX_REPLACED_SNAPSHOTS = 20
+
+/**
  * Snapshots written by AGENT saves, kept under their own cap. An agent can save
  * far more often than a person, and under the shared cap a busy afternoon of
  * agent edits would have pushed every one of the person's own snapshots out of
@@ -291,6 +309,13 @@ export interface ResumeDb extends RegistryStore {
   listSnapshots(viewer: Viewer, resumeId: string): SnapshotMeta[]
   getSnapshot(viewer: Viewer, resumeId: string, snapshotId: number): Record<string, unknown> | null
   /**
+   * Keep the current state in History before something replaces it wholesale
+   * (a History restore): its snapshot is sealed and counted against
+   * MAX_REPLACED_SNAPSHOTS instead of the ordinary cap. Writers only; false
+   * when the resume is absent or not this viewer's to change.
+   */
+  keepCurrentState(viewer: Viewer, resumeId: string): boolean
+  /**
    * Per-resume payload weights (live JSON size, embedded-image share, snapshot
    * totals) plus the DB file size. Read-only measurement — scans every row, so
    * call it on demand (a picker load), not per save.
@@ -430,7 +455,17 @@ export function createResumeDb(dbPath: string): ResumeDb {
   const agentTokens = createAgentTokenStore(db)
   const agents = createAgentStore(db)
   const oauth = createOAuthStore(db)
-  addMissingColumns('resume_snapshots', [['saved_by', 'TEXT'], ['source', "TEXT NOT NULL DEFAULT 'human'"]])
+  addMissingColumns('resume_snapshots', [
+    ['saved_by', 'TEXT'],
+    ['source', "TEXT NOT NULL DEFAULT 'human'"],
+    // When the snapshot's coalescing window opened (its first save); NULL on
+    // rows written before coalescing, which read their saved_at instead.
+    ['opened_at', 'TEXT'],
+    // 1 = no later save may be folded into it.
+    ['sealed', 'INTEGER NOT NULL DEFAULT 0'],
+    // 1 = a state something replaced; pruned under MAX_REPLACED_SNAPSHOTS.
+    ['kept', 'INTEGER NOT NULL DEFAULT 0'],
+  ])
 
   // ─── Prepared statements ───────────────────────────────────────────────────
   // `email` is extracted from the JSON document on read (see ResumeMeta.email)
@@ -508,32 +543,81 @@ export function createResumeDb(dbPath: string): ResumeDb {
     WHERE id = ?
   `)
 
-  const lastSnapshotData = db.prepare(`
-    SELECT data FROM resume_snapshots
+  const lastSnapshot = db.prepare(`
+    SELECT id, data, saved_at, saved_by, source, opened_at, sealed, kept FROM resume_snapshots
     WHERE resume_id = ? ORDER BY id DESC LIMIT 1
   `)
   const insertSnapshot = db.prepare(`
-    INSERT INTO resume_snapshots (resume_id, data, saved_at, saved_by, source) VALUES (?, ?, ?, ?, ?)
+    INSERT INTO resume_snapshots (resume_id, data, saved_at, saved_by, source, opened_at, sealed)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `)
-  // Each source is pruned against its own cap (see MAX_AGENT_SNAPSHOTS).
+  const foldIntoSnapshot = db.prepare('UPDATE resume_snapshots SET data = ?, saved_at = ? WHERE id = ?')
+  const keepSnapshot = db.prepare('UPDATE resume_snapshots SET kept = 1, sealed = 1 WHERE id = ?')
+  // Each source is pruned against its own cap (see MAX_AGENT_SNAPSHOTS); kept
+  // states count against neither, only against MAX_REPLACED_SNAPSHOTS.
   const pruneSnapshots = db.prepare(`
     DELETE FROM resume_snapshots
-    WHERE resume_id = ? AND source = ?
+    WHERE resume_id = ? AND source = ? AND kept = 0
       AND id NOT IN (
         SELECT id FROM resume_snapshots
-        WHERE resume_id = ? AND source = ?
+        WHERE resume_id = ? AND source = ? AND kept = 0
         ORDER BY id DESC LIMIT ?
       )
   `)
-  /** Append unless identical to the latest snapshot (deduped), then prune that source to its cap. */
-  const appendSnapshot = (id: string, json: string, savedAt: string, by: string | null, source: SnapshotSource) => {
-    const last = lastSnapshotData.get(id) as { data: string } | undefined
+  const pruneKeptSnapshots = db.prepare(`
+    DELETE FROM resume_snapshots
+    WHERE resume_id = ? AND kept = 1
+      AND id NOT IN (
+        SELECT id FROM resume_snapshots WHERE resume_id = ? AND kept = 1 ORDER BY id DESC LIMIT ?
+      )
+  `)
+  interface LastSnapshotRow {
+    id: number
+    data: string
+    saved_at: string
+    saved_by: string | null
+    source: string
+    opened_at: string | null
+    sealed: number
+    kept: number
+  }
+  /**
+   * Record `json` as this resume's newest state: nothing when it equals the
+   * newest snapshot (deduped); folded into that snapshot when it is the same
+   * author's open window (SNAPSHOT_COALESCE_MS); otherwise a new snapshot, then
+   * that source is pruned to its cap. `seal` closes the new snapshot at once, for
+   * a state that did not come from typing (a merge from the sync folder).
+   */
+  const appendSnapshot = (
+    id: string, json: string, savedAt: string, by: string | null, source: SnapshotSource,
+    opts?: { seal?: boolean },
+  ) => {
+    const last = lastSnapshot.get(id) as LastSnapshotRow | undefined
     if (last && last.data === json) return
-    insertSnapshot.run(id, json, savedAt, by, source)
+    if (last && !opts?.seal && !last.sealed && !last.kept
+      && last.source === source && (last.saved_by ?? null) === by
+      && Date.parse(savedAt) - Date.parse(last.opened_at ?? last.saved_at) < SNAPSHOT_COALESCE_MS) {
+      foldIntoSnapshot.run(json, savedAt, last.id)
+      return
+    }
+    insertSnapshot.run(id, json, savedAt, by, source, savedAt, opts?.seal ? 1 : 0)
     pruneSnapshots.run(id, source, id, source, source === 'agent' ? MAX_AGENT_SNAPSHOTS : MAX_SNAPSHOTS)
   }
+  /**
+   * Mark the newest snapshot as a state about to be REPLACED: sealed, so what
+   * replaces it starts its own snapshot rather than overwriting it, and kept
+   * under its own cap. The newest snapshot holds the live state whenever one
+   * exists (every content save records into it), except after an image-only
+   * save, which changes nothing History shows.
+   */
+  const keepLatestSnapshot = (id: string) => {
+    const last = lastSnapshot.get(id) as LastSnapshotRow | undefined
+    if (!last || last.kept) return
+    keepSnapshot.run(last.id)
+    pruneKeptSnapshots.run(id, id, MAX_REPLACED_SNAPSHOTS)
+  }
   const selectSnapshotList = db.prepare(`
-    SELECT id, saved_at, LENGTH(data) AS size, saved_by, source
+    SELECT id, saved_at, LENGTH(data) AS size, saved_by, source, kept
     FROM resume_snapshots WHERE resume_id = ?
     ORDER BY id DESC
   `)
@@ -680,6 +764,9 @@ export function createResumeDb(dbPath: string): ResumeDb {
     // Optimistic concurrency: a stale base version means someone wrote in
     // between. Write nothing; hand back the live state so the caller can diff.
     if (expectedVersion !== undefined && expectedVersion !== row.version) {
+      // Whatever resolves this conflict — a merge, or "keep mine" force-writing
+      // over it — replaces the state the other writer saved. Keep it.
+      keepLatestSnapshot(id)
       return { status: 'conflict', current: getResume(viewer, id)! }
     }
     const saved_at = nextSavedAt(row.saved_at)
@@ -771,7 +858,15 @@ export function createResumeDb(dbPath: string): ResumeDb {
   const listSnapshots = (viewer: Viewer, resumeId: string): SnapshotMeta[] => {
     const row = accessOf(resumeId)
     if (!row || !canRead(viewer, row)) return []
-    return selectSnapshotList.all(resumeId) as SnapshotMeta[]
+    return (selectSnapshotList.all(resumeId) as (Omit<SnapshotMeta, 'kept'> & { kept: number })[])
+      .map(({ kept, ...meta }) => (kept ? { ...meta, kept: true } : meta))
+  }
+
+  const keepCurrentState = (viewer: Viewer, id: string): boolean => {
+    const row = accessOf(id)
+    if (!row || !canWrite(viewer, row)) return false
+    keepLatestSnapshot(id)
+    return true
   }
 
   const getSnapshot = (
@@ -884,8 +979,10 @@ export function createResumeDb(dbPath: string): ResumeDb {
   ): RestoreSummary => {
     const summary: RestoreSummary = { inserted: 0, updated: 0, skipped: 0, deleted: 0 }
     const incomingIds = new Set(entries.map((e) => e.id))
-    // Restores carry no author → saved_by null.
-    const snapshot = (id: string, json: string, savedAt: string) => appendSnapshot(id, json, savedAt, null, 'human')
+    // Restores carry no author → saved_by null. Sealed: a merged-in state is not
+    // typing, so the next local edit must not overwrite it in History.
+    const snapshot = (id: string, json: string, savedAt: string) =>
+      appendSnapshot(id, json, savedAt, null, 'human', { seal: true })
     // The sort record merges on its own clock: a newer one is taken whether or
     // not the content beside it is. Called only once the row is known writable.
     const mergeSort = (id: string, incoming: unknown, existingAt: string | null) => {
@@ -941,6 +1038,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
           summary.skipped++
           continue
         }
+        keepLatestSnapshot(e.id)
         updateResumeFromRestore.run(
           e.name, json, e.primary_locale, e.secondary_locale, e.saved_at, e.id,
         )
@@ -987,7 +1085,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     setOwner,
     setAgentAccess,
     listResumes, createResume, getResume, saveResume,
-    deleteResume, renameResume, setSectionSort, setVisibility, listSnapshots, getSnapshot,
+    deleteResume, renameResume, setSectionSort, setVisibility, listSnapshots, getSnapshot, keepCurrentState,
     storageStats, dumpResumes, restoreResumes, claimUnownedResumes, close,
     ...registry,
   }
