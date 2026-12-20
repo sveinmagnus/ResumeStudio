@@ -36,9 +36,18 @@
  *    editing different FIELDS of the same project is not a conflict.
  * 5. Both changed, and both are arrays of `{ id }` items → merge by id, so two
  *    people editing different ITEMS of the same section is not a conflict.
- * 6. Otherwise → a genuine conflict. Recorded, and `mine` is kept in the merged
- *    output (which the caller discards anyway: a non-empty conflict list means
- *    the user decides).
+ * 6. Otherwise → a genuine conflict. Recorded, and the merged output takes the
+ *    side named by `prefer` (default `mine`). A non-empty conflict list means
+ *    the user decides; the modal then re-runs the merge with their choice.
+ *
+ * ## After the merge: orphaned registry references
+ *
+ * Deleting a skill on one side while linking it on the other merges cleanly —
+ * the registry array and the project's link array are different values — and
+ * leaves a link pointing at nothing, still printed from its snapshot name with
+ * nothing left to edit it from. A deletion in the editor takes every reference
+ * with it (`removeRegistryEntry`), so the merge does the same for any entry one
+ * of the three inputs had and the result no longer does.
  *
  * ## Array order is deliberately not merged
  *
@@ -51,6 +60,16 @@
 
 import type { ResumeStore } from '../../../shared/types'
 import { labelOf } from './diffResume'
+import { dropRegistryReferences, type RegistryKind } from '../core/merge'
+
+/**
+ * Which side a contested value resolves to. `mine` is the default and what the
+ * auto-merge path uses (its result is only applied when nothing is contested);
+ * the conflict modal re-runs the merge with the user's choice, so "keep mine" and
+ * "discard mine" decide only the contested values and keep everything that
+ * merged cleanly.
+ */
+export type MergePreference = 'mine' | 'theirs'
 
 /** One value both sides changed differently — the only thing a human must resolve. */
 export interface MergeConflict {
@@ -68,7 +87,10 @@ export interface MergeConflict {
 }
 
 export interface MergeResult {
-  /** The reconciled document. Only trustworthy when `conflicts` is empty. */
+  /**
+   * The reconciled document, with every contested value resolved to the
+   * requested side. Applied without asking only when `conflicts` is empty.
+   */
   merged: ResumeStore
   /** Empty means the merge is unambiguous and can be applied without asking. */
   conflicts: MergeConflict[]
@@ -160,6 +182,7 @@ function withField(ctx: Ctx, key: string): Ctx {
 interface Acc {
   conflicts: MergeConflict[]
   adopted: number
+  prefer: MergePreference
 }
 
 function recordConflict(acc: Acc, ctx: Ctx, mine: unknown, theirs: unknown): void {
@@ -212,7 +235,7 @@ function mergeValue(
   }
 
   recordConflict(acc, ctx, mine, theirs)
-  return mine
+  return acc.prefer === 'mine' ? mine : theirs
 }
 
 /**
@@ -265,7 +288,7 @@ function mergeById(
         section: ctx.section, itemId: id, label: labelOf(mineItem), field: '',
         mine: 'edited here', theirs: 'deleted on the server',
       })
-      out.push(mineItem)
+      if (acc.prefer === 'mine') out.push(mineItem)
       continue
     }
 
@@ -274,13 +297,13 @@ function mergeById(
       if (!baseItem) { acc.adopted++; out.push(theirsItem); continue }
       // We deleted it and they hadn't touched it — our deletion stands.
       if (deepEqual(baseItem, theirsItem)) continue
-      // We deleted what they were editing — keep theirs rather than silently
-      // discarding someone else's work, and let the user decide.
+      // We deleted what they were editing — neither answer is safe to pick, so
+      // the user decides.
       acc.conflicts.push({
         section: ctx.section, itemId: id, label: labelOf(theirsItem), field: '',
         mine: 'deleted here', theirs: 'edited on the server',
       })
-      out.push(theirsItem)
+      if (acc.prefer === 'theirs') out.push(theirsItem)
     }
   }
   return out
@@ -299,8 +322,9 @@ export function mergeStores(
   base: ResumeStore,
   mine: ResumeStore,
   theirs: ResumeStore,
+  prefer: MergePreference = 'mine',
 ): MergeResult {
-  const acc: Acc = { conflicts: [], adopted: 0 }
+  const acc: Acc = { conflicts: [], adopted: 0, prefer }
   const keys = new Set([
     ...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs),
   ]) as Set<keyof ResumeStore>
@@ -312,5 +336,61 @@ export function mergeStores(
     if (value !== undefined) merged[key] = value
   }
 
-  return { merged: merged as unknown as ResumeStore, conflicts: acc.conflicts, adopted: acc.adopted }
+  return {
+    merged: sweepOrphans(merged as unknown as ResumeStore, [base, mine, theirs]),
+    conflicts: acc.conflicts,
+    adopted: acc.adopted,
+  }
+}
+
+// ─── Orphan sweep ────────────────────────────────────────────────────────────
+
+const REGISTRY_KINDS: readonly RegistryKind[] = ['skills', 'roles', 'industries']
+
+const idsOf = (list: readonly { id: string }[] | undefined): Set<string> =>
+  new Set((Array.isArray(list) ? list : []).map((x) => x.id))
+
+/**
+ * Ids some input held in `pick` that the merged document no longer does — the
+ * entries a merge adopted a deletion of. A reference to an id that NO input
+ * knew is left alone: that is a dangling link the document already carried
+ * (an old import, say), not something this merge created.
+ */
+function deletedBy(
+  merged: ResumeStore,
+  inputs: readonly ResumeStore[],
+  pick: (s: ResumeStore) => readonly { id: string }[] | undefined,
+): Set<string> {
+  const live = idsOf(pick(merged))
+  const gone = new Set<string>()
+  for (const input of inputs) for (const id of idsOf(pick(input))) if (!live.has(id)) gone.add(id)
+  return gone
+}
+
+function sweepOrphans(merged: ResumeStore, inputs: readonly ResumeStore[]): ResumeStore {
+  let out = merged
+  for (const kind of REGISTRY_KINDS) {
+    for (const id of deletedBy(out, inputs, (s) => s[kind])) out = dropRegistryReferences(out, kind, id)
+  }
+
+  const goneCompetencies = deletedBy(out, inputs, (s) => s.key_competencies)
+  if (goneCompetencies.size > 0 && Array.isArray(out.key_qualifications)) {
+    out = {
+      ...out,
+      key_qualifications: out.key_qualifications.map((q) => (
+        (q.competency_ids ?? []).some((id) => goneCompetencies.has(id))
+          ? { ...q, competency_ids: q.competency_ids.filter((id) => !goneCompetencies.has(id)) }
+          : q)),
+    }
+  }
+
+  const goneCategories = deletedBy(out, inputs, (s) => s.skill_categories)
+  if (goneCategories.size > 0 && Array.isArray(out.skills)) {
+    out = {
+      ...out,
+      skills: out.skills.map((s) => (
+        s.category_id && goneCategories.has(s.category_id) ? { ...s, category_id: null } : s)),
+    }
+  }
+  return out
 }

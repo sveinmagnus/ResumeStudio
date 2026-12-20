@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { mergeStores, deepEqual } from '../../../src/lib/sync/threeWayMerge'
-import { emptyStore, makeProject, makeSkill, makeResume, makeView, makeKQ, makeCoverLetter, makeSkillCategory } from '../../fixtures'
+import {
+  emptyStore, makeProject, makeSkill, makeResume, makeView, makeKQ, makeCoverLetter, makeSkillCategory,
+  makeProjectSkill, makeProjectRole, makeProjectIndustry, makeRole, makeIndustry, makeWork, makeCourse, makeKeyCompetency,
+} from '../../fixtures'
 import { buildViewSections } from '../../../src/lib/views/viewFilter'
 import type { ResumeStore, Project } from '../../../shared/types'
 
@@ -380,8 +383,37 @@ describe('mergeStores — genuine overlap', () => {
     const b = mergeStores(base, deletedByThem, editedByMe)
     expect(b.conflicts).toHaveLength(1)
     expect(b.conflicts[0]).toMatchObject({ itemId: p.id, mine: 'deleted here' })
-    // Someone else's edit is not silently thrown away by our delete either.
-    expect(b.merged.projects).toHaveLength(1)
+    // A contested result is never applied without asking; when it is, the
+    // choice decides: keep mine → our delete stands, discard mine → theirs.
+    expect(b.merged.projects).toHaveLength(0)
+    expect(mergeStores(base, deletedByThem, editedByMe, 'theirs').merged.projects).toHaveLength(1)
+    expect(mergeStores(base, editedByMe, deletedByThem, 'theirs').merged.projects).toHaveLength(0)
+  })
+
+  it('resolves contested values to the preferred side and keeps everything that merged', () => {
+    const a = makeProject({ customer: { en: 'Acme' } })
+    const b = makeProject({ customer: { en: 'Beta' } })
+    const base = storeWith([a, b])
+
+    const mine = clone(base)
+    projectById(mine, a.id).customer = { en: 'Acme Corp' }
+    projectById(mine, b.id).description = { en: 'My note' }
+    mine.projects.push(makeProject({ id: 'mine-new', customer: { en: 'Mine only' } }))
+
+    const theirs = clone(base)
+    projectById(theirs, a.id).customer = { en: 'ACME AS' }
+    theirs.projects.push(makeProject({ id: 'theirs-new', customer: { en: 'Theirs only' } }))
+
+    const keep = mergeStores(base, mine, theirs, 'mine').merged
+    expect(projectById(keep, a.id).customer).toEqual({ en: 'Acme Corp' })
+    expect(projectById(keep, b.id).description).toEqual({ en: 'My note' })
+    expect(keep.projects.map((p) => p.id)).toEqual(expect.arrayContaining(['mine-new', 'theirs-new']))
+
+    const discard = mergeStores(base, mine, theirs, 'theirs').merged
+    expect(projectById(discard, a.id).customer).toEqual({ en: 'ACME AS' })
+    // Discarding the contested value does not discard my uncontested work.
+    expect(projectById(discard, b.id).description).toEqual({ en: 'My note' })
+    expect(discard.projects.map((p) => p.id)).toEqual(expect.arrayContaining(['mine-new', 'theirs-new']))
   })
 
   it('names the contested item so the modal can identify it', () => {
@@ -869,5 +901,84 @@ describe('mergeStores — a key both sides dropped stays dropped', () => {
     expect('phone' in (out.merged.resume as object)).toBe(false)
     expect(out.merged.resume!.full_name).toBe('Kari M')
     expect(out.merged.resume!.email).toBe('k@x.io')
+  })
+})
+
+describe('mergeStores — references to an entry one side deleted', () => {
+  it('drops a skill link added on one side to a skill the other side deleted', () => {
+    const skill = makeSkill({ id: 'sk-1', name: { en: 'Kotlin' } })
+    const p = makeProject({ id: 'p-1' })
+    const base: ResumeStore = { ...emptyStore(), skills: [skill], projects: [p] }
+
+    const mine = clone(base)
+    mine.skills = []
+
+    const theirs = clone(base)
+    projectById(theirs, 'p-1').skills = [makeProjectSkill({ skill_id: 'sk-1', name: { en: 'Kotlin' } })]
+    theirs.courses = [makeCourse({ id: 'c-1', skill_ids: ['sk-1'] })]
+
+    const res = mergeStores(base, mine, theirs)
+    expect(res.conflicts).toEqual([])
+    expect(res.merged.skills).toEqual([])
+    expect(projectById(res.merged, 'p-1').skills).toEqual([])
+    expect(res.merged.courses[0].skill_ids).toEqual([])
+  })
+
+  it('drops role and industry links the same way, in either direction', () => {
+    const role = makeRole({ id: 'r-1' })
+    const industry = makeIndustry({ id: 'i-1' })
+    const p = makeProject({ id: 'p-1' })
+    const base: ResumeStore = { ...emptyStore(), roles: [role], industries: [industry], projects: [p] }
+
+    const linked = clone(base)
+    projectById(linked, 'p-1').roles = [makeProjectRole({ role_id: 'r-1' })]
+    projectById(linked, 'p-1').industries = [makeProjectIndustry({ industry_id: 'i-1' })]
+    linked.work_experiences = [makeWork({ id: 'w-1', role_ids: ['r-1'] })]
+
+    const deleted = clone(base)
+    deleted.roles = []
+    deleted.industries = []
+
+    for (const [mine, theirs] of [[linked, deleted], [deleted, linked]]) {
+      const res = mergeStores(base, mine, theirs)
+      expect(res.conflicts).toEqual([])
+      expect(projectById(res.merged, 'p-1').roles).toEqual([])
+      expect(projectById(res.merged, 'p-1').industries).toEqual([])
+      expect(res.merged.work_experiences[0].role_ids).toEqual([])
+    }
+  })
+
+  it('drops a deleted competency from a bundle and clears a deleted skill category', () => {
+    const comp = makeKeyCompetency({ id: 'kc-1' })
+    const cat = makeSkillCategory({ id: 'cat-1' })
+    const skill = makeSkill({ id: 'sk-1' })
+    const kq = makeKQ({ id: 'kq-1', competency_ids: [] })
+    const base: ResumeStore = {
+      ...emptyStore(), key_competencies: [comp], skill_categories: [cat], skills: [skill], key_qualifications: [kq],
+    }
+
+    const mine = clone(base)
+    mine.key_competencies = []
+    mine.skill_categories = []
+
+    const theirs = clone(base)
+    theirs.key_qualifications[0].competency_ids = ['kc-1']
+    theirs.skills[0].category_id = 'cat-1'
+
+    const res = mergeStores(base, mine, theirs)
+    expect(res.conflicts).toEqual([])
+    expect(res.merged.key_qualifications[0].competency_ids).toEqual([])
+    expect(res.merged.skills[0].category_id).toBeNull()
+  })
+
+  it('leaves alone a dangling link that no input knew the entry of', () => {
+    // Not something this merge created — an old import can carry one.
+    const p = makeProject({ id: 'p-1', skills: [makeProjectSkill({ skill_id: 'ghost' })] })
+    const base: ResumeStore = { ...emptyStore(), projects: [p] }
+    const mine = clone(base); projectById(mine, 'p-1').customer = { en: 'Mine' }
+    const theirs = clone(base); theirs.projects.push(makeProject({ id: 'p-2' }))
+
+    const res = mergeStores(base, mine, theirs)
+    expect(projectById(res.merged, 'p-1').skills.map((s) => s.skill_id)).toEqual(['ghost'])
   })
 })
