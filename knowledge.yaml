@@ -184,7 +184,7 @@ units:
     intent: "How is the server build run on a VPS — what the deployment is (accounts, roles, per-résumé ownership) and is not (no TLS, no self-install, no continuous sync folder), creating the first owner from the one-time bootstrap code, every way back in after a lost password including `npm run recover`, optional email, TLS termination and proxy trust, the three rate limiters, where the database must not live, off-box backups under ownership, a hardened systemd unit, and the full environment reference."
     scope: project
     audience: [human, developer, agent]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: monthly
     depends_on: [readme, env-reference, security-policy, privacy-policy]
     triggers: [deploy, vps, server-build, self-host, tls, reverse-proxy, systemd, bootstrap-code, accounts, owner, recover, rate-limit, backup, upgrade, trust-proxy]
@@ -578,7 +578,7 @@ units:
     format: text
     scope: project
     audience: [developer, agent]
-    validated: "2026-12-13"
+    validated: "2026-12-20"
     update_frequency: monthly
     triggers: [env, configuration, token, translate-provider, summarize-provider, llm, mail, smtp, accounts, setup-code]
     content_structure:
