@@ -256,7 +256,9 @@ server/              ← Express API + SQLite persistence
 │   promoteFromResumes, mergeRegistry for desktop sync)
 ├── resumeId.ts (isValidResumeId — the ONE charset rule for an inbound id, which
 │   is also the only untrusted field that becomes a FILENAME. Zero imports so
-│   both inbound parsers can share it without a cycle)
+│   both inbound parsers can share it without a cycle) · stamps.ts (`saved_at`
+│   rules: a local write never stamps at or before the row it replaces; an
+│   inbound stamp is parsed, canonicalised and clamped to now — zero imports)
 ├── backupFiles.ts (THE sync-folder layout: one `<slug>__<id>.json` per resume +
 │   resume-studio-registry.json + tombstones; scan/reconcile/write/recordDeletion) ·
 │   backupZip.ts (the same files as one manual-export archive) ·

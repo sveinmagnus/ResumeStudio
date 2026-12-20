@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, onTestFinished } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -103,16 +103,22 @@ describe('createResumeDb — saved_by attribution (F10)', () => {
   })
 
   it('a restore-update clears saved_by (content now comes from the backup)', () => {
-    const db = freshDb()
-    const meta = db.createResume(V, { name: 'Synced CV' })
-    db.saveResume(V, meta.id, { v: 1 }, undefined, undefined, 'kari')
-    db.restoreResumes(V, [{
-      id: meta.id, name: 'Synced CV',
-      primary_locale: 'en', secondary_locale: null,
-      saved_at: '2099-01-01T00:00:00.000Z', created_at: meta.created_at,
-      data: { v: 2 },
-    }])
-    expect(db.getResume(V, meta.id)!.meta.saved_by).toBeNull()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00.000Z') })
+    try {
+      const db = freshDb()
+      const meta = db.createResume(V, { name: 'Synced CV' })
+      db.saveResume(V, meta.id, { v: 1 }, undefined, undefined, 'kari')
+      vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'))
+      db.restoreResumes(V, [{
+        id: meta.id, name: 'Synced CV',
+        primary_locale: 'en', secondary_locale: null,
+        saved_at: '2026-01-01T12:00:00.000Z', created_at: meta.created_at,
+        data: { v: 2 },
+      }])
+      expect(db.getResume(V, meta.id)!.meta.saved_by).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -570,15 +576,17 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
   })
 
   it('merge takes the incoming copy when it is newer (update + snapshot)', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00.000Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const db = freshDb()
     const a = db.createResume(V, { name: 'A', data: { v: 'old' } })
+    vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'))
     const snapsBefore = db.listSnapshots(V, a.id).length
     const incoming: ResumeBackupEntry = {
       id: a.id, name: 'A (edited elsewhere)',
       primary_locale: 'en', secondary_locale: null,
       created_at: a.created_at,
-      // Far future → wins
-      saved_at: '2999-01-01T00:00:00.000Z',
+      saved_at: '2026-01-01T12:00:00.000Z',
       data: { v: 'new' },
     }
     const summary = db.restoreResumes(V, [incoming])
@@ -587,7 +595,7 @@ describe('createResumeDb — dumpResumes / restoreResumes (store sync)', () => {
     expect(full.data).toEqual({ v: 'new' })
     expect(full.meta.name).toBe('A (edited elsewhere)')
     // Preserves source timestamp
-    expect(full.meta.saved_at).toBe('2999-01-01T00:00:00.000Z')
+    expect(full.meta.saved_at).toBe('2026-01-01T12:00:00.000Z')
     // Bumped
     expect(full.meta.version).toBe(2)
     // Restore is reversible

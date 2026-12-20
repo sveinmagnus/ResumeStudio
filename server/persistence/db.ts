@@ -18,6 +18,7 @@ import { createAgentStore, type AgentStore } from '../agents/agentStore.js'
 import { createOAuthStore, type OAuthStore } from '../agents/oauthStore.js'
 import type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary, SectionSortRecord } from '../../shared/contracts.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
+import { clampInboundStamp, nextSavedAt } from './stamps.js'
 export type { ResumeMeta, SnapshotMeta, SnapshotSource, LocaleUpdate, RestoreSummary }
 
 // See the note in app.ts: esbuild emits "" for import.meta.url in the desktop
@@ -461,7 +462,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
       .all(...(where?.params ?? []))
 
   const selectResumeVersion = db.prepare(
-    'SELECT id, version, owner_id, visibility, agents FROM resumes WHERE id = ?',
+    'SELECT id, version, owner_id, visibility, agents, saved_at FROM resumes WHERE id = ?',
   )
   const selectResumeAccess = db.prepare('SELECT id, owner_id, visibility, agents FROM resumes WHERE id = ?')
   const updateAgentAccess = db.prepare('UPDATE resumes SET agents = ? WHERE id = ?')
@@ -653,7 +654,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     opts?: { source?: SnapshotSource },
   ): SaveResult => {
     const row = selectResumeVersion.get(id) as
-      | (OwnedRow & { version: number })
+      | (OwnedRow & { version: number; saved_at: string })
       | undefined
     if (!row) return { status: 'not-found' }
     // A resume this viewer may not change reports as absent rather than
@@ -665,7 +666,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     if (expectedVersion !== undefined && expectedVersion !== row.version) {
       return { status: 'conflict', current: getResume(viewer, id)! }
     }
-    const saved_at = new Date().toISOString()
+    const saved_at = nextSavedAt(row.saved_at)
     const by = savedBy ?? null
     const json = JSON.stringify(data)
     // Image-free copy for history. Comparing on the stripped JSON also means
@@ -878,7 +879,13 @@ export function createResumeDb(dbPath: string): ResumeDb {
       }
     }
     const tx = db.transaction(() => {
-      for (const e of entries) {
+      for (const raw of entries) {
+        const savedAt = clampInboundStamp(raw.saved_at)
+        if (!savedAt) {
+          summary.skipped++
+          continue
+        }
+        const e = { ...raw, saved_at: savedAt }
         const existing = selectResumeFull.get(e.id) as FullRow | undefined
         const json = JSON.stringify(e.data)
         const snapJson = JSON.stringify(stripSnapshotImages(e.data))
@@ -909,10 +916,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
           continue
         }
         mergeSort(e.id, e.section_sort, existing.section_sort_at)
-        // Newest-wins by saved_at (ISO-8601 UTC strings sort chronologically).
-        // A tie or older incoming row, or identical content, is a no-op so the
-        // merge converges without churning versions/snapshots/backups.
-        if (e.saved_at <= existing.saved_at || existing.data === json) {
+        // Newest-wins by saved_at, compared as instants: a row stored before
+        // stamps were normalised may hold another ISO spelling, and string order
+        // is only chronological within one. A tie or older incoming row, or
+        // identical content, is a no-op so the merge converges without churning
+        // versions/snapshots/backups.
+        if (Date.parse(e.saved_at) <= Date.parse(existing.saved_at) || existing.data === json) {
           summary.skipped++
           continue
         }

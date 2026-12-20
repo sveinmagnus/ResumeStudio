@@ -64,6 +64,7 @@ import {
   isStoreBackup, parseStoreBackup, parseStoreRegistry, UnreadableBackupError,
 } from './backup.js'
 import { isValidResumeId } from '../persistence/resumeId.js'
+import { clampInboundStamp } from '../persistence/stamps.js'
 import { runtimeConfig } from '../platform/runtimeConfig.js'
 
 /**
@@ -338,10 +339,17 @@ export function parseRegistryEntries(value: unknown): RegistryEntry[] {
     isObj(e) && typeof e.id === 'string' && typeof e.key === 'string' && typeof e.kind === 'string')
 }
 
-export function parseTombstones(value: unknown): Tombstone[] {
+export function parseTombstones(value: unknown, now: number = Date.now()): Tombstone[] {
   if (!Array.isArray(value)) return []
-  return value.filter((t): t is Tombstone =>
-    isObj(t) && typeof t.id === 'string' && !!t.id && typeof t.deleted_at === 'string')
+  const out: Tombstone[] = []
+  for (const t of value) {
+    if (!isObj(t) || typeof t.id !== 'string' || !t.id) continue
+    // Clamped like a resume's saved_at: a deletion stamped in the future would
+    // otherwise beat every revival until that moment arrives.
+    const deletedAt = clampInboundStamp(t.deleted_at, now)
+    if (deletedAt) out.push({ id: t.id, deleted_at: deletedAt })
+  }
+  return out
 }
 
 // ─── Atomic write ───────────────────────────────────────────────────────────
@@ -423,7 +431,11 @@ export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
   const registryById = new Map<string, RegistryEntry>()
   const tombById = new Map<string, Tombstone>()
 
-  const addResume = (entry: ResumeBackupEntry) => {
+  const now = Date.now()
+  const addResume = (raw: ResumeBackupEntry) => {
+    const savedAt = clampInboundStamp(raw.saved_at, now)
+    if (!savedAt) return
+    const entry = savedAt === raw.saved_at ? raw : { ...raw, saved_at: savedAt }
     const seen = byId.get(entry.id)
     if (!seen || entry.saved_at > seen.saved_at) byId.set(entry.id, entry)
   }
@@ -450,7 +462,7 @@ export function reconcileSources(sources: ParsedSource[]): ScannedFolder {
     }
 
     if (isTombstoneFile(json)) {
-      for (const t of parseTombstones(json.tombstones)) {
+      for (const t of parseTombstones(json.tombstones, now)) {
         const seen = tombById.get(t.id)
         if (!seen || t.deleted_at > seen.deleted_at) tombById.set(t.id, t)
       }
