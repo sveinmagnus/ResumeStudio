@@ -30,8 +30,10 @@ Imported by BOTH the browser and the server: ES2020, no DOM, no Node
 files import it with a `.js` suffix, client files without.
 
 ### `shared/`
-- `contracts` — the HTTP API shapes both ends use (ResumeMeta, SnapshotMeta, …)
-- `itemTemplates` — each content section's empty item, type-checked; bulk add and MCP add_item
+- `contracts` — the HTTP API shapes both ends use (ResumeMeta, SnapshotMeta, settings, accounts,
+  update status, …); `src/lib/sync/api/types` re-exports them
+- `itemTemplates` — each content section's empty item, type-checked, and newItem/newViewBase:
+  every editor, assist, bulk add and MCP add_item/create_view starts there
 - `cvFields` — per-section text fields: prose vs identity, rich, list (advisors + MCP)
 - `agentPatches` — the compare-and-swap patch applier: the server applies, the browser accepts/reverts
 - `viewProfile` — a view's profile PACKAGE (title, introduction, description, competencies),
@@ -109,6 +111,7 @@ Building blocks every other area uses.
 - `image` — canvas downscale; rejects SVG
 - `coerce` — defensive JSON narrowing
 - `settingsBus` — settings change notifications across components
+- `sectionRows` — sectionItemsOf + SectionRow: reading any section's items without a cast
 - `appPrefs` — app-wide default fonts, localStorage
 - `uuid` — re-exports `shared/uuid`
 - `localeDate` — day-precision dates shown/typed in the PRIMARY locale's order; stored ISO
@@ -165,6 +168,7 @@ Client persistence and sync. Read the store-and-persistence skill first.
 Resume Views: filtering, the section plan and catalog, style. Read
 `.claude/architecture/views-and-exports.md` before changing a renderer.
 - `viewFilter` — applyView + buildViewHtml; escapeHtml; SECURITY-CRITICAL
+- `newView` — a new Resume View as the browser makes it, list and tailor alike
 - `viewSectionPlan` — planViewSections + sectionItems + renderKeyFor, the section PLAN all
   render adapters share; owns isExportableSection/defaultViewDetail/promotedProjectItems
 - `sectionCatalog` — one descriptor per section feeds ALL render adapters; data only

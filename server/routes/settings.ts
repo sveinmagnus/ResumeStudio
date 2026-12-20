@@ -33,6 +33,7 @@ import { isUnrestricted } from '../auth/access.js'
 import type { ResumeDb } from '../persistence/db.js'
 import { desktopIntegrationStatus, setDesktopIntegration } from '../desktop/integration.js'
 import { bodyOf } from '../http/body.js'
+import type { SettingsStatus } from '../../shared/contracts.js'
 
 /**
  * What a member's Settings screen shows: which providers and model are in use,
@@ -67,7 +68,7 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
     return isUnrestricted(viewerOf(res)) ? OWNER_EDITABLE_KEYS : []
   }
 
-  function payload(res?: Response) {
+  function payload(res: Response): SettingsStatus {
     return {
       // Unchanged meaning: does the APP own the whole settings surface? Only the
       // desktop build does. A hosted owner can write a subset, which is what
@@ -78,8 +79,8 @@ export function createSettingsRouter(db: () => ResumeDb): Router {
        * Which keys this caller may write: null on desktop (all of them), a short
        * list for a hosted owner, empty for anyone else.
        */
-      editable_keys: isDesktop() ? null : (res ? writableKeys(res) : []),
-      settings: toView(isDesktop() || (res && isUnrestricted(viewerOf(res)))
+      editable_keys: writableKeys(res),
+      settings: toView(isDesktop() || isUnrestricted(viewerOf(res))
         ? currentSettings()
         : memberSettings(currentSettings())),
       translate: { configured: isTranslationConfigured() },

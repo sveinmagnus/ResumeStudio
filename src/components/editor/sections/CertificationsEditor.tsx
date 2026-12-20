@@ -6,7 +6,7 @@ import { RichField } from '../../ui/RichField'
 import { TextField, DateField } from '../../ui/Fields'
 import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtDate } from '../../../lib/core/locales'
-import type { Certification } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { CategorySelect, ShortDescriptionField, SkillLinks } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -15,12 +15,7 @@ export function CertificationsEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('certifications')
   const add = () => {
-    const c: Certification = {
-      id: newId(), name: {}, organiser: {}, description: {},
-      issued: null, expires: null, credential_url: null, skill_ids: [],
-      sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('certifications', c)
+    addItem('certifications', newItem('certifications', newId()))
   }
   return (
     <ListSection section="certifications" items={items} addLabel="Add certification" onAdd={add} intro={

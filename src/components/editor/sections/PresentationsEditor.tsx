@@ -6,7 +6,7 @@ import { RichField } from '../../ui/RichField'
 import { TextField, DateField } from '../../ui/Fields'
 import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtRange } from '../../../lib/core/locales'
-import type { Presentation } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { CategorySelect, ShortDescriptionField, thisMonth } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -15,14 +15,9 @@ export function PresentationsEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('presentations')
   const add = () => {
-    const p: Presentation = {
-      id: newId(), title: {}, event: {}, description: {},
-      // New presentations default the "To" date to today and leave "From" blank;
-      // a talk given once needs only "To", a recurring one carries both.
-      url: null, date: null, start: null, end: thisMonth(), category: null,
-      sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('presentations', p)
+    // New presentations default the "To" date to today and leave "From" blank;
+    // a talk given once needs only "To", a recurring one carries both.
+    addItem('presentations', { ...newItem('presentations', newId()), end: thisMonth() })
   }
   return (
     <ListSection section="presentations" items={items} addLabel="Add presentation" onAdd={add} intro={

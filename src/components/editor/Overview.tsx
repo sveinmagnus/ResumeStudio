@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -15,12 +15,14 @@ import { EvidencePanels } from './EvidencePanels'
 import { useDialog } from '../ui/useDialog'
 import { useDismiss } from '../ui/useDismiss'
 
+const DEFAULT_LOCALES = ['en']
+
 interface CoreStat { label: string; count: number; key: string }
 interface CompactStat { label: string; count: number; key: string }
 
 export function Overview() {
   const { data, setActiveSection, setExpandedItem, replaceData, setPrimaryLocale, setSecondaryLocale, primaryLocale, secondaryLocale, dismissAttention, clearAttentionDismissal, dismissDrift } = useStore(useShallow((s) => ({ data: s.data, setActiveSection: s.setActiveSection, setExpandedItem: s.setExpandedItem, replaceData: s.replaceData, setPrimaryLocale: s.setPrimaryLocale, setSecondaryLocale: s.setSecondaryLocale, primaryLocale: s.primaryLocale, secondaryLocale: s.secondaryLocale, dismissAttention: s.dismissAttention, clearAttentionDismissal: s.clearAttentionDismissal, dismissDrift: s.dismissDrift })))
-  const locales = data.resume?.supported_locales || ['en']
+  const locales = data.resume?.supported_locales || DEFAULT_LOCALES
 
   // Core experience: the substantive content sections — get prominent cards.
   const core: CoreStat[] = [
@@ -43,14 +45,21 @@ export function Overview() {
     { label: 'Awards',           count: data.honor_awards.length,          key: 'honor_awards' },
   ]
 
-  const completeness = computeCompleteness(data, locales)
-  const freshness = freshnessReport(data, new Date(), locales[0])
-  const debriefs = debriefCandidates(data, new Date(), data.resume?.attention_dismissals ?? {}, locales[0])
-  // Drift is only meaningful with two languages in play — it compares the pair
-  // the user is editing in. In single-column mode there's nothing to compare.
-  const drift = secondaryLocale
-    ? computeDrift(data, primaryLocale, secondaryLocale, data.resume?.drift_dismissals ?? [])
-    : null
+  // Whole-CV passes: recomputed when the CV or the language pair changes, not on
+  // every render of the page (opening a drill-down or a menu re-renders it).
+  const { completeness, freshness, debriefs, drift } = useMemo(() => {
+    const now = new Date()
+    return {
+      completeness: computeCompleteness(data, locales),
+      freshness: freshnessReport(data, now, locales[0]),
+      debriefs: debriefCandidates(data, now, data.resume?.attention_dismissals ?? {}, locales[0]),
+      // Drift is only meaningful with two languages in play — it compares the pair
+      // the user is editing in. In single-column mode there's nothing to compare.
+      drift: secondaryLocale
+        ? computeDrift(data, primaryLocale, secondaryLocale, data.resume?.drift_dismissals ?? [])
+        : null,
+    }
+  }, [data, locales, primaryLocale, secondaryLocale])
 
   const goToItem = (section: string, itemId: string) => {
     setActiveSection(section)

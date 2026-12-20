@@ -12,6 +12,7 @@
  */
 
 import type { YearMonth, SortMode } from '../../../shared/types'
+import type { SectionRow } from '../core/sectionRows'
 import { SECTION_CATALOG, type AnyItem } from '../views/sectionCatalog'
 import { lookup } from '../../../shared/lookup'
 
@@ -90,10 +91,11 @@ export function availableSortModes(section: string): SortMode[] {
   return modes
 }
 
-// Only the two fields every section shares are required; the date fields are
-// per-section and read through `field()`, which keeps a plain interface (which
-// carries no index signature) assignable here.
-type Sortable = { id: string; sort_order: number }
+// Only the id is required; `sort_order` is absent on registry skills and on views
+// written before they had one (custom order ranks those by position). The date
+// fields are per-section and read through `field()`, which keeps a plain interface
+// (which carries no index signature) assignable here.
+type Sortable = SectionRow
 
 function field(item: Sortable, name: string): unknown {
   return (item as Record<string, unknown>)[name]

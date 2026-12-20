@@ -1918,10 +1918,10 @@ describe('a drafted profile, once applied', () => {
     expect(added.key_points).toEqual([])
   })
 
-  it('leaves summary_short off entirely when the draft has none', () => {
+  it('leaves summary_short empty when the draft has none — the shape every new profile has', () => {
     const out = applyProfileDraft(library(), drafted(), 'en')
     const added = out.key_qualifications[out.key_qualifications.length - 1]
-    expect('summary_short' in added).toBe(false)
+    expect(added.summary_short).toEqual({})
   })
 
   it('creates a proposed competency unstarred and enabled', () => {

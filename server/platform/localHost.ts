@@ -33,6 +33,7 @@ import dns from 'dns'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { runtimeConfig } from './runtimeConfig.js'
+import type { HostnameStatus } from '../../shared/contracts.js'
 
 /** Offered by default: needs no setup at all. */
 export const DEFAULT_LOCALHOST_NAME = 'resumestudio.localhost'
@@ -172,23 +173,7 @@ export function hostsMapsToLoopback(content: string, hostname: string): boolean 
   return false
 }
 
-export interface HostnameStatus {
-  hostname: string
-  /** Path of the system hosts file (shown so the user can edit it themselves). */
-  file: string
-  /** True when the name resolves without any hosts entry (`*.localhost`). */
-  automatic: boolean
-  /** The name currently resolves to 127.0.0.1 via the hosts file (or is automatic). */
-  installed: boolean
-  /** The entry is inside OUR block, so removing it is ours to offer. */
-  managed: boolean
-  /** We could write the hosts file without asking for elevation. */
-  writable: boolean
-  /** The command a user can run themselves if the elevated write is refused. */
-  manualCommand: string
-  /** A platform caveat worth showing, or null. */
-  note: string | null
-}
+export type { HostnameStatus }
 
 /**
  * Can this process write the hosts file as-is (root, or a loosened ACL)?

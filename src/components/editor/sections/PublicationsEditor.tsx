@@ -8,6 +8,7 @@ import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtDate } from '../../../lib/core/locales'
 import { PUBLICATION_TYPES } from '../../../lib/editor/publicationTypes'
 import type { Publication } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { CategorySelect, ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -16,12 +17,7 @@ export function PublicationsEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('publications')
   const add = () => {
-    const p: Publication = {
-      id: newId(), title: {}, publisher: {}, co_authors: [], abstract: {},
-      url: null, date: null, publication_type: 'article', category: null,
-      sort_order: items.length, starred: false, disabled: false, internal_notes: null,
-    }
-    addItem('publications', p)
+    addItem('publications', newItem('publications', newId()))
   }
   return (
     <ListSection section="publications" items={items} addLabel="Add publication" onAdd={add} intro={

@@ -7,7 +7,7 @@ import { DateField } from '../../ui/Fields'
 import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { resolve, fmtRange } from '../../../lib/core/locales'
 import { courseCategoryLabel } from '../../../lib/editor/courseCategories'
-import type { Course } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { CategorySelect, ShortDescriptionField, SkillLinks, thisMonth } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -16,14 +16,9 @@ export function CoursesEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('courses')
   const add = () => {
-    const c: Course = {
-      id: newId(), name: {}, program: {}, description: {},
-      // New courses default the "To" date to today and leave "From" blank; an
-      // empty To later reads as ongoing (like every other date range).
-      start: null, end: thisMonth(), category: null,
-      skill_ids: [], sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('courses', c)
+    // New courses default the "To" date to today and leave "From" blank; an
+    // empty To later reads as ongoing (like every other date range).
+    addItem('courses', { ...newItem('courses', newId()), end: thisMonth() })
   }
   return (
     <ListSection section="courses" items={items} addLabel="Add course" onAdd={add} intro={

@@ -26,6 +26,7 @@ import { checkForUpdate } from '../update/releases.js'
 import { APP_VERSION } from '../version.js'
 import { ownerOnly } from '../auth/auth.js'
 import { bodyOf } from '../http/body.js'
+import type { UpdateCheck } from '../../shared/contracts.js'
 
 export function createUpdateRouter(): Router {
   const router = Router()
@@ -49,7 +50,7 @@ export function createUpdateRouter(): Router {
           notes: info.notes,
           // Says plainly that finding out and acting are different things here.
           installable: isUpdateSupported(),
-        })
+        } satisfies UpdateCheck & { ok: true })
       } catch {
         // Never echo the upstream error: it can carry a URL or a rate-limit body.
         res.status(502).json({ ok: false, error: 'Could not reach the release feed.' })

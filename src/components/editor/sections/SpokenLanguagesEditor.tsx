@@ -6,6 +6,7 @@ import { EditorCard } from '../../ui/EditorCard'
 import { resolve } from '../../../lib/core/locales'
 import { CEFR_CATEGORIES, CEFR_LEVELS, CEFR_LEVEL_DESC, cefrSummary } from '../../../lib/editor/cefr'
 import type { SpokenLanguage, CefrCategory, CefrLevel } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { ListSection } from './ListSection'
 
 /** Europass CEFR self-assessment grid — one A1–C2 dropdown per skill category. */
@@ -50,8 +51,7 @@ export function SpokenLanguagesEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('spoken_languages')
   const add = () => {
-    const l: SpokenLanguage = { id: newId(), name: {}, level: {}, sort_order: items.length, disabled: false }
-    addItem('spoken_languages', l)
+    addItem('spoken_languages', newItem('spoken_languages', newId()))
   }
   return (
     <ListSection section="spoken_languages" items={items} addLabel="Add language" onAdd={add} intro={

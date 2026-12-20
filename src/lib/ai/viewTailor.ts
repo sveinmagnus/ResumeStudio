@@ -29,8 +29,7 @@ import { SECTIONS } from '../core/sections'
 import { buildViewSections, isExportableSection, getItemTitle, selectedMasterProfile } from '../views/viewFilter'
 import { overrideField } from '../views/viewProfile'
 import { plainToRich } from '../../../shared/viewProfile'
-import { DEFAULT_VIEW_STYLE } from '../views/viewStyle'
-import { DEFAULT_VIEW_HEADER, DEFAULT_VIEW_FOOTER, defaultHeaderFields } from '../views/viewHeader'
+import { newView } from '../views/newView'
 import { resolve } from '../core/locales'
 import { isPlainObject, IssuesError, type ImportIssue } from '../core/coerce'
 
@@ -299,25 +298,14 @@ export function applyTailorResponse(
 
   const introText = typeof input.introduction === 'string' ? input.introduction.trim() : ''
   const now = new Date().toISOString()
-  const view: ResumeView = {
-    id: uuidv4(),
+  const view = newView(uuidv4(), now, {
     name: (typeof input.view_name === 'string' && input.view_name.trim()) || 'Tailored view',
     // A tailored view is the one case where the app knows why it exists — fill
     // the note in rather than making the user retype the posting's title.
     purpose: tailorPurpose(posting),
     sections,
     excluded_item_ids: excluded,
-    starred_only: false,
-    page_limit: null,
-    template_id: null,
-    export_locale: null,
-    style: { ...DEFAULT_VIEW_STYLE },
-    header: { ...DEFAULT_VIEW_HEADER, fields: defaultHeaderFields() },
-    footer: { ...DEFAULT_VIEW_FOOTER, copyright_custom: {}, note: {} },
-    last_exported_at: null,
-    created_at: now,
-    updated_at: now,
-  }
+  })
   // The drafted introduction is this view's own: it opens the document in
   // place of the profile's, which stays as written for every other view.
   if (introText) {

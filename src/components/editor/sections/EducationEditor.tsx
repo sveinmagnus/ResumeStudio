@@ -8,7 +8,7 @@ import { EditorCard, FieldRow } from '../../ui/EditorCard'
 import { CountryField } from '../../ui/CountryField'
 import { cardFacts } from '../../../lib/editor/cardFacts'
 import { resolve, fmtRange } from '../../../lib/core/locales'
-import type { Education } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { WritingAssist } from '../../ui/WritingAssist'
 import { ShortDescriptionField } from './sectionFields'
 import { ListSection } from './ListSection'
@@ -17,12 +17,7 @@ export function EducationEditor() {
   const { primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('educations')
   const add = () => {
-    const e: Education = {
-      id: newId(), school: {}, degree: {}, description: {},
-      grade: null, exchange: false, start: null, end: null,
-      sort_order: items.length, starred: false, disabled: false,
-    }
-    addItem('educations', e)
+    addItem('educations', newItem('educations', newId()))
   }
   return (
     <ListSection section="educations" items={items} addLabel="Add education" onAdd={add} intro={

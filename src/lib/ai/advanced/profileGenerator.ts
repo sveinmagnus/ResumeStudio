@@ -27,6 +27,7 @@
 
 import { capStr } from '../../core/coerce'
 import { uuidv4 } from '../../core/uuid'
+import { newItem } from '../../../../shared/itemTemplates'
 import type { KeyCompetency, KeyQualification, ResumeStore } from '../../../../shared/types'
 import { buildCvDigest } from './cvDigest'
 import { resolve } from '../../core/locales'
@@ -233,12 +234,10 @@ export function internBundle(
   for (const entry of draft.bundle) {
     if (entry.id) { competencyIds.push(entry.id); continue }
     const created: KeyCompetency = {
-      id: uuidv4(),
+      ...newItem('key_competencies', uuidv4()),
       title: { [locale]: entry.title },
       description: { [locale]: entry.description || entry.title },
       sort_order: competencies.length,
-      starred: false,
-      disabled: false,
     }
     competencies.push(created)
     competencyIds.push(created.id)
@@ -265,18 +264,12 @@ export function applyProfileDraft(
   const { competencies, competencyIds } = internBundle(data, draft, locale)
 
   const profile: KeyQualification = {
-    id: uuidv4(),
-    label: {},
+    ...newItem('key_qualifications', uuidv4()),
     tag_line: { [locale]: draft.tagLine },
     summary: { [locale]: draft.summary },
     ...(draft.summaryShort ? { summary_short: { [locale]: draft.summaryShort } } : {}),
-    key_points: [],
-    
     competency_ids: competencyIds,
     sort_order: data.key_qualifications.length,
-    starred: false,
-    disabled: false,
-    internal_notes: null,
   }
 
   return {

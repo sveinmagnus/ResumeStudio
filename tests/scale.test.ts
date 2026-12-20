@@ -24,6 +24,7 @@ import { applyView, buildViewHtml } from '../src/lib/views/viewFilter'
 import { buildViewSections } from '../src/lib/views/viewFilter'
 import { buildViewText } from '../src/lib/export/viewText'
 import { searchStore } from '../src/lib/editor/contentSearch'
+import { redundancyReport } from '../src/lib/insights/redundancy'
 import { makeView } from './fixtures'
 
 const MB = 1_000_000
@@ -109,6 +110,17 @@ describe('a realistic large CV — render cost', () => {
     expect(hits.length).toBeGreaterThan(0)
     // Ctrl+K search runs per keystroke — this is a typing latency budget.
     within(ms, 250, 'searchContent ms')
+  })
+
+  it('the Overview repetition check stays within a page-render budget', () => {
+    // Pairwise over every sentence in every locale — the one quadratic pass the
+    // Overview runs. It is memoised per CV change, so this is the cost of the
+    // first render after an edit, not of every render.
+    const t0 = performance.now()
+    const report = redundancyReport(store, 'en')
+    const ms = performance.now() - t0
+    expect(Array.isArray(report.findings)).toBe(true)
+    within(ms, 1500, 'redundancyReport ms')
   })
 })
 

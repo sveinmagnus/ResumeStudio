@@ -30,8 +30,8 @@ import {
 import { resolve, fmtRange } from '../../lib/core/locales'
 import { DebriefModal } from './DebriefModal'
 import { newContact, setPrimaryContact, removeContact } from '../../lib/core/projectContacts'
-import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, Industry, LocalizedString } from '../../../shared/types'
-import { newRole, newSkill } from '../../../shared/itemTemplates'
+import type { Project, ProjectContact, ProjectRole, ProjectIndustry, ProjectSkill, LocalizedString } from '../../../shared/types'
+import { newIndustry, newItem, newRole, newSkill } from '../../../shared/itemTemplates'
 import { Plus, X, MessageSquareText } from 'lucide-react'
 
 export function ProjectsEditor() {
@@ -44,15 +44,7 @@ export function ProjectsEditor() {
   const debriefProject = debriefId ? projects.find((p) => p.id === debriefId) ?? null : null
 
   const addProject = () => {
-    const p: Project = {
-      id: newId(), work_experience_id: null,
-      customer: {}, customer_anonymized: {}, use_anonymized: false, industries: [],
-      description: {}, long_description: {}, highlights: [], roles: [], skills: [],
-      start: null, end: null, percent_allocated: null, team_size: null,
-      location_country_code: null, external_url: null,
-      sort_order: projects.length, starred: false, disabled: false, internal_notes: null,
-    }
-    addItem('projects', p)
+    addItem('projects', newItem('projects', newId()))
   }
 
   return (
@@ -276,11 +268,7 @@ function ProjectIndustriesEditor({ project }: { project: Project }) {
   }
 
   const createAndLink = (text: string) => {
-    const ind: Industry = {
-      id: newId(),
-      name: { [primaryLocale]: text },
-      sort_order: data.industries.length, disabled: false,
-    }
+    const ind = newIndustry(newId(), { [primaryLocale]: text }, data.industries.length)
     // open:false so creating the industry doesn't collapse this project card.
     addItem('industries', ind, { open: false })
     const pi: ProjectIndustry = { id: newId(), industry_id: ind.id, name: ind.name, sort_order: project.industries.length }

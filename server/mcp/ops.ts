@@ -25,7 +25,7 @@ import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx } from './sc
 import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
 import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
-import { newRole, newSkill } from '../../shared/itemTemplates.js'
+import { newIndustry, newItem, newRole, newSkill, newViewBase, type TemplateSection } from '../../shared/itemTemplates.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
 import { isRec, str, items, why, type Rec } from './rec.js'
 
@@ -188,7 +188,7 @@ function registryEntry(ctx: OpContext, kind: LinkKind, name: string, pendingCoun
   if (kind === 'skill') return { ...newSkill(id, n, new Date().toISOString()) }
   const order = items(ctx.data, LINK_KINDS[kind].registry).length + pendingCount
   if (kind === 'role') return { ...newRole(id, n, order) }
-  return { id, name: n, sort_order: order, disabled: false }
+  return { ...newIndustry(id, n, order) }
 }
 
 /** Find a registry entry by any locale of its name, case-insensitively. */
@@ -338,7 +338,7 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
   if (!isRec(op.fields)) return { ok: false, error: 'add_item needs "fields": an object of field values' }
   const fields = op.fields
 
-  const item: Rec = { id: randomUUID(), ...structuredClone(spec.template) }
+  const item: Rec = { ...newItem(section as TemplateSection, randomUUID()) }
   const allowed = new Set<string>([
     ...agentFieldsOf(section).map((f) => f.key),
     ...spec.dates,
@@ -773,14 +773,12 @@ function createView(ctx: OpContext, op: Rec): OpResult {
   const now = new Date().toISOString()
   const defaults = viewSections(VIEW_SECTION_KEYS.filter((k) => k !== 'promoted_projects' && k !== 'skill_matrix'))
   const view: Rec = {
-    id: randomUUID(),
-    name: '',
+    ...newViewBase(randomUUID(), now),
+    // At the top of the list, where a view the person creates lands too.
+    sort_order: Math.min(0, ...views.map((v) => (typeof v.sort_order === 'number' ? v.sort_order : 0))) - 1,
     purpose: '',
     sections: base?.sections ?? ('value' in defaults ? defaults.value : []),
-    excluded_item_ids: [],
-    starred_only: false,
     force_anonymized: base?.force_anonymized ?? false,
-    page_limit: null,
     template_id: base?.template_id ?? null,
     export_locale: base?.export_locale ?? null,
     // Look and letterhead come from the base view: an agent picks CONTENT, and
@@ -788,9 +786,6 @@ function createView(ctx: OpContext, op: Rec): OpResult {
     ...(base?.style ? { style: structuredClone(base.style) } : {}),
     ...(base?.header ? { header: structuredClone(base.header) } : {}),
     ...(base?.footer ? { footer: structuredClone(base.footer) } : {}),
-    last_exported_at: null,
-    created_at: now,
-    updated_at: now,
     ...r.value,
   }
   return {

@@ -10,6 +10,7 @@ import { SortBar } from '../../ui/SortBar'
 import { SectionIntro } from '../../ui/SectionIntro'
 import { resolve } from '../../../lib/core/locales'
 import type { KeyQualification, KeyCompetency } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { X, ChevronUp, ChevronDown, Plus, GripVertical } from 'lucide-react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
@@ -106,10 +107,7 @@ function ProfileBundleEditor({ kq }: { kq: KeyQualification }) {
   const setIds = (next: string[]) => updateItem('key_qualifications', kq.id, { competency_ids: next })
 
   const addNew = () => {
-    const c: KeyCompetency = {
-      id: newId(), title: {}, description: {},
-      sort_order: data.key_competencies.length, starred: false, disabled: false,
-    }
+    const c = newItem('key_competencies', newId())
     // Create the competency without stealing focus from this profile card, then
     // append it to the bundle and open it inline for editing.
     addItem('key_competencies', c, { open: false })
@@ -270,10 +268,7 @@ export function ProfileEditor() {
   const { data, primaryLocale, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, primaryLocale: s.primaryLocale, addItem: s.addItem, updateItem: s.updateItem })))
   const items = useSortedItems('key_qualifications')
   const add = () => {
-    const k: KeyQualification = {
-      id: newId(), label: {}, tag_line: {}, summary: {},
-      key_points: [], competency_ids: [], sort_order: items.length, starred: false, disabled: false, internal_notes: null,
-    }
+    const k = newItem('key_qualifications', newId())
     addItem('key_qualifications', k)
     // A view shows exactly ONE profile. So a new profile must not silently
     // appear in views that already picked a different one — exclude it from

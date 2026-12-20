@@ -38,11 +38,11 @@ export function uuidv4(): string {
     for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256)
   }
   // RFC 4122 §4.4: stamp the version-4 nibble and the 10x variant bits.
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
 
   const hex: string[] = []
-  for (let i = 0; i < 16; i++) hex.push(bytes[i].toString(16).padStart(2, '0'))
+  for (let i = 0; i < 16; i++) hex.push(bytes[i]!.toString(16).padStart(2, '0'))
   return [
     hex.slice(0, 4).join(''),
     hex.slice(4, 6).join(''),

@@ -32,7 +32,7 @@
  */
 
 import { uuidv4 } from '../core/uuid'
-import { itemTemplate, newRole, newSkill } from '../../../shared/itemTemplates'
+import { itemTemplate, newItem, newRole, newSkill } from '../../../shared/itemTemplates'
 import type {
   ResumeStore, LocalizedString, YearMonth, Skill, Role,
   Industry, Project, ProjectIndustry, ProjectRole, ProjectSkill, WorkExperience, Position, Education,
@@ -551,7 +551,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
     ],
     make: (raw, ctx): Record<string, unknown> => {
       const reference: Reference = {
-        id: uuidv4(),
+        ...newItem('references', uuidv4()),
         name: str(raw['name']),
         title: strOrNull(raw['title']),
         company: strOrNull(raw['company']),
@@ -559,12 +559,9 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
         email: strOrNull(raw['email']),
         phone: strOrNull(raw['phone']),
         linkedin_url: strOrNull(raw['linkedin_url']),
-        project_id: null,
-        work_experience_id: null,
         // Contact details are sensitive: a bulk-added reference stays out of
         // exports until the user opts it in, matching the editor's default.
         include_in_exports: false,
-        internal_notes: null,
       }
       return reference as unknown as Record<string, unknown>
     },

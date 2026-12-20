@@ -32,6 +32,7 @@ import type { SectionDef } from '../core/sections'
 import { SECTIONS } from '../core/sections'
 import { showcaseGroups } from './showcase'
 import { sortItems } from '../editor/sectionSort'
+import { sectionItemsOf, type SectionRow } from '../core/sectionRows'
 import { applyViewOrder, supportsViewOrder, VIEW_ORDER } from './viewOrder'
 import { lookup } from '../../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '../core/countries'
@@ -217,7 +218,7 @@ export function sectionItems(
   locale: string,
 ): unknown[] {
   if (section.key === 'promoted_projects') {
-    const promoted = promotedProjectItems(store, view) as Array<{ id: string; sort_order: number }>
+    const promoted = promotedProjectItems(store, view) as SectionRow[]
     return section.sort === VIEW_ORDER
       ? applyViewOrder(promoted, section.order)
       : sortItems(renderKeyFor(section.key), promoted, section.sort, locale)
@@ -227,11 +228,11 @@ export function sectionItems(
     return showcaseGroups(store, view, locale)
   }
   if (!section.storeKey) return []
-  const items = filtered[section.storeKey] as unknown as Array<{ id: string; sort_order: number }>
+  const items = sectionItemsOf(filtered, section.storeKey)
   // `applyView` hands the competencies over in the presented profile's bundle
   // order, which is the order the person arranged. Re-sorting by the library's
   // sort_order would throw that away.
-  if (section.key === 'key_competencies') return items
+  if (section.key === 'key_competencies') return [...items]
   // The view's own order applies only where a section can be hand-arranged;
   // anywhere else (a crafted import) it reads as the master order.
   if (section.sort === VIEW_ORDER) {

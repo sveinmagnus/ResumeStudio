@@ -8,6 +8,7 @@ import { SortBar } from '../../ui/SortBar'
 import { Autocomplete } from '../../ui/Autocomplete'
 import { resolve, fmtRange } from '../../../lib/core/locales'
 import type { Reference, ReferenceConsentStatus, Project, WorkExperience } from '../../../../shared/types'
+import { newItem } from '../../../../shared/itemTemplates'
 import { X, Briefcase, FolderKanban, ShieldCheck, ShieldAlert } from 'lucide-react'
 import { RegistryStyles } from '../registries/registryFields'
 
@@ -15,12 +16,7 @@ export function ReferencesEditor() {
   const { data, addItem, updateItem } = useStore(useShallow((s) => ({ data: s.data, addItem: s.addItem, updateItem: s.updateItem })))
   const items = data.references
   const add = () => {
-    const ref: Reference = {
-      id: newId(), name: '', title: null, company: null,
-      relationship: {}, email: null, phone: null, linkedin_url: null,
-      project_id: null, work_experience_id: null, include_in_exports: false, internal_notes: null,
-    }
-    addItem('references', ref)
+    addItem('references', newItem('references', newId()))
   }
   return (
     <div className="section-pane">

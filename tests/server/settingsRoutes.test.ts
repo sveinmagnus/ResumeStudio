@@ -678,6 +678,16 @@ describe('a hosted owner may write a subset', () => {
     })
   })
 
+  it('answers a save with the same editable_keys a GET reports', async () => {
+    // The Settings screen re-seeds from the save's response; an empty list there
+    // locked a hosted owner's agent-access toggle after any save.
+    await hosted(async () => {
+      const res = await request(app).put('/api/settings').send({ smtp_host: 'smtp.example.no' })
+      expect(res.status).toBe(200)
+      expect(res.body.editable_keys).toEqual([...OWNER_EDITABLE_KEYS])
+    })
+  })
+
   it('refuses a machine-level setting, naming it, and moves nothing', async () => {
     // The sync folder and the local hostname are properties of the box. A web
     // request that could move them is how an instance talks itself off the net.

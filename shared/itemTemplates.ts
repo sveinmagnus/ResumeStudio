@@ -10,8 +10,9 @@
  */
 
 import type {
-  Certification, Course, Education, HonorAward, KeyCompetency, KeyQualification, LocalizedString,
-  Position, Presentation, Project, Publication, Recommendation, Role, Skill, SpokenLanguage, WorkExperience,
+  Certification, Course, Education, HonorAward, Industry, KeyCompetency, KeyQualification, LocalizedString,
+  Position, Presentation, Project, Publication, Recommendation, Reference, ResumeView, Role, Skill,
+  SpokenLanguage, WorkExperience,
 } from './types'
 
 type Template<T> = Omit<T, 'id'>
@@ -41,19 +42,19 @@ const TEMPLATES = {
   } satisfies Template<Education>,
   courses: {
     name: {}, program: {}, description: {}, short_description: {},
-    start: null, end: null, skill_ids: [], ...base,
+    start: null, end: null, category: null, skill_ids: [], ...base,
   } satisfies Template<Course>,
   certifications: {
     name: {}, organiser: {}, description: {}, short_description: {},
-    issued: null, expires: null, credential_url: null, skill_ids: [], ...base,
+    issued: null, expires: null, credential_url: null, category: null, skill_ids: [], ...base,
   } satisfies Template<Certification>,
   presentations: {
     title: {}, event: {}, description: {}, short_description: {},
-    url: null, date: null, start: null, end: null, ...base,
+    url: null, date: null, start: null, end: null, category: null, ...base,
   } satisfies Template<Presentation>,
   publications: {
     title: {}, publisher: {}, co_authors: [], abstract: {}, short_description: {},
-    url: null, date: null, publication_type: 'article', ...base, internal_notes: null,
+    url: null, date: null, publication_type: 'article', category: null, ...base, internal_notes: null,
   } satisfies Template<Publication>,
   honor_awards: {
     name: {}, issuer: {}, for_work: {}, description: {}, short_description: {},
@@ -73,6 +74,18 @@ const TEMPLATES = {
   spoken_languages: {
     name: {}, level: {}, cefr: {}, sort_order: 0, disabled: false,
   } satisfies Template<SpokenLanguage>,
+  references: {
+    name: '', title: null, company: null, relationship: {}, email: null, phone: null, linkedin_url: null,
+    project_id: null, work_experience_id: null, include_in_exports: false, internal_notes: null,
+  } satisfies Template<Reference>,
+}
+
+/** The domain type each template builds. */
+interface TemplateItems {
+  projects: Project; work_experiences: WorkExperience; positions: Position; educations: Education
+  courses: Course; certifications: Certification; presentations: Presentation; publications: Publication
+  honor_awards: HonorAward; recommendations: Recommendation; key_qualifications: KeyQualification
+  key_competencies: KeyCompetency; spoken_languages: SpokenLanguage; references: Reference
 }
 
 export type TemplateSection = keyof typeof TEMPLATES
@@ -87,6 +100,36 @@ export const TEMPLATE_SECTIONS = Object.keys(TEMPLATES) as readonly TemplateSect
 export function itemTemplate<S extends TemplateSection>(section: S): (typeof TEMPLATES)[S] {
   return JSON.parse(JSON.stringify(TEMPLATES[section])) as (typeof TEMPLATES)[S]
 }
+
+/**
+ * A whole new item of `section`: the template plus its identity. Every place that creates an
+ * item — the section editors, the AI assists, bulk add, an agent's `add_item` — starts here, so
+ * an item has one shape whoever made it. Callers set VALUES over it (a default date, the text a
+ * model drafted), never new keys.
+ */
+export function newItem<S extends TemplateSection>(section: S, id: string): TemplateItems[S] {
+  return { id, ...itemTemplate(section) } as unknown as TemplateItems[S]
+}
+
+/**
+ * What every new Resume View starts with apart from its content and its look: no exclusions, no
+ * page limit, no template, never exported. The caller adds `sections`, and the client adds the
+ * default style, header and footer (the server leaves them to the render-boundary defaults,
+ * since it cannot import them). `sort_order` is present so `addItem` places the view at the top
+ * of the list like any other new item; without it a view kept its stored position instead.
+ */
+export function newViewBase(id: string, now: string): Omit<ResumeView, 'sections' | 'style' | 'header' | 'footer'> {
+  return {
+    id, name: '', excluded_item_ids: [], starred_only: false,
+    page_limit: null, template_id: null, export_locale: null, last_exported_at: null,
+    sort_order: 0, created_at: now, updated_at: now,
+  }
+}
+
+/** A new registry industry at `sortOrder`. */
+export const newIndustry = (id: string, name: LocalizedString, sortOrder: number): Industry => ({
+  id, name, sort_order: sortOrder, disabled: false,
+})
 
 /** A new registry skill: unused, uncategorised. Every path that creates one from a name starts here. */
 export const newSkill = (id: string, name: LocalizedString, createdAt: string): Skill => ({
