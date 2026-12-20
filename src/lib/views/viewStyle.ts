@@ -71,7 +71,7 @@ export function withDefaults(style: Partial<ViewStyle> | undefined): ViewStyle {
  * to the Cartavio navy default.
  *
  * SECURITY: `accent_color` flows verbatim into the `<style>` block of the
- * exported / previewed document (see viewFilter.buildViewHtml). The editor UI
+ * exported / previewed document (see lib/export/viewHtml.buildViewHtml). The editor UI
  * constrains it to a hex value, but a crafted backup / snapshot import does
  * not — an unvalidated value such as `</style><img src=x onerror=…>` would
  * break out of the `<style>` element. Validating at this single render-boundary
@@ -566,14 +566,16 @@ export function dividerSpec(
 
 /**
  * The concrete character for each bullet style. One source so HTML, PDF, DOCX
- * and ATS-text all draw the same glyph. All four are single BMP characters that
- * exist in the standard PDF/DOCX fonts, so no font embedding is needed.
+ * and ATS-text all draw the same glyph. Each must exist in the embedded Roboto:
+ * the square is U+25A0, because the smaller U+25AA is in neither Roboto nor
+ * WinAnsi and printed nothing in any PDF. It is outside WinAnsi, so under a
+ * standard-14 font the PDF draws it in Roboto (lib/export/pdfFontFallback).
  */
 const BULLET_GLYPHS: Record<BulletStyle, string> = {
   disc: '•',
   dash: '–',
   arrow: '›',
-  square: '▪',
+  square: '■',
 }
 
 /** The glyph a resolved section style draws before each item heading. */

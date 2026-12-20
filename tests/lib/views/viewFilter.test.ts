@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import {
-  applyView, buildViewSections, reorderViewSections,
-  getItemTitle, getItemSubtitle, buildViewHtml, isDataImage, escapeHtml,
-  normalizeViewSections, defaultViewDetail, promotedProjectItems, sectionStarredOnly,
-  viewTitle,
-} from '../../../src/lib/views/viewFilter'
+import { applyView, sectionStarredOnly, viewTitle } from '../../../src/lib/views/viewFilter'
+import { buildViewSections, reorderViewSections, normalizeViewSections, defaultViewDetail, promotedProjectItems } from '../../../src/lib/views/viewSectionPlan'
+import { getItemTitle, getItemSubtitle } from '../../../src/lib/views/itemTitle'
+import { buildViewHtml, isDataImage, escapeHtml } from '../../../src/lib/export/viewHtml'
 import { SECTIONS } from '../../../src/lib/core/sections'
 import { DEFAULT_VIEW_STYLE, deriveTokens, withDefaults } from '../../../src/lib/views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults } from '../../../src/lib/views/viewHeader'
@@ -26,7 +24,7 @@ describe('buildViewSections()', () => {
   it('produces one entry per exportable section (excludes views + registries)', () => {
     const sections = buildViewSections()
     const exportable = SECTIONS.filter(
-      (s) => s.storeKey && !['views', 'skills', 'roles', 'cover_letters'].includes(s.key)
+      (s) => s.storeKey && !['views', 'skills', 'roles', 'industries', 'cover_letters'].includes(s.key)
     )
     expect(sections).toHaveLength(exportable.length)
     // Every content section defaults to 'full' except the synthetics
@@ -754,8 +752,10 @@ describe('buildViewHtml()', () => {
       expect(html).toContain('Fluent')
       expect(html).not.toContain('Understanding')
       expect(html).not.toContain('C1')
-      // Languages flow side by side rather than one block per language.
-      expect(html).toContain('.ve-sec-spoken_languages .ve-item-line { display: inline-block')
+      // One line per language, as in the PDF, Word and text — the preview used
+      // to flow them side by side on its own (E4). Summary columns lay them
+      // out side by side in every target.
+      expect(html).not.toContain('.ve-sec-spoken_languages .ve-item-line')
     })
 
     it('summary keeps the classic "Name — level" dash despite the date-first layout', () => {

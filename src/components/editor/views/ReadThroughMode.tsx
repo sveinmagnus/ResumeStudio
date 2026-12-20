@@ -122,7 +122,7 @@ export function ReadThroughMode({ view, locale, onClose }: {
               if (!items.length) return null
               const desc = SECTION_CATALOG[renderKey]
               if (!desc) return null
-              const cctx = catalogCtx(resolved, locale, s.detail, 'html')
+              const cctx = catalogCtx(resolved, locale, s.detail)
 
               const blocks = items.map((item, i) => {
                 const flagSection = s.virtual ? (s.storeKey as string) : s.key

@@ -30,7 +30,8 @@ import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot } from '../../
 import type { ItemView, ItemPoint, ItemLink, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
-import { hasPart, plainToRich } from '../../../shared/viewProfile'
+import { hasPart } from '../../../shared/viewProfile'
+import { plainToRich } from '../../../shared/plainText'
 
 // ─── Part declarations ──────────────────────────────────────────────────────
 
@@ -471,6 +472,12 @@ export interface LegacyInputs {
   tabulate?: boolean
 }
 
+/**
+ * A part the old "Hide dates" switch blanked: the date itself and what is
+ * glued to it (a certificate's expiry printed only beside its issue date).
+ */
+const datePart = (d: PartDef): boolean => d.slot === 'date' || d.glueTo === 'date'
+
 const groupOn = (d: PartDef, legacy: LegacyInputs): boolean =>
   !d.group || !!legacy.extras?.has(d.group)
 
@@ -486,7 +493,7 @@ export function defaultFullParts(renderKey: string, legacy: LegacyInputs = {}): 
   const dateFirst = pos.endsWith('date-org')
   const parts: Array<ResolvedPart> = sp.parts.map((d) => {
     let show = groupOn(d, legacy) && !d.fullOff
-    if (d.slot === 'date' && legacy.hideDates) show = false
+    if (legacy.hideDates && datePart(d)) show = false
     if (d.key === 'tagline') show = !!legacy.kqTagline
     // A quote has always been printed above its attribution: say so in the list.
     const head = !!d.head || quoteBlock(sp, d)
@@ -530,7 +537,7 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
   for (const slot of slotsFor(legacy.summaryLayout)) {
     for (const d of defs.filter((x) => x.slot === slot)) {
       let show = groupOn(d, legacy) && !hidden.has(slot)
-      if (slot === 'date' && legacy.hideDates) show = false
+      if (legacy.hideDates && datePart(d)) show = false
       if (d.gridOnly && !legacy.tabulate) show = false
       head.push({ key: d.key, show, bold: bold.has(slot), head: true })
     }

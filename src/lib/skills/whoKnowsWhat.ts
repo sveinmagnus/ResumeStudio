@@ -29,7 +29,7 @@ export interface SkillHolder {
   proficiency: number
 }
 
-export interface SkillMatrixRow {
+export interface WhoKnowsRow {
   /** Normalized grouping key (`skillKey`). */
   key: string
   /** Display name — the most common spelling across holders (ties → first seen). */
@@ -48,7 +48,7 @@ export interface WhoKnowsWhat {
   /** Every resume that contributed, in input order — the matrix columns. */
   people: PersonRef[]
   /** Skills across everyone, most widely-held first, then alphabetical. */
-  rows: SkillMatrixRow[]
+  rows: WhoKnowsRow[]
 }
 
 interface ResumeInput {
@@ -98,7 +98,7 @@ export function buildWhoKnowsWhat(resumes: ResumeInput[], locale = 'en'): WhoKno
     }
   }
 
-  const rows: SkillMatrixRow[] = [...groups.entries()].map(([key, g]) => {
+  const rows: WhoKnowsRow[] = [...groups.entries()].map(([key, g]) => {
     // Display name = the most-used spelling; ties resolve to the first inserted.
     let name = key
     let best = -1

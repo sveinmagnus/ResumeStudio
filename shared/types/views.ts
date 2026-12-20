@@ -216,7 +216,12 @@ export interface SectionStyle {
    * 'beside' note draws below. Normalised by `viewStyle.normalizeNotePosition`.
    */
   note_position?: SectionNotePosition
-  /** Hide dates on items in this section. */
+  /**
+   * The old "Hide dates" switch. A section with a part list only reads it to
+   * DERIVE that list when the view never arranged one (the date part starts
+   * hidden); once arranged, the Dates part alone decides. The skill matrix,
+   * which has no part list, reads it as its "last used" column switch.
+   */
   hide_dates?: boolean
   /**
    * Start this section on a new page — in the PDF, the Word file and a printed

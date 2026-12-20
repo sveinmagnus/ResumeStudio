@@ -38,7 +38,10 @@ files import it with a `.js` suffix, client files without.
 - `agentPatches` — the compare-and-swap patch applier: the server applies, the browser accepts/reverts
 - `viewProfile` — a view's profile PACKAGE (title, introduction, description, competencies),
   overrides per part laid over its master; the v15 lift of the old title/introduction
-  fields (exports, migrate, MCP view scope + ops)
+  fields (exports, migrate, MCP view scope + ops); selectedMasterOf is THE answer to "which
+  profile does a view present"
+- `plainText` — the one HTML escaper (escapeHtml / escapeText) and the one line-break rule for
+  plain text (plainParagraphs / plainToRich)
 - `skillKey` — the skill match key both the editor and registry promotion intern on
 - `llmReply` — stripReasoning: what is thinking and what is answer, at both boundaries
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how
@@ -167,10 +170,16 @@ Client persistence and sync. Read the store-and-persistence skill first.
 ### `src/lib/views/`
 Resume Views: filtering, the section plan and catalog, style. Read
 `.claude/architecture/views-and-exports.md` before changing a renderer.
-- `viewFilter` — applyView + buildViewHtml; escapeHtml; SECURITY-CRITICAL
+- `viewFilter` — applyView: which items, which profile, the title and introduction — the filter
+  every export reads
+- `itemTitle` — the EDITOR's item title/subtitle: item lists, search, completeness
+- `viewEdits` — the view editor's section edits as pure functions, and countPrintedItems
+- `sectionBody` — planSectionBody: what one section prints, decided once; each adapter
+  serialises it with an exhaustive switch
 - `newView` — a new Resume View as the browser makes it, list and tailor alike
 - `viewSectionPlan` — planViewSections + sectionItems + renderKeyFor, the section PLAN all
-  render adapters share; owns isExportableSection/defaultViewDetail/promotedProjectItems
+  render adapters share; owns isExportableSection/defaultViewDetail/promotedProjectItems, and
+  sectionCandidates — the editor's item list per section, beside sectionItems
 - `sectionCatalog` — one descriptor per section feeds ALL render adapters; data only
 - `sectionExtras` — the OPTIONAL fact groups a view switches on, per section
 - `sectionMode` — the Off/Tabulated/Summary/Full control over detail + tabulate
@@ -200,6 +209,10 @@ Resume Views: filtering, the section plan and catalog, style. Read
 File exporters. `exporter` and `pdfExporter` are LAZY-loaded: never import them statically.
 - `exporter` — DOCX (docx package); SECURITY: TextRun escapes
 - `pdfExporter` — the vector .pdf (pdfmake), same catalog
+- `pdfFontFallback` — text a standard-14 font cannot encode (outside Windows-1252) set in the
+  embedded Roboto, per node
+- `viewHtml` — buildViewHtml: the HTML for the preview, print and .html export; escapeHtml +
+  isDataImage; SECURITY-CRITICAL
 - `viewText` — ATS plain text and Markdown
 - `htmlExport` — the single-file standalone .html (fonts inlined, CSP rewritten for file://)
 - `exporterEuropass` — Europass XML via DOM + XMLSerializer, never string XML

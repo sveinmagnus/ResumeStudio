@@ -61,6 +61,13 @@ because sections share roles — title, organisation, dates, description — not
 parts: precedence is the section's own list, then the view's role list, then
 the derivation from the old settings. The role list may hide a role
 everywhere but never switches on an optional fact a section keeps off.
+**The old "Hide dates" switch is a derivation input only** (`hide_dates`): it
+starts the Dates part (and a certificate's expiry, glued to it) hidden in a
+derived list, and descriptors never blank dates themselves — they used to, so
+ticking Dates back on an older view stored `show: true` and still printed
+nothing. The skill matrix, which has no part list, keeps it as its "last used"
+column switch. Descriptors also no longer know which adapter asks
+(`ctx.target` is gone): the paged layout hints are carried for every target.
 **A quote is the one shape whose text crosses the fold.** Recommendations
 render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
 detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`
@@ -118,6 +125,19 @@ raster fallback is blank, because an older Word cannot draw a vector glyph and
 a missing icon beats a wrong bitmap), and the ATS text has no chips, so it
 keeps the "Skills:" label the chip drops — pick "Inline list" if a Word file
 headed for an ATS needs that label too.
+
+**Shared rules for the small things (December 2026).** Reading the adapters
+side by side found places where they still disagreed; each is now one rule in
+one module: a summary with nothing to print is skipped by all four
+(`itemLayout.isEmptySummary` — the section then drops everywhere instead of
+leaving an empty heading in PDF/Word and a bare dash in text); a key point's
+name and text are joined by `itemLayout.POINT_LABEL_SEP`; a list inside a key
+point keeps its markers when folded onto one line (`richText.inlineListMarker`);
+the text export places the footer note through `footerLines` like the others;
+the PDF prints every run of a summary's line two; Word puts the photo beside
+the name and title only for the `…_of_name` placements; and the languages
+summary is one line per language in the preview too (Summary columns lay items
+side by side in every target). `tests/exportDivergences.test.ts` pins them.
 
 **A view can order a section its own way (December 2026).** Sort mode
 `'view'` ("Custom (this view)", views only — the editor never offers it)

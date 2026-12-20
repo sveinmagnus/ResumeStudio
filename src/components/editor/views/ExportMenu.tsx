@@ -78,7 +78,7 @@ export function ExportMenu({
             role="menuitem"
             className="rv-export-item"
             onClick={() => pick(onEuropass)}
-            title="Europass covers identity, work, education and languages — other sections are not part of the format"
+            title="Europass covers identity, work, education and languages — other sections are not part of the format. Contact details are the ones this view's header shows"
           >
             <FileType size={15} /> Europass XML
           </button>
@@ -87,7 +87,7 @@ export function ExportMenu({
             role="menuitem"
             className="rv-export-item"
             onClick={() => pick(onJsonResume)}
-            title="The open jsonresume.org interchange format — for themes, other CV tools and pipelines"
+            title="The open jsonresume.org interchange format — for themes, other CV tools and pipelines. Contact details are the ones this view's header shows"
           >
             <FileCode size={15} /> JSON Resume
           </button>

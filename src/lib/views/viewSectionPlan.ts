@@ -4,7 +4,7 @@
  * A ResumeView stores a sparse `sections[]`: only what the user has touched,
  * in their chosen order. Turning that into "which sections render, in what
  * order, with which items" is the same job for all four adapters — HTML
- * (`viewFilter.buildViewHtml`), DOCX (`exporter`), PDF (`pdfExporter`) and ATS
+ * (`viewHtml.buildViewHtml`), DOCX (`exporter`), PDF (`pdfExporter`) and ATS
  * text/Markdown (`viewText`) — and it was written out identically in each,
  * plus a fifth partial copy in the view editor.
  *
@@ -21,8 +21,7 @@
  *
  * It also owns the section-level vocabulary the plan is built from
  * (`isExportableSection`, `defaultViewDetail`, `renderKeyFor`, the view's
- * section-list builders). `viewFilter` re-exports those so existing imports —
- * and the many tests that use them — keep working unchanged.
+ * section-list builders); import them from here.
  */
 
 import type {
@@ -36,6 +35,8 @@ import { sectionItemsOf, type SectionRow } from '../core/sectionRows'
 import { applyViewOrder, supportsViewOrder, VIEW_ORDER } from './viewOrder'
 import { lookup } from '../../../shared/lookup'
 import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '../core/countries'
+import { skillCategoryList } from '../skills/skillCategorize'
+import { selectedViewProfile } from './viewFilter'
 
 // ─── Which sections can appear in a view ─────────────────────────────────────
 
@@ -46,7 +47,9 @@ import { homeCountryCode, applyCountryDisplay, normalizeCountryDisplay } from '.
  * document-builder sections (views, cover_letters) — a cover letter
  * accompanies a CV, it isn't part of one.
  */
-const NON_EXPORT_KEYS = new Set(['views', 'skills', 'roles', 'cover_letters'])
+// The registries (skills, roles, industries) are referenced from items, never
+// printed as sections of their own.
+const NON_EXPORT_KEYS = new Set(['views', 'skills', 'roles', 'industries', 'cover_letters'])
 
 export function isExportableSection(s: { key: string; storeKey?: unknown }): boolean {
   return !!s.storeKey && !NON_EXPORT_KEYS.has(s.key)
@@ -239,4 +242,40 @@ export function sectionItems(
     return supportsViewOrder(section.key) ? applyViewOrder(items, section.order) : sortItems(renderKeyFor(section.key), items, 'custom', locale)
   }
   return sortItems(renderKeyFor(section.key), items, section.sort, locale)
+}
+
+/** One row of the view editor's item list for a section: the item itself, or a category row. */
+export type SectionCandidate = { id: string; sort_order?: number; disabled?: boolean; starred?: boolean } & Record<string, unknown>
+
+/**
+ * The items the view EDITOR lists for a section — every item the view could
+ * show, which the person ticks in or out. The editor's counterpart to
+ * `sectionItems` (what the view prints), kept beside it so the two read the
+ * same rules:
+ *  - the Skills Showcase and the skill matrix are picked by CATEGORY;
+ *  - competencies are the presented profile's bundle, in bundle order;
+ *  - "Custom (this view)" lists the view's own order;
+ *  - otherwise the section's editor sort, without disabled items, and promoted
+ *    projects only from the starred ones when the view promotes starred only.
+ * `editorSort` is the sort mode the section uses in the editor (not the view's).
+ */
+export function sectionCandidates(
+  store: ResumeStore, view: ResumeView, section: ViewSection, editorSort: SortMode | undefined, locale: string,
+): SectionCandidate[] {
+  const def = SECTIONS.find((s) => s.key === section.key)
+  if (!def?.storeKey) return []
+  if (section.key === 'technology_categories' || section.key === 'skill_matrix') {
+    return skillCategoryList(store).map((c) => ({ id: c.id, name: c.name, disabled: false, starred: false }))
+  }
+  if (section.key === 'key_competencies') {
+    const byId = new Map(store.key_competencies.map((c) => [c.id, c]))
+    return (selectedViewProfile(store, view)?.competency_ids ?? [])
+      .map((id) => byId.get(id))
+      .filter((c): c is (typeof store.key_competencies)[number] => !!c && !c.disabled) as unknown as SectionCandidate[]
+  }
+  const items = store[def.storeKey] as unknown as Array<SectionCandidate & { sort_order: number }>
+  if (section.sort === VIEW_ORDER && supportsViewOrder(section.key)) return applyViewOrder(items, section.order)
+  return sortItems(section.key, items, editorSort ?? 'custom', locale)
+    .filter((it) => !it.disabled)
+    .filter((it) => section.key !== 'promoted_projects' || !promotedStarredOnly(view) || it.starred)
 }

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyViewOrder, normalizeOrder, moveId, supportsViewOrder } from '../../../src/lib/views/viewOrder'
 import { buildViewText } from '../../../src/lib/export/viewText'
-import { buildViewHtml } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { emptyStore, makeResume, makeCourse, makeProject, makeView } from '../../fixtures'
 import type { ResumeView } from '../../../shared/types'
 

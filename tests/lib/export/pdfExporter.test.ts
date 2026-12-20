@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { buildPdfDocDefinition, buildCoverLetterPdfDef, __resetPdfMakeForTests } from '../../../src/lib/export/pdfExporter'
 import { unzipSync } from 'fflate'
 import { exportDocx } from '../../../src/lib/export/exporter'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { withHeaderDefaults } from '../../../src/lib/views/viewHeader'
 import { DEFAULT_VIEW_STYLE, deriveTokens } from '../../../src/lib/views/viewStyle'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
@@ -594,17 +594,17 @@ describe('renderItemPdf — the item layouts', () => {
       }), 'en')
     }
 
-    it('prefixes a labelled point with its label and a dash', async () => {
+    it('prefixes a labelled point with its label and the shared separator', async () => {
       const t = texts(await withPoints([{ label: { en: 'Cloud' }, body: { en: 'Ran it.' } }]))
       expect(t).toContain('• Cloud')
-      expect(t).toContain(' — ')
+      expect(t).toContain(': ')
       expect(t).toContain('Ran it.')
     })
 
-    it('prefixes an unlabelled point with a bare bullet, and no dash', async () => {
+    it('prefixes an unlabelled point with a bare bullet, and no separator', async () => {
       const t = texts(await withPoints([{ body: { en: 'Ran it.' } }]))
       expect(t).toContain('• ')
-      expect(t).not.toContain(' — ')
+      expect(t).not.toContain(': ')
     })
 
     it('flattens a multi-paragraph point onto one bullet line', async () => {

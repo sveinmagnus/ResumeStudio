@@ -1,6 +1,6 @@
 ---
 name: export-pipeline
-description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/views/viewFilter.ts, src/lib/export/pdfExporter.ts, src/lib/export/exporter.ts, src/lib/export/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
+description: How Resume Studio renders a Resume View — HTML preview, one-click PDF (pdfmake), DOCX, and ATS text/Markdown — and the rules that keep the paths in agreement. Use before changing src/lib/views/viewFilter.ts, src/lib/export/viewHtml.ts, src/lib/export/pdfExporter.ts, src/lib/export/exporter.ts, src/lib/export/viewText.ts, the live preview, or the Export controls in ViewEditor — or when adding a section/field to exports. Covers the section-descriptor catalog, render-path parity, the lazy-load discipline, the `italics` gotcha, and the escaping cross-check.
 ---
 
 # Export pipeline (HTML preview, PDF, DOCX, text/Markdown)
@@ -16,7 +16,7 @@ security-review skill (escaping).
 All consume the **filtered** store from `applyView(store, view)` (drops hidden
 sections, excluded items, and — if set — non-starred items). Then:
 
-- **HTML** → `viewFilter.ts → buildViewHtml()` builds an HTML string, rendered
+- **HTML** → `lib/export/viewHtml.ts → buildViewHtml()` builds an HTML string, rendered
   two ways: the live preview pane (`<iframe srcDoc={previewHtml}>` in
   `ViewEditor`) and an optional pop-out preview window (`win.document.write`,
   kept in sync while it's open).
@@ -47,14 +47,16 @@ sections, excluded items, and — if set — non-starred items). Then:
   round-trip in `tests/lib/export/exporterEuropass.test.ts`.
 
 Every full render path (plus one more consumer — `getItemTitle` /
-`getItemSubtitle` in `viewFilter.ts`, which feed the View-editor's item-toggle
+`getItemSubtitle` in `lib/views/itemTitle.ts`, which feed the View-editor's item-toggle
 list) is driven by a **single section-descriptor catalog**
 (`lib/views/sectionCatalog.ts`, one descriptor per section with `summary()` /
 `full()` data views returning **data only**). The per-path adapters own
 escaping and layout — there are no per-section switch statements left. So
 "support a section in exports" means **adding one descriptor**, not editing
-four renderers. `ctx.target` carries per-path **layout** differences — never
-per-path CONTENT (see the parity rule below). See CLAUDE.md §7 step 7.
+four renderers. Descriptors do not know which adapter asks — there is no
+`ctx.target` (retired December 2026): the layout hints only the paged exports
+draw (`titleStyle`, `spacingBefore`) are carried for every target and the
+preview and text ignore them. See CLAUDE.md §7 step 7.
 (Europass is the exception — a fixed external schema, not the catalog.)
 
 **Content parity is the rule, and it is mechanically enforced.** Every
@@ -72,7 +74,7 @@ the groups a section offers, `SectionStyle.extras` records which are on
 hold it — `tests/lib/views/sectionCatalog.test.ts` (descriptor data equal across targets)
 and `tests/exportParity.test.ts` (one view through all five outputs, every fact
 found in each). Adding an optional field means adding a group, never a
-`ctx.target` branch.
+per-target branch.
 
 **Visual parity is the same rule for STYLE, and it broke the same way.** A view
 style control must reach every target that can express it. Seven did not: Skill
@@ -156,12 +158,18 @@ CLAUDE.md §12. Don't import `exportStrings.ts` from `components/`.
   `deriveTokens` (colors sanitised, enums coerced, fonts from the catalog).
   PDF can't embed arbitrary fonts, so each family maps onto a pdfmake
   standard-14 base font; brand defaults are the Cartavio tokens (see the
-  cartavio-brand skill).
+  cartavio-brand skill). **A standard-14 font encodes Windows-1252 only**, so
+  every PDF doc definition goes through `pdfFontFallback.withUnicodeFallback`,
+  which sets any text node it cannot encode in the embedded Roboto (Polish,
+  Russian and Ukrainian printed as garbage under twelve of fourteen fonts
+  before). A new glyph in export chrome (a bullet, a separator) must exist in
+  Roboto — `▪` does not, which is why the square bullet is `■`.
+  `tests/pdfUnicodeFonts.test.ts` pins both.
 - `view.template_id` seeds a named **export template** (`lib/views/viewTemplates.ts`)
   — style/header/footer + section detail presets. It's applied at view-edit
   time, not at render; the renderers see only the resulting concrete config.
 
-## 3. HTML/PDF specifics (`viewFilter.ts`) — escaping is mandatory
+## 3. HTML specifics (`lib/export/viewHtml.ts`) — escaping is mandatory
 
 This path builds HTML by **string concatenation**, so every interpolated value
 MUST be escaped. This is a security boundary, not a nicety — see the
@@ -169,7 +177,7 @@ security-review skill for the full rationale (imported content → preview/expor
 → XSS → drive the API as the user via the session cookie).
 
 - Every `${...}` that lands inside `<...>` goes through `escapeHtml(...)`
-  (exported from `viewFilter.ts`), and description-shaped fields through
+  (exported from `viewHtml.ts`), and description-shaped fields through
   `renderRichHtml`. `resolve()` returns raw text and does **not** escape.
 - `buildViewHtml` emits a `<meta http-equiv="Content-Security-Policy">`
   defence-in-depth header. Keep it. Any *new* document/popup/iframe you open
@@ -183,9 +191,9 @@ security-review skill for the full rationale (imported content → preview/expor
 1. Add (or extend) the **one descriptor** in `lib/views/sectionCatalog.ts` —
    title/subtitle + `summary()`/`full()` data views. Descriptors return
    **data only**; never build markup in a descriptor (the adapters own
-   escaping). `ctx.target` may change LAYOUT (title sizing, spacing, how a
-   title/meta pair is composed) and nothing else; a field that only some
-   exports should carry is an `extras` group, not a target branch.
+   escaping). A descriptor never knows which adapter asks; a field that only
+   some views should carry is an `extras` group, and an item's arrangement is
+   its part list (`itemParts`).
 2. Confirm the section is in `SECTIONS` with a `storeKey` and reaches views
    via `isExportableSection` + `normalizeViewSections`; give it a
    `defaultViewDetail` if it shouldn't start as `full`.
@@ -196,9 +204,13 @@ security-review skill for the full rationale (imported content → preview/expor
    filtered store from `applyView` — don't re-read `store` directly.
 5. Eyeball all four outputs (preview, PDF, DOCX, text) — one descriptor
    feeds them, but layout quirks are per-adapter.
-6. Added a view STYLE control? Describe its effect in one shared module and
-   wire all four adapters to it, then add it to `exportVisualParity.test.ts`.
-   A control that moves only the preview is the defect that suite exists for.
+6. Added a view STYLE control (or a section-style, header or footer key)?
+   Describe its effect in one shared module and wire all four adapters to it.
+   `tests/exportCapabilities.test.ts` holds a table TYPED against
+   `ViewStyle`, `SectionStyle`, `ViewHeaderConfig` and `ViewFooterConfig`:
+   the typecheck fails until the new key has an entry saying which targets it
+   must move (or which suite covers it, and why this harness cannot). A control
+   that moves only the preview is the defect that suite exists for.
 
 ## 5. Test discipline
 
@@ -215,8 +227,11 @@ security-review skill for the full rationale (imported content → preview/expor
   structural-smoke idea for the other two paths.
 - `tests/exportParity.test.ts` — one view through all five outputs; every
   fact reaches every one. `tests/exportVisualParity.test.ts` — the same idea
-  for STYLE: flip each view style control and assert the exact set of targets
-  whose output moved. A new style control belongs in that table.
+  for STYLE, with the cases whose shape is worth naming; `tests/exportCapabilities.test.ts`
+  is the exhaustive, typed floor under it (every config key, the exact set of
+  targets it moves). The section lists in `previewParity` and
+  `viewContentCoverage` are DERIVED from `SECTIONS`, with a guard that the
+  fixture prints something in each.
 - After any change: `npm run typecheck && npm test && npm run build` (the build
   is the only check that proves the lazy chunks are still split).
 
@@ -228,7 +243,7 @@ security-review skill for the full rationale (imported content → preview/expor
    four adapters read — not in the adapter you happened to be editing — and
    it needs a row in `exportVisualParity.test.ts`.
 2. Added a section? One descriptor in the catalog + the §4 steps.
-3. Touched `viewFilter` string HTML? Every interpolation escaped? Run the XSS
+3. Touched `viewHtml` string HTML? Every interpolation escaped? Run the XSS
    test.
 4. Touched `exporter.ts`/`pdfExporter.ts` imports? Re-run `npm run build`;
    confirm the `exporter-*.js`/`pdfmake-*.js` chunks are still separate and

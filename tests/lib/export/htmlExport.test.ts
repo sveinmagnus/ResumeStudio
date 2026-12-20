@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildViewHtml, buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../../src/lib/export/viewHtml'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import {
   STANDALONE_FONT_FILES, collectFontAssets, buildStandaloneViewHtml,
 } from '../../../src/lib/export/htmlExport'

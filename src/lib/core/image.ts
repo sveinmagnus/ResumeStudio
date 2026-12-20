@@ -21,7 +21,7 @@
  * anyway, refusing SVG here — before it ever touches an <img>/canvas — removes
  * the question entirely (an SVG referencing external resources can also taint
  * the canvas and make toDataURL throw a confusing error). Mirrors the
- * raster-only guard in viewFilter.isDataImage.
+ * raster-only guard in lib/export/viewHtml.isDataImage.
  */
 function isRasterImageFile(file: File): boolean {
   return file.type.startsWith('image/') && file.type !== 'image/svg+xml'
@@ -274,6 +274,62 @@ export function applyShapeMaskToDataUrl(dataUrl: string, shape: ProfileImageShap
       }
     }
     img.onerror = () => reject(new Error('Could not decode the stored image for masking.'))
+    img.src = dataUrl
+  })
+}
+
+/** The formats each paged engine embeds: pdfmake reads PNG and JPEG only; Word also GIF and BMP. */
+export const PDF_IMAGE_TYPES: readonly DocxImageType[] = ['png', 'jpg']
+export const DOCX_IMAGE_TYPES: readonly DocxImageType[] = ['png', 'jpg', 'gif', 'bmp']
+
+const RASTER_DATA_URL = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i
+
+/**
+ * A stored image in a format the export engine can embed, or null. The
+ * preview shows any raster the browser can (WEBP included), but an imported
+ * WEBP photo used to vanish silently from the PDF and the Word file, and a GIF
+ * or BMP one reached pdfmake, which reads neither. Anything else raster is
+ * re-encoded as PNG through a canvas; null when it cannot be (no canvas, or an
+ * image the browser cannot decode), so the export leaves it out rather than
+ * failing.
+ */
+export async function exportableImage(
+  dataUrl: string | null | undefined, accept: readonly DocxImageType[],
+): Promise<string | null> {
+  if (!dataUrl) return null
+  const info = imageInfoFromDataUrl(dataUrl)
+  if (info && accept.includes(info.type)) return dataUrl
+  if (!RASTER_DATA_URL.test(dataUrl.trim())) return null
+  const png = await reencodeAsPng(dataUrl)
+  return png && imageInfoFromDataUrl(png) ? png : null
+}
+
+/** A 2-D context, or null where there is no canvas (a test DOM throws or answers null). */
+function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  try { return canvas.getContext('2d') } catch { return null }
+}
+
+function reencodeAsPng(dataUrl: string): Promise<string | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null)
+  const canvas = document.createElement('canvas')
+  const draw = canvasContext(canvas)
+  if (!draw) return Promise.resolve(null)
+  return new Promise((done) => {
+    const img = new Image()
+    // A decoder that never answers must not hold the export forever.
+    const timer = setTimeout(() => done(null), 5000)
+    img.onload = () => {
+      clearTimeout(timer)
+      try {
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        draw.drawImage(img, 0, 0)
+        done(canvas.toDataURL('image/png'))
+      } catch {
+        done(null)
+      }
+    }
+    img.onerror = () => { clearTimeout(timer); done(null) }
     img.src = dataUrl
   })
 }

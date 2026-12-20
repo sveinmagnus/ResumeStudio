@@ -12,7 +12,7 @@
  * each section ends up with.
  */
 
-import { withViewProfile } from '../../shared/viewProfile.js'
+import { selectedMasterOf, withViewProfile } from '../../shared/viewProfile.js'
 import { isRec, type Rec } from './rec.js'
 
 /** Sections a view's detail defaults to 'off' for when it does not list them. */
@@ -70,15 +70,13 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
     out[key] = keep(key)
   }
 
-  // One profile: the first that survives (the editor's radio), whose bundle
-  // decides the competencies, in bundle order.
-  const profiles = keep('key_qualifications')
-  // A profile customized for the view reads as the view exports it
-  // (shared/viewProfile — the same applier the browser uses).
-  out.key_qualifications = profiles.slice(0, 1).map((p) => withViewProfile(p, view.profile))
-  const master = itemsOf(data, 'key_qualifications')
-    .find((p) => p.disabled !== true && !excluded.has(String(p.id)))
+  // One profile — the one selectedMasterOf names, as the editor's radio and
+  // every export do, never subject to the star filter — whose bundle decides
+  // the competencies, in bundle order. Customized for the view, it reads as
+  // the view exports it (shared/viewProfile — the browser's own applier).
+  const master = selectedMasterOf(itemsOf(data, 'key_qualifications'), [...excluded])
   const selected = master ? withViewProfile(master, view.profile) : undefined
+  out.key_qualifications = selected && detailOf(view, 'key_qualifications') !== 'off' ? [stripNotes(selected)] : []
   if (detailOf(view, 'key_competencies') === 'off' || !selected) {
     out.key_competencies = []
   } else {

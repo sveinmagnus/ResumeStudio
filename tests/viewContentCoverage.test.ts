@@ -13,11 +13,13 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
-import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { CV_FIELDS } from '../shared/cvFields'
+import { SECTIONS } from '../src/lib/core/sections'
+import { isExportableSection } from '../src/lib/views/viewSectionPlan'
 import {
   emptyStore, makeResume, makeProject, makeWork, makeEducation, makeCourse, makeCertification,
   makeKQ, makeKeyCompetency, makeRecommendation, makePosition, makePresentation, makePublication,
@@ -41,6 +43,26 @@ const MAKERS: Record<string, () => Rec> = {
   honor_awards: () => makeAward({ id: 'a1' }) as unknown as Rec,
   recommendations: () => makeRecommendation({ id: 'r1' }) as unknown as Rec,
 }
+
+/**
+ * The sections this suite cannot cover, each with why — so a section added to
+ * the app is covered or explained, never silently skipped (E3).
+ */
+const NOT_HERE: Record<string, string> = {
+  spoken_languages: 'its text fields are a name and a level, pinned by previewParity',
+  references: 'contact facts behind an extras group, pinned by exportParity',
+  technology_categories: 'synthetic: grouped from the skill registry (showcase tests)',
+  promoted_projects: 'synthetic: the starred projects, rendered as projects',
+  skill_matrix: 'synthetic: a table over the skill registry (skillMatrix tests)',
+}
+
+describe('the coverage list', () => {
+  it('names every exportable section, or says why not', () => {
+    const missing = SECTIONS.filter(isExportableSection).map((s) => s.key)
+      .filter((k) => !(k in MAKERS) && !(k in NOT_HERE))
+    expect(missing).toEqual([])
+  })
+})
 
 /** A marker that survives every renderer's escaping and casing untouched. */
 const marker = (section: string, field: string) => `M${section.replace(/_/g, '')}X${field.replace(/_/g, '')}Z`

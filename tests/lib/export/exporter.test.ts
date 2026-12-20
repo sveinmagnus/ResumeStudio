@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync } from 'fflate'
 import { exportDocx, exportCoverLetterDocx } from '../../../src/lib/export/exporter'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { viewPackage,
   emptyStore, makeProject, makeWork, makeEducation, makeView,
   makeKQ, makeReference, makeResume, makeSpokenLanguage,
@@ -1107,17 +1107,17 @@ describe('exportDocx — the shared paragraph builders', () => {
       return documentXml(lastBlob!)
     }
 
-    it('bullets a labelled point and separates the label with a dash', async () => {
+    it('bullets a labelled point and separates the label as every target does', async () => {
       const xml = await pointsXml([{ label: { en: 'Cloud' }, body: { en: 'Ran it.' } }])
       expect(xml).toContain('• Cloud')
-      expect(xml).toContain(' — ')
+      expect(xml).toContain('>: <')
       expect(xml).toContain('Ran it.')
     })
 
-    it('bullets an unlabelled point without a dash', async () => {
+    it('bullets an unlabelled point without a separator', async () => {
       const xml = await pointsXml([{ body: { en: 'Ran it.' } }])
       expect(xml).toContain('•')
-      expect(xml).not.toContain(' — ')
+      expect(xml).not.toContain('>: <')
     })
 
     it('joins a multi-paragraph point onto one line with a space', async () => {
@@ -1839,9 +1839,9 @@ describe('exportDocx — points, tags and the special layouts', () => {
     expect(point).not.toContain('<w:b/>')
   })
 
-  it('bolds a point’s label and separates it from the text with a dash', async () => {
+  it('bolds a point’s label and separates it from the text as every target does', async () => {
     const point = paraOf(await kqXml([{ label: { en: 'Cloud' }, body: { en: 'Ran it.' } }]), 'Ran it.')
-    expect(textsOf(point)).toEqual(['• Cloud', ' — ', 'Ran it.'])
+    expect(textsOf(point)).toEqual(['• Cloud', ': ', 'Ran it.'])
     expect(point).toContain('<w:b/>')
   })
 

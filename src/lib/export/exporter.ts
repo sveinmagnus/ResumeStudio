@@ -31,26 +31,26 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG, catalogCtx, sectionShape,
-  type AnyItem as CatalogItem, type ItemView,
+  type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
+import { matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
-import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
-import { withFitStep, NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { parseRichBlocks, type RichRun } from '../core/richText'
+import { planViewSections } from '../views/viewSectionPlan'
+import { planSectionBody, unhandledBody, type SectionBody } from '../views/sectionBody'
+import { NO_FIT, type SpillFit } from '../views/pageBreaks'
+import { parseRichBlocks, inlineListMarker, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
-import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
+import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, DOCX_IMAGE_TYPES, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
 import { downloadBlob } from '../core/download'
 import { quoteRich } from '../views/itemParts'
@@ -164,6 +164,8 @@ function flattenBlocks(blocks: ReturnType<typeof parseRichBlocks>): RichRun[] {
   const out: RichRun[] = []
   for (const block of blocks) {
     if (out.length) out.push({ text: ' ' })
+    const marker = inlineListMarker(block)
+    if (marker) out.push({ text: marker })
     out.push(...block.runs)
   }
   return out
@@ -346,7 +348,7 @@ function buildIdentityParagraphs(
   view: ResumeView,
   locale: string,
   baseTokens: StyleTokens,
-): Paragraph[] {
+): { lead: Paragraph[]; contact: Paragraph[] } {
   const out: Paragraph[] = []
   out.push(new Paragraph({
     spacing: { after: 60 },
@@ -370,7 +372,8 @@ function buildIdentityParagraphs(
       })],
     }))
   }
-  const lines = buildHeaderLines(header, r, store, locale)
+  const contact: Paragraph[] = []
+  const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   const sz = baseTokens.metaFontSizePt * 2
   lines.forEach((line, li) => {
     const runs: TextRun[] = []
@@ -379,9 +382,9 @@ function buildIdentityParagraphs(
       if (seg.label) runs.push(new TextRun({ text: seg.label, color: FAINT_HEX, size: sz, font: baseTokens.bodyFontDocx }))
       runs.push(new TextRun({ text: seg.value, color: SUBTLE_HEX, size: sz, font: baseTokens.bodyFontDocx }))
     })
-    out.push(new Paragraph({ spacing: { after: li === lines.length - 1 ? 200 : 30 }, children: runs }))
+    contact.push(new Paragraph({ spacing: { after: li === lines.length - 1 ? 200 : 30 }, children: runs }))
   })
-  return out
+  return { lead: out, contact }
 }
 
 /** Lay identity text beside a photo using a borderless 2-cell table. */
@@ -443,7 +446,8 @@ export async function exportDocx(
     // transparent PNG via canvas. 'square' is the original bytes (no work).
     // Mask failures are tolerated — we fall back to the raw image rather
     // than blocking the whole export.
-    const rawPhotoUrl = header.photo_override ?? r.profile_photo ?? null
+    // A format Word cannot embed is re-encoded (or left out), never dropped silently.
+    const rawPhotoUrl = header.photo_placement === 'none' ? null : await exportableImage(header.photo_override ?? r.profile_photo, DOCX_IMAGE_TYPES)
     let maskedPhotoUrl = rawPhotoUrl
     if (rawPhotoUrl && header.photo_placement !== 'none' && header.photo_shape !== 'square') {
       try {
@@ -453,7 +457,8 @@ export async function exportDocx(
       }
     }
     const photoInfo = imageInfoFromDataUrl(maskedPhotoUrl)
-    const logoInfo  = imageInfoFromDataUrl(header.logo_override ?? r.company_logo ?? null)
+    const logoInfo  = header.logo_placement === 'none' ? null
+      : imageInfoFromDataUrl(await exportableImage(header.logo_override ?? r.company_logo, DOCX_IMAGE_TYPES))
 
     // Logo banner sits at the very top, aligned per its placement.
     if (header.logo_placement !== 'none' && logoInfo) {
@@ -464,15 +469,18 @@ export async function exportDocx(
       }))
     }
 
-    const identity = buildIdentityParagraphs(r, header, store, view, locale, baseTokens)
+    const { lead, contact } = buildIdentityParagraphs(r, header, store, view, locale, baseTokens)
+    const identity = [...lead, ...contact]
 
     if (header.photo_placement !== 'none' && photoInfo) {
       const photoRun = imageRunScaled(photoInfo, 132, 156)
       const p = header.photo_placement
-      if (p === 'left' || p === 'right' || p === 'left_of_name' || p === 'right_of_name') {
-        // DOCX approximates the "…_of_name" variants as a side-by-side table
-        // (splitting name/title from contact into Word tables isn't worth it).
-        children.push(photoSideTable(photoRun, identity, p === 'right' || p === 'right_of_name' ? 'right' : 'left'))
+      if (p === 'left' || p === 'right') {
+        children.push(photoSideTable(photoRun, identity, p))
+      } else if (p === 'left_of_name' || p === 'right_of_name') {
+        // Beside the name and title only; the contact lines run the full width
+        // under both — as in the preview and the PDF.
+        children.push(photoSideTable(photoRun, lead, p === 'right_of_name' ? 'right' : 'left'), ...contact)
       } else if (header.photo_placement === 'above') {
         children.push(new Paragraph({ spacing: { after: 100 }, children: [photoRun] }), ...identity)
       } else {
@@ -505,32 +513,11 @@ export async function exportDocx(
 
   // ── Content sections in the view's chosen order ─────────────────────────
   for (const def of planViewSections(view)) {
-    if (!def.storeKey) continue
-    // Synthetic skill matrix: a real Word table over the registry.
-    if (def.key === 'skill_matrix') {
-      const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary', sort: def.sort })
-      if (!rows.length) continue
-      const tokens = deriveTokens(resolved)
-      if (resolved.page_break_before) children.push(pageBreakParagraph())
-      if (!resolved.hide_heading) children.push(sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null))
-      else children.push(topSpacer(tokens.itemGapTwips * 2))
-      children.push(skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format, matrixRowStyle(resolved, tokens)))
-      continue
-    }
-    // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
-    const items = sectionItems(store, view, filtered, def, locale)
-    if (!items.length) continue
-    const renderKey = renderKeyFor(def.key)
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
-    const ctx: ExportCtx = {
-      locale,
-      detail: def.detail,
-      resolved,
-      tokens: deriveTokens(resolved),
-      icon: def.icon,
-    }
-    const block = renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx)
+    const plan = planSectionBody(store, view, filtered, def, locale, viewStyle, { fit })
+    if (!plan) continue
+    const { resolved } = plan
+    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
+    const block = renderSection(plan, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), ctx)
     if (block.length) {
       if (resolved.page_break_before) children.push(pageBreakParagraph())
       children.push(...block)
@@ -776,37 +763,30 @@ type DocBlock = Paragraph | Table
  * catalog; this file only owns DOCX layout. The skill/role registries have no
  * `full` renderer in the catalog, so they fall through to [] as before.
  */
-function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): DocBlock[] {
-  const desc = SECTION_CATALOG[key]
-  if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
-  // Items arrive already ordered by the caller (the view's per-section sort).
-  const list = items as CatalogItem[]
+function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): DocBlock[] {
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
-  const shape = sectionShape(desc, ctx.detail, ctx.resolved.tabulate)
-  if (shape === 'tabulated') {
-    const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
-      .filter((v): v is SummaryView => !!v)
-    const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
-      : null
-    return table ? wrap(label, [table], ctx) : []
-  }
+  const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
   // One item's paragraphs per entry, so a divider can go BETWEEN items
   // rather than after every paragraph.
-  const blocks: Paragraph[][] = []
-  // The section's tab stops, from every summary line it will draw.
-  const stopsEm = shape === 'summary'
-    ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
-    : null
-  for (const it of list) {
-    const out: Paragraph[] = []
-    if (shape === 'summary') {
-      const s = desc.summary?.(it, cctx)
-      if (s) {
-        const segments = orderedSegments(s)
-        const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
-        out.push(summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet))
+  let blocks: Paragraph[][]
+  switch (plan.kind) {
+    case 'matrix': {
+      // A real Word table over the skill registry.
+      const head = ctx.resolved.hide_heading
+        ? topSpacer(ctx.tokens.itemGapTwips * 2)
+        : sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null)
+      return [head, skillMatrixTable(plan.rows, !ctx.resolved.hide_dates, ctx.tokens, ctx.locale, ctx.resolved.date_format, matrixRowStyle(ctx.resolved, ctx.tokens))]
+    }
+    case 'tabulated': {
+      // Null when no part has a column to draw.
+      const table = tabulatedSummary(plan.summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      return table ? wrap(label, [table], ctx) : []
+    }
+    case 'summary': {
+      // The section's tab stops, from every summary line it draws.
+      const stopsEm = tabStopsEm(plan.lines)
+      blocks = plan.lines.map((s) => {
+        const out: Paragraph[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet)]
         const below = summaryRuns(s.below, s.belowSegs)
         if (below.length === 1 && !below[0].bold) {
           out.push(para(below[0].text, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
@@ -820,16 +800,16 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
             })),
           }))
         }
-      }
-      if (out.length) blocks.push(out)
-      continue
+        return out
+      })
+      break
     }
-    const v = desc.full?.(it, cctx)
-    if (v) {
-      out.push(...renderItemDocx(v, ctx, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
-    }
-    if (out.length) blocks.push(out)
+    case 'full':
+      blocks = plan.items.map((v) => renderItemDocx(v, ctx, bullet))
+      break
+    default: return unhandledBody(plan)
   }
+  blocks = blocks.filter((b) => b.length)
   const divider = ctx.resolved.item_divider
     ? itemDivider(spec, ctx.tokens.itemGapTwips)
     : null
@@ -837,7 +817,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     divider && i < bs.length - 1 ? [...b, divider] : b)
   // Plain summary items can flow into 2–3 side-by-side columns, the same
   // chunks the preview and the PDF lay out (itemLayout → columnChunks).
-  const sumCols = shape === 'summary' ? ctx.resolved.summary_columns : 1
+  const sumCols = plan.kind === 'summary' ? plan.columns : 1
   if (sumCols > 1 && blocks.length) {
     return wrap(label, [summaryColumnsTable(columnChunks(blocks, sumCols).map(joined), ctx.tokens)], ctx)
   }
@@ -1007,7 +987,7 @@ function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | 
       indent: bodyIndent,
       children: [
         new TextRun({ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label, font, size: sz }),
-        ...(p.label && runs.length ? [new TextRun({ text: ' — ', font, size: sz })] : []),
+        ...(p.label && runs.length ? [new TextRun({ text: POINT_LABEL_SEP, font, size: sz })] : []),
         ...runs,
       ],
     }))

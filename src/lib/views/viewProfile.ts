@@ -11,7 +11,7 @@
  */
 
 import {
-  hasPart, normalizeViewProfile, overriddenKeys, profileFieldsOf, sameParts, PROFILE_FIELD_KEYS, type ProfileFieldKey,
+  hasPart, normalizeViewProfile, withOverride, overriddenKeys, profileFieldsOf, sameParts, PROFILE_FIELD_KEYS, type ProfileFieldKey,
 } from '../../../shared/viewProfile'
 import { uuidv4 } from '../core/uuid'
 import type {
@@ -54,9 +54,7 @@ export function overrideField<K extends ProfileFieldKey>(
   now: string = new Date().toISOString(),
 ): ViewProfile {
   const start: ViewProfile = variant ?? { source_id: master?.id ?? null, copied_at: now, base: {} }
-  const base = { ...start.base }
-  if (!hasPart(start, key) && master) (base as Record<string, unknown>)[key] = cloneField(profileFieldsOf(master)[key])
-  return { ...start, [key]: cloneField(value), base }
+  return withOverride(start, master, key, value)
 }
 
 /** Stop overriding one part: it follows the profile again. Undefined when nothing is left. */

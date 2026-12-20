@@ -60,7 +60,7 @@
 
 import type { ResumeStore } from '../../../shared/types'
 import { labelOf } from './diffResume'
-import { dropRegistryReferences, type RegistryKind } from '../core/merge'
+import { dropRegistryReferences, type RegistrySection } from '../core/merge'
 
 /**
  * Which side a contested value resolves to. `mine` is the default and what the
@@ -345,7 +345,7 @@ export function mergeStores(
 
 // ─── Orphan sweep ────────────────────────────────────────────────────────────
 
-const REGISTRY_KINDS: readonly RegistryKind[] = ['skills', 'roles', 'industries']
+const REGISTRY_KINDS: readonly RegistrySection[] = ['skills', 'roles', 'industries']
 
 const idsOf = (list: readonly { id: string }[] | undefined): Set<string> =>
   new Set((Array.isArray(list) ? list : []).map((x) => x.id))

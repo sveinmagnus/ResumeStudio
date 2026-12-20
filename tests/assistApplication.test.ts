@@ -10,7 +10,7 @@ import {
   validateLetterAngles, validateLetterCritique, InvalidLetterAdviceError,
 } from '../src/lib/ai/advanced/letterAdvice'
 import { intakeInstructions, bulkSpec } from '../src/lib/import/bulkImport'
-import { buildViewSections } from '../src/lib/views/viewFilter'
+import { buildViewSections } from '../src/lib/views/viewSectionPlan'
 
 function storeWithProject(): ResumeStore {
   const s = emptyStore()

@@ -3,7 +3,7 @@ import {
   SECTIONS, GROUP_ORDER, canonicalSectionKey, localizedSectionHeading, SECTION_HEADINGS, sectionLabel,
   GROUP_LABELS,
 } from '../../../src/lib/core/sections'
-import { isExportableSection } from '../../../src/lib/views/viewFilter'
+import { isExportableSection } from '../../../src/lib/views/viewSectionPlan'
 
 describe('sections', () => {
   it('GROUP_ORDER covers every group exactly once (overview first, then export)', () => {

@@ -10,7 +10,7 @@
  */
 
 import type {
-  ResumeStore, Resume, LocalizedString,
+  ResumeStore, Resume, ResumeView, LocalizedString,
   ViewHeaderConfig, ViewFooterConfig, HeaderField, HeaderFieldKey,
   HeaderTextStyle, PhotoPlacement, ProfileImageShape, LogoPlacement,
   FooterSeparator, CopyrightHolder, FooterNotePlacement,
@@ -340,9 +340,10 @@ export function footerLines(
  * "Norsk (morsmål), Engelsk (flytende), Tysk (grunnleggende)".
  * Disabled languages are skipped; items are taken in sort_order.
  */
-export function buildLanguageSummary(store: ResumeStore, locale: string): string {
+export function buildLanguageSummary(store: ResumeStore, locale: string, excludedIds: readonly string[] = []): string {
+  const excluded = new Set(excludedIds)
   const langs = [...store.spoken_languages]
-    .filter((l) => !l.disabled)
+    .filter((l) => !l.disabled && !excluded.has(l.id))
     .sort((a, b) => a.sort_order - b.sort_order)
   return langs
     .map((l) => {
@@ -363,6 +364,7 @@ export function resolveHeaderFieldValue(
   resume: Resume,
   store: ResumeStore,
   locale: string,
+  excludedIds: readonly string[] = [],
 ): string {
   switch (key) {
     case 'phone':            return resume.phone ?? ''
@@ -374,7 +376,7 @@ export function resolveHeaderFieldValue(
     case 'website':          return resume.website_url ?? ''
     case 'personal_website': return resume.personal_website_url ?? ''
     case 'twitter':          return resume.twitter ?? ''
-    case 'languages':        return buildLanguageSummary(store, locale)
+    case 'languages':        return buildLanguageSummary(store, locale, excludedIds)
     default:                 return ''
   }
 }
@@ -416,7 +418,9 @@ export type HeaderLine = HeaderSegment[]
 
 /**
  * Produce the ordered list of header lines for a view. Fields that are hidden
- * or resolve to an empty value are dropped. A field with `same_line: true`
+ * or resolve to an empty value are dropped. `excludedIds` is the view's
+ * exclusion list, so the Languages line does not name a language the view
+ * leaves out. A field with `same_line: true`
  * appends to the previous line; otherwise it starts a new line. The first
  * surviving field always starts a new line.
  */
@@ -425,13 +429,14 @@ export function buildHeaderLines(
   resume: Resume,
   store: ResumeStore,
   locale: string,
+  excludedIds: readonly string[] = [],
 ): HeaderLine[] {
   const ordered = [...header.fields].sort((a, b) => a.sort_order - b.sort_order)
   const lines: HeaderLine[] = []
   for (const field of ordered) {
     if (!field.show) continue
     const value = headerFieldOverride(header, field.key)
-      || resolveHeaderFieldValue(field.key, resume, store, locale)
+      || resolveHeaderFieldValue(field.key, resume, store, locale, excludedIds)
     if (!value) continue
     const label = field.key === 'twitter'
       ? socialHeaderLabel(field, value, locale)
@@ -444,6 +449,25 @@ export function buildHeaderLines(
     }
   }
   return lines
+}
+
+/**
+ * One contact detail as a VIEW gives it out: '' when the view's header hides
+ * the field, the view's own override when it sets one, else the master value.
+ * The interchange exports (JSON Resume, Europass) carry contact details in
+ * their own fields rather than as header lines, and read them here — so a view
+ * that hides or replaces the consultant's email does not hand the private one
+ * over in a format the person never sees rendered.
+ */
+export function viewContactValue(
+  store: ResumeStore, view: Pick<ResumeView, 'header' | 'excluded_item_ids'>, key: HeaderFieldKey, locale: string,
+): string {
+  const r = store.resume
+  if (!r) return ''
+  const header = withHeaderDefaults(view.header)
+  const field = header.fields.find((f) => f.key === key)
+  if (!field?.show) return ''
+  return headerFieldOverride(header, key) || resolveHeaderFieldValue(key, r, store, locale, view.excluded_item_ids ?? [])
 }
 
 // ─── Footer ─────────────────────────────────────────────────────────────────

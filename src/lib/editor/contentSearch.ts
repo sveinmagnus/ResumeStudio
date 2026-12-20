@@ -14,7 +14,7 @@
 
 import type { ResumeStore } from '../../../shared/types'
 import { SECTIONS } from '../core/sections'
-import { getItemTitle } from '../views/viewFilter'
+import { getItemTitle } from '../views/itemTitle'
 
 export interface SearchHit {
   /** Section key for navigation (setActiveSection). */

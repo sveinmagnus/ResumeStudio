@@ -12,8 +12,10 @@
  * always wins over a proposal written against older text.
  */
 
+import type { LocalizedString } from './types'
+export type { LocalizedString }
+
 type Rec = Record<string, unknown>
-export type LocalizedString = Record<string, string>
 
 export type Patch =
   | { kind: 'set_text'; section: string; itemId: string; field: string; locale: string; index?: number; before: string; after: string }

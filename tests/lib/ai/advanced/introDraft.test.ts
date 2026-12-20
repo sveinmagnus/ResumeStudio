@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { buildIntroPrompt, tidyIntro, DEFAULT_INTRO_FOCUS } from '../../../../src/lib/ai/advanced/introDraft'
-import { buildViewSections } from '../../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../../src/lib/views/viewSectionPlan'
 import { emptyStore, makeKQ, makeProject, makeView, makeResume } from '../../../fixtures'
 import type { ResumeStore } from '../../../../shared/types'
 

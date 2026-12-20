@@ -11,8 +11,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   normalizeViewProfile, withViewProfile, selectedMasterOf, resolveViewPackage,
-  overridePart, overriddenKeys, profileFieldsOf, plainToRich, sameParts, hasPart,
+  overridePart, overriddenKeys, profileFieldsOf, sameParts, hasPart,
 } from '../../shared/viewProfile'
+import { plainToRich } from '../../shared/plainText'
 
 type Rec = Record<string, unknown>
 

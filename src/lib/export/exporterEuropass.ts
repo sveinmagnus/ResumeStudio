@@ -34,6 +34,7 @@ import { resolve } from '../core/locales'
 import { richToPlain } from '../core/richText'
 import { applyView, viewTitle } from '../views/viewFilter'
 import { sortItems } from '../editor/sectionSort'
+import { viewContactValue } from '../views/viewHeader'
 
 /** Europass proficiency element names, in the schema's own order. */
 const CEFR_ELEMENT: Record<CefrCategory, string> = {
@@ -213,19 +214,25 @@ export function exportEuropassXml(
       ]))
     }
 
+    // Contact details as the VIEW gives them out (its header's shown fields
+    // and overrides) — see viewContactValue.
+    const shown = (key: Parameters<typeof viewContactValue>[2]) => viewContactValue(store, view, key, locale)
     const contact: Element[] = []
-    if (r.email) contact.push(el('Email', {}, [el('Contact', {}, r.email)]))
-    if (r.phone) contact.push(el('Telephone', {}, [el('Contact', {}, r.phone)]))
-    const municipality = resolve(r.place_of_residence, locale)
+    const email = shown('email')
+    const phone = shown('phone')
+    const website = shown('website')
+    if (email) contact.push(el('Email', {}, [el('Contact', {}, email)]))
+    if (phone) contact.push(el('Telephone', {}, [el('Contact', {}, phone)]))
+    const municipality = shown('location')
     if (municipality) {
       contact.push(el('Address', {}, [
         el('Contact', {}, [el('Municipality', {}, municipality)]),
       ]))
     }
-    if (r.website_url) contact.push(el('Website', {}, [el('Contact', {}, r.website_url)]))
+    if (website) contact.push(el('Website', {}, [el('Contact', {}, website)]))
     if (contact.length) ident.push(el('ContactInfo', {}, contact))
 
-    const nationality = resolve(r.nationality, locale)
+    const nationality = shown('nationality')
     if (nationality) {
       ident.push(el('Demographics', {}, [
         el('Nationality', {}, [el('Label', {}, nationality)]),

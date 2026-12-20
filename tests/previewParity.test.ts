@@ -17,12 +17,16 @@
  * reading a preview that is not the document they will send.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { buildViewHtml } from '../src/lib/views/viewFilter'
+import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
 import { SECTION_EXTRAS } from '../src/lib/views/sectionExtras'
+import { SECTIONS } from '../src/lib/core/sections'
+import { SECTION_CATALOG } from '../src/lib/views/sectionCatalog'
+import { isExportableSection, planViewSections, sectionItems } from '../src/lib/views/viewSectionPlan'
+import { applyView } from '../src/lib/views/viewFilter'
 import {
   emptyStore, makeResume, makeProject, makeWork, makeEducation, makeCourse,
   makeCertification, makeKQ, makeKeyCompetency, makeRecommendation, makeSpokenLanguage,
@@ -80,11 +84,22 @@ function bigStore(): ResumeStore {
   return s
 }
 
-const ALL_SECTIONS = [
-  'key_qualifications', 'key_competencies', 'projects', 'work_experiences', 'educations',
-  'courses', 'certifications', 'positions', 'presentations', 'publications',
-  'honor_awards', 'recommendations', 'references', 'spoken_languages', 'technology_categories',
-]
+/**
+ * Every section the catalog renders, DERIVED from SECTIONS (E3): a new section
+ * joins this suite the day it is added — and the guard below fails until the
+ * fixture gives it something to print, so it cannot pass by being empty.
+ */
+const ALL_SECTIONS = SECTIONS.filter(isExportableSection).map((s) => s.key).filter((k) => k in SECTION_CATALOG)
+
+describe('the parity fixture', () => {
+  it('prints something in every section it renders', () => {
+    const v = bigView()
+    const plan = planViewSections(v)
+    const s = bigStore()
+    const empty = ALL_SECTIONS.filter((key) => !sectionItems(s, v, applyView(s, v), plan.find((p) => p.key === key)!, 'en').length)
+    expect(empty).toEqual([])
+  })
+})
 
 function bigView(detail: 'full' | 'summary' = 'full', tabulate = false): ResumeView {
   return makeView({

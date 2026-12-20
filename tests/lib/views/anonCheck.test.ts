@@ -8,7 +8,7 @@ import {
   findKnownLeaks, knownNames, buildAnonCheckPrompt, validateAnonCheck, modelFindings,
   InvalidAnonCheckError, ANON_CHECK_SCHEMA,
 } from '../../../src/lib/views/anonCheck'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { buildViewText } from '../../../src/lib/export/viewText'
 import { emptyStore, makeProject, makeView, makeResume, makeWork, makeReference } from '../../fixtures'
 import type { ResumeStore, ResumeView } from '../../../shared/types'

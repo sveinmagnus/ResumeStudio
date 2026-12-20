@@ -23,7 +23,7 @@ The export/preview pipeline turns stored data into an HTML **string** that is re
 
 The pipeline spans several `lib/` files; **all of them must stay safe**:
 
-- `src/lib/views/viewFilter.ts` → `buildViewHtml` / `renderItem` — the document builder. Plain text fields go through `escapeHtml`; description-shaped fields go through `renderRichHtml`.
+- `src/lib/export/viewHtml.ts` → `buildViewHtml` / `renderItem` — the document builder (split out of `viewFilter.ts`, which keeps only `applyView`). Plain text fields go through `escapeHtml`; description-shaped fields go through `renderRichHtml`.
 - `src/lib/core/richText.ts` → `sanitizeRich` / `renderRichHtml` — the rich-text allowlist (tags `p,br,strong,b,em,i,u,ul,ol,li`; **all attributes stripped**; `script/style/iframe/object/embed/form/svg` removed with subtree). `renderRichHtml(value, escapeHtml)` is the only sanctioned way to emit a description field: plain values are escaped, marked-up values are allowlist-sanitised.
 - `src/lib/views/viewStyle.ts` → `deriveTokens` — maps the view's style choices to concrete CSS values that are interpolated into the document's `<style>` block.
 - `src/lib/views/viewHeader.ts` → `withHeaderDefaults` / `withFooterDefaults` — header/footer config consumed by both render paths.

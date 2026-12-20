@@ -17,6 +17,22 @@ import { lookup } from '../../../shared/lookup'
 import { buildTailorCatalog } from '../ai/viewTailor'
 import { applyView } from '../views/viewFilter'
 import { plainParagraphs } from '../core/richText'
+import { projectCustomer } from '../views/sectionCatalog'
+import { viewContactValue } from '../views/viewHeader'
+
+/**
+ * Projects with their customer as the EXPORT prints it: an anonymised project
+ * (its own flag, or the view's "anonymise all") carries its alias or nothing.
+ * The catalog's item titles are the editor's, which name the real client on
+ * purpose — the consultant must recognise it there — so a letter drafted for
+ * an anonymised view would otherwise be written from the names it hides.
+ */
+function withExportedCustomers(store: ResumeStore, locale: string): ResumeStore {
+  return {
+    ...store,
+    projects: store.projects.map((p) => (p.use_anonymized ? { ...p, customer: { [locale]: projectCustomer(p, locale) } } : p)),
+  }
+}
 
 /**
  * Everything an export needs, resolved to one locale and plain strings. Kept in
@@ -88,7 +104,10 @@ export function resolveLetterParts(
   const r = store.resume
   const view = (letter.view_id ? store.views.find((v) => v.id === letter.view_id) : null) ?? null
 
-  const senderContact = [r?.email, r?.phone, r?.website_url]
+  // A letter that goes with a view gives out the contact details that view
+  // does: an agency submission's own email, and none the view hides.
+  const contact = (key: 'email' | 'phone') => (view ? viewContactValue(store, view, key, locale) : r?.[key] ?? '')
+  const senderContact = [contact('email'), contact('phone'), r?.website_url]
     .map((s) => (s ?? '').trim())
     .filter(Boolean)
 
@@ -143,7 +162,7 @@ export function buildCoverLetterPrompt(
 ): string {
   const r = store.resume
   const view = letter.view_id ? store.views.find((v) => v.id === letter.view_id) ?? null : null
-  const source = view ? applyView(store, view) : store
+  const source = view ? withExportedCustomers(applyView(store, view), locale) : store
   const catalog = buildTailorCatalog(source, locale)
 
   const company = resolve(letter.company, locale).trim()

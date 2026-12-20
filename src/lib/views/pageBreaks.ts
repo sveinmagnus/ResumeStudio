@@ -60,6 +60,18 @@ export function breakKeys(view: ResumeView): string[] {
 }
 
 /**
+ * Whether anything in the view editor needs the EXACT page count: a page limit
+ * (the over-limit warning and the cut advice run on it) or a page break with
+ * the spill fit on (the fit is measured on it). Otherwise the instant estimate
+ * from the preview is all the toolbar shows, and the full PDF layout — the
+ * whole document laid out on the main thread, several times when a break is
+ * set — is not run at all.
+ */
+export function wantsExactPages(view: ResumeView): boolean {
+  return view.page_limit != null || spillBlocks(view).length > 0
+}
+
+/**
  * The blocks the spill fit works on: one per break that has the fit on and
  * has sections before it. A break at the very top closes a block holding only
  * the header, which has nothing to tighten.

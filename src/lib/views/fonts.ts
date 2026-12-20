@@ -12,6 +12,9 @@
  *    family can't be embedded here. We map every choice onto one of the PDF
  *    standard-14 base fonts (Times / Helvetica / Courier — always available, no
  *    embedding) or the bundled Roboto, picked to match the family's category.
+ *    A standard-14 font encodes Windows-1252 only, so any text it cannot draw
+ *    (Polish, Russian, Ukrainian…) is set in Roboto instead —
+ *    lib/export/pdfFontFallback.ts.
  *
  * The three legacy ids `condensed` / `sans` / `serif` are kept (they were the
  * old `HeadingFont` enum) so existing saved views resolve unchanged.

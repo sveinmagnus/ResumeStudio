@@ -1,54 +1,31 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
-import { SECTIONS, canStarSection, viewSectionLabel } from '../../../lib/core/sections'
-import { sortItems } from '../../../lib/editor/sectionSort'
-import { sectionItemsOf, type SectionRow } from '../../../lib/core/sectionRows'
-import { applyViewOrder, moveId, supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
-import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { LOCALE_LABELS } from '../../../lib/core/locales'
-import {
-  getItemTitle, getItemSubtitle, selectedViewProfile, selectedMasterProfile, viewIntroduction,
-} from '../../../lib/views/viewFilter'
-import { activeVariant, overrideField, rebaseVariant, viewVariant } from '../../../lib/views/viewProfile'
-import {
-  planViewSections, reorderViewSections, normalizeViewSections, isExportableSection,
-  promotedStarredOnly, sectionPlacement,
-} from '../../../lib/views/viewSectionPlan'
-import { DEFAULT_VIEW_STYLE, normalizeFullLayout, resolveSectionStyle } from '../../../lib/views/viewStyle'
-import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
+import { selectedMasterProfile, viewIntroduction } from '../../../lib/views/viewFilter'
+import { activeVariant, overrideField } from '../../../lib/views/viewProfile'
+import { normalizeViewSections, sectionPlacement } from '../../../lib/views/viewSectionPlan'
+import { DEFAULT_VIEW_STYLE } from '../../../lib/views/viewStyle'
 import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/core/appPrefs'
-import { skillCategoryList } from '../../../lib/skills/skillCategorize'
 import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewHeader'
-import { ItemSelectTools } from './ItemSelectTools'
 import { AnonCheckPanel } from './AnonCheckPanel'
 import { PageFitPanel } from './PageFitPanel'
-import { selectOnly, isSingleSelectSection, matchesItemQuery } from '../../../lib/views/viewItemSelect'
 import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../lib/views/viewTemplates'
 import { useViewPreview } from './useViewPreview'
+import { ViewSectionRow } from './ViewSectionRow'
+import { countPrintedItems, withSectionMoved } from '../../../lib/views/viewEdits'
 import { useViewExport, viewExportLocale } from './useViewExport'
 import { ExportMenu } from './ExportMenu'
-import type {
-  ResumeView, ViewStyle, SectionStyle, ViewSection,
-  ViewHeaderConfig, ViewFooterConfig, SortMode,
-} from '../../../../shared/types'
+import type { ResumeView, ViewStyle, ViewHeaderConfig, ViewFooterConfig } from '../../../../shared/types'
 import {
-  Trash2, ChevronUp, ChevronDown, ChevronRight, GripVertical, Pencil,
-  ArrowLeft, Star,
-  PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen,
-  ScanSearch, X,
+  Trash2, Pencil, ArrowLeft, PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen, ScanSearch, X,
 } from 'lucide-react'
 import { ReadThroughMode } from './ReadThroughMode'
 import { countFlags } from '../../../lib/views/readThrough'
-import {
-  DetailToggle, SectionStylePanel, ShowItemsSelect,
-  SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS,
-} from './SectionStylePanel'
 import { Select } from './Select'
 import { ViewStyleControls } from './ViewStyleControls'
 import { ViewHeaderPersonal, ViewHeaderLayout } from './ViewHeaderControls'
@@ -56,9 +33,7 @@ import { CollapsibleSection } from '../../ui/CollapsibleSection'
 import { ViewFooterControls } from './ViewFooterControls'
 import { Styles } from './Styles'
 import { IntroDraftPanel } from '../../ui/IntroDraftPanel'
-import { lookup } from '../../../../shared/lookup'
 import { useAgentInbox } from '../../../store/useAgentInbox'
-import { sectionModes, sectionModeOf, withSectionMode, type SectionMode } from '../../../lib/views/sectionMode'
 import { unreviewedInView } from '../../../lib/agents/agentInbox'
 
 // Loaded with the first open view rather than with the app shell.
@@ -69,22 +44,11 @@ const AtsAuditPanel = lazy(() => import('../../ui/AtsAuditPanel').then((m) => ({
 const ViewPackageField = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageField })))
 const ViewPackageDraft = lazy(() => import('./ViewProfilePanel').then((m) => ({ default: m.ViewPackageDraft })))
 
-// ─── Content sections (excludes non-content + the skill/role registries) ─────
-const CONTENT_SECTIONS = SECTIONS.filter(isExportableSection)
 
 // The tag line is a profile's identity and doubles as the resume title, so it
 // is HIDDEN in the profile body by default. This single per-view toggle lets a
 // view show it alongside the description (e.g. when the resume title is
 // overridden). Short-vs-long is the section MODE, not a toggle.
-
-// Compact labels for the collapsed-section overview chips.
-const LAYOUT_LABEL = new Map<string, string>(SUMMARY_LAYOUT_OPTIONS)
-const FULL_LAYOUT_LABEL = new Map<string, string>(FULL_LAYOUT_OPTIONS)
-const DATE_FORMAT_LABEL: Record<string, string> = {
-  'month-year': 'Mar 2021', 'year-month': '2021 Mar',
-  'month-year-num': '03/2021', 'year-month-num': '2021/03', 'year-only': '2021',
-}
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * Where a profile part edited up here actually prints: its section can be
@@ -95,81 +59,9 @@ function PlacementNote({ view, sectionKey }: { view: ResumeView; sectionKey: str
   return (
     <p className="rv-block-desc" role="note">
       {at.off
-        ? 'Off in this view — kept, but not printed. Turn it on under Sections below.'
-        : `Printed as section ${at.position} of ${at.of} — move it under Sections below.`}
+        ? 'Off in this view — kept, but not printed. Turn it on under Sections above.'
+        : `Printed as section ${at.position} of ${at.of} — move it under Sections above.`}
     </p>
-  )
-}
-
-/**
- * Short chips summarising a section's chosen options, shown on the collapsed
- * row so the whole section list reads as an overview. Only non-default choices
- * appear; an untouched section shows nothing (caller renders "Default styling").
- */
-function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): string[] {
-  const s = vs.style ?? {}
-  const chips: string[] = []
-  if (vs.detail === 'summary') {
-    // 'Tabulated' belongs to the mode button, so it never doubles as a chip.
-    if (s.summary_parts) chips.push('Arranged parts')
-    else if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? summaryLayoutLabel(s.summary_layout))
-  } else if (vs.detail === 'full') {
-    if (s.full_parts) chips.push('Arranged parts')
-    else if (s.date_position) {
-      const fl = normalizeFullLayout(s.date_position)
-      chips.push(FULL_LAYOUT_LABEL.get(fl) ?? fl)
-    }
-    if (s.details_first) chips.push('Details first')
-  }
-  if (s.page_break_before) chips.push('New page')
-  if (s.hide_heading) chips.push('No heading')
-  else if (s.heading_text && Object.values(s.heading_text).some((v) => (v ?? '').trim())) chips.push('Custom heading')
-  if (s.note_text && Object.values(s.note_text).some((v) => (v ?? '').trim())) chips.push('Note')
-  if (s.hide_dates) chips.push('No dates')
-  if (s.item_bullets !== undefined) chips.push(s.item_bullets ? 'Bullets' : 'No bullets')
-  if (s.date_format) chips.push(lookup(DATE_FORMAT_LABEL, s.date_format, s.date_format))
-  if (s.density) chips.push(cap(s.density))
-  if (s.item_divider === false) chips.push('No divider')
-  else if (s.divider_style) chips.push(`${cap(s.divider_style)} rule`)
-  if (s.tag_style) chips.push(s.tag_style === 'chips' ? 'Chip tags' : 'Inline tags')
-  // Read from the part list this detail prints with — the Title part's own
-  // switch, which the older tag-line setting only seeds.
-  if (vs.key === 'key_qualifications') {
-    const r = resolveSectionStyle(viewStyle, s, 'key_qualifications')
-    const parts = vs.detail === 'summary' ? r.summary_parts : r.full_parts
-    if (parts?.parts.some((p) => p.key === 'tagline' && p.show)) chips.push('Title shown')
-  }
-  return chips
-}
-
-/**
- * A draggable section row in the view's section list. Provides a grip handle to
- * the children via render-prop; the accessible up/down buttons stay too.
- */
-function SortableSecRow({ id, off, children }: {
-  id: string; off: boolean; children: (handle: ReactNode) => ReactNode
-}) {
-  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id })
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform), transition,
-    opacity: isDragging ? 0.5 : 1, position: 'relative', zIndex: isDragging ? 5 : undefined,
-  }
-  const handle = (
-    <button type="button" className="rv-sec-grip" {...attributes} {...listeners}
-      title="Drag to reorder" aria-label="Drag section to reorder">
-      <GripVertical size={14} />
-    </button>
-  )
-  return (
-    <div ref={setNodeRef} style={style} className={`rv-sec-row ${off ? 'rv-sec-off' : 'rv-sec-on'}${isDragging ? ' rv-sec-dragging' : ''}`}>
-      {children(handle)}
-      <style>{`
-        .rv-sec-grip { color: var(--ink-faint); cursor: grab; display: grid; place-items: center; padding: 2px; touch-action: none; }
-        .rv-sec-grip:active { cursor: grabbing; }
-        .rv-sec-grip:hover { color: var(--accent); }
-        .rv-sec-dragging { box-shadow: var(--shadow-md); }
-      `}</style>
-    </div>
   )
 }
 
@@ -223,83 +115,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // configurable. Section edits write the full normalized list back.
   const sections = normalizeViewSections(view.sections)
 
-  // The 4-way mode (Off / Tabulated / Summary / Full) over the stored
-  // detail + tabulate pair, the view's own "Aligned columns" included.
-  const modeOf = (vs: ViewSection): SectionMode => sectionModeOf(vs, view.style?.tabulate)
-
-  const setSectionMode = (key: string, mode: SectionMode) => {
-    onUpdate({
-      sections: sections.map((s) => (s.key === key ? withSectionMode(s, mode, view.style?.tabulate) : s)),
-    })
-  }
-
-  /**
-   * `seed`: the order on screen when switching to the view's own order, so
-   * arranging starts from what the person was looking at rather than from the
-   * master order. A stored order is kept when switching away, so switching back
-   * restores it.
-   */
-  const setSectionSort = (key: string, sort: SortMode, seed?: string[]) => {
-    onUpdate({
-      // Drop the field when it's the default so the view stays lean.
-      sections: sections.map((s) => {
-        if (s.key !== key) return s
-        const next = { ...s, sort: sort === 'custom' ? undefined : sort }
-        if (sort === VIEW_ORDER && !s.order?.length && seed?.length) next.order = seed
-        return next
-      }),
-    })
-  }
-
-  /** The view's own order for a section's items; undefined goes back to the master order. */
-  const setSectionOrder = (key: string, order: string[] | undefined) => {
-    onUpdate({ sections: sections.map((s) => (s.key === key ? { ...s, order } : s)) })
-  }
-
-  const setSectionStyle = (key: string, patch: SectionStyle | null) => {
-    onUpdate({
-      sections: sections.map((s) => {
-        if (s.key !== key) return s
-        if (patch === null) {
-          const { style: _drop, ...rest } = s
-          void _drop
-          return rest
-        }
-        return { ...s, style: { ...(s.style ?? {}), ...patch } }
-      }),
-    })
-  }
-
-  const moveSection = (key: string, dir: 'up' | 'down') => {
-    onUpdate({ sections: reorderViewSections(sections, key, dir) })
-  }
-
-  // Drag-and-drop reorder of the section list (keyboard up/down buttons kept).
+  // Drag-and-drop reorder of the section list (the rows keep up/down buttons).
   const onSectionDragEnd = (e: DragEndEvent) => {
-    const { active, over } = e
-    if (!over || active.id === over.id) return
-    const from = sections.findIndex((s) => s.key === active.id)
-    const to = sections.findIndex((s) => s.key === over.id)
-    if (from < 0 || to < 0) return
-    const next = [...sections]
-    const [moved] = next.splice(from, 1)
-    next.splice(to, 0, moved)
-    onUpdate({ sections: next.map((s, i) => ({ ...s, sort_order: i })) })
-  }
-
-  const toggleItem = (itemId: string) => {
-    const ex = view.excluded_item_ids
-    const next = ex.includes(itemId) ? ex.filter((id) => id !== itemId) : [...ex, itemId]
-    onUpdate({ excluded_item_ids: next })
-  }
-
-  // Radio single-select (Profile): keep exactly `keepId` of this section's ids.
-  const selectOnlyItem = (sectionIds: string[], keepId: string) => {
-    // Picking another profile carries what this view wrote for itself along.
-    const next = data.key_qualifications.find((k) => k.id === keepId)
-    const variant = viewVariant(view)
-    const carry = next && variant && variant.source_id !== null && sectionIds.includes(variant.source_id)
-    onUpdate({ excluded_item_ids: selectOnly(view.excluded_item_ids, sectionIds, keepId), ...(carry ? { profile: rebaseVariant(variant, next) } : {}) })
+    if (!e.over) return
+    const next = withSectionMoved(sections, String(e.active.id), String(e.over.id))
+    if (next) onUpdate({ sections: next })
   }
 
   const viewStyle: ViewStyle = view.style ?? DEFAULT_VIEW_STYLE
@@ -361,16 +181,9 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   })
 
   const locales = data.resume?.supported_locales ?? [primaryLocale]
-  // planViewSections already drops the 'off' sections and resolves each
-  // section's detail, so this only has to skip the synthetics (which share
-  // another section's storeKey and would double-count).
-  const totalItems = planViewSections(view).reduce((acc, s) => {
-    if (!s.storeKey || s.virtual) return acc
-    return acc + (data[s.storeKey] as unknown[]).filter(
-      (it) => !(it as { disabled?: boolean }).disabled
-    ).length
-  }, 0)
-  const visibleItems = totalItems - view.excluded_item_ids.length
+  // What the view prints — applyView's count, so excluded, disabled,
+  // switched-off and unstarred items are all left out (lib/views/viewEdits).
+  const visibleItems = useMemo(() => countPrintedItems(data, view), [data, view])
 
   // The toolbar docks in the sticky app header when the header offers a slot
   // for it (always, in the app), so hiding the preview or exporting never
@@ -495,7 +308,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           profile the view presents, or is the view's own (ViewProfilePanel). */}
 
       {/* ── Name + purpose — both "note to self" identity, display-only until
-          opened with a pencil — with the photo and logo the heading prints. */}
+          opened with a pencil. Then the template and the sections — the actual
+          job — before the profile package and the document setup. */}
       <div className="rv-section-block">
         {editingName ? (
           <>
@@ -571,14 +385,67 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             </>
           )}
         </div>
-        <ViewHeaderPersonal
-          part="images"
-          header={header}
-          masterPhoto={data.resume?.profile_photo ?? null}
-          masterLogo={data.resume?.company_logo ?? null}
-          profileImageUrl={data.resume?.profile_image_url ?? null}
-          onChange={updateHeader}
-        />
+      </div>
+
+      {/* ── Template — seeds the styling, header, footer and section detail. ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Template</div>
+        <p className="rv-block-desc">
+          Seeds the styling, header, footer and section detail — tweak freely afterwards under
+          Sections and Document setup.
+        </p>
+        <div className="rv-vs-grid">
+          <Select<string>
+            label="Template"
+            value={getTemplate(view.template_id)?.id ?? ''}
+            options={[
+              ['', 'None (custom)'],
+              ...VIEW_TEMPLATES.map((t): [string, string] => [t.id, t.name]),
+            ]}
+            onChange={(id) => {
+              const patch = applyTemplate(view, id)
+              if (patch) onUpdate(patch)
+            }}
+          />
+        </div>
+        {getTemplate(view.template_id) && (
+          <p className="rv-block-desc">{getTemplate(view.template_id)!.description}</p>
+        )}
+      </div>
+
+      {/* ── Sections ── */}
+      <div className="rv-section-block">
+        <div className="rv-block-heading">Sections</div>
+        <p className="rv-block-desc">
+          Pick a detail level per section. <strong>Off</strong> omits the section,
+          <strong> Summary</strong> shows one line per item (no descriptions),
+          <strong> Full</strong> renders every field.
+        </p>
+
+        <div className="rv-section-list">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSectionDragEnd}>
+          <SortableContext items={sections.map((s) => s.key)} strategy={verticalListSortingStrategy}>
+          {sections.map((vs, idx) => (
+            <ViewSectionRow
+              key={vs.key}
+              vs={vs}
+              idx={idx}
+              sections={sections}
+              view={view}
+              data={data}
+              primaryLocale={primaryLocale}
+              viewStyle={viewStyle}
+              editorSort={sectionSort[vs.key]}
+              isOpen={openSections.has(vs.key)}
+              onToggle={() => toggleSection(vs.key)}
+              query={itemQuery[vs.key] ?? ''}
+              onQuery={(q) => setItemQuery((cur) => ({ ...cur, [vs.key]: q }))}
+              onUpdate={onUpdate}
+            />
+          ))}
+          </SortableContext>
+          </DndContext>
+        </div>
       </div>
 
       {/* ── Title and contact — what sits under the name. ── */}
@@ -695,30 +562,23 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
       <div className="rv-section-block">
         <div className="rv-block-heading">Document setup</div>
         <p className="rv-block-desc">
-          How the document looks — set once per view. Picking a template seeds the styling,
-          header, footer and section detail; tweak freely afterwards. Per-section overrides
-          live on each section below, under the same headings.
+          How the document looks — set once per view: styling, the photo and logo the
+          heading prints, the header layout and the footer. Per-section overrides live on
+          each section under Sections, under the same headings.
         </p>
         <div className="rv-setup">
           <CollapsibleSection title="Styling" defaultOpen={false}>
-            <div className="rv-vs-grid">
-              <Select<string>
-                label="Template"
-                value={getTemplate(view.template_id)?.id ?? ''}
-                options={[
-                  ['', 'None (custom)'],
-                  ...VIEW_TEMPLATES.map((t): [string, string] => [t.id, t.name]),
-                ]}
-                onChange={(id) => {
-                  const patch = applyTemplate(view, id)
-                  if (patch) onUpdate(patch)
-                }}
-              />
-            </div>
-            {getTemplate(view.template_id) && (
-              <p className="rv-block-desc">{getTemplate(view.template_id)!.description}</p>
-            )}
             <ViewStyleControls style={viewStyle} onChange={updateViewStyle} />
+          </CollapsibleSection>
+          <CollapsibleSection title="Photo and logo" defaultOpen={false}>
+            <ViewHeaderPersonal
+              part="images"
+              header={header}
+              masterPhoto={data.resume?.profile_photo ?? null}
+              masterLogo={data.resume?.company_logo ?? null}
+              profileImageUrl={data.resume?.profile_image_url ?? null}
+              onChange={updateHeader}
+            />
           </CollapsibleSection>
           <CollapsibleSection title="Header layout — typography and detail rows" defaultOpen={false}>
             <ViewHeaderLayout header={header} primaryLocale={primaryLocale} onChange={updateHeader} />
@@ -737,263 +597,6 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         </div>
       </div>
 
-      {/* ── Sections ── */}
-      <div className="rv-section-block">
-        <div className="rv-block-heading">Sections</div>
-        <p className="rv-block-desc">
-          Pick a detail level per section. <strong>Off</strong> omits the section,
-          <strong> Summary</strong> shows one line per item (no descriptions),
-          <strong> Full</strong> renders every field.
-        </p>
-
-        <div className="rv-section-list">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSectionDragEnd}>
-          <SortableContext items={sections.map((s) => s.key)} strategy={verticalListSortingStrategy}>
-          {sections.map((vs, idx) => {
-            const def = CONTENT_SECTIONS.find((s) => s.key === vs.key)
-            const label = viewSectionLabel(vs.key)
-            if (!def || !def.storeKey) return null
-            // Virtual technology_categories (Skills Showcase) excludes whole
-            // CATEGORIES, not individual skills — its storeKey ('skills') would
-            // otherwise list every skill here. Promoted Projects only lists the
-            // starred projects (its source set). Key Competencies are scoped to
-            // the view's SELECTED profile bundle, in bundle order — not the whole
-            // library (see selectedViewProfile / applyView).
-            // Honour the section's chosen sort mode so this list matches the
-            // editor's order (and, for date modes, the export order). The
-            // Skills Showcase AND the Skill Matrix are toggled by CATEGORY.
-            // In "Custom (this view)" the list shows, and drags into, the view's own order.
-            const ordering = vs.sort === VIEW_ORDER && supportsViewOrder(vs.key)
-            const storeItems = (vs.key === 'technology_categories' || vs.key === 'skill_matrix')
-              ? skillCategoryList(data).map((c) => ({ id: c.id, name: c.name, disabled: false, starred: false }))
-              : vs.key === 'key_competencies'
-              ? ((): SectionRow[] => {
-                  const bundleProfile = selectedViewProfile(data, view)
-                  const compById = new Map(data.key_competencies.map((c) => [c.id, c]))
-                  return (bundleProfile?.competency_ids ?? [])
-                    .map((cid) => compById.get(cid))
-                    .filter((c): c is (typeof data.key_competencies)[number] => !!c && !c.disabled)
-                })()
-              : ordering
-              ? applyViewOrder<SectionRow>(sectionItemsOf(data, def.storeKey), vs.order)
-              : sortItems<SectionRow>(vs.key, sectionItemsOf(data, def.storeKey), sectionSort[vs.key] ?? 'custom', primaryLocale)
-                  .filter((it) => !it.disabled)
-                  .filter((it) => vs.key !== 'promoted_projects' || !promotedStarredOnly(view) || it.starred)
-
-            const off = vs.detail === 'off'
-            const hasStyle = !!vs.style && Object.keys(vs.style).length > 0
-            const isOpen = openSections.has(vs.key)
-            const chips = off ? [] : sectionConfigChips(vs, viewStyle)
-            const searchable = !ordering && !isSingleSelectSection(vs.key) && storeItems.length > 5
-            const query = searchable ? (itemQuery[vs.key] ?? '') : ''
-
-            return (
-              <SortableSecRow key={vs.key} id={vs.key} off={off}>
-                {(handle) => (
-                <>
-                <div className="rv-sec-controls">
-                  {handle}
-                  <button className="rv-ord-btn" aria-label={`Move ${label} up`} onClick={() => moveSection(vs.key, 'up')} disabled={idx === 0}>
-                    <ChevronUp size={14} />
-                  </button>
-                  <button className="rv-ord-btn" aria-label={`Move ${label} down`} onClick={() => moveSection(vs.key, 'down')} disabled={idx === sections.length - 1}>
-                    <ChevronDown size={14} />
-                  </button>
-                </div>
-
-                <div
-                  className="rv-sec-content rv-sec-clickable"
-                  onClick={(e) => {
-                    const t = e.target as HTMLElement
-                    // The detail toggle owns its own clicks; and when expanded, a
-                    // click inside the item list / style-override / KQ-parts panel
-                    // must not collapse the section.
-                    if (t.closest('.rv-detail-toggle')) return
-                    if (isOpen && t.closest('.rv-secstyle, .rv-item-frame')) return
-                    toggleSection(vs.key)
-                  }}
-                >
-                  <div className="rv-sec-top">
-                    <div className="rv-sec-title-line">
-                      <span className="rv-sec-title">{label}</span>
-                      <span className="rv-sec-count">
-                        {off
-                          ? 'omitted'
-                          : `${storeItems.filter((it) => !view.excluded_item_ids.includes(it.id)).length}/${storeItems.length}`}
-                      </span>
-                    </div>
-                    {/* Grouped + pushed flush right (margin-left: auto on the
-                        group, not space-between on the row) so the toggle sits
-                        right next to the expand arrow on every row, regardless
-                        of the title's length or whether this section's toggle
-                        has 2 or 4 buttons (key_qualifications / skill_matrix
-                        offer fewer modes than the rest). */}
-                    <div className="rv-sec-mode-group">
-                      <DetailToggle
-                        value={modeOf(vs)}
-                        modes={sectionModes(vs.key)}
-                        onChange={(m) => setSectionMode(vs.key, m)}
-                      />
-                      {/* The expander is ALWAYS present (even when Off) so the
-                          Off/Summary/Full group never shifts. An Off section still
-                          expands — to preview which items it holds — but shows no
-                          style overrides (there's nothing to style when hidden). */}
-                      <button
-                        type="button"
-                        className="rv-sec-expand"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${label}${off ? ' items' : ' settings'}`}
-                        onClick={(e) => { e.stopPropagation(); toggleSection(vs.key) }}
-                      >
-                        <ChevronRight size={16} className={isOpen ? 'rv-chev-open' : ''} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Collapsed: a one-line overview of the chosen options so the
-                      whole section list can be scanned and sorted at a glance. */}
-                  {!off && !isOpen && (
-                    <div className="rv-sec-config">
-                      {chips.length
-                        ? chips.map((c, i) => <span key={i} className="rv-sec-chip">{c}</span>)
-                        : <span className="rv-sec-config-empty">Default styling</span>}
-                    </div>
-                  )}
-
-                  {/* Expanded: the item list (always), plus — when the section
-                      is ON — the KQ parts and style overrides. */}
-                  {isOpen && (
-                    <>
-                      {!off && (
-                        <SectionStylePanel
-                          sectionKey={vs.key}
-                          detail={vs.detail}
-                          style={vs.style}
-                          onChange={(patch) => setSectionStyle(vs.key, patch)}
-                          onReset={() => setSectionStyle(vs.key, null)}
-                          hasStyle={hasStyle}
-                          sort={vs.sort ?? 'custom'}
-                          onSortChange={(m) => setSectionSort(vs.key, m, m === VIEW_ORDER
-                            ? sortItems<SectionRow>(vs.key, storeItems,
-                                vs.sort ?? view.style?.sort ?? 'custom', primaryLocale).map((it) => it.id)
-                            : undefined)}
-                          viewStyle={viewStyle}
-                        />
-                      )}
-
-                      <div className="rv-item-frame" role="group" aria-label={`${label} items`}>
-                      {storeItems.length > 0 ? (
-                        <>
-                        {/* Which items can show (starred or all), then the
-                            bulk selection — both decide what the list holds. */}
-                        <div className="rv-item-frame-head">
-                          {!off && !isSingleSelectSection(vs.key) && canStarSection(vs.key) && (
-                            <ShowItemsSelect
-                              style={vs.style}
-                              onChange={(patch) => setSectionStyle(vs.key, patch)}
-                              defaultLabel={vs.key === 'promoted_projects' ? 'Default (starred)' : undefined}
-                            />
-                          )}
-                          <ItemSelectTools
-                            sectionKey={vs.key}
-                            items={storeItems}
-                            excludedIds={view.excluded_item_ids}
-                            locale={primaryLocale}
-                            roles={data.roles}
-                            sectionLabel={label}
-                            onChange={(excluded_item_ids) => onUpdate({ excluded_item_ids })}
-                          />
-                          {/* Quick find hides rows only; it is off while dragging
-                              a view order, where every row must stay in place. */}
-                          {searchable && (
-                            <input
-                              type="search"
-                              className="rv-item-search"
-                              placeholder="Find…"
-                              aria-label={`Find ${label} items`}
-                              value={query}
-                              onChange={(e) => setItemQuery((q) => ({ ...q, [vs.key]: e.target.value }))}
-                            />
-                          )}
-                        </div>
-                        <div className="rv-item-list">
-                          {(() => {
-                            // Profile is single-select: exactly one block shows,
-                            // so its rows are radios. If a saved view excludes
-                            // ALL of them (or none is marked), default the visible
-                            // radio to the first item so the control never reads
-                            // as "nothing chosen" for a section that must show one.
-                            const single = isSingleSelectSection(vs.key)
-                            const includedIds = storeItems.filter((it) => !view.excluded_item_ids.includes(it.id)).map((it) => it.id)
-                            const radioSelected = single ? (includedIds[0] ?? storeItems[0]?.id) : null
-                            const rows = storeItems.flatMap((item) => {
-                            const excluded = view.excluded_item_ids.includes(item.id)
-                            const title = getItemTitle(vs.key, item, primaryLocale)
-                            const subtitle = getItemSubtitle(vs.key, item, primaryLocale)
-                            if (searchable && !matchesItemQuery(query, [title, subtitle])) return []
-                            const checked = single ? item.id === radioSelected : !excluded
-                            const row = (
-                              <label key={item.id} className={`rv-item-row ${checked ? '' : 'rv-item-hidden'}`}>
-                                <input
-                                  type={single ? 'radio' : 'checkbox'}
-                                  name={single ? `rv-profile-${view.id}` : undefined}
-                                  checked={checked}
-                                  onChange={() => single ? selectOnlyItem(storeItems.map((i) => i.id), item.id) : toggleItem(item.id)}
-                                  className="rv-item-check"
-                                />
-                                <span className="rv-item-info">
-                                  <span className="rv-item-title">{title}</span>
-                                  {item.starred && <Star size={11} className="rv-item-star" />}
-                                  {subtitle && <span className="rv-item-sub">{subtitle}</span>}
-                                </span>
-                              </label>
-                            )
-                            return ordering
-                              ? <ViewOrderRow key={item.id} id={item.id} label={title}>{row}</ViewOrderRow>
-                              : row
-                            })
-                            if (!ordering) {
-                              return rows.length ? rows : <div className="rv-item-empty">No items match “{query.trim()}”</div>
-                            }
-                            const ids = storeItems.map((it) => it.id)
-                            return (
-                              <>
-                                <div className="rv-order-head">
-                                  <span>Drag to arrange this view’s order — the master order is unchanged.</span>
-                                  <button type="button" className="rv-link" onClick={() => setSectionOrder(vs.key, undefined)}>
-                                    Reset to master order
-                                  </button>
-                                </div>
-                                <ViewOrderList ids={ids} onMove={(id, overId) => setSectionOrder(vs.key, moveId(ids, id, overId))}>
-                                  {rows}
-                                </ViewOrderList>
-                              </>
-                            )
-                          })()}
-                        </div>
-                        </>
-                      ) : vs.key === 'key_competencies' ? (
-                        <div className="rv-item-empty">
-                          {selectedViewProfile(data, view)
-                            ? 'This profile has no competencies yet — add them on the Profile page.'
-                            : 'Pick a profile for this view to show its competencies.'}
-                        </div>
-                      ) : (
-                        <div className="rv-item-empty">No items in master CV</div>
-                      )}
-                      </div>
-                    </>
-                  )}
-                </div>
-                </>
-                )}
-              </SortableSecRow>
-            )
-          })}
-          </SortableContext>
-          </DndContext>
-        </div>
-      </div>
 
         </div>
 

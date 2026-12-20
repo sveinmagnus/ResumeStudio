@@ -4,7 +4,7 @@ import {
   emptyStore, makeProject, makeSkill, makeResume, makeView, makeKQ, makeCoverLetter, makeSkillCategory,
   makeProjectSkill, makeProjectRole, makeProjectIndustry, makeRole, makeIndustry, makeWork, makeCourse, makeKeyCompetency,
 } from '../../fixtures'
-import { buildViewSections } from '../../../src/lib/views/viewFilter'
+import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import type { ResumeStore, Project } from '../../../shared/types'
 
 /**

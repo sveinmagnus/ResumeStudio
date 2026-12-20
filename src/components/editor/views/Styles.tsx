@@ -706,9 +706,12 @@ export function Styles() {
       .rv-preview-frame {
         flex: 1; border: none; background: #fff; width: 100%;
       }
+      /* Too narrow for two columns: the preview stacks under the controls
+         instead of vanishing — it used to be display:none here while the
+         toolbar still offered "Hide preview" and the iframe kept rebuilding. */
       @media (max-width: 1200px) {
-        .rv-editor-grid { grid-template-columns: 1fr; }
-        .rv-preview-pane { display: none; }
+        .rv-editor-grid { grid-template-columns: minmax(0, 1fr); }
+        .rv-preview-pane { position: static; height: 80vh; min-height: 420px; }
       }
     `}</style>
   )

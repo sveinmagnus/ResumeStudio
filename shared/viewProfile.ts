@@ -13,6 +13,7 @@
  */
 
 import type { LocalizedString, ProfileFields, ViewProfile } from './types'
+import { plainToRich } from './plainText'
 
 export const PROFILE_FIELD_KEYS = ['tag_line', 'summary', 'summary_short', 'competency_ids'] as const
 export type ProfileFieldKey = (typeof PROFILE_FIELD_KEYS)[number]
@@ -96,14 +97,27 @@ export function withViewProfile<T extends { id?: unknown }>(master: T, rawProfil
 }
 
 /**
- * The MASTER profile a view presents: the first that is neither disabled nor
- * excluded from it. Typed loosely, because the server reads raw stored data.
+ * The MASTER profile a view presents: the first in the profiles' own order
+ * (`sort_order`, array position breaking ties) that is neither disabled nor
+ * excluded from it. This is THE answer to "which profile does this view
+ * present" — the view editor's radio, every export and the server's agent
+ * reads all ask it. Array position alone was wrong: a new profile is appended
+ * to the array but sorted to the top, so the radio showed one profile while
+ * the export printed another. The star filter never applies: a view presents
+ * exactly one profile whether or not it is starred. Typed loosely, because
+ * the server reads raw stored data.
  */
-export function selectedMasterOf<T extends { id?: unknown; disabled?: unknown }>(
+export function selectedMasterOf<T extends { id?: unknown; disabled?: unknown; sort_order?: unknown }>(
   profiles: readonly T[] | undefined, excludedIds: readonly unknown[] | undefined,
 ): T | undefined {
   const excluded = new Set((excludedIds ?? []).map(String))
-  return (profiles ?? []).find((k) => k.disabled !== true && !excluded.has(String(k.id)))
+  const order = (k: T) => (typeof k.sort_order === 'number' && Number.isFinite(k.sort_order) ? k.sort_order : 0)
+  let best: T | undefined
+  for (const k of profiles ?? []) {
+    if (k.disabled === true || excluded.has(String(k.id))) continue
+    if (!best || order(k) < order(best)) best = k
+  }
+  return best
 }
 
 /**
@@ -131,11 +145,25 @@ export function resolveViewPackage(
 }
 
 /**
+ * The one rule for overriding a part: `value` becomes the package's own, and
+ * when the part was not overridden yet the master's text for it becomes its
+ * `base`, so a later change to the profile shows up. Both values are copied.
+ */
+export function withOverride<K extends ProfileFieldKey>(
+  start: ViewProfile, master: { tag_line?: unknown; summary?: unknown; summary_short?: unknown; competency_ids?: unknown } | null | undefined,
+  key: K, value: ProfileFields[K],
+): ViewProfile {
+  const base: Rec = { ...start.base }
+  if (!hasPart(start, key) && master) base[key] = profileFieldsOf(master)[key]
+  const copy = (Array.isArray(value) ? [...value] : { ...value }) as ProfileFields[K]
+  return { ...start, [key]: copy, base: base as Partial<ProfileFields> }
+}
+
+/**
  * Override one part of a view's package, against the master the view presents
- * (or as a view-only package when it presents none). The master's text for
- * that part becomes its `base` when the part was not overridden yet. For
- * callers that read raw data (the MCP ops); the editor has its own typed twin
- * in `lib/views/viewProfile.ts`.
+ * (or as a view-only package when it presents none). For callers that read raw
+ * data (the MCP ops); the editor's typed entry is `lib/views/viewProfile.ts →
+ * overrideField`. Both apply `withOverride`.
  */
 export function overridePart<K extends ProfileFieldKey>(
   data: { key_qualifications?: unknown },
@@ -147,22 +175,11 @@ export function overridePart<K extends ProfileFieldKey>(
   const source = master ? String(master.id) : null
   const existing = normalizeViewProfile(view.profile)
   const start: ViewProfile = existing && existing.source_id === source ? existing : { source_id: source, copied_at: now, base: {} }
-  const base: Rec = { ...start.base }
-  if (!hasPart(start, key) && master) base[key] = profileFieldsOf(master)[key]
-  return { ...start, [key]: value, base: base as Partial<ProfileFields> }
+  return withOverride(start, master, key, value)
 }
 
 // ─── Shape v15: the old per-view title and introduction join the package ─────
 
-function escapeText(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-/** Plain text (every newline a paragraph) in the canonical rich shape — how a drafted introduction is stored. */
-export function plainToRich(text: string): string {
-  return text.replace(/\r\n?/g, '\n').split('\n').map((p) => p.trim()).filter(Boolean)
-    .map((p) => `<p>${escapeText(p)}</p>`).join('')
-}
 
 function hasWords(s: string | undefined): boolean {
   return !!s && s.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').trim() !== ''

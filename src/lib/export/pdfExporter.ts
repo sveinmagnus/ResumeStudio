@@ -29,37 +29,38 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  SECTION_CATALOG, catalogCtx, sectionShape,
-  type AnyItem as CatalogItem, type ItemView,
+  type ItemView,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
-import { skillMatrixRows, matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
+import { matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
-import { planViewSections, sectionItems, renderKeyFor } from '../views/viewSectionPlan'
+import { planViewSections } from '../views/viewSectionPlan'
+import { planSectionBody, unhandledBody, type SectionBody } from '../views/sectionBody'
 import {
-  withFitStep, breakKeys, spillBlocks, blockSpans, fitSpills, breakRecorder, BREAK_ID_PREFIX,
+  breakKeys, spillBlocks, blockSpans, fitSpills, breakRecorder, BREAK_ID_PREFIX,
   NO_FIT, sameFit, type SpillFit, type BreakRecord,
 } from '../views/pageBreaks'
-import { parseRichBlocks } from '../core/richText'
+import { parseRichBlocks, inlineListMarker } from '../core/richText'
 import {
-  deriveTokens, dividerSpec, tagChipHex, resolveSectionStyle, sectionHeadingText, sectionNote, bulletGlyph,
+  deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
   type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
 } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
+import { withUnicodeFallback } from './pdfFontFallback'
 import { sectionIconSvg } from './sectionIcon'
 // Type-only: erased at compile time, so this does NOT pull pdfmake into any
 // bundle that imports this module — the library stays behind the lazy imports
 // in loadPdfMake().
 import type { FontContainer, FooterFn, PdfMakeStatic } from 'pdfmake/build/pdfmake'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
-import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, type ImageInfo } from '../core/image'
+import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, PDF_IMAGE_TYPES, type ImageInfo } from '../core/image'
 import { exportFilename } from './exportFilename'
 import { quoteRich } from '../views/itemParts'
 
@@ -343,10 +344,11 @@ function pointNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
     // A point is one bullet line — flatten every paragraph of its body into it.
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [
       ...(i ? [{ text: ' ' }] : []),
+      ...(inlineListMarker(b) ? [{ text: inlineListMarker(b) }] : []),
       ...b.runs.map((r) => ({ text: r.text, bold: r.bold, italics: r.italic, decoration: r.underline ? 'underline' : undefined })),
     ])
     const line: PdfNode[] = [{ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label }]
-    if (p.label && runs.length) line.push({ text: ' — ' })
+    if (p.label && runs.length) line.push({ text: POINT_LABEL_SEP })
     line.push(...runs)
     out.push({ text: line, fontSize: fs, color: INK, margin: [0, 0, 0, 4] as Margin })
   }
@@ -476,55 +478,47 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
   }
 }
 
-// ─── Section dispatcher (mirrors renderSection) ─────────────────────────────
-
-function renderSection(key: string, label: string, items: unknown[], ctx: ExportCtx): PdfNode[] {
-  const desc = SECTION_CATALOG[key]
-  if (!desc || (!desc.full && !desc.summary)) return []
-  const cctx = catalogCtx(ctx.resolved, ctx.locale, ctx.detail, 'docx')
-  // Items arrive already ordered by the caller (the view's per-section sort).
-  const list = items as CatalogItem[]
+// ─── Section serialiser (lib/views/sectionBody decides what each prints) ─────
+function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): PdfNode[] {
   const spec = dividerSpec(ctx.resolved, ctx.tokens.accentHex)
-  const shape = sectionShape(desc, ctx.detail, ctx.resolved.tabulate)
-  if (shape === 'tabulated') {
-    const summaries = list.map((it) => desc.summary!(it, { ...cctx, detail: 'tabulated' }))
-      .filter((v): v is SummaryView => !!v)
-    const table = summaries.length
-      ? tabulatedSummary(summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
-      : null
-    if (!table) return []
-    return withHeading(label, [table], ctx)
-  }
+  const bullet = ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null
   // One item's nodes per entry, so a divider can go BETWEEN items rather
   // than after every paragraph.
-  const blocks: PdfNode[][] = []
-  // The section's tab stops, from every summary line it will draw.
-  const stopsEm = shape === 'summary'
-    ? tabStopsEm(list.map((it) => desc.summary!(it, cctx)).filter((v): v is SummaryView => !!v))
-    : null
-  for (const it of list) {
-    const body: PdfNode[] = []
-    if (shape === 'summary') {
-      const s = desc.summary?.(it, cctx)
-      if (s) {
-        const segments = orderedSegments(s)
-        const line: PdfNode[] = [summaryLine(segments, summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
+  let blocks: PdfNode[][]
+  switch (plan.kind) {
+    case 'matrix': {
+      const matrix = skillMatrixTable(plan.rows, !ctx.resolved.hide_dates, ctx.tokens, ctx.locale, ctx.resolved.date_format, matrixRowStyle(ctx.resolved, ctx.tokens))
+      return ctx.resolved.hide_heading
+        ? [withTopMargin(matrix, twip(ctx.tokens.itemGapTwips))]
+        : [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null), matrix]
+    }
+    case 'tabulated': {
+      // Null when no part has a column to draw.
+      const table = tabulatedSummary(plan.summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      return table ? withHeading(label, [table], ctx) : []
+    }
+    case 'summary': {
+      // The section's tab stops, from every summary line it draws.
+      const stopsEm = tabStopsEm(plan.lines)
+      // Sized to the summary line, its line two hanging under it.
+      const fs = ctx.tokens.smallFontSizePt
+      blocks = plan.lines.map((s) => {
+        const line: PdfNode[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
+        // Every run of line two, as the preview and Word draw it — only the
+        // first used to print when none was bold.
         const below = summaryRuns(s.below, s.belowSegs)
-        if (below.some((r) => r.bold)) line.push(runsPara(below, ctx.tokens))
-        else if (below.length) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
-        // Sized to the summary line, its line two hanging under it.
-        const fs = ctx.tokens.smallFontSizePt
-        body.push(...withBullet(line, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null, ctx.tokens, fs * 0.9, fs, 3))
-      }
-      if (body.length) blocks.push(body)
-      continue
+        if (below.length === 1 && !below[0].bold) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
+        else if (below.length) line.push(runsPara(below, ctx.tokens))
+        return withBullet(line, bullet, ctx.tokens, fs * 0.9, fs, 3)
+      })
+      break
     }
-    const v = desc.full?.(it, cctx)
-    if (v) {
-      body.push(...renderItemPdf(v, ctx.tokens, ctx.resolved.item_bullets ? bulletGlyph(ctx.resolved) : null))
-    }
-    if (body.length) blocks.push(body)
+    case 'full':
+      blocks = plan.items.map((v) => renderItemPdf(v, ctx.tokens, bullet))
+      break
+    default: return unhandledBody(plan)
   }
+  blocks = blocks.filter((b) => b.length)
   if (!blocks.length) return []
   const divider = ctx.resolved.item_divider
     ? itemDivider(spec, twip(ctx.tokens.itemGapTwips) / 2)
@@ -533,7 +527,7 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     divider && i < bs.length - 1 ? [...b, divider] : b)
   // Plain summary items can flow into 2–3 side-by-side columns, the same
   // chunks the preview and the Word file lay out (itemLayout → columnChunks).
-  const sumCols = shape === 'summary' ? ctx.resolved.summary_columns : 1
+  const sumCols = plan.kind === 'summary' ? plan.columns : 1
   const body: PdfNode[] = sumCols > 1
     ? [{
         columns: columnChunks(blocks, sumCols).map((c) => ({ width: '*', stack: joined(c) })),
@@ -542,7 +536,6 @@ function renderSection(key: string, label: string, items: unknown[], ctx: Export
     : joined(blocks)
   return withHeading(label, body, ctx)
 }
-
 /** The section's heading and its note (lib/views/viewStyle → sectionNote) around `body`. */
 function withHeading(label: string, body: PdfNode[], ctx: ExportCtx): PdfNode[] {
   const note = sectionNote(ctx.resolved, ctx.locale)
@@ -630,7 +623,7 @@ function buildIdentity(
     })
   }
   const contact: PdfNode[] = []
-  const lines = buildHeaderLines(header, r, store, locale)
+  const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
   lines.forEach((line, li) => {
     const runs: PdfNode[] = []
     line.forEach((seg, i) => {
@@ -684,13 +677,14 @@ async function buildPdfDoc(
   // ── Header (logo, identity, photo) ──────────────────────────────────────
   const r = filtered.resume
   if (r) {
-    const rawPhotoUrl = header.photo_override ?? r.profile_photo ?? null
+    // pdfmake reads PNG and JPEG only: anything else is re-encoded (or left out).
+    const rawPhotoUrl = header.photo_placement === 'none' ? null : await exportableImage(header.photo_override ?? r.profile_photo, PDF_IMAGE_TYPES)
     let photoUrl = rawPhotoUrl
     if (rawPhotoUrl && header.photo_placement !== 'none' && header.photo_shape !== 'square') {
       try { photoUrl = await applyShapeMaskToDataUrl(rawPhotoUrl, header.photo_shape) } catch { photoUrl = rawPhotoUrl }
     }
     const photoInfo = imageInfoFromDataUrl(photoUrl)
-    const logoUrl = header.logo_override ?? r.company_logo ?? null
+    const logoUrl = header.logo_placement === 'none' ? null : await exportableImage(header.logo_override ?? r.company_logo, PDF_IMAGE_TYPES)
     const logoInfo = imageInfoFromDataUrl(logoUrl)
 
     if (header.logo_placement !== 'none' && logoInfo && logoUrl) {
@@ -752,25 +746,11 @@ async function buildPdfDoc(
     else content.push(...nodes)
   }
   for (const def of planViewSections(view)) {
-    if (!def.storeKey) continue
-    if (def.key === 'skill_matrix') {
-      const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle), fit, def.key)
-      const rows = skillMatrixRows(store, view, locale, { highlightedOnly: def.detail === 'summary', sort: def.sort })
-      if (!rows.length) continue
-      const tokens = deriveTokens(resolved)
-      const matrix = skillMatrixTable(rows, !resolved.hide_dates, tokens, locale, resolved.date_format, matrixRowStyle(resolved, tokens))
-      pushSection(def.key, resolved, resolved.hide_heading
-        ? [withTopMargin(matrix, twip(tokens.itemGapTwips))]
-        : [sectionHeading(sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), tokens, resolved.show_icon ? def.icon : null), matrix])
-      continue
-    }
-    // Item source + the view's per-section sort — see lib/views/viewSectionPlan.
-    const items = sectionItems(store, view, filtered, def, locale)
-    if (!items.length) continue
-    const renderKey = renderKeyFor(def.key)
-    const resolved = withFitStep(resolveSectionStyle(viewStyle, def.sectionStyle, renderKey), fit, def.key)
+    const plan = planSectionBody(store, view, filtered, def, locale, viewStyle, { fit })
+    if (!plan) continue
+    const { resolved } = plan
     const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
-    pushSection(def.key, resolved, renderSection(renderKey, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), items, ctx))
+    pushSection(def.key, resolved, renderSection(plan, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), ctx))
   }
 
   // ── Footer (closing visual at the end of the document) ──────────────────
@@ -799,7 +779,7 @@ async function buildPdfDoc(
   const breaks = breakRecorder()
   const hasBreaks = content.some((n) => typeof n !== 'string' && typeof n.id === 'string' && n.id.startsWith(BREAK_ID_PREFIX))
   return {
-    def: {
+    def: withUnicodeFallback({
       pageSize: 'A4',
       pageMargins,
       defaultStyle: { font: baseTokens.bodyPdfFont, fontSize: baseTokens.bodyFontSizePt, lineHeight: baseTokens.lineHeight, color: INK },
@@ -807,7 +787,7 @@ async function buildPdfDoc(
       // Only when a section asks for one, so every other document is the
       // definition it always was.
       ...(hasBreaks ? { pageBreakBefore: breaks.pageBreakBefore } : {}),
-    },
+    }),
     log: breaks.log,
   }
 }
@@ -892,8 +872,27 @@ async function layoutPdf(
  * few more when it does — one per fit step tried, plus the final count.
  * The fit is what the preview and the Word export apply too.
  */
-export async function fitPdfLayout(
+export function fitPdfLayout(
   store: ResumeStore, view: ResumeView, locale: string, globalFonts?: GlobalFonts,
+): Promise<{ pages: number; fit: SpillFit }> {
+  // The view editor measures this behind the preview, and the export asks for
+  // the same fit a moment later: answer from the last layout while its inputs
+  // are the very same objects (the store is replaced, never mutated, on edit).
+  const last = lastLayout
+  if (last && last.store === store && last.view === view && last.locale === locale && last.fonts === globalFonts) return last.result
+  const result = measureLayout(store, view, locale, globalFonts)
+  lastLayout = { store, view, locale, fonts: globalFonts, result }
+  result.catch(() => { if (lastLayout?.result === result) lastLayout = null })
+  return result
+}
+
+let lastLayout: {
+  store: ResumeStore; view: ResumeView; locale: string; fonts: GlobalFonts | undefined
+  result: Promise<{ pages: number; fit: SpillFit }>
+} | null = null
+
+async function measureLayout(
+  store: ResumeStore, view: ResumeView, locale: string, globalFonts: GlobalFonts | undefined,
 ): Promise<{ pages: number; fit: SpillFit }> {
   const blocks = spillBlocks(view)
   if (!blocks.length) return { pages: (await layoutPdf(store, view, locale, globalFonts, NO_FIT)).pages, fit: NO_FIT }
@@ -975,12 +974,12 @@ export function buildCoverLetterPdfDef(
     if (parts.senderName) content.push({ text: parts.senderName, fontSize: size, bold: true, margin: M(2, 0) })
   }
 
-  return {
+  return withUnicodeFallback({
     pageSize: 'A4',
     pageMargins: [64, 64, 64, 64] as Margin,
     defaultStyle: { font: tokens.bodyPdfFont, fontSize: size, lineHeight: tokens.lineHeight, color: INK },
     content,
-  }
+  })
 }
 
 /** Render a cover letter straight to a downloadable .pdf (lazy pdfmake). */

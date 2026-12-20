@@ -8,7 +8,8 @@ import { skillMatrixRows, matrixRowStyle, MATRIX_SORT_MODES, MATRIX_SORT_LABELS 
 import { showcaseGroups } from '../../src/lib/views/showcase'
 import { contactOrder, withHeaderDefaults } from '../../src/lib/views/viewHeader'
 import { sectionPlacement } from '../../src/lib/views/viewSectionPlan'
-import { applyView, buildViewHtml, sectionStarredOnly } from '../../src/lib/views/viewFilter'
+import { applyView, sectionStarredOnly } from '../../src/lib/views/viewFilter'
+import { buildViewHtml } from '../../src/lib/export/viewHtml'
 import { usageOfSkill, skillUsageCount } from '../../src/lib/core/usage'
 import { removeCompetency, deleteItemNote } from '../../src/lib/core/merge'
 import { canStarSection, viewSectionLabel, sectionLabel } from '../../src/lib/core/sections'
@@ -23,7 +24,7 @@ import {
 } from '../fixtures'
 import type { ResumeStore, ResumeView } from '../../shared/types'
 
-const html: CatalogCtx = { locale: 'en', hideDates: false, target: 'html' }
+const html: CatalogCtx = { locale: 'en' }
 
 // ─── A2: a profile's competencies print in the bundle's order ────────────────
 
