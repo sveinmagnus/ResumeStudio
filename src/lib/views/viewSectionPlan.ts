@@ -46,7 +46,9 @@ import { selectedViewProfile } from './viewFilter'
  * document-builder sections (views, cover_letters) — a cover letter
  * accompanies a CV, it isn't part of one.
  */
-const NON_EXPORT_KEYS = new Set(['views', 'skills', 'roles', 'cover_letters'])
+// The registries (skills, roles, industries) are referenced from items, never
+// printed as sections of their own.
+const NON_EXPORT_KEYS = new Set(['views', 'skills', 'roles', 'industries', 'cover_letters'])
 
 export function isExportableSection(s: { key: string; storeKey?: unknown }): boolean {
   return !!s.storeKey && !NON_EXPORT_KEYS.has(s.key)

@@ -15,6 +15,7 @@ import {
   planViewSections, sectionItems,
 } from '../../../src/lib/views/viewSectionPlan'
 import { SECTIONS } from '../../../src/lib/core/sections'
+import { SECTION_CATALOG } from '../../../src/lib/views/sectionCatalog'
 import { emptyStore, makeProject, makeView, makeSkill, makeSkillCategory } from '../../fixtures'
 import type { ResumeView, ViewSection } from '../../../shared/types'
 
@@ -25,7 +26,9 @@ describe('isExportableSection', () => {
   it('excludes the registries and the document builders, keeps the content', () => {
     // A registry is structural data other sections reference; a cover letter
     // accompanies a CV rather than being part of one.
-    for (const key of ['skills', 'roles', 'views', 'cover_letters']) {
+    // Industries joined the registries later and was missed here, so every view
+    // listed an "Industry Registry" section that printed nothing.
+    for (const key of ['skills', 'roles', 'industries', 'views', 'cover_letters']) {
       const s = SECTIONS.find((x) => x.key === key)!
       expect(isExportableSection(s), key).toBe(false)
     }
@@ -33,6 +36,11 @@ describe('isExportableSection', () => {
       const s = SECTIONS.find((x) => x.key === key)!
       expect(isExportableSection(s), key).toBe(true)
     }
+  })
+
+  it('is every section the catalog can render, and nothing else', () => {
+    const renderable = (k: string) => !!SECTION_CATALOG[renderKeyFor(k)]?.full || !!SECTION_CATALOG[renderKeyFor(k)]?.summary || k === 'skill_matrix'
+    for (const s of SECTIONS.filter((x) => isExportableSection(x))) expect(renderable(s.key), s.key).toBe(true)
   })
 
   it('excludes a section with no store array at all', () => {
