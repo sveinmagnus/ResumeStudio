@@ -9,6 +9,7 @@ import {
   referencedCanonicalIds, collectReferencedRegistry,
   buildResumeFile, reconcileSources, scanBackupDir, folderFingerprint, folderLastWrite,
   writeResumeFiles, recordDeletion, TOMBSTONE_TTL_MS, type Tombstone,
+  parseTombstones, parseRegistryEntries, isResumeFile, isRegistryFile, isTombstoneFile,
 } from '../../../server/sync/backupFiles'
 import { BACKUP_FILENAME } from '../../../server/sync/backup'
 import type { ResumeBackupEntry } from '../../../server/persistence/db'
@@ -657,6 +658,123 @@ describe('resume id validation (path traversal)', () => {
     ], [])).toThrow(/not filename-safe/)
     for (const name of fs.readdirSync(dir)) {
       expect(path.resolve(dir, name).startsWith(path.resolve(dir))).toBe(true)
+    }
+  })
+})
+
+describe('slugForResume — the letters NFKD does not split', () => {
+  const ch = (n: number) => String.fromCharCode(n)
+  it.each([
+    [`Strau${ch(0xDF)}`, 'strauss'],
+    [`${ch(0xFE)}${ch(0xF3)}r`, 'thor'],
+    [`${ch(0xF0)}oan`, 'doan'],
+    [`${ch(0x111)}or${ch(0x111)}e`, 'dorde'],
+    [`${ch(0x142)}ukasz`, 'lukasz'],
+    [`${ch(0x153)}uvre`, 'oeuvre'],
+  ])('%s → %s', (name, slug) => {
+    expect(slugForResume(name)).toBe(slug)
+  })
+
+  it('trims every leading and trailing dash, and a dash the length cut leaves at the end', () => {
+    expect(slugForResume('--- Ann ---')).toBe('ann')
+    // 59 letters, then a separator: the 60-character cut ends on the dash.
+    expect(slugForResume(`${'a'.repeat(59)} bcd`)).toBe('a'.repeat(59))
+  })
+})
+
+describe('parseTombstones / parseRegistryEntries — rows from another machine', () => {
+  it('keeps only a tombstone with an id and a deletion time', () => {
+    const good = { id: 'r1', deleted_at: '2026-08-01T00:00:00.000Z' }
+    expect(parseTombstones([
+      good,
+      { id: 'r2' },
+      { id: '', deleted_at: '2026-08-01T00:00:00.000Z' },
+      { id: 7, deleted_at: '2026-08-01T00:00:00.000Z' },
+      { deleted_at: '2026-08-01T00:00:00.000Z' },
+      { id: 'r3', deleted_at: 1 },
+      null, 'r4', ['r5'],
+    ])).toEqual([good])
+    expect(parseTombstones({ id: 'r1', deleted_at: 'x' })).toEqual([])
+    expect(parseTombstones(undefined)).toEqual([])
+  })
+
+  it('keeps only a registry entry with an id, a key and a kind', () => {
+    const good = reg()
+    expect(parseRegistryEntries([
+      good,
+      { ...good, id: 1 },
+      { ...good, key: null },
+      { ...good, kind: undefined },
+      null, 'skill',
+    ])).toEqual([good])
+    expect(parseRegistryEntries({ registry: [good] })).toEqual([])
+  })
+
+  it('a half-written tombstone never deletes a resume', () => {
+    const scan = reconcileSources([
+      { name: 'cv.json', json: buildResumeFile(entry(), []) },
+      { name: TOMBSTONE_FILENAME, json: { $schema: 'resumestudio-tombstones/v1', tombstones: [{ id: 'r1' }] } },
+    ])
+    expect(scan.tombstones).toEqual([])
+    expect(scan.resumes.map((r) => r.id)).toEqual(['r1'])
+  })
+})
+
+describe('isResumeFile / isRegistryFile / isTombstoneFile — which files are ours', () => {
+  const file = buildResumeFile(entry(), [])
+
+  it('needs our schema AND a well-formed body', () => {
+    expect(isResumeFile(file)).toBe(true)
+    expect(isResumeFile({ ...file, $schema: 'someone-else/v1' })).toBe(false)
+    expect(isResumeFile({ ...file, $schema: undefined })).toBe(false)
+    expect(isResumeFile({ ...file, resume: { ...file.resume, data: null } })).toBe(false)
+    expect(isResumeFile({ ...file, resume: { ...file.resume, data: [] } })).toBe(false)
+    expect(isResumeFile({ ...file, resume: { ...file.resume, saved_at: 3 } })).toBe(false)
+    expect(isResumeFile({ ...file, resume: { ...file.resume, id: '../../etc' } })).toBe(false)
+    expect(isResumeFile([file])).toBe(false)
+  })
+
+  it('tells the registry and tombstone files by schema, and wants a list in each', () => {
+    expect(isRegistryFile({ $schema: 'resumestudio-registry/v1', registry: [] })).toBe(true)
+    expect(isRegistryFile({ $schema: 'resumestudio-registry/v1', registry: {} })).toBe(false)
+    expect(isRegistryFile({ $schema: 'resumestudio-tombstones/v1', registry: [] })).toBe(false)
+    expect(isTombstoneFile({ $schema: 'resumestudio-tombstones/v1', tombstones: [] })).toBe(true)
+    expect(isTombstoneFile({ $schema: 'resumestudio-tombstones/v1', tombstones: 'r1' })).toBe(false)
+    expect(isTombstoneFile({ $schema: 'resumestudio-registry/v1', tombstones: [] })).toBe(false)
+  })
+})
+
+describe('reconcileSources — the newest deletion and registry row win', () => {
+  it('keeps the later of two tombstones for one id, from either file order', () => {
+    const t = (deleted_at: string) => ({ name: `${deleted_at}.json`, json: { $schema: 'resumestudio-tombstones/v1', tombstones: [{ id: 'r1', deleted_at }] } })
+    for (const order of [[t('2026-01-01'), t('2026-06-01')], [t('2026-06-01'), t('2026-01-01')]]) {
+      expect(reconcileSources(order).tombstones).toEqual([{ id: 'r1', deleted_at: '2026-06-01' }])
+    }
+  })
+
+  it('keeps the registry row with the later updated_at, from either file order', () => {
+    const r = (updated_at: string) => ({ name: `${updated_at}.json`, json: { $schema: 'resumestudio-registry/v1', registry: [reg({ updated_at })] } })
+    for (const order of [[r('2026-01-01'), r('2026-06-01')], [r('2026-06-01'), r('2026-01-01')]]) {
+      expect(reconcileSources(order).registry.map((e) => e.updated_at)).toEqual(['2026-06-01'])
+    }
+  })
+})
+
+describe('scanBackupDir — what in the folder is not read', () => {
+  it('skips files that are not .json, and our own dot-prefixed temp files', () => {
+    const dir = tmp()
+    try {
+      const body = JSON.stringify(buildResumeFile(entry(), []))
+      fs.writeFileSync(path.join(dir, 'notes.txt'), body)
+      fs.writeFileSync(path.join(dir, '.ada.json.tmp-1.json'), body)
+      fs.writeFileSync(path.join(dir, 'README'), 'not json at all')
+      const scan = scanBackupDir(dir)
+      expect(scan.resumes).toEqual([])
+      expect(scan.unreadable).toEqual([])
+      fs.writeFileSync(path.join(dir, 'ADA.JSON'), body)
+      expect(scanBackupDir(dir).resumes.map((r) => r.id)).toEqual(['r1'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 })

@@ -213,6 +213,10 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     const stale = indexList(body.stale, cs.entries.length)
     if (!accepted || !rejected || !stale) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
     const named = [...accepted, ...rejected, ...stale]
+    // One entry, one decision: with an index under both `accepted` and
+    // `rejected` the stored state would be whichever list happened to be
+    // written last, not anything the person chose.
+    if (new Set(named).size !== named.length) { res.status(400).json({ error: 'An entry is named more than once' }); return }
     if (named.some((i) => cs.entries[i].state !== 'pending')) {
       res.status(409).json({ error: 'An entry named here was already decided' })
       return

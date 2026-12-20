@@ -189,3 +189,52 @@ describe('set_registry_name: translate or rename an entry', () => {
     expect(err(c, { op: 'set_registry_name', kind: 'skill', entry_id: 'r-dev', locale: 'en', name: 'X' })).toMatch(/no skill with id/)
   })
 })
+
+describe('unlink and link — every refusal, and names in other languages', () => {
+  it.each([
+    [{ op: 'unlink', item_id: 'p1', kind: 'tag', entry_id: 's-go', why: WHY }, /kind must be skill, role or industry/],
+    [{ op: 'unlink', section: 'courses', item_id: 'c1', kind: 'role', entry_id: 'r-dev', why: WHY }, /role is linked only to: projects, work_experiences, positions/],
+    [{ op: 'unlink', section: 'work_experiences', item_id: 'ghost', kind: 'role', entry_id: 'r-dev', why: WHY }, /no work_experiences item with id "ghost"/],
+    [{ op: 'unlink', item_id: 'ghost', kind: 'skill', entry_id: 's-go', why: WHY }, /no projects item with id "ghost"/],
+    [{ op: 'unlink', item_id: 'p1', kind: 'industry', entry_id: 'i-bank', why: WHY }, /the project has no industry "Banking"/],
+    [{ op: 'unlink', item_id: 'p1', kind: 'role', name: 'Nobody', why: WHY }, /no role matching "Nobody"/],
+    [{ op: 'link', item_id: 'p1', kind: 'tag', name: 'Go' }, /kind must be skill, role or industry/],
+    [{ op: 'link', item_id: 'ghost', kind: 'skill', name: 'Rust' }, /no project with id "ghost"/],
+    [{ op: 'link', item_id: 'p1', kind: 'skill', name: 'go' }, /the project already has that skill/],
+  ])('%j', (op, message) => {
+    expect(err(ctx(), op)).toMatch(message)
+  })
+
+  it('a project unlink removes exactly the link object it found', () => {
+    const r = ok(ctx(), { op: 'unlink', item_id: 'p1', kind: 'role', entry_id: 'r-dev', why: WHY })
+    expect(r.patches).toEqual([{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'roles', link: (item(ctx().data, 'projects', 'p1').roles as Rec[])[0] }])
+  })
+
+  it('labels an entry by the primary language, then any other, then its id', () => {
+    const c = ctx()
+    ;(c.data.roles as Rec[]).push(
+      makeRole({ id: 'r-no', name: { en: '  ', no: ' Rådgiver ' } }) as unknown as Rec,
+      makeRole({ id: 'r-blank', name: { en: '' } }) as unknown as Rec,
+    )
+    ;(item(c.data, 'work_experiences', 'w1').role_ids as string[]).push('r-no', 'r-blank')
+    expect(ok(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-no', why: WHY }).label)
+      .toBe('Unlink role "Rådgiver" — Initech')
+    expect(ok(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-blank', why: WHY }).label)
+      .toBe('Unlink role "r-blank" — Initech')
+  })
+
+  it('links into an item that has no list yet, recording the missing value as null', () => {
+    const c = ctx()
+    delete item(c.data, 'certifications', 'cert1').skill_ids
+    const r = ok(c, { op: 'link', section: 'certifications', item_id: 'cert1', kind: 'skill', name: 'Go' })
+    expect(r.patches[0]).toMatchObject({ kind: 'set_value', before: null, after: ['s-go'] })
+  })
+
+  it('add_item refuses a name list that is not a list, or longer than 40', () => {
+    const c = ctx()
+    expect(err(c, { op: 'add_item', section: 'positions', fields: { name: 'Chair', roles: 'Architect' } })).toMatch(/roles must be a list of names \(max 40\)/)
+    const many = Array.from({ length: 41 }, (_, i) => `Role ${i}`)
+    expect(err(c, { op: 'add_item', section: 'positions', fields: { name: 'Chair', roles: many } })).toMatch(/max 40/)
+    expect(ok(c, { op: 'add_item', section: 'positions', fields: { name: 'Chair', roles: many.slice(0, 40) } }).cls).toBe('add')
+  })
+})

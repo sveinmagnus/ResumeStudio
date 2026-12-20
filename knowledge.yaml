@@ -641,7 +641,7 @@ units:
     intent: "What changed in each release, newest first? Full detail per release from 1.0.0 onward (including the 1.2.x line); earlier 0.x lines summarised by wave with dates."
     scope: global
     audience: [human, developer, agent]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: as-needed
     depends_on: [feature-map]
     triggers: [changelog, release-notes, history, what-changed, version]

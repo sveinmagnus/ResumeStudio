@@ -160,3 +160,70 @@ describe('remove_registry_entry', () => {
     expect(entryPreview(e).before).toBe('Finance')
   })
 })
+
+describe('registry ops — the label a person reads in the inbox', () => {
+  const remove = (c: OpContext, entry_id: string) =>
+    ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id, why: WHY }).label
+
+  it('names the entry in the primary language, trimmed', () => {
+    const c = ctx()
+    ;(c.data.skills as Rec[]).push(makeSkill({ id: 's-pad', name: { en: '  Go  ', no: 'Gå' } }) as unknown as Rec)
+    expect(remove(c, 's-pad')).toBe('Remove skill: Go (unused)')
+  })
+
+  it('falls back to any language the name has, then to the id', () => {
+    const c = ctx()
+    ;(c.data.skills as Rec[]).push(
+      makeSkill({ id: 's-no', name: { en: '   ', no: ' Lønn ' } }) as unknown as Rec,
+      makeSkill({ id: 's-none', name: { en: '', no: '  ' } }) as unknown as Rec,
+    )
+    ;(c.data.skills as Rec[]).push({ ...makeSkill({ id: 's-bare' }), name: 'not a map' })
+    expect(remove(c, 's-no')).toBe('Remove skill: Lønn (unused)')
+    expect(remove(c, 's-none')).toBe('Remove skill: s-none (unused)')
+    expect(remove(c, 's-bare')).toBe('Remove skill: s-bare (unused)')
+  })
+
+  it('counts the items whose references change, in the singular and the plural', () => {
+    const c = ctx()
+    expect(remove(c, 's-javascript')).toBe('Remove skill: JavaScript (used by 2 items)')
+    expect(ok(c, { op: 'remove_registry_entry', kind: 'industry', entry_id: 'i-bank', why: WHY }).label)
+      .toBe('Remove industry: Banking (used by 1 item)')
+  })
+})
+
+describe('registry ops — items that do not reference the entry', () => {
+  it('touches no item that has no links, no list, or links elsewhere', () => {
+    const c = ctx()
+    ;(c.data.projects as Rec[]).push(
+      { ...makeProject({ id: 'p-nolinks' }), skills: undefined },
+      makeProject({ id: 'p-other', skills: [makeProjectSkill({ id: 'l9', skill_id: 's-unused' })] }) as unknown as Rec,
+    )
+    ;(c.data.courses as Rec[]).push({ ...makeCourse({ id: 'c-nolist' }), skill_ids: undefined }, makeCourse({ id: 'c-other', skill_ids: ['s-unused'] }) as unknown as Rec)
+    const touched = ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-javascript', why: WHY }).patches
+      .map((p) => `${p.kind}:${(p as unknown as Rec).section as string}/${(p as unknown as Rec).itemId as string}`)
+    expect(touched).toEqual(['remove_item:skills/s-javascript', 'set_value:projects/p1', 'set_value:courses/c1'])
+  })
+
+  it('keeps a malformed link in place rather than dropping it', () => {
+    const c = ctx()
+    const p1 = (c.data.projects as Rec[])[0]
+    p1.skills = [...(p1.skills as unknown[]), 'stray']
+    const patch = ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-js', why: WHY }).patches
+      .find((p) => p.kind === 'set_value' && p.itemId === 'p1')
+    expect(patch?.kind === 'set_value' && (patch.after as unknown[]).includes('stray')).toBe(true)
+  })
+})
+
+describe('registry ops — refusals', () => {
+  it.each([
+    [{ op: 'remove_registry_entry', kind: 'category', entry_id: 's-js', why: WHY }, 'kind must be'],
+    [{ op: 'merge_registry_entries', kind: 'tag', from_id: 's-js', into_id: 's-javascript', why: WHY }, 'kind must be'],
+    [{ op: 'remove_registry_entry', kind: 'skill', entry_id: '', why: WHY }, 'no skill with id'],
+    [{ op: 'remove_registry_entry', kind: 'skill', entry_id: 7, why: WHY }, 'no skill with id'],
+    [{ op: 'remove_registry_entry', kind: 'role', entry_id: 's-js', why: WHY }, 'no role with id'],
+    [{ op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 'nope', why: WHY }, 'into_id'],
+    [{ op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why: 'short' }, '10+ characters'],
+  ])('%j', (op, message) => {
+    expect(err(ctx(), op)).toContain(message)
+  })
+})

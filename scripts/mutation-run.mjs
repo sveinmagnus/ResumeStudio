@@ -65,6 +65,7 @@
  *                                                 # a module the hour cap stops
  *   node scripts/mutation-run.mjs --report        # print what's been measured
  *   node scripts/mutation-run.mjs --survivors x   # print x's UNKILLED mutants
+ *   node scripts/mutation-run.mjs --tests x       # print the suites x is measured against
  *   node scripts/mutation-run.mjs --survivors --skip StringLiteral
  *                                                 # …minus the prompt wording
  */
@@ -114,6 +115,8 @@ if (npmForce) {
 const force = argv.includes('--force') || npmForce
 const reportOnly = argv.includes('--report')
 const survivorsOnly = argv.includes('--survivors')
+// Print the test set each module would be measured against, and run nothing.
+const testsOnly = argv.includes('--tests')
 const limitIdx = argv.indexOf('--limit')
 const limit = limitIdx >= 0 ? Number(argv[limitIdx + 1]) : Infinity
 /**
@@ -270,6 +273,39 @@ let testFiles = null
 function rereadTree() {
   testFiles = null
   mounts = null
+  importedBy = null
+}
+
+/**
+ * Which source modules import each module at runtime, keyed both ways by path.
+ *
+ * Needed for a module SPLIT OUT of another one: server/mcp/registryOps is
+ * imported only by ops.ts, and every suite drives it through ops' resolveOp.
+ * The import scan saw one test that imports registryOps for a constant, and the
+ * 2026-12 sweep reported the module at 0% — 194 mutants "unkilled" by a suite
+ * that never calls it, while mcpRegistryOps.test.ts exercised every branch.
+ */
+let importedBy = null
+/** Entry points: importing one of these says nothing about which module a suite is for. */
+const APP_ENTRIES = new Set(['server/app', 'server/index', 'server/desktop/launcher'])
+function sourceImporters(key) {
+  if (!importedBy) {
+    importedBy = new Map()
+    const keys = new Set(moduleKeys())
+    for (const m of sourceModules()) {
+      const text = readFileSync(path.join(ROOT, m.file), 'utf8')
+      const dir = path.posix.dirname(m.file)
+      for (const im of text.matchAll(/^import\s+(type\s+)?[^'"]*from\s+'(\.{1,2}\/[^']+)'/gm)) {
+        if (im[1]) continue
+        const file = path.posix.normalize(`${dir}/${im[2]}`).replace(/\.js$/, '')
+        const target = file.replace(/^src\/lib\//, 'lib/')
+        if (!keys.has(target) || target === m.key) continue
+        if (!importedBy.has(target)) importedBy.set(target, new Set())
+        importedBy.get(target).add(m.key)
+      }
+    }
+  }
+  return [...(importedBy.get(key) ?? [])]
 }
 function allTestFiles() {
   if (testFiles) return testFiles
@@ -418,20 +454,64 @@ function testsFor(key) {
   }
   const mount = routeMounts().get(key)
   const references = (text) => { spec.lastIndex = 0; return spec.test(text) }
+  const count = (text, needle) => text.split(needle).length - 1
+  /*
+   * A module imported by exactly one other module is tested through it, so
+   * that parent's suites count as its own, ranked after the direct ones. One
+   * importer only: a helper shared by many modules is reached incidentally by
+   * all of their suites, and inheriting those would spend the budget on noise.
+   * Never through the app itself: every module app.ts alone wires in would
+   * inherit every suite that boots it — routes/agents was handed csrfGuard and
+   * the recovery-budget suites, none of which touch /api/agents.
+   */
+  const parents = sourceImporters(key)
+  const parentSpec = parents.length === 1 && !APP_ENTRIES.has(parents[0])
+    ? new RegExp(`['"][^'"]*${parents[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`)
+    : null
+  // tests/ mirrors the source tree, so a suite in the module's own folder
+  // (tests/server/persistence/ for server/persistence/db) is about that folder's
+  // code, not reaching it in passing.
+  const mirror = `tests/${key.slice(0, key.lastIndexOf('/') + 1)}`
+  const inMirror = (p) => p.startsWith(mirror) && !p.slice(mirror.length).includes('/')
   const typeOnly = new Set()
+  const inherited = new Set()
+  const relevance = new Map()
   const importers = allTestFiles()
-    .filter((f) => references(f.text)
-      // A route is reached through createApp() and a URL, never an import.
-      || (mount !== undefined && f.text.includes('server/app') && f.text.includes(mount)))
+    .filter((f) => {
+      if (references(f.text)
+        // A route is reached through createApp() and a URL, never an import.
+        || (mount !== undefined && f.text.includes('server/app') && f.text.includes(mount))) return true
+      if (parentSpec && parentSpec.test(f.text)) { inherited.add(f.path); return true }
+      return false
+    })
     .map((f) => {
       if (references(f.text) && !importsAtRuntime(f.text)) typeOnly.add(f.path)
+      spec.lastIndex = 0
+      const hits = (f.text.match(spec) ?? []).length + (mount === undefined ? 0 : count(f.text, mount))
+      relevance.set(f.path, hits || (parentSpec ? (f.text.match(new RegExp(parentSpec.source, 'g')) ?? []).length : 0))
       return f.path
     })
     .filter((p) => !own.includes(p) && !NEVER_MEASURE_WITH.has(p))
-    // Cheapest tier first; within a tier a RUNTIME importer before a type-only
-    // one; then by path so the choice is stable between runs.
+    /*
+     * Cheapest tier first; within a tier a direct importer before an inherited
+     * one, a suite from the module's mirror folder before one from elsewhere, a
+     * RUNTIME importer before a type-only one, then the suite that mentions the
+     * module most. Path order last, only to keep runs stable.
+     *
+     * Relevance, not path, decides who fills a rationed tier. With path order the
+     * eight server slots for routes/resume went to appDeps, authRoutes,
+     * backupRoutes, csrfExemptPathsNeverMatch, hostGuard and three rate-limit
+     * suites, each touching /api/resumes once or twice; routes.test.ts (84
+     * requests to it) and scoping.test.ts (55) sorted after them and were cut,
+     * and the module read 17%. The mirror folder ranks first for the same
+     * reason: server/persistence/db lost tests/server/persistence/sectionSort
+     * .test.ts to the budget, and its whole sort write path read as untested.
+     */
     .sort((a, b) => testCost(a) - testCost(b)
+      || (inherited.has(a) ? 1 : 0) - (inherited.has(b) ? 1 : 0)
+      || (inMirror(a) ? 0 : 1) - (inMirror(b) ? 0 : 1)
       || (typeOnly.has(a) ? 1 : 0) - (typeOnly.has(b) ? 1 : 0)
+      || (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0)
       || a.localeCompare(b))
   // Every cheap importer, then as much of each rationed tier as the budget allows.
   const lib = importers.filter((p) => testCost(p) === 0)
@@ -785,6 +865,12 @@ function reportUnmeasurable() {
 function main() {
   const report = loadReport()
   if (reportOnly) { summarise(report); return }
+  if (testsOnly) {
+    for (const k of (names.length ? names.map(resolveName).filter(Boolean) : candidates())) {
+      console.log(`${k}\n  ${testsFor(k).join('\n  ') || '(no test)'}`)
+    }
+    return
+  }
   if (survivorsOnly) {
     const keys = names.length
       ? names.map(resolveName).filter(Boolean)

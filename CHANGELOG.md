@@ -6,6 +6,14 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Fixed
+
+- **An agent's change can be decided only once per review.** The inbox's
+  record of a decision accepted one change listed as both accepted and
+  rejected, and stored whichever came last; it is now refused.
+
 ## 1.3.3 — 2026-12-19
 
 ### Added
