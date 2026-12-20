@@ -34,6 +34,26 @@ runner. Guard: `enableComponentCss()` is opt-in (CLAUDE.md §10). The `maxWorker
 comment in `vite.config.ts` still states the contention diagnosis as fact; read it
 with this entry in mind.
 
+### Smoke scripts take their port from the OS and say what they saw
+The Windows desktop smoke failed once in CI (2026-12-20, `de7844a2`, passed on
+re-run): the launcher logged that it was listening on 127.0.0.1, yet every
+health poll failed for 30 s. The failure printed at exactly 120 × 250 ms, so each
+poll failed fast rather than hanging. **Cause not measured**: 25 local runs and a
+re-run passed, and the script discarded each poll's status and error. The likely
+cause, from the code: the port was picked at random from 4100–4499, and Windows
+lets a process bind 127.0.0.1 on a port another service holds on 0.0.0.0, so the
+polls could reach that service. Guard: `scripts/smokeServer.mjs` asks the OS for a
+port free on every interface, accepts only the app's own health answer, waits by
+time with a timeout per request, and a failure prints the last answer and what
+holds the port. If it fails again, that report is the measurement.
+
+### The browser install drops the runner's unused apt sources
+A release run's Firefox job failed installing browser dependencies (2026-12-20,
+v1.3.4): `apt-get update` got 403 from packages.microsoft.com, a source the runner
+image ships and the job never uses, and `--with-deps` fails on any failing
+source. Measured from the job log; passed on re-run. Guard: `ci.yml` removes that
+source before the install and retries the install three times.
+
 ### Tests are type-checked (`tsconfig.tests.json`)
 Tests went unchecked for a long time. Fixtures named fields the types do not have
 (`proficiency` on `ProjectSkill`), calls passed arguments the function had stopped

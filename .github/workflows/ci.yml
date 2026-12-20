@@ -103,8 +103,20 @@ jobs:
       - name: Install
         run: npm ci
 
+      # `--with-deps` runs apt-get update, which fails when ANY configured source
+      # does. The runner image ships Microsoft's package repository, which this
+      # job never uses and which has answered 403; dropping it removes that
+      # failure, and the retry covers a mirror that is briefly unreachable.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        shell: bash
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps ${{ matrix.browser }} && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: Build
         run: npm run build

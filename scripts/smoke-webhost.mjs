@@ -20,11 +20,12 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { freePort, getText, waitForHealth } from './smokeServer.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appJs = path.resolve(process.argv[2] ?? path.join(root, 'release-webhost', 'resume-studio', 'app.js'))
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-webhost-smoke-'))
-const port = 3900 + Math.floor(Math.random() * 90)
+const port = await freePort()
 const base = `http://127.0.0.1:${port}`
 
 let output = ''
@@ -55,18 +56,13 @@ function fail(msg) {
   process.exit(1)
 }
 
-async function get(p) {
-  const res = await fetch(base + p)
-  return { status: res.status, text: await res.text() }
-}
+const get = (p) => getText(base, p)
 
+/** True once the server answers; a failure names what the last attempt saw. */
 async function waitUp(c) {
-  for (let i = 0; i < 80; i++) {
-    if (c.exitCode !== null) return false
-    try { if ((await get('/api/health')).status === 200) return true } catch { /* not yet */ }
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  return false
+  const health = await waitForHealth(base, { exited: () => c.exitCode !== null })
+  if (!health.up) output += `\n[smoke-webhost] health: ${health.attempts} attempts in ${health.seconds} s; the last: ${health.last}\n`
+  return health.up
 }
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))

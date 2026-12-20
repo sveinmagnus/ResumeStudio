@@ -471,6 +471,8 @@ Router factories taking the db.
 - `check-release-assets` — the 19-asset set, checksums and signatures, checked before publishing
 - `release-notes` — the tag's CHANGELOG section; fails without one
 - `smoke-desktop` — starts release/ with its own Node: serves, opens the DB, logs, shuts down
+- `smokeServer` — what both smoke scripts share: a port free on every interface, requests that
+  cannot hang, a health wait that reports what it last saw
 - `third-party-notices` — the dependency closure and THIRD-PARTY-NOTICES.txt both bundles ship
 - `check-env-names` — every environment variable `server/` reads is in `.env.example`
 - `clean` — `npm run clean`: every generated folder, Stryker's sandboxes included

@@ -17,11 +17,12 @@
  * registers nothing with the OS.
  */
 
-import { spawn } from 'child_process'
+import { execFileSync, spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { freePort, getText, waitForHealth } from './smokeServer.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const release = path.resolve(process.argv[2] ?? path.join(root, 'release'))
@@ -31,23 +32,32 @@ const launcher = path.join(release, 'app', 'launcher.cjs')
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-desktop-smoke-'))
 const dataDir = path.join(scratch, 'data')
 const logFile = path.join(dataDir, 'resume-studio.log')
-const port = 4100 + Math.floor(Math.random() * 400)
+const port = await freePort()
 const base = `http://127.0.0.1:${port}`
 
 let output = ''
 let child = null
 
+/** What holds the port, for a failure that names the launcher as listening yet never answering. */
+function portHolders() {
+  try {
+    return isWin
+      ? execFileSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8' })
+        .split(/\r?\n/).filter((l) => l.includes(`:${port} `)).join('\n') || '(nothing listed)'
+      : execFileSync('sh', ['-c', `(ss -ltnp 2>/dev/null || netstat -an) | grep ':${port} ' || true`], { encoding: 'utf8' }) || '(nothing listed)'
+  } catch (err) {
+    return `(could not list: ${err instanceof Error ? err.message : String(err)})`
+  }
+}
+
 function fail(msg) {
   const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '(no log file)'
-  console.error(`[smoke-desktop] FAIL: ${msg}\n--- process output ---\n${output}\n--- ${logFile} ---\n${log}`)
+  console.error(`[smoke-desktop] FAIL: ${msg}\n--- port ${port} ---\n${portHolders()}\n--- process output ---\n${output}\n--- ${logFile} ---\n${log}`)
   child?.kill()
   process.exit(1)
 }
 
-async function get(p) {
-  const res = await fetch(base + p)
-  return { status: res.status, text: await res.text() }
-}
+const get = (p) => getText(base, p)
 
 for (const f of [nodeBin, launcher, path.join(release, 'app', 'dist', 'index.html'),
   path.join(release, 'THIRD-PARTY-NOTICES.txt'), path.join(release, 'LICENSE')]) {
@@ -73,13 +83,11 @@ try {
   child.stderr.on('data', (d) => { output += d })
   const exited = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })))
 
-  let up = false
-  for (let i = 0; i < 120 && !up; i++) {
-    if (child.exitCode !== null) fail(`the launcher exited with code ${child.exitCode} before answering`)
-    try { up = (await get('/api/health')).status === 200 } catch { /* not yet */ }
-    if (!up) await new Promise((r) => setTimeout(r, 250))
+  const health = await waitForHealth(base, { exited: () => child.exitCode !== null })
+  if (child.exitCode !== null) fail(`the launcher exited with code ${child.exitCode} before answering`)
+  if (!health.up) {
+    fail(`the launcher never answered /api/health in ${health.seconds} s (${health.attempts} attempts; the last: ${health.last})`)
   }
-  if (!up) fail('the launcher never answered /api/health')
 
   const page = await get('/')
   if (page.status !== 200 || !/<div id="root">/.test(page.text)) fail('GET / did not serve the client')
