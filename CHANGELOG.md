@@ -8,8 +8,91 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.4 — 2026-12-20
+
+### Upgrading a server
+
+- **A production server with no accounts now starts locked.** It waits for
+  the owner account to be created with the one-time setup code, instead of
+  treating every visitor as the owner. To keep running a server without
+  accounts, set `RESUME_REQUIRE_ACCOUNTS=0`; it then listens on this computer
+  only unless `RESUME_HOST` says otherwise. The desktop app is unchanged.
+- **Sign-ins end after 30 days without use.** Set `RESUME_SESSION_IDLE_DAYS`
+  to change that, or `0` to keep them open.
+
+### Added
+
+- **The preview follows the section you are configuring.** Changing a
+  section's settings in a view scrolls the live preview to that section, and
+  each section row has a "Show in preview" button.
+- **Copy diagnostics** in Settings → Version: the version, and the last sync,
+  update and server problem, ready to paste into a bug report.
+- **An empty resume starts with a short "Start here" list**, and its record
+  takes the person's name once one is entered.
+- **Each tab is titled after the resume and the page or view it shows.**
+
+### Changed
+
+- **English dates are written day first** (DD/MM/YYYY), and a typed date is
+  read back to you ("Reads as 3 April 1980"). Saved dates are unchanged.
+- **Adding a language opens it as the second column**, from the second
+  language's own menu.
+- **The sidebar groups have new names**: About you, Tailored CVs, Experience,
+  Education & credentials, More sections and Shared lists. Addresses are
+  unchanged.
+- **History reaches further back.** Saves by the same person fold into one
+  entry per ten minutes, and the versions a sync, a conflict or a restore
+  replaced are kept separately, marked "replaced".
+- **JSON Resume and Europass follow the view's header.** Contact details the
+  view overrides or hides are exported that way, so LinkedIn, website and
+  nationality are left out unless the view shows them. A cover letter for an
+  anonymised view no longer names the real clients.
+- **Settings opens on AI assist**, hides the tabs a server cannot use, and
+  names the environment variables that turn AI on there.
+- **The bring-your-own-AI cards start folded** and sit after the content they
+  work on.
+
 ### Fixed
 
+- **Edits are no longer lost around a save.** Text typed while a save was
+  running, a newer edit queued behind a save, "Keep mine" and "Discard mine"
+  in the conflict dialog, and undo after a reload could each drop or
+  overwrite work. Saves now go one at a time and retry on their own, and a
+  conflict is decided value by value on top of the merged document.
+- **Undo cannot reach back past another window's changes** once they have
+  been merged in.
+- **PDF export prints Polish, Russian and Ukrainian text in every font**, and
+  the square bullet prints again.
+- **The preview, PDF, Word and text exports agree** in seven places where they
+  had drifted apart, among them empty summary lines, lists inside key points
+  and the photo beside the name.
+- **A view's editor and its export present the same profile.**
+- **Turning dates back on in an older view prints them again.**
+- **Projects added in bulk keep their industry.**
+- **The live preview stays reachable on narrower screens**, and an opened card
+  is no longer hidden under the header.
+- **A hosted owner's agent-access switch no longer locks after saving
+  settings.**
+- **Sync pulls other computers' changes before it writes**, never writes over
+  a newer file, and keeps deletions in the database as well as in the folder.
+
+### Security
+
+- **An unauthenticated visitor can no longer change a fresh server's
+  settings** (see Upgrading a server).
+- **A desktop update must be the version it was offered as, and newer than
+  the running one**, so an old signed build cannot be republished as an
+  update. Files the Windows updater runs with administrator rights are checked
+  against their hashes first.
+- **A hosted server no longer starts the sync folder** from a settings save.
+- **Members see only the settings they need**; mail, internal addresses and
+  the sync folder are owner-only.
+- **One person's failed sign-ins no longer lock out everyone behind the same
+  address**: signed-in requests are counted per person.
+- **An agent cannot overwrite an item a person has edited**, even one the
+  agent first added.
+- **Releases are signed in a separate job** that holds the signing key and
+  installs nothing, and are published only once every file is present.
 - **An agent's change can be decided only once per review.** The inbox's
   record of a decision accepted one change listed as both accepted and
   rejected, and stored whichever came last; it is now refused.
