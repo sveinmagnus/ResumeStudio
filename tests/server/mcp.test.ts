@@ -512,6 +512,41 @@ describe('applying (apply tier)', () => {
     expect((r2.applied as Rec).ops).toHaveLength(1)
   })
 
+  it("a person's hand edit to its addition ends the claim: the agent's next rewrite waits for review", async () => {
+    const t = mint(kari, { tier: 'apply' })
+    await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'add',
+      ops: [{ op: 'add_item', section: 'courses', fields: { name: 'Go basics', start: '2024' } }],
+    })
+    const nameRev = async (id: string) => {
+      const [, items] = await call(t, 'get_items', { resume_id: karis, section: 'courses' })
+      const it = (items.items as Rec[]).find((x) => x.id === id)!
+      return ((it.fields as Rec).name as Record<string, { rev: string }>).en.rev
+    }
+    const find = () => (db.getResume(viewerOf(kari), karis)!.data.courses as Rec[]).find((c) => String((c.name as Rec).en).startsWith('Go'))!
+    const id = String(find().id)
+
+    // Its own second edit lands (the record moves forward with it)...
+    const [, r1] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'fix',
+      ops: [{ op: 'set_text', section: 'courses', item_id: id, field: 'name', locale: 'en', text: 'Go essentials', expect_rev: await nameRev(id) }],
+    })
+    expect((r1.applied as Rec).ops).toHaveLength(1)
+
+    // ...then the person corrects it by hand, without pressing review.
+    const full = db.getResume(viewerOf(kari), karis)!
+    const courses = (full.data.courses as Rec[]).map((c) => (String(c.id) === id ? { ...c, name: { en: 'Go for engineers' } } : c))
+    expect(db.saveResume(viewerOf(kari), karis, { ...full.data, courses }, undefined, full.meta.version).status).toBe('saved')
+
+    const [, r2] = await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'again',
+      ops: [{ op: 'set_text', section: 'courses', item_id: id, field: 'name', locale: 'en', text: 'Go, revisited', expect_rev: await nameRev(id) }],
+    })
+    expect(r2.applied).toBeUndefined()
+    expect((r2.queued as Rec).ops).toHaveLength(1)
+    expect((find().name as Rec).en).toBe('Go for engineers')
+  })
+
   it('refuses a duplicate item', async () => {
     const [ok, r] = await call(mint(kari, { tier: 'apply' }), 'apply_changes', {
       resume_id: karis, summary: 'dup', ops: [{ op: 'add_item', section: 'projects', fields: { customer: 'acme', start: '2022-01' } }],

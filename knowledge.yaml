@@ -102,7 +102,7 @@ units:
     intent: "What may an external agent do over MCP, how is it authenticated and scoped, and which invariants keep it safe?"
     scope: global
     audience: [agent, developer]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     update_frequency: weekly
     depends_on: [claude-instructions]
     triggers: [mcp, agents, oauth, inbox, patches]

@@ -28,7 +28,17 @@ function ctx(over: Partial<OpContext> = {}): OpContext {
   s.spoken_languages = [makeSpokenLanguage({ id: 'l1', name: { en: 'Norwegian' }, level: { en: 'Native' } })]
   s.key_competencies = [makeKeyCompetency({ id: 'kc1' }), makeKeyCompetency({ id: 'kc2' })]
   s.key_qualifications = [makeKQ({ id: 'k1', competency_ids: ['kc1'] })]
-  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Set(), ...over }
+  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Map(), ...over }
+}
+
+/** The agent's record of `ids`: each exactly as it stands now, so untouched since. */
+function asLeft(data: Rec, ids: string[]): Map<string, Rec> {
+  const out = new Map<string, Rec>()
+  for (const v of Object.values(data)) {
+    if (!Array.isArray(v)) continue
+    for (const x of v as Rec[]) if (x && ids.includes(String(x.id))) out.set(String(x.id), x)
+  }
+  return out
 }
 
 function ok(c: OpContext, op: Rec) {
@@ -71,7 +81,9 @@ describe("a publication's link and category (the reported gap)", () => {
 describe('set_field', () => {
   it('is reviewed even when the field is empty, but not on the token\'s own unreviewed item', () => {
     expect(ok(ctx(), { op: 'set_field', section: 'courses', item_id: 'c1', field: 'category', value: 'finance' }).cls).toBe('replace')
-    expect(ok(ctx({ ownUnreviewed: new Set(['c1']) }), { op: 'set_field', section: 'courses', item_id: 'c1', field: 'category', value: 'finance' }).cls).toBe('add')
+    const own = ctx()
+    own.ownUnreviewed = asLeft(own.data, ['c1'])
+    expect(ok(own, { op: 'set_field', section: 'courses', item_id: 'c1', field: 'category', value: 'finance' }).cls).toBe('add')
   })
 
   it('needs the rev to replace a value that is set, and refuses a stale one', () => {

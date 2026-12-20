@@ -38,7 +38,7 @@ function ctx(over: Partial<OpContext> = {}): OpContext {
   s.positions = [makePosition({ id: 'pos1', name: { en: 'Lead' }, role_ids: [] })]
   s.courses = [makeCourse({ id: 'c1', skill_ids: ['s-go'] })]
   s.certifications = [makeCertification({ id: 'cert1', skill_ids: [] })]
-  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Set(), ...over }
+  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Map(), ...over }
 }
 
 function ok(c: OpContext, op: Rec) {

@@ -41,7 +41,7 @@ function ctx(): OpContext {
   s.courses = [makeCourse({ id: 'c1', skill_ids: ['s-js', 's-javascript'] })]
   s.work_experiences = [makeWork({ id: 'w1', role_ids: ['r-dev'] })]
   s.positions = [makePosition({ id: 'pos1', role_ids: ['r-dev', 'r-developer'] })]
-  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Set() }
+  return { data: s, locales: ['en', 'no'], primary: 'en', writableLocales: null, ownUnreviewed: new Map() }
 }
 
 function ok(c: OpContext, op: Rec) {
@@ -64,7 +64,8 @@ function entry(r: ReturnType<typeof ok>): ChangesetEntry {
 
 describe('merge_registry_entries', () => {
   it('is a replacement, even from a token that created the entry', () => {
-    const c = { ...ctx(), ownUnreviewed: new Set(['s-js']) }
+    const base = ctx()
+    const c = { ...base, ownUnreviewed: new Map((base.data.skills as Rec[]).filter((s) => s.id === 's-js').map((s) => [String(s.id), s])) }
     expect(ok(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why: WHY }).cls).toBe('replace')
   })
 
