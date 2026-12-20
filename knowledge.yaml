@@ -290,7 +290,7 @@ units:
     kind: policy
     scope: project
     audience: [agent]
-    validated: "2026-12-19"
+    validated: "2026-12-20"
     depends_on: [claude-instructions]
     triggers: [security, xss, escaping, sanitise, auth, csp, untrusted-input]
     hints:
