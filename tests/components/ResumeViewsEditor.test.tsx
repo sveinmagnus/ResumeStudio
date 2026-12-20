@@ -658,7 +658,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(useStore.getState().data.views[0].style.density).toBe('spacious')
   })
 
-  it('seeds the export language from the view and persists a change (F11)', async () => {
+  it('seeds the export language from the view and persists a change', async () => {
     const { makeView, makeResume } = await import('../fixtures')
     const view = makeView({ id: 'v1', name: 'Board CV', export_locale: 'no' })
     useStore.setState({

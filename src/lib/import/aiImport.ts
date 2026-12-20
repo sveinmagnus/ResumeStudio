@@ -543,7 +543,7 @@ export function importFromAIDraft(input: AIImportV1): ResumeStore {
 
   // ── Skill categories (from technology_categories groups — skills here also
   // intern into the registry AND are marked highlighted, i.e. shown in the
-  // Skills Showcase; see roadmap: showcase unification) ──────────────────────
+  // Skills Showcase) ─────────────────────────────────────────────────────────────
   const skill_categories: SkillCategory[] = (input.technology_categories ?? []).map((cat, i) => {
     const catId = uuidv4()
     for (const rawName of cat.skills ?? []) {

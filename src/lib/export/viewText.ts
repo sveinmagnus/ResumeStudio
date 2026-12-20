@@ -1,5 +1,5 @@
 /**
- * PURE: ATS-friendly plain-text and Markdown exports (roadmap F6).
+ * PURE: ATS-friendly plain-text and Markdown exports.
  *
  * A third render adapter over the section catalog (lib/views/sectionCatalog.ts),
  * beside the HTML and DOCX paths: same applyView filtering, same enabled-

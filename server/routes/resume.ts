@@ -51,8 +51,8 @@ export function createResumeRouter(db: () => ResumeDb): Router {
   })
 
   /**
-   * GET /api/resumes/storage — per-resume payload weights + DB size (roadmap A4
-   * "measure first"). Registered BEFORE `/:id` so 'storage' isn't matched as an id.
+   * GET /api/resumes/storage — per-resume payload weights + DB size, so
+   * storage limits are decided on measurements. Registered BEFORE `/:id` so 'storage' isn't matched as an id.
    */
   router.get('/storage', (_req: Request, res: Response): void => {
     res.json(db().storageStats(viewerOf(res)))

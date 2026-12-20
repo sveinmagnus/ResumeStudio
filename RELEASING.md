@@ -17,8 +17,12 @@ Then commit both `package.json` and `package-lock.json`, and push the tag:
 git commit -am "chore(release): 1.0.1"
 ```
 
-```bash
-git tag v1.0.1 && git push origin main --tags
+```powershell
+git tag v1.0.1
+```
+
+```powershell
+git push origin main --tags
 ```
 
 The tag triggers `.github/workflows/release.yml`, which builds for Windows,
@@ -33,23 +37,41 @@ otherwise.
 
 ### 1. The gates CI runs
 
-```bash
-npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle
+Run each one; they are separate blocks because PowerShell 5.1 has no `&&`.
+
+```powershell
+npm run lint
+```
+
+```powershell
+npm run typecheck
+```
+
+```powershell
+npm test
+```
+
+```powershell
+npm run build
+```
+
+```powershell
+npm run check:bundle
 ```
 
 Two more run in CI and are worth a local pass first, since both fail on things
 the others cannot see: `npm run check:text` catches raw control characters
 anywhere git tracks — including Markdown, which ESLint does not cover — and
 `npm run check:arch` catches a module that never made it into CLAUDE.md's
-architecture map.
+architecture map or a doc path that no longer exists.
+
+CI also runs the Playwright suites (`e2e/smoke.spec.ts`, `e2e/a11y.spec.ts`) on
+Chromium, Firefox and WebKit. Locally, `npm run test:e2e` builds and runs them
+on the engines you have installed.
 
 ### 2. The gates CI does *not* run
 
 These are pre-release audits, deliberately kept out of the per-commit path:
-
-```bash
-npm run test:e2e
-```
 
 ```bash
 npm run test:mutation

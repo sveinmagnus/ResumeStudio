@@ -69,7 +69,7 @@ export function buildCookie(
 
 /**
  * The session cookie. No `Max-Age`: sessions end when something makes them
- * untrustworthy, not on a clock (plan D2).
+ * untrustworthy, not on a clock.
  */
 export function sessionCookie(req: Request, name: string, sessionId: string): string {
   return buildCookie(req, name, sessionId)

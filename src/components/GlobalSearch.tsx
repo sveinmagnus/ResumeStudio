@@ -7,7 +7,7 @@ import { canonicalSectionKey } from '../lib/core/sections'
 import { useDialog } from './ui/useDialog'
 
 /**
- * Global content search (roadmap F16) — a command-palette overlay that searches
+ * Global content search — a command-palette overlay that searches
  * every section, registry and the header for a substring and jumps to the
  * matching item. Opened from the header search button or Cmd/Ctrl+K.
  */

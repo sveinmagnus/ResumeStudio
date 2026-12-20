@@ -1,5 +1,5 @@
 /**
- * Resume Studio — Europass import (roadmap F7)
+ * Resume Studio — Europass import
  *
  * Europass CVs travel in two wire formats:
  *  - XML — the classic `SkillsPassport` schema (Europass CV 3.x), still what

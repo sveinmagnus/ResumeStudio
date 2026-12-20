@@ -9,7 +9,7 @@
  *   2. Local-cache write — 250 ms debounce after a mutation.
  *   3. Server save — 1 s debounce, AbortController so a newer mutation
  *      supersedes an in-flight save. Sends data + current locales together
- *      (per plan decision 10).
+ *      (a save carries both, so they cannot diverge).
  *
  * See CLAUDE.md §8 for the full boot/save sequence this implements.
  */
@@ -101,7 +101,7 @@ export interface ResumePersistence {
   /**
    * Non-null when the last save was refused because the server copy changed
    * elsewhere. Holds the server's current state so the editor can show a
-   * keep/discard + diff resolution (Phase 4). Until resolved, auto-save is
+   * keep/discard + diff resolution. Until resolved, auto-save is
    * paused and the local edits are kept (not discarded).
    */
   conflict: ConflictState | null

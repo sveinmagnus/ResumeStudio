@@ -190,7 +190,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  // Seed from the view's persisted export locale (F11) when it's still a
+  // Seed from the view's persisted export locale when it's still a
   // supported locale; else the resume's first locale. Lazy init = once on mount.
   const [exportLocale, setExportLocale] = useState(() => viewExportLocale(data, view, primaryLocale))
   // Persist the choice on the view so a Board CV always exports in its language.

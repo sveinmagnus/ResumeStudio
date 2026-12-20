@@ -94,8 +94,8 @@ export function AIImportModal({ onImported, onClose }: AIImportModalProps) {
     if (!parsed) return
     setCreating(true)
     try {
-      // Canonicalize skill names (F12 pt2) + stamp library classifications
-      // (F12 pt4) before creating the resume. Best-effort — never blocks.
+      // Canonicalize skill names + stamp library classifications
+      // before creating the resume. Best-effort — never blocks.
       let store = parsed.store
       try {
         // Imported statically on purpose. These two modules are a few hundred

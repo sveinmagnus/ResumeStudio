@@ -35,7 +35,7 @@ const MAX_UNZIP_BYTES = 128 * 1024 * 1024
 
 /**
  * Canonicalize a freshly-imported store's skill names against the Quadim
- * library (F12 pt2) and stamp authoritative classifications (F12 pt4). Skipped
+ * library and stamp authoritative classifications. Skipped
  * for backups, whose names are intentional. The taxonomy/classifications are
  * the same lazy-loaded data the editor uses (memoized).
  */

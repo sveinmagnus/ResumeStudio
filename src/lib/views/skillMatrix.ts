@@ -1,5 +1,5 @@
 /**
- * PURE: the Skill Matrix view section (roadmap F9) — the competency-matrix
+ * PURE: the Skill Matrix view section — the competency-matrix
  * format Nordic tenders ask for: skill × years × proficiency × last-used.
  *
  * A synthetic, view-only section like Promoted Projects: it derives rows from
@@ -25,7 +25,7 @@ export interface SkillMatrixRow {
   name: string
   /**
    * Display category: the authoritative Quadim classification stamped at
-   * import (F12 pt4) when present, else the skill's free-text `category`.
+   * import when present, else the skill's free-text `category`.
    * '' when the skill is uncategorized.
    */
   category: string

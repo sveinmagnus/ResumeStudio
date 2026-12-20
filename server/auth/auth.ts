@@ -6,7 +6,7 @@ import { runtimeConfig } from '../platform/runtimeConfig.js'
 /**
  * Authentication — turning a request into a `Viewer`, or a 401.
  *
- * THREE MODES, decided by what exists rather than by configuration:
+ * FOUR MODES, decided by what exists rather than by configuration:
  *
  *  - **accounts** — any user row exists. A session cookie is the way in;
  *    `RESUME_API_TOKEN` still works as a service credential (see below).
@@ -15,6 +15,8 @@ import { runtimeConfig } from '../platform/runtimeConfig.js'
  *    across the upgrade and until its operator creates the first account.
  *  - **open** — neither. The desktop build and local dev: one person on
  *    loopback, where a login screen is friction and nothing else.
+ *  - **setup** — neither, but accounts are required (`RESUME_REQUIRE_ACCOUNTS`):
+ *    every API request is refused until the owner is created.
  *
  * The mode is derived, not declared, because the alternative is an env var that
  * can disagree with the database — and the failure of that disagreement is
@@ -26,7 +28,7 @@ import { runtimeConfig } from '../platform/runtimeConfig.js'
  * resume it creates is left unowned. Real people get accounts; scripts, CI and
  * curl get this.
  *
- * NAMED TOKENS ARE GONE IN ACCOUNTS MODE (plan D3). `RESUME_API_TOKENS` is read
+ * NAMED TOKENS ARE GONE IN ACCOUNTS MODE. `RESUME_API_TOKENS` is read
  * in `token` mode only, so an un-migrated instance keeps running; bootstrap
  * converts each one into a real account, and from then on the env var
  * authenticates nothing. A nickname on a shared secret cannot be revoked,
@@ -113,7 +115,7 @@ interface NamedToken {
 }
 
 /**
- * `RESUME_API_TOKENS="kari:s3cret1,ola:s3cret2"` — being removed (plan D3).
+ * `RESUME_API_TOKENS="kari:s3cret1,ola:s3cret2"` — retired in accounts mode.
  *
  * Honoured only in `token` mode, so an instance that has not migrated yet keeps
  * working. Malformed pairs are skipped.

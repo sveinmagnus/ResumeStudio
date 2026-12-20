@@ -1,18 +1,23 @@
 # Open items
 
-> **Nothing is in flight.** Multi-user accounts, authorization and the
-> offline-load fixes short of a PWA all SHIPPED in August 2026; their plan is
-> deleted and the invariants live in CLAUDE.md §16. What that work did to the
-> "PWA offline-load" deferral below (§2) is recorded there.
+> **In flight:** `plans/item-parts.md`: one configurable parts layout for every
+> section. It is built (December 2026) and awaits the owner's review; once the
+> design settles, that file is deleted like every shipped plan. Nothing else is
+> in flight.
+
+> **Closed: do not re-propose** (reasons in section 3 below):
+> - a native SQLite driver (`better-sqlite3` or any native addon);
+> - a `t()` layer or any localization of the editor UI (export chrome is already localized);
+> - an application / tender log or other pipeline/CRM features.
+>
+> Two decisions that were reversed and have SHIPPED, so their old "don't build
+> this" notes must not resurface: cover letters, and automatic field-level merge.
 
 **This file holds only what is NOT built.** Everything else that used to live in
-`plans/` — the multi-resume plan, offline editing, the showcase unification,
-cross-resume registries, the improvement roadmap, the code-quality cleanup, the
-advanced-assist proposal menu — described work that has since shipped, and was
-removed once it was done. What those features ARE is documented in
-`.claude/feature-map.md`; the invariants that govern them are in `CLAUDE.md`.
-The design deliberation that produced them is in git history, which is where a
-finished plan belongs.
+`plans/` described work that has since shipped, and was removed once it was done.
+What those features ARE is in `.claude/feature-map.md`; the invariants that govern
+them are in `CLAUDE.md`. The deliberation is in git history, where a finished plan
+belongs.
 
 Three kinds of thing are recorded here, and the third matters most:
 
@@ -92,7 +97,7 @@ version of this and can be upgraded to it without breaking the setting.
 
 Each of these has a trigger. Until it fires, building it is speculative.
 
-### Image asset table (was "A4 Phase 2")
+### Image asset table
 `profile_photo`, `company_logo` and the per-view overrides live as data URLs
 inside the resume JSON, so every auto-save PUT re-sends them and the localStorage
 pending record carries them against a ~5 MB cap.
@@ -108,19 +113,15 @@ persistence, both render paths, backup, the offline cache and every importer —
 the most invasive change available in this codebase, which is exactly why it
 waits for evidence.
 
-### PWA offline-load
-Offline *editing* shipped (durable queue, reconnect drain, conflict safety, and
-now three-way merge). Loading the app cold with no network still fails: no
-service worker caches the shell. A PWA layer would need SW caching for
-index.html/JS/CSS/fonts, an update prompt for version skew, and an offline
-fallback for the lazy exporter chunks.
-**Trigger:** "open and edit with zero connectivity" becomes a real need. The
-desktop build already covers the practical case. Multi-day.
-
-**Partly superseded, and it SHIPPED:** the cheap 80% is built — `listCached()`
-so the picker is not empty offline, plus a shell-only service worker that never
-caches `/api/*`. What stays deferred is the rest: precached export chunks, and
-an offline story for the lazy pdfmake/exporter bundles.
+### PWA offline-load (the remainder)
+Offline *editing* shipped (durable queue, reconnect drain, conflict safety,
+three-way merge), and so did the cheap part of offline *loading*: `listCached()`
+keeps the picker populated offline, and a shell-only service worker (`src/sw.js`)
+precaches index.html, the entry chunk and the fonts, and never caches `/api/*`.
+What stays deferred: precaching the lazy export chunks (pdfmake, docx), so an
+export works on a cold offline start.
+**Trigger:** "export with zero connectivity" becomes a real need. The desktop
+build already covers the practical case.
 
 ### Electron repackaging
 The portable desktop build (bundled Node, tray, auto-updater, browser opener)
@@ -227,7 +228,7 @@ Salvaged from the code-quality review so it isn't rediscovered the hard way.
 
 **Things that are deliberately NOT defects** — don't "clean these up":
 
-- **Inline `<style>` blocks per component** (~80 components). A documented
+- **Inline `<style>` blocks per component** (every component). A documented
   architecture choice (CLAUDE.md §6), not duplication. Only *duplicated class
   definitions across components* violate it.
 - **The per-section editors in `editor/sections/` looking alike.** Each is a

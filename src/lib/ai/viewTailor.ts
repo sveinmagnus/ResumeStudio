@@ -1,5 +1,5 @@
 /**
- * Resume Studio — BYO-LLM view tailoring (roadmap F2)
+ * Resume Studio — BYO-LLM view tailoring
  *
  * The other end of the pipeline from `aiImport.ts`: instead of importing a CV,
  * tailor a Resume View to a job posting. Same bring-your-own-LLM discipline —

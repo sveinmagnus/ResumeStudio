@@ -189,7 +189,7 @@ describe('countRoleReferences()', () => {
   })
 })
 
-// ─── mergeIndustries + generic mergeRegistry (A8.1) ──────────────────────────
+// ─── mergeIndustries + generic mergeRegistry ─────────────────────────────────
 
 describe('mergeIndustries()', () => {
   function storeWithDupes() {

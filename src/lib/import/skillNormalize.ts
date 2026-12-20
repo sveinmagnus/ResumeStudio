@@ -1,5 +1,5 @@
 /**
- * PURE: import skill normalization (roadmap F12 point 2).
+ * PURE: import skill normalization.
  *
  * Free-text skill names from an import (CVpartner / AI / LinkedIn / Europass)
  * land on the Quadim library's canonical spelling when they match it — so
@@ -65,7 +65,7 @@ export interface NormalizeResult {
   changed: number
 }
 
-/** Build a lowercased-name lookup for the classification map (F12 pt4). */
+/** Build a lowercased-name lookup for the classification map. */
 function lowerLookup(map: Record<string, string> | undefined): Map<string, string> {
   const out = new Map<string, string>()
   if (map) for (const [k, v] of Object.entries(map)) out.set(k.trim().toLowerCase(), v)
@@ -75,7 +75,7 @@ function lowerLookup(map: Record<string, string> | undefined): Map<string, strin
 /**
  * Rewrite a freshly-imported store's skill names to canonical library
  * spellings, and (when `classifications` is supplied) stamp each matching
- * skill's authoritative library classification (F12 pt4). Pure — returns a new
+ * skill's authoritative library classification. Pure — returns a new
  * store; the input is untouched.
  *
  * The registry (`skills`) is the source of truth; `ProjectSkill.name` is a

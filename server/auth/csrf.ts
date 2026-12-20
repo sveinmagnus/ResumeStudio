@@ -1,5 +1,5 @@
 /**
- * Double-submit CSRF token (plan D4).
+ * Double-submit CSRF token.
  *
  * WHY, GIVEN THERE ARE ALREADY TWO DEFENCES. `SameSite=Strict` on the session
  * cookie and the `Sec-Fetch-Site` guard in `app.ts` both stop cross-site

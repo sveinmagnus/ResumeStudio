@@ -525,7 +525,7 @@ describe('unifyShowcaseCategories()', () => {
   })
 })
 
-// ─── internProjectIndustries (A8.1 registry, shape v4 multi-link) ─────────────
+// ─── internProjectIndustries (shape v4 multi-link) ───────────────────────────
 
 describe('internProjectIndustries()', () => {
   it('interns free-text industries into the registry (deduped) and links them via industries[]', () => {

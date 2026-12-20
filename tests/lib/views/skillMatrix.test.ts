@@ -156,7 +156,7 @@ describe('skill matrix in buildViewHtml', () => {
     expect(html).toContain('&lt;script&gt;')
   })
 
-  it('shows an authoritative Category column when classifications are present (F12 pt4)', () => {
+  it('shows an authoritative Category column when classifications are present', () => {
     const store = matrixStore()
     store.skills[0].classification = 'Technical' // TypeScript → library classification
     const sections = buildViewSections().map((s) =>

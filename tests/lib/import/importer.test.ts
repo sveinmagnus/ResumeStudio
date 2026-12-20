@@ -223,7 +223,7 @@ describe('importFromCVPartner — skills registry', () => {
   })
 })
 
-// ─── technologies[] → skill categories (roadmap: showcase unification) ───────
+// ─── technologies[] → skill categories ────────────────────────────────────────────
 
 describe('importFromCVPartner — skill categories from technologies[]', () => {
   it('creates one skill category per technology group and links + highlights its skills', () => {

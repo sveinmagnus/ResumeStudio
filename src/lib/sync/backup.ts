@@ -47,10 +47,10 @@ export interface BackupV1 {
   registries: {
     skills: Skill[]
     roles: Role[]
-    /** Industry registry (A8.1). Additive — backups from older builds omit it. */
+    /** Industry registry. Additive — backups from older builds omit it. */
     industries?: Industry[]
     /**
-     * Skill-category entities (shape v6, roadmap: showcase unification).
+     * Skill-category entities (shape v6, the showcase→category unification).
      * Additive — backups from older builds omit it; `sections.technology_categories`
      * (legacy, below) carries the pre-unification data instead, and
      * `migrateStore`'s `unifyShowcaseCategories` converts it on load.

@@ -1,5 +1,5 @@
 /**
- * Resume Studio — LinkedIn data-export import (roadmap F7)
+ * Resume Studio — LinkedIn data-export import
  *
  * LinkedIn's "Get a copy of your data" produces a ZIP of CSV files. The ZIP is
  * extracted by the caller (ImportScreen lazy-loads fflate); this module is

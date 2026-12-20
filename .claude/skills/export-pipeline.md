@@ -44,7 +44,7 @@ sections, excluded items, and — if set — non-starred items). Then:
   them and break the import round-trip. It builds a **DOM tree serialized by
   XMLSerializer**, never XML strings, so escaping is structural (see the
   security note in the file); its regression net is the export→import
-  round-trip in `tests/exporterEuropass.test.ts`.
+  round-trip in `tests/lib/export/exporterEuropass.test.ts`.
 
 Every full render path (plus one more consumer — `getItemTitle` /
 `getItemSubtitle` in `viewFilter.ts`, which feed the View-editor's item-toggle
@@ -69,7 +69,7 @@ was therefore reading a document that was not the one they sent.
 Optional content is now a **per-view choice**: `lib/views/sectionExtras.ts` declares
 the groups a section offers, `SectionStyle.extras` records which are on
 (normalised at the render boundary), and every group defaults OFF. Two suites
-hold it — `tests/sectionCatalog.test.ts` (descriptor data equal across targets)
+hold it — `tests/lib/views/sectionCatalog.test.ts` (descriptor data equal across targets)
 and `tests/exportParity.test.ts` (one view through all five outputs, every fact
 found in each). Adding an optional field means adding a group, never a
 `ctx.target` branch.
@@ -202,16 +202,16 @@ security-review skill for the full rationale (imported content → preview/expor
 
 ## 5. Test discipline
 
-- `tests/exporter.test.ts` (jsdom) — **structural smoke**, not byte-exact:
+- `tests/lib/export/exporter.test.ts` (jsdom) — **structural smoke**, not byte-exact:
   the blob starts with the ZIP magic `PK\x03\x04`, contains `word/document.xml`
   + `[Content_Types].xml`, a bigger input yields a bigger file, excluded items
   are absent, and only `include_in_exports` references appear. Stub
   `URL.createObjectURL` and mock the anchor `click`.
-- `tests/viewFilter.test.ts` — `applyView` filtering (sections/exclusions/
+- `tests/lib/views/viewFilter.test.ts` — `applyView` filtering (sections/exclusions/
   starred), `buildViewHtml` content, and the **HTML-escaping (XSS) canary**.
   That XSS test is the regression net for the whole string-HTML class — never
   delete or weaken it.
-- `tests/pdfExporter.test.ts` + `tests/viewText.test.ts` — same
+- `tests/lib/export/pdfExporter.test.ts` + `tests/lib/export/viewText.test.ts` — same
   structural-smoke idea for the other two paths.
 - `tests/exportParity.test.ts` — one view through all five outputs; every
   fact reaches every one. `tests/exportVisualParity.test.ts` — the same idea

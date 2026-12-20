@@ -147,7 +147,7 @@ export interface Skill {
   /** 0–5. CVpartner exports can be 0 across the board — don't assume non-zero. */
   proficiency: number
   /**
-   * Featured in the compact Skills Showcase view section (roadmap: showcase
+   * Featured in the compact Skills Showcase view section (the showcase
    * unification) — the showcase renders every highlighted skill, grouped by
    * `category_id`. Also used for compact skill-summary rendering elsewhere.
    */
@@ -155,7 +155,7 @@ export interface Skill {
   /**
    * Authoritative classification from the Quadim skill library (e.g.
    * "Technical", "Management", "Analytical"), stamped at import when the name
-   * matches the library (roadmap F12 pt4). Optional/additive. Used as the
+   * matches the library (the Quadim classification). Optional/additive. Used as the
    * skill-matrix Category column when present, else the linked `category_id`'s
    * name.
    */
@@ -192,7 +192,7 @@ export interface Skill {
 }
 
 /**
- * A named grouping of skills (roadmap: showcase unification, shape v6) — the
+ * A named grouping of skills (shape v6, the showcase→category unification) — the
  * consultant's own organisation of the Skill registry, referenced by
  * `Skill.category_id`. Also the source of the Skills Showcase export section:
  * every HIGHLIGHTED skill (`Skill.is_highlighted`) linked to a category is
@@ -253,7 +253,7 @@ export interface CanonicalSnapshot {
 }
 
 /**
- * A shared Industry registry entry (A8.1). Like Role, it lives in a global
+ * A shared Industry registry entry. Like Role, it lives in a global
  * registry (`data.industries`) and is referenced by `Project.industries[]`
  * (shape v4; a single `industry_id` pre-v4), so "Finance" / "finance" /
  * "Banking" can be consolidated with the same merge machinery as skills and

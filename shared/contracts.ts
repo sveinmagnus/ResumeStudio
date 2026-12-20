@@ -26,7 +26,7 @@ export interface ResumeMeta {
   created_at: string
   /** Optimistic-concurrency token. Starts at 1, bumps by 1 on every save. */
   version: number
-  /** Who last saved (named-token attribution, F10). Null = anonymous token / never saved. */
+  /** Who last saved (save attribution). Null = anonymous token / never saved. */
   saved_by: string | null
   /**
    * The account that created it. Null for a service credential, the desktop
@@ -58,7 +58,7 @@ export interface SnapshotMeta {
   id: number
   saved_at: string
   size: number
-  /** Who made this save (named-token attribution, F10). */
+  /** Who made this save (save attribution). */
   saved_by: string | null
   /** 'agent' for a save an external agent made; pruned under its own cap. */
   source: SnapshotSource

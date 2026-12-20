@@ -18,7 +18,7 @@ file and the ATS text; anything optional is chosen per view, not per target.**
 against the declared keys at the render boundary (untrusted-import surface, as
 in step 8). **Every group defaults OFF**, including the ones that used to ship
 unconditionally in DOCX/PDF — a view that wants them says so. Two suites hold
-the line: `tests/sectionCatalog.test.ts` pins the descriptor data as equal
+the line: `tests/lib/views/sectionCatalog.test.ts` pins the descriptor data as equal
 across targets, and `tests/exportParity.test.ts` renders one view through all
 five outputs and asserts each fact reaches every one of them. A group that
 changes no output fails the "checkbox that lies" test.

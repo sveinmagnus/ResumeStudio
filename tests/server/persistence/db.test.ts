@@ -80,7 +80,7 @@ describe('createResumeDb — storageStats', () => {
   })
 })
 
-describe('createResumeDb — saved_by attribution (F10)', () => {
+describe('createResumeDb — saved_by attribution', () => {
   it('stamps saved_by on the row and the snapshot', () => {
     const db = freshDb()
     const meta = db.createResume(V, { name: 'Team CV' })

@@ -1,7 +1,7 @@
 /**
  * Agent ops: validate, resolve into patches, classify. Pure.
  *
- * THE RULE (plans/mcp-server.md §3): an agent may ADD; only a person may
+ * THE RULE (CLAUDE.md §17): an agent may ADD; only a person may
  * REPLACE or REMOVE. Every op is resolved against the resume as it stands and
  * classified:
  *

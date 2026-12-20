@@ -1,8 +1,8 @@
 /**
  * Regenerate the slim Quadim Public Skill Library artifacts the app ships:
- *   - src/generated/skillTaxonomy.json       — flat list of canonical names (F12 pt1/2)
- *   - src/generated/skillRelations.json      — name → related names map (F12 pt3)
- *   - src/generated/skillClassifications.json — name → authoritative classification (F12 pt4)
+ *   - src/generated/skillTaxonomy.json       — flat list of canonical names
+ *   - src/generated/skillRelations.json      — name → related names map
+ *   - src/generated/skillClassifications.json — name → authoritative classification
  *   - src/generated/skillDomains.json        — name → fine-grained domain (auto-categorization)
  *   - src/generated/skillDomainModel.json    — token → domain weights (semantic auto-categorization tier)
  *
@@ -54,7 +54,7 @@ fs.mkdirSync(path.dirname(namesTarget), { recursive: true })
 fs.writeFileSync(namesTarget, JSON.stringify(names, null, 0) + '\n', 'utf8')
 console.log(`Wrote ${names.length} skill names (${fs.statSync(namesTarget).size} bytes) to ${path.relative(root, namesTarget)}`)
 
-// ── Relations (F12 pt3) ──────────────────────────────────────────────────────
+// ── Relations ─────────────────────────────────────────────────────────────
 // Each entry's `rt` ("relates to") holds free-text names; resolve them to
 // canonical entries (case-insensitive) and build a BIDIRECTIONAL adjacency map
 // — "related" is symmetric in spirit, which gives better suggestion coverage.
@@ -85,7 +85,7 @@ for (const name of [...adjacency.keys()].sort((a, b) => a.localeCompare(b, 'en')
 fs.writeFileSync(relTarget, JSON.stringify(relations, null, 0) + '\n', 'utf8')
 console.log(`Wrote ${Object.keys(relations).length} related-skill entries (${fs.statSync(relTarget).size} bytes) to ${path.relative(root, relTarget)}`)
 
-// ── Classifications (F12 pt4) ────────────────────────────────────────────────
+// ── Classifications ───────────────────────────────────────────────────────
 // Each entry's `ce` is its authoritative classification (Technical /
 // Management / Analytical / …). Emit canonical name → classification for the
 // skill-matrix Category column. First spelling wins on dupes.

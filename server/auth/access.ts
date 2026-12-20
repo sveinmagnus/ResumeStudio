@@ -7,7 +7,7 @@
  * written ten times. Here it is written once, unit-tested against a table, and
  * the query layer asks rather than remembers.
  *
- * THE MODEL (plan Phase 2):
+ * THE MODEL:
  *
  *  - **owner** sees and changes everything. Needed to run backups, to staff
  *    work across the firm, and to recover a departed colleague's CV.

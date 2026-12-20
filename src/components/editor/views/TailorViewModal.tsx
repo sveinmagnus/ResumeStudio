@@ -20,7 +20,7 @@ interface TailorViewModalProps {
 }
 
 /**
- * "Tailor view" dialog (roadmap F2) — bring-your-own-LLM, no server call:
+ * "Tailor view" dialog — bring-your-own-LLM, no server call:
  * paste the job posting, copy the generated prompt into any LLM, paste the
  * JSON it returns, review the proposed view (detail levels, exclusions,
  * drafted intro, gap list), then apply. Mirrors the AIImportModal pattern.

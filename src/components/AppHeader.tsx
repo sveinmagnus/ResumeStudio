@@ -89,7 +89,7 @@ export function AppHeader({
     return () => { ro.disconnect(); document.documentElement.style.removeProperty('--app-header-h') }
   }, [])
 
-  // Cmd/Ctrl+K opens global content search (F16). Ignored while typing in a
+  // Cmd/Ctrl+K opens global content search. Ignored while typing in a
   // field unless the chord is pressed — the modifier check handles that.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

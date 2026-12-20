@@ -50,7 +50,7 @@ describe('competencies print in the order the profile bundle holds them', () => 
   })
 })
 
-// ─── A5: starred-only and the sections that cannot be starred ───────────────
+// ─── Starred-only and the sections that cannot be starred ───────────────
 
 describe('a view\u2019s "starred only"', () => {
   const s = emptyStore()

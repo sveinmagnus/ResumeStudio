@@ -138,10 +138,14 @@ surviving comment down until it stops explaining.
 
 The instinct to write a paragraph is often right; the file is usually wrong.
 
-- **Cross-cutting invariants and architecture** → `CLAUDE.md` (§ by topic) or
-  the relevant `.claude/skills/*.md`. That's where the paragraph-spacing rule
-  and the sync-model reasoning live, not in the function that happens to touch
-  them.
+- **A cross-cutting rule** → one or two lines in the right `CLAUDE.md` section:
+  the rule and one sentence on what it prevents. Its full explanation goes in the
+  detail doc that section points to (`.claude/architecture/*.md` or a skill).
+  That's where the paragraph-spacing rule and the sync-model reasoning live, not
+  in the function that happens to touch them.
+- **The story of how a rule was found** (the incident, the failed fixes) →
+  `.claude/decision-log.md`, never `CLAUDE.md` or a code comment, and it must say
+  how its cause was measured. An unmeasured diagnosis written down reads as fact.
 - **Why this change was made** → the commit message and the PR body.
 - **A rule that can be mechanically enforced** → an ESLint rule in
   `eslint.config.js`, with the reason recorded there. A lint rule can't rot into

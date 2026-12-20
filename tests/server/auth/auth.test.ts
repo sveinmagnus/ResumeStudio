@@ -76,7 +76,7 @@ describe('authMiddleware', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
-  // ── Named tokens (F10: RESUME_API_TOKENS=name:token,…) ────────────────────
+  // ── Named tokens (RESUME_API_TOKENS=name:token,…) ────────────────────
 
   it('accepts a named token and exposes the name for attribution', () => {
     vi.stubEnv('RESUME_API_TOKEN', '')

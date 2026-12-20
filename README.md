@@ -48,11 +48,15 @@ step by step.
 
 ---
 
-## Manual deployment - Quick start
+## Run from source
+
+Needs **Node.js 24 or newer** (the storage layer is the built-in `node:sqlite`,
+which older Node versions keep behind a flag) and git.
 
 ```bash
-git clone https://github.com/sveinmagnus/resumestudio/
-npm install
+git clone https://github.com/sveinmagnus/resumestudio.git
+cd resumestudio
+npm ci
 npm run dev
 ```
 
@@ -78,6 +82,12 @@ On Windows, if PowerShell blocks scripts, use `npm.cmd` instead of `npm`, or
 run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
 ---
+
+## Using it
+
+[**How to use Resume Studio**](https://sveinmagnus.github.io/ResumeStudio/how-to.html)
+([source](./docs/how-to.md)) walks through the first hour: add a CV, edit in two
+languages, build a Resume View, export, then the day-to-day tasks.
 
 ## What's in the box
 
@@ -224,20 +234,20 @@ making non-trivial changes.
 
 ### Layout
 ```
+shared/          code both the browser and the server import; types/ is the data model
 src/
-├── types/       single source of truth for the data model
-├── store/       Zustand store + undo/redo hook
-├── lib/         pure logic: importer, exporter, viewFilter, backup, locales,
-│                completeness, merge, localCache, api, sections, translateClient
-├── components/  React UI (layout, ui primitives, per-section editors)
-└── App.tsx      routes the active section to the right editor
-
-server/          Express API + SQLite persistence (resume CRUD, snapshots,
-                 translate proxy, settings, backup, updater) + desktop launcher
-tests/           Vitest specs (see CI for the live count) — pure libs, store, every
-                 React component (RTL), and server suites (db, auth, translate,
-                 supertest routes)
+├── store/       the Zustand store: the only place data lives, plus undo and auto-save
+├── lib/         pure logic by area: core, editor, insights, sync, views, export,
+│                import, skills, ai, agents
+├── components/  React UI (shell, layout, ui primitives, settings, editors)
+└── App.tsx      routes + the URL⇄store sync
+server/          Express API + SQLite, by area: auth, persistence, sync, platform,
+                 ai, agents, mcp, update, desktop, webhost, routes
+scripts/         build, CI gates, codegen, recovery
+tests/           Vitest suites mirroring the source tree; e2e/ holds Playwright
 ```
+
+Every module, folder by folder: [.claude/architecture/architecture-map.md](./.claude/architecture/architecture-map.md).
 
 ---
 
