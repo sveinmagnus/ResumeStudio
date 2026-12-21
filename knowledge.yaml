@@ -404,6 +404,17 @@ units:
     hints:
       priority: reference
 
+  - id: plan-full-part-groups
+    path: plans/full-part-groups.md
+    intent: "How should a full item's parts be grouped? The proposed part groups (Heading, Details, More details, Content) that replace the single fold and the 'details line above the heading' switch: draggable groups, per-part line breaks, a separator per group, the additive stored shape read from the old fields, the ItemView rows contract every adapter draws, the editor changes, the phases and the decisions left to the owner. Proposed December 2026."
+    scope: global
+    audience: [human, developer, agent]
+    update_frequency: as-needed
+    depends_on: [claude-instructions, plan-item-parts]
+    triggers: [item-layout, parts, part-groups, fold, line-break, heading, details-line, separator]
+    hints:
+      priority: reference
+
   # ── End-user documentation site (GitHub Pages) ────────────────────────────
   - id: site-landing
     path: docs/index.md
