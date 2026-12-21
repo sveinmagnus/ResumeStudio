@@ -272,6 +272,7 @@ The ordinary assist tier.
 The advanced tier (CLAUDE.md §15). Build new advisors on `cvDigest` and `shared/cvFields`.
 - `cvDigest` — the raw-locale digest every advisor reads
 - `assistFindings` (A1/A3/D3) + `assistProposals` (A2) — the two result shapes
+- `findingFix` — "Suggest a fix" for one review finding: a proposals pass narrowed to its item
 - `cvReview` · `voicePass` · `semanticDrift` · `achievementMining` · `achievementTranslate`
   — the whole-CV advisors
 - `profileGenerator` · `introDraft` · `sectionAdvice` · `jobFit` · `letterAdvice` — targeted advisors
@@ -315,7 +316,7 @@ logic longer than a line goes to `src/lib/`.
 - `AssistRun` · `AdvisorToast` · `AdvancedAssistCard` — the assist frame (§15)
 - `AssistFindingsPanel` · `AssistProposalsPanel` · `JobFitPanel` · `AtsAuditPanel` · `IntroDraftPanel`
   · `ProfileGeneratorPanel` · `RegistryHygienePanel` · `LetterAdvicePanel` · `KeyPointsPanel`
-  · `SectionAdviceButton` · `SummarizeAllButton` — the advisor result panels
+  · `SectionAdviceButton` · `SummarizeAllButton` · `FindingFix` — the advisor result panels
 - `AgentInbox` — MCP proposals + unreviewed agent additions (§17)
 - `ResizeHandle` — the keyboard-operable drag handle on a right-hand pane's edge
 - `useCopyFlash` · `useDismiss` · `signOut` — small shared hooks/helpers
@@ -327,7 +328,7 @@ logic longer than a line goes to `src/lib/`.
 
 ### `src/components/editor/`
 - `Overview` · `HeaderEditor` · `ProjectsEditor` · `CareerTimeline` · `UsagePanel`
-- `CvAdvisors` — the whole-CV advisors (§15)
+- `CvAdvisors` — the whole-CV advisors (§15), shown in `AdvisorsPane` (the side pane)
 - `EvidencePanels` — the claim-evidence + repetition Overview cards
 - `DebriefModal` — the debrief interview
 - `ResumeViewsEditor` · `CoverLettersEditor` · `RegistryCategoryView` · `useRegistryFilter`

@@ -15,8 +15,9 @@ import { Sparkles, X, ArrowRight, AlertTriangle } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import {
   ADVISOR_LABEL, advisorSection, parseFieldScope, unseenRuns, useAdvisors,
-  FIELD_ADVISORS, type AdvisorRun,
+  FIELD_ADVISORS, PANE_ADVISORS, type AdvisorRun,
 } from '../../store/useAdvisors'
+import { useSidePane } from '../../store/useSidePane'
 import { lookup } from '../../../shared/lookup'
 
 export function AdvisorToast() {
@@ -33,6 +34,13 @@ export function AdvisorToast() {
   if (!pending.length) return null
 
   const show = (run: AdvisorRun) => {
+    // The whole-CV advisors live in the side pane, which opens where you are:
+    // navigating away from your work to read the results was the old cost.
+    if (PANE_ADVISORS.has(run.id)) {
+      useSidePane.getState().show('advisors')
+      markSeen(run)
+      return
+    }
     // Scoped advisors (a view's intro, one section's gaps) know where they
     // belong better than a static per-advisor map does. A view-scoped run
     // belongs to ONE view's editor — landing on the views LIST would show

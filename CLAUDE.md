@@ -336,6 +336,8 @@ Read **`.claude/architecture/advanced-assists.md`** before adding or changing an
 - **Drafts never save**: review, tick, apply through `replaceData` as one undo step,
   skipping a field edited since the run.
 - **No invented facts**: unknown references are dropped with a note.
+- **Findings never carry replacement text**; a finding's Suggest a fix is its own writing pass,
+  shown only that item and validated as proposals (`lib/ai/advanced/findingFix.ts`).
 - Runs live in `store/useAdvisors.ts` (never saved, synced or undone) and keep the RAW reply.
 - Registry hygiene is proposal-only; the ATS audit's pass 1 needs no model.
 

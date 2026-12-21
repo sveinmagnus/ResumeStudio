@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef } from 'react'
-import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText } from 'lucide-react'
+import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { LOCALE_LABELS, resolve, fmtDate } from '../../lib/core/locales'
@@ -9,7 +9,7 @@ import { freshnessReport, snoozeUntil } from '../../lib/insights/freshness'
 import { debriefCandidates } from '../../lib/ai/debrief'
 import { wipeLocale } from '../../lib/core/wipeLocale'
 import { CareerTimeline } from './CareerTimeline'
-import { CvAdvisors } from './CvAdvisors'
+import { useSidePane } from '../../store/useSidePane'
 import { GettingStarted } from './GettingStarted'
 import { DebriefModal } from './DebriefModal'
 import { EvidencePanels } from './EvidencePanels'
@@ -430,11 +430,7 @@ export function Overview({ urlId }: { urlId?: string } = {}) {
         />
       )}
 
-      {/* Whole-CV AI passes. Renders nothing unless the configured model is
-          declared high-end — see AdvancedAssistCard. Placed last: it's a
-          deliberate visit, not something to scroll past on the way to the
-          numbers above. */}
-      <CvAdvisors />
+      <AdvisorsPointer />
 
       <style>{`
         .ov-hero { margin-bottom: 28px; }
@@ -653,6 +649,42 @@ export function Overview({ urlId }: { urlId?: string } = {}) {
 }
 
 // ─── Dismiss ("looks fine") button for a needs-attention row ────────────────
+
+/**
+ * The whole-CV AI advisors moved to their own side pane (header button), so
+ * their findings stay beside you while you fix them. This is where people
+ * looked for them, so it says where they went.
+ */
+function AdvisorsPointer() {
+  const show = useSidePane((s) => s.show)
+  return (
+    <div className="ov-adv">
+      <Sparkles size={15} />
+      <p>
+        <strong>AI advisors</strong> review your whole CV and list what to fix.
+        They open in a side panel that stays beside you while you work through the list.
+      </p>
+      <button type="button" className="ov-adv-btn" onClick={() => show('advisors')}>
+        Open AI advisors
+      </button>
+      <style>{`
+        .ov-adv {
+          display: flex; align-items: center; gap: 10px; margin-top: 28px;
+          padding: 12px 14px; border-radius: var(--r-md);
+          border: 1px dashed var(--secondary-line); background: var(--paper-raised);
+        }
+        .ov-adv > svg { flex-shrink: 0; color: var(--secondary-ink); }
+        .ov-adv p { flex: 1; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+        .ov-adv-btn {
+          flex-shrink: 0; padding: 7px 12px; border-radius: var(--r-sm); cursor: pointer;
+          font-size: 12.5px; font-weight: 600;
+          background: var(--accent); color: #fff; border: 1px solid var(--accent);
+        }
+        .ov-adv-btn:hover { background: var(--accent-bright); }
+      `}</style>
+    </div>
+  )
+}
 
 function DismissButton({ label, onDismiss }: { label: string; onDismiss: () => void }) {
   return (

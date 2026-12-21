@@ -35,7 +35,7 @@ import { ADVISOR_RUNS_KEY } from '../lib/sync/localCache'
 export type AdvisorId =
   | 'review' | 'voice' | 'drift' | 'achievements' | 'jobfit'
   | 'profile' | 'intro' | 'section' | 'ats' | 'hygiene'
-  | 'write' | 'points' | 'skills'
+  | 'write' | 'points' | 'skills' | 'fix'
 
 /** Where the results are read, so a notification can take you back to them. */
 export const ADVISOR_HOME: Record<AdvisorId, string> = {
@@ -57,6 +57,8 @@ export const ADVISOR_HOME: Record<AdvisorId, string> = {
   write: 'overview',
   points: 'overview',
   skills: 'overview',
+  // A fix belongs to one finding, shown in the advisors pane, not on a page.
+  fix: 'overview',
 }
 
 export const ADVISOR_LABEL: Record<AdvisorId, string> = {
@@ -73,7 +75,16 @@ export const ADVISOR_LABEL: Record<AdvisorId, string> = {
   write: 'Writing assist',
   points: 'Suggested points',
   skills: 'Suggested skills',
+  fix: 'Suggested fix',
 }
+
+/**
+ * The whole-CV advisors, whose results live in the AI advisors side pane rather
+ * than on a page: "Show me" opens the pane where you are instead of navigating.
+ */
+export const PANE_ADVISORS: ReadonlySet<AdvisorId> = new Set<AdvisorId>(
+  ['review', 'voice', 'drift', 'achievements', 'jobfit', 'fix'],
+)
 
 /**
  * The advisors that belong to ONE item's card rather than to a whole page.
@@ -199,6 +210,8 @@ interface AdvisorState {
   start: (ref: AdvisorRef, exec: () => Promise<string>, input?: string) => Promise<void>
   resolve: (ref: AdvisorRef, key: string, how: 'accepted' | 'dismissed') => void
   resolveMany: (ref: AdvisorRef, keys: readonly string[], how: 'accepted' | 'dismissed') => void
+  /** Undo a resolution: a finding ticked done by mistake goes back on the list. */
+  reopen: (ref: AdvisorRef, key: string) => void
   markSeen: (ref: AdvisorRef) => void
   setCollapsed: (ref: AdvisorRef, collapsed: boolean) => void
   clear: (ref: AdvisorRef) => void
@@ -332,6 +345,19 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
       if (!run) return s
       const resolved = { ...run.resolved }
       for (const key of keys) resolved[key] = how
+      const runs = { ...s.runs, [k]: { ...run, resolved } }
+      save(runs)
+      return { runs }
+    })
+  },
+
+  reopen(ref, key) {
+    set((s) => {
+      const k = runKey(ref)
+      const run = s.runs[k]
+      if (!run || !(key in run.resolved)) return s
+      const resolved = { ...run.resolved }
+      delete resolved[key]
       const runs = { ...s.runs, [k]: { ...run, resolved } }
       save(runs)
       return { runs }

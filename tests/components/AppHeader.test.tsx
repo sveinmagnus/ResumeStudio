@@ -10,6 +10,7 @@ import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResumeMeta } from '../fixtures'
 import { SECTIONS } from '../../src/lib/core/sections'
 import { api } from '../../src/lib/sync/api'
+import { useSidePane } from '../../src/store/useSidePane'
 // The header opens these through lazy wrappers (src/components/lazyModals.tsx).
 // Loaded here, with the file, so opening one resolves from the module cache
 // instead of transforming its whole tree inside a test's query timeout.
@@ -152,5 +153,25 @@ describe('<AppHeader>', () => {
     renderHeader()
     await userEvent.click(screen.getByRole('button', { name: /history/i }))
     expect(await screen.findByText('Version history')).toBeInTheDocument()
+  })
+})
+
+describe('<AppHeader> AI advisors button', () => {
+  beforeEach(() => {
+    resetStore()
+    seed()
+    useSidePane.setState({ active: null })
+  })
+
+  it('sits left of Settings and toggles the advisors pane', async () => {
+    renderHeader()
+    const advisors = screen.getByRole('button', { name: 'AI advisors' })
+    const settings = screen.getByRole('button', { name: 'Settings' })
+    expect(advisors.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(advisors)
+    expect(useSidePane.getState().active).toBe('advisors')
+    expect(advisors).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(advisors)
+    expect(useSidePane.getState().active).toBeNull()
   })
 })

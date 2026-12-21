@@ -367,7 +367,10 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   already data: URLs by construction; failed font fetches degrade to the
   fallback stacks rather than failing the export). A **live
   preview pane** in the view editor re-renders the document as you tune it
-  (iframe + page-count estimate + optional pop-out window). A change to a
+  (iframe + page-count estimate + optional pop-out window). Its width is
+  dragged (or set from the keyboard) on a handle and kept per browser; it hides
+  itself ("Preview: no room") when the editor is too narrow for the form and a
+  preview, measured on the editor's own width (`lib/editor/paneLayout.ts`). A change to a
   section's config scrolls the preview to that section once rebuilt (typing
   jumps once, on blur), and each section row has a **Show in preview** button
   (`lib/views/previewJump.ts`, `data-section` anchors). All catalog-driven
@@ -523,6 +526,14 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   dropped not fatal) and `lib/ai/advanced/assistProposals.ts` (field rewrites — carries the
   original, refuses non-prose fields, re-checks at apply time so a field edited
   after the run is skipped rather than overwritten; one `replaceData` per batch).
+  The whole-CV advisors live in the **AI advisors side pane** (header button,
+  left of Settings; `editor/AdvisorsPane.tsx` in `layout/SideDock.tsx`), which
+  narrows the editor and stays open across sections; the toast's "Show me"
+  opens it where you are. Review findings are a **checklist** (done stays
+  listed, ticked, with Reopen and "Hide done") and each offers **Suggest a fix**
+  (`lib/ai/advanced/findingFix.ts`): a writing pass on that finding's item only,
+  reviewed and applied through the proposals panel, which asks in a note when
+  the fix needs a fact only the person has.
   Twelve shipped. The seven about the CV itself: **whole-CV review**,
   **consistency & voice pass**, **cross-language
   meaning check** (drift.ts's long-noted missing third signal), **achievement

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Undo2, Redo2, History, ChevronDown, FileText, Menu, Settings, Search, Bot } from 'lucide-react'
+import { Undo2, Redo2, History, ChevronDown, FileText, Menu, Settings, Search, Bot, Sparkles } from 'lucide-react'
 import { useUndoRedo } from '../store/useUndoRedo'
 import { SaveStatus, type SaveState } from './layout/SaveStatus'
 import { LanguageSwitcher } from './layout/LanguageSwitcher'
@@ -15,6 +15,8 @@ import { AccountMenu } from './account/AccountMenu'
 import { GROUP_LABELS, type SectionDef } from '../lib/core/sections'
 import { HEADER_TOOLBAR_SLOT_ID } from './layout/headerSlot'
 import { useAgentInbox, useAgentInboxPoll } from '../store/useAgentInbox'
+import { useSidePane } from '../store/useSidePane'
+import { hasRunning, useAdvisors } from '../store/useAdvisors'
 import { useDismiss } from './ui/useDismiss'
 
 interface AppHeaderProps {
@@ -71,6 +73,10 @@ export function AppHeader({
   useAgentInboxPoll(resumeId)
   const agentsOn = useAgentInbox((s) => s.enabled || !!s.state?.changesets.length)
   const agentAttention = useAgentInbox((s) => s.attention)
+  const advisorsOpen = useSidePane((s) => s.active === 'advisors')
+  const toggleSidePane = useSidePane((s) => s.toggle)
+  const currentResumeId = useStore((s) => s.currentResumeId)
+  const advisorRunning = useAdvisors((s) => !!currentResumeId && hasRunning(s.runs, currentResumeId))
   const headerRef = useRef<HTMLElement>(null)
 
   // Publish the sticky header's live height as `--app-header-h` so sticky
@@ -215,6 +221,17 @@ export function AppHeader({
         )}
 
         <button
+          className={`ah-settings ah-advisors${advisorsOpen ? ' ah-on' : ''}`}
+          onClick={() => toggleSidePane('advisors')}
+          aria-pressed={advisorsOpen}
+          title="AI advisors — review the whole CV and work through the findings"
+          aria-label={advisorRunning ? 'AI advisors, a run is in progress' : 'AI advisors'}
+        >
+          <Sparkles size={16} />
+          {advisorRunning && <span className="ah-adv-dot" aria-hidden="true" />}
+        </button>
+
+        <button
           className="ah-settings"
           onClick={() => setShowSettings(true)}
           title="Settings"
@@ -232,7 +249,12 @@ export function AppHeader({
 
       <style>{`
         .ah-toolbar-slot { flex-basis: 100%; min-width: 0; }
-        .ah-agents { position: relative; }
+        .ah-agents, .ah-advisors { position: relative; }
+        .ah-on { color: var(--accent); border-color: var(--accent); background: var(--accent-wash); }
+        .ah-adv-dot {
+          position: absolute; top: -4px; right: -4px; width: 10px; height: 10px;
+          border-radius: 50%; background: var(--secondary-ink); border: 2px solid var(--paper);
+        }
         .ah-agent-count {
           position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px;
           padding: 0 5px; border-radius: 9px; background: var(--err-ink); color: #fff;

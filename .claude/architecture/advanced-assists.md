@@ -62,18 +62,43 @@ whole CV and make comparative judgements about it.
 
 | | What | Where |
 |---|---|---|
-| A1 | Whole-CV review → findings | Overview (`CvAdvisors`) |
-| A2 | Consistency & voice → proposals | Overview |
-| A3 | Cross-language MEANING (drift.ts's missing third signal) | Overview, needs a secondary locale |
-| A4 | Achievement mining → highlights / competencies | Overview |
+| A1 | Whole-CV review → findings (+ a suggested fix per finding) | AI advisors pane (`CvAdvisors` in `AdvisorsPane`) |
+| A2 | Consistency & voice → proposals | AI advisors pane |
+| A3 | Cross-language MEANING (drift.ts's missing third signal) | AI advisors pane, needs a secondary locale |
+| A4 | Achievement mining → highlights / competencies | AI advisors pane |
 | D1 | Profile + competency bundle generator | Profiles editor |
 | D2 | View introduction draft | View editor, under the intro field |
 | D3 | "What's missing" per section | Section bar, next to Bulk summarize |
-| B1 | Job fit report vs a pasted posting | Overview (`JobFitPanel`) |
+| B1 | Job fit report vs a pasted posting | AI advisors pane (`JobFitPanel`) |
 | B5 | Letter angles + critique | Cover letter editor, under the body |
 | C1 | Freeform intake from messy prose | Bulk add modal — **upgrade, not a new surface** |
 | B4 | ATS keyword audit of a view's export | View editor toolbar → side panel. **Pass 1 needs no model** |
 | C4 | Registry merge + category proposals | Skill Registry — **proposals only, never applies** |
+
+**The whole-CV advisors are a side pane, not an Overview block, because acting
+on a finding means going to the item.** The header's AI advisors button opens
+them in the side dock (`layout/SideDock`), which narrows the editor rather
+than covering it and stays open, scrolled where you left it, while you move
+between sections; Overview keeps a pointer. One pane at a time: the view
+editor's keyword check shares the dock, and the pane switched away from stays
+mounted. The toast's "Show me" for these advisors (`PANE_ADVISORS`) opens the
+pane where you are instead of navigating to Overview.
+
+**Findings are a checklist** where the caller passes `onReopen` (A1, A3): Done
+keeps the finding listed, ticked and moved to the end, with Reopen
+(`useAdvisors.reopen`) and a "Hide done" toggle. Callers without it keep the
+old behaviour (a done finding leaves).
+
+**Suggest a fix (A1) is a separate writing pass, not a finding with text in
+it.** Findings still never carry replacement text. The fix
+(`lib/ai/advanced/findingFix.ts`) shows the model ONLY the finding's item (or
+section), carries the voice pass's same-facts limits, and is told to return no
+edit and a `note` with the question when the fix needs a fact only the person
+has. Its reply goes through `validateProposals`, then edits outside the
+finding are dropped; review and apply are the shared proposals panel (one undo
+step, stale fields skipped). Applying marks the finding done. The run is scoped
+`findingFixScope(parent, parentStartedAt, findingKey)`: finding keys are
+positions in one reply, so a re-run review must not inherit old fixes.
 
 **B4** audits the ARTIFACT, not the CV: it reads `buildViewText`'s real output.
 Its free first pass is a string search with no model at all, so it works on an
@@ -114,7 +139,8 @@ not a requirement at all instead of straining to quote a sentence that happens
 to contain the word; noise keeps no quote and sinks to the end of the list.
 
 **It is a side panel, not a block in the view config, because using it means
-editing.** "Keyword check" in the view toolbar opens a NON-modal drawer: the
+editing.** "Keyword check" in the view toolbar opens a NON-modal pane in the side dock
+(portalled from the view editor, so its state lives with the page): the
 view and the CV stay editable beside it. It mounts on first open and is only
 hidden on close, so the posting survives a trip to an item. The report re-runs
 on every CV or view change against the posting that was CHECKED (not the one

@@ -36,6 +36,7 @@ export interface AdvisorRunView<T> {
   parseError: string | null
   resolve: (key: string, how: 'accepted' | 'dismissed') => void
   resolveMany: (keys: readonly string[], how: 'accepted' | 'dismissed') => void
+  reopen: (key: string) => void
   /** Throw the run away (the panel's Discard / Start over). */
   clear: () => void
   collapsed: boolean
@@ -72,6 +73,7 @@ export function useAdvisorRun<T>(
   const clear = useAdvisors((s) => s.clear)
   const resolve = useAdvisors((s) => s.resolve)
   const resolveMany = useAdvisors((s) => s.resolveMany)
+  const reopen = useAdvisors((s) => s.reopen)
   const setCollapsed = useAdvisors((s) => s.setCollapsed)
 
   const ref = useMemo<AdvisorRef>(() => ({ id, resumeId, scope }), [id, resumeId, scope])
@@ -100,6 +102,7 @@ export function useAdvisorRun<T>(
     parseError: parsed.error,
     resolve: (key, how) => resolve(ref, key, how),
     resolveMany: (keys, how) => resolveMany(ref, keys, how),
+    reopen: (key) => reopen(ref, key),
     clear: () => clear(ref),
     // Folded state rides with the run, so it survives the navigation that
     // acting on a suggestion requires.

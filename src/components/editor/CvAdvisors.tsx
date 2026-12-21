@@ -1,5 +1,5 @@
 /**
- * The whole-CV advisors, gathered on the Overview page: review (A1), voice &
+ * The whole-CV advisors, gathered in the AI advisors side pane (AdvisorsPane): review (A1), voice &
  * consistency (A2), cross-language meaning (A3) and achievement mining (A4).
  *
  * They live together because they share an input — the entire CV — and because
@@ -51,7 +51,7 @@ function ErrorLine({ error }: { error: string | null }) {
 function CvReview() {
   const locale = useStore((s) => s.primaryLocale)
   const {
-    resumeId, run, result, parseError, resolve, collapsed, setCollapsed,
+    resumeId, run, result, parseError, resolve, reopen, collapsed, setCollapsed,
   } = useAdvisorRun<FindingsResult>('review', jsonReply((json) => validateFindings(json, useStore.getState().data, locale)))
 
   return (
@@ -79,6 +79,8 @@ function CvReview() {
         result={result}
         run={run}
         onResolve={resolve}
+        onReopen={reopen}
+        fix={run ? { parent: 'review', startedAt: run.startedAt } : undefined}
         collapsed={collapsed}
         onCollapsedChange={setCollapsed}
         emptyText="Nothing to flag — this CV reads well."
@@ -134,7 +136,7 @@ function SemanticDrift() {
   const primary = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
   const {
-    resumeId, run, result, parseError, resolve, collapsed, setCollapsed,
+    resumeId, run, result, parseError, resolve, reopen, collapsed, setCollapsed,
   } = useAdvisorRun<FindingsResult>('drift', jsonReply((json) => validateFindings(json, useStore.getState().data, primary)))
 
   // Nothing to compare with one language on screen. Hidden rather than
@@ -148,7 +150,7 @@ function SemanticDrift() {
       icon={<Languages size={15} />}
       blurb={
         <>Compares the {primary.toUpperCase()} and {secondary.toUpperCase()} columns
-        for MEANING, which the offline drift check above can't do: a dropped
+        for MEANING, which the offline drift check on Overview can't do: a dropped
         sentence, a job title translated wrongly, a term rendered three ways
         across three projects.</>
       }
@@ -167,6 +169,7 @@ function SemanticDrift() {
         result={result}
         run={run}
         onResolve={resolve}
+        onReopen={reopen}
         collapsed={collapsed}
         onCollapsedChange={setCollapsed}
         emptyText="The two languages agree."
@@ -312,8 +315,7 @@ export function CvAdvisors() {
   const { enabled, status } = useAdvancedAssist()
 
   return (
-    <section className="cva-wrap" aria-label="AI advisors">
-      <h2 className="cva-heading">AI advisors</h2>
+    <div className="cva-wrap">
       {enabled ? (
         <p className="cva-sub">
           Each advisor below reads your whole CV in one pass. Everything they
@@ -364,12 +366,8 @@ export function CvAdvisors() {
       <JobFitPanel />
 
       <style>{`
-        .cva-wrap { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
-        .cva-heading {
-          margin: 0; font-family: var(--serif); font-weight: 300;
-          font-size: 21px; color: var(--ink);
-        }
-        .cva-sub { margin: -4px 0 4px; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+        .cva-wrap { display: flex; flex-direction: column; gap: 12px; }
+        .cva-sub { margin: 0 0 4px; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
         .cva-locked {
           display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
           padding: 14px; border: 1px dashed var(--secondary-line);
@@ -439,6 +437,6 @@ export function CvAdvisors() {
         .cva-dropped summary { cursor: pointer; }
         .cva-dropped ul { margin: 6px 0 0; padding-left: 18px; }
       `}</style>
-    </section>
+    </div>
   )
 }
