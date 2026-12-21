@@ -13,7 +13,7 @@ import { unzipSync } from 'fflate'
 import { exportDocx } from '../../../src/lib/export/exporter'
 import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { withHeaderDefaults } from '../../../src/lib/views/viewHeader'
-import { DEFAULT_VIEW_STYLE, deriveTokens } from '../../../src/lib/views/viewStyle'
+import { DEFAULT_VIEW_STYLE, deriveTokens, stepPt } from '../../../src/lib/views/viewStyle'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
 import { viewPackage,
   emptyStore, makeResume, makeProject, makeView, makeCoverLetter,
@@ -1468,7 +1468,8 @@ describe('pdfExporter - paragraph tokens', () => {
     const dd = await buildPdfDocDefinition(oneProject(), projectView(), 'en')
     const lead = leafSaying(dd, 'Built the platform')
     expect(lead).toBeDefined()
-    expect(lead!.fontSize).toBe(T.bodyFontSizePt)
+    // Content sits one step under the body size by default (the Content group).
+    expect(lead!.fontSize).toBe(stepPt(T, -1))
     expect(lead!.color).toBe('#222222')
     expect((lead!.margin as number[])[3]).toBe(5)
   })
@@ -1481,9 +1482,9 @@ describe('pdfExporter - paragraph tokens', () => {
     const alpha = blockSaying(dd, 'Alpha')
     const beta = blockSaying(dd, 'Beta')
     expect(alpha?.color).toBe('#222222')
-    expect(alpha?.fontSize).toBe(T.bodyFontSizePt)
+    expect(alpha?.fontSize).toBe(stepPt(T, -1))
     expect(beta?.color).toBe('#222222')
-    expect(beta?.fontSize).toBe(T.bodyFontSizePt)
+    expect(beta?.fontSize).toBe(stepPt(T, -1))
   })
 
   it('never puts a bare string where a styled node belongs', async () => {

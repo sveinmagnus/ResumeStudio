@@ -2,14 +2,16 @@ import { useId } from 'react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical, Italic } from 'lucide-react'
-import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../shared/types'
+import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical, Italic, WrapText } from 'lucide-react'
+import type { SectionStyle, ViewStyle, DateFormat, TagStyle, FullGroupId, SizeStep } from '../../../../shared/types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
-  type PartDef, type PartLayout, type PartRole, quoteBlock,
+  normalizeGroups, defaultGroups, FULL_GROUP_LABELS, DEFAULT_GROUP_SIZE,
+  type PartDef, type PartLayout, type PartRole, type ResolvedGroup, quoteBlock,
   quoteParts, quoteChoice, withQuoteChoice, type QuoteText,
 } from '../../../lib/views/itemParts'
-import { resolveSectionStyle, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
+import { assignRoleGroups, groupedIds, groupRowId, moveInGroups } from '../../../lib/views/partGroupsEdit'
+import { resolveSectionStyle, deriveTokens, stepPt, withDefaults, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
 import { OptionMenu } from './OptionMenu'
 
@@ -26,7 +28,31 @@ interface ListItem {
   boldable: boolean
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
 }
-interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean; tab?: boolean }
+interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }
+
+/** A size step's point size, for the Size menus (heading: from the item-heading size). */
+type PtOf = (step: number, heading?: boolean) => number
+
+const STEPS: readonly SizeStep[] = [-2, -1, 0, 1, 2]
+
+/** A Size menu over the five steps, the default first (so the menu can mark a change). */
+function SizeMenu({ name, value, def, ptOf, heading = false, disabled, onChange }: {
+  name: string
+  value: number
+  def: SizeStep
+  ptOf: PtOf
+  heading?: boolean
+  disabled?: boolean
+  onChange: (v: SizeStep | undefined) => void
+}) {
+  const label = (s: number) => `${ptOf(s, heading)} pt${s === def ? ' (default)' : ''}`
+  const options: Array<[string, string]> = [[String(def), label(def)], ...STEPS.filter((s) => s !== def).map((s): [string, string] => [String(s), label(s)])]
+  return (
+    <OptionMenu label="Size" name={`${name} size`} title="Text size, in steps from the view's body size"
+      value={String(value)} options={options} disabled={disabled}
+      onChange={(v) => { const n = Number(v) as SizeStep; onChange(n === def ? undefined : n) }} />
+  )
+}
 /** The style fields a row's option reads and writes. */
 interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
@@ -41,7 +67,53 @@ interface OptionValues {
  * (the heading in a full item, line one of a summary), the eye to show or hide,
  * B for bold, and the row's own option.
  */
-function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, tabStops = false, quote = false }: {
+/** The part rows' look, shared by the plain and the grouped list. */
+const PARTS_CSS = `
+        .rv-parts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+        .rv-parts-head { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-faint); }
+        .rv-parts-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
+        .rv-parts-zone > span { flex: 1 1 auto; }
+        .rv-parts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+        /* The buttons never wrap: they stay at the right of the first line, so
+           every row's eye, bold and tab stop line up down the list. What wraps
+           is the name and its options, inside .rv-part-main — a row with three
+           date dropdowns moves them under the name instead of pushing the
+           buttons onto a line of their own. */
+        .rv-part {
+          display: flex; align-items: flex-start; gap: 6px; padding: 2px 4px; min-height: 28px;
+          border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
+        }
+        .rv-part.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
+        .rv-part.is-block .rv-part-name::after { content: ' (block)'; color: var(--ink-faint); font-size: 11px; }
+        .rv-part-grip {
+          display: grid; place-items: center; width: 20px; height: 22px; cursor: grab;
+          color: var(--ink-faint); background: none; border: none; padding: 0; touch-action: none;
+        }
+        .rv-part-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 22px; }
+        /* A floor before the options wrap: in a narrow column they drop to a
+           line of their own rather than squeezing the name to a letter. */
+        .rv-part-name { flex: 1 1 8rem; min-width: 0; color: var(--ink); line-height: 22px; }
+        .rv-part-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+        .rv-part-tools { flex: none; display: flex; align-items: center; gap: 6px; }
+        .rv-part.is-hidden .rv-part-name { color: var(--ink-faint); text-decoration: line-through; }
+        .rv-part-opt {
+          max-width: 9.5rem; font-size: 11px; padding: 1px 4px;
+          border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
+        }
+        .rv-part-sep { width: 4.5rem; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+        .rv-part-wording { width: 8rem; }
+        .rv-fold {
+          display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 3px 0;
+          font-size: 11px; color: var(--secondary-ink-text);
+        }
+        .rv-fold::before, .rv-fold::after { content: ''; flex: 1; border-top: 2px dashed var(--secondary-line); }
+        .rv-parts-flip { margin-top: 6px; }
+        /* Inactive in this mode: shown, greyed, not hidden. A token colour, never opacity (§6). */
+        .rv-parts-zone.is-off, .rv-parts-flip.is-off { color: var(--ink-faint); cursor: default; }
+        .rv-parts-note { margin: 2px 0 0; font-size: 11px; color: var(--ink-faint); }
+      `
+
+function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, lineSizes, tabStops = false, quote = false }: {
   title: string
   items: ListItem[]
   settings: ListSetting[]
@@ -55,6 +127,8 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   /** The heading separator control, beside the heading zone; absent where the
    *  section draws no separator of its own (a quote, the showcase's colon). */
   headSep?: { value: string | undefined; onChange: (v: string | undefined) => void }
+  /** A summary list's Size menus for line one (beside the separator) and line two (on the fold). */
+  lineSizes?: { line1: React.ReactNode; line2: React.ReactNode }
   /** Offer a tab stop after each line-one part (a section's summary list). */
   tabStops?: boolean
   /** A quote-shaped section: the quoted text leads when it sits above the fold. */
@@ -122,12 +196,13 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
             onChange={headSep.onChange}
           />
         )}
+        {lineSizes?.line1}
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="rv-parts-list" aria-labelledby={headId}>
             {ids.map((id) => id === FOLD
-              ? <FoldRow key={FOLD} label={foldLabels.below} />
+              ? <FoldRow key={FOLD} label={foldLabels.below} extra={lineSizes?.line2} />
               : (
                 <PartRow
                   key={id}
@@ -146,51 +221,156 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
           </ul>
         </SortableContext>
       </DndContext>
+      <style>{PARTS_CSS}</style>
+    </div>
+  )
+}
+
+/** Groups as stored: order and visibility always, a separator or size only when set. */
+function storedGroups(groups: readonly ResolvedGroup[]) {
+  return groups.map((g) => ({
+    id: g.id, show: g.show,
+    ...(g.sep !== undefined ? { sep: g.sep } : {}),
+    ...(g.size !== DEFAULT_GROUP_SIZE[g.id] ? { size: g.size } : {}),
+  }))
+}
+
+/**
+ * A full item's parts in their groups (plans/full-part-groups.md): each group a
+ * header with a grip that moves the group and its parts together, its eye, its
+ * size and (heading and details) its separator; the parts below it in order,
+ * draggable within the group and into another. A block stays in Content; a
+ * part dropped into a hidden group turns the group on, so it never silently
+ * disappears.
+ */
+function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOption, defaultLabel, headSepDefault, ptOf }: {
+  title: string
+  items: ListItem[]
+  settings: ListSetting[]
+  groups: ResolvedGroup[]
+  opts: OptionValues
+  onWrite: (parts: ListSetting[], groups: ResolvedGroup[]) => void
+  onOption: (patch: OptionValues) => void
+  defaultLabel: string
+  /** The separator the heading falls back to (the section's or view's heading separator). */
+  headSepDefault: string
+  ptOf: PtOf
+}) {
+  const headId = useId()
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const byKey = new Map(items.map((d) => [d.key, d]))
+  const rows = settings.filter((p) => byKey.has(p.key))
+  const partsOf = (g: FullGroupId) => rows.filter((p) => p.group === g)
+  const ids = groupedIds(rows, groups)
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) return
+    const moved = moveInGroups(rows, groups, String(active.id), String(over.id), (k) => !!byKey.get(k)?.block)
+    if (moved) onWrite(moved.entries, moved.groups)
+  }
+
+  const update = (key: string, patch: Partial<ListSetting>) =>
+    onWrite(rows.map((p) => (p.key === key ? { ...p, ...patch } : p)), groups)
+  const setGroup = (id: FullGroupId, patch: Partial<ResolvedGroup>) =>
+    onWrite(rows, groups.map((g) => (g.id === id ? { ...g, ...patch } : g)))
+
+  return (
+    <div className="rv-parts">
+      <span className="rv-parts-head" id={headId}>{title}</span>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <ul className="rv-parts-list" aria-labelledby={headId}>
+            {groups.map((g) => {
+              const label = FULL_GROUP_LABELS[g.id]
+              const parts = partsOf(g.id)
+              return [
+                <GroupRow
+                  key={groupRowId(g.id)}
+                  group={g}
+                  label={label}
+                  empty={!parts.length}
+                  onShow={(show) => setGroup(g.id, { show })}
+                  size={<SizeMenu name={`${label} group`} value={g.size} def={DEFAULT_GROUP_SIZE[g.id]} ptOf={ptOf}
+                    heading={g.id === 'heading'} onChange={(v) => setGroup(g.id, { size: v ?? DEFAULT_GROUP_SIZE[g.id] })} />}
+                  sep={g.id === 'content' ? null : (
+                    <WordingOption
+                      label="Separator" name={`${label} group separator`} title={`The mark between the parts of a ${label.toLowerCase()} line`}
+                      value={g.sep} presets={HEAD_SEPS} customSeed=" ~ " maxLength={12}
+                      defaultLabel={g.id === 'heading' ? `${defaultLabel} (${headSepDefault.trim()})` : 'Default (·)'}
+                      onChange={(v) => setGroup(g.id, { sep: v })}
+                    />
+                  )}
+                />,
+                ...parts.map((p, i) => {
+                  const item = byKey.get(p.key)!
+                  return (
+                    <PartRow
+                      key={p.key}
+                      item={item}
+                      part={p}
+                      opts={opts}
+                      defaultLabel={defaultLabel}
+                      onShow={(show) => update(p.key, { show })}
+                      onBold={(bold) => update(p.key, { bold })}
+                      onBreak={item.block ? undefined : i > 0 ? (br) => update(p.key, { br }) : null}
+                      onOption={onOption}
+                    />
+                  )
+                }),
+              ]
+            })}
+          </ul>
+        </SortableContext>
+      </DndContext>
+      <style>{PARTS_CSS}</style>
       <style>{`
-        .rv-parts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
-        .rv-parts-head { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-faint); }
-        .rv-parts-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
-        .rv-parts-zone > span { flex: 1 1 auto; }
-        .rv-parts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-        /* The buttons never wrap: they stay at the right of the first line, so
-           every row's eye, bold and tab stop line up down the list. What wraps
-           is the name and its options, inside .rv-part-main — a row with three
-           date dropdowns moves them under the name instead of pushing the
-           buttons onto a line of their own. */
-        .rv-part {
-          display: flex; align-items: flex-start; gap: 6px; padding: 2px 4px; min-height: 28px;
-          border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
+        .rv-group {
+          display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin-top: 6px; min-height: 28px;
+          border-radius: var(--r-sm); background: var(--paper-sunken); color: var(--ink-soft); font-size: 11px;
         }
-        .rv-part.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
-        .rv-part.is-block .rv-part-name::after { content: ' (block)'; color: var(--ink-faint); font-size: 11px; }
-        .rv-part-grip {
-          display: grid; place-items: center; width: 20px; height: 22px; cursor: grab;
-          color: var(--ink-faint); background: none; border: none; padding: 0; touch-action: none;
-        }
-        .rv-part-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 22px; }
-        /* A floor before the options wrap: in a narrow column they drop to a
-           line of their own rather than squeezing the name to a letter. */
-        .rv-part-name { flex: 1 1 8rem; min-width: 0; color: var(--ink); line-height: 22px; }
-        .rv-part-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-        .rv-part-tools { flex: none; display: flex; align-items: center; gap: 6px; }
-        .rv-part.is-hidden .rv-part-name { color: var(--ink-faint); text-decoration: line-through; }
-        .rv-part-opt {
-          max-width: 9.5rem; font-size: 11px; padding: 1px 4px;
-          border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper);
-        }
-        .rv-part-sep { width: 4.5rem; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: var(--r-sm); }
-        .rv-part-wording { width: 8rem; }
-        .rv-fold {
-          display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 3px 0;
-          font-size: 11px; color: var(--secondary-ink-text);
-        }
-        .rv-fold::before, .rv-fold::after { content: ''; flex: 1; border-top: 2px dashed var(--secondary-line); }
-        .rv-parts-flip { margin-top: 6px; }
-        /* Inactive in this mode: shown, greyed, not hidden. A token colour, never opacity (§6). */
-        .rv-parts-zone.is-off, .rv-parts-flip.is-off { color: var(--ink-faint); cursor: default; }
-        .rv-parts-note { margin: 2px 0 0; font-size: 11px; color: var(--ink-faint); }
+        .rv-group:first-child { margin-top: 0; }
+        .rv-group.is-dragging { box-shadow: var(--shadow-md); position: relative; z-index: 2; }
+        .rv-group-name { flex: 1 1 auto; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+        .rv-group-empty { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-faint); }
+        .rv-group.is-hidden .rv-group-name { color: var(--ink-faint); text-decoration: line-through; }
+        .rv-group-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
       `}</style>
     </div>
+  )
+}
+
+/** A group's header row: drag it to move the group and its parts; its own eye, size and separator. */
+function GroupRow({ group, label, empty, onShow, size, sep }: {
+  group: ResolvedGroup
+  label: string
+  empty: boolean
+  onShow: (show: boolean) => void
+  size: React.ReactNode
+  sep: React.ReactNode
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: groupRowId(group.id) })
+  return (
+    <li
+      ref={setNodeRef}
+      className={`rv-group${group.show ? '' : ' is-hidden'}${isDragging ? ' is-dragging' : ''}`}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+    >
+      <button type="button" className="rv-part-grip" aria-label={`Move ${label} group`} {...attributes} {...listeners}>
+        <GripVertical size={13} />
+      </button>
+      <span className="rv-group-name">
+        {label}{empty && <span className="rv-group-empty"> — empty, drop parts here</span>}
+      </span>
+      <div className="rv-group-opts">{size}{sep}</div>
+      <button type="button" className="rv-part-btn" aria-pressed={!group.show}
+        aria-label={`Hide ${label} group`} title={group.show ? `Hide the ${label} group` : `Show the ${label} group`}
+        onClick={() => onShow(!group.show)}>
+        {group.show ? <Eye size={13} /> : <EyeOff size={13} />}
+      </button>
+    </li>
   )
 }
 
@@ -230,8 +410,8 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   const canBold = (d: PartDef): boolean => drawnFull
     ? shape !== 'inline' && d.kind === 'inline'
     : d.kind === 'inline' || d.kind === 'tags'
-  // The switch only means something where there is a details line to move.
-  const hasDetailsLine = shape === 'default' && sp.parts.some((d) => d.kind === 'inline' && !d.head)
+  const tokens = deriveTokens(resolved)
+  const ptOf: PtOf = (step, heading = false) => stepPt(tokens, step, heading)
 
   // A quote's text is not a part you hide or drag: the section always quotes
   // something, so it gets its own two choices above the list instead.
@@ -271,6 +451,37 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
     writeAll(withQuoteChoice(renderKey, layout.parts, { ...choice, ...patch }))
   }
 
+  // A full item of the default shape is laid out in groups.
+  if (mode === 'full' && layout.groups) {
+    const writeGrouped = (parts: ListSetting[], groups: ResolvedGroup[]) => onChange({
+      full_parts: parts.map((p) => ({
+        key: p.key, show: p.show,
+        bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
+        head: p.group === 'heading' || undefined,
+        group: p.group,
+        br: p.br || undefined,
+      })),
+      full_groups: storedGroups(groups),
+    })
+    return (
+      <GroupedPartList
+        title="Item parts"
+        items={items}
+        settings={layout.parts}
+        groups={layout.groups}
+        opts={style}
+        defaultLabel="View default"
+        onWrite={writeGrouped}
+        onOption={onChange}
+        headSepDefault={resolved.heading_separator}
+        ptOf={ptOf}
+      />
+    )
+  }
+  const sizes = resolved.summary_sizes
+  const setSize = (line: 'line1' | 'line2', v: SizeStep | undefined) =>
+    onChange({ summary_sizes: { ...style.summary_sizes, [line]: v } })
+
   return (
     <>
       {choice && !tabulated && (
@@ -303,19 +514,11 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         headSep={shape !== 'quote' && sp.sep !== ':'
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
           : undefined}
+        lineSizes={!drawnFull && !tabulated ? {
+          line1: <SizeMenu name="Line 1" value={sizes.line1} def={-1} ptOf={ptOf} onChange={(v) => setSize('line1', v)} />,
+          line2: <SizeMenu name="Line 2" value={sizes.line2} def={-2} ptOf={ptOf} onChange={(v) => setSize('line2', v)} />,
+        } : undefined}
       />
-      {hasDetailsLine && (
-        <label className={`rv-toggle rv-parts-flip${mode === 'full' ? '' : ' is-off'}`}
-          title={mode === 'full' ? undefined : 'Applies in Full mode only'}>
-          <input
-            type="checkbox"
-            disabled={mode !== 'full'}
-            checked={resolved.full_parts?.detailsFirst ?? false}
-            onChange={(e) => onChange({ details_first: e.target.checked })}
-          />
-          <span>Details line above the heading{mode === 'full' ? '' : ' (Full mode only)'}</span>
-        </label>
-      )}
     </>
   )
 }
@@ -338,6 +541,8 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
 }) {
   const roles = normalizeRoles(mode === 'full' ? style.default_full_parts : style.default_summary_parts, mode)
     ?? defaultRoles(mode, style)
+  const tokens = deriveTokens(withDefaults(style))
+  const ptOf: PtOf = (step, heading = false) => stepPt(tokens, step, heading)
   const items: ListItem[] = offeredRoles(mode).map((r) => ({
     key: r.role, label: r.label, block: r.block, lead: r.role === 'short',
     boldable: !r.block,
@@ -351,37 +556,60 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
       head: p.head || undefined,
     })),
   })
-  return (
-    <>
-      <PartList
-        // Named after the section detail levels they serve, which is how the
-        // view editor's per-section toggle names them.
-        title={mode === 'full' ? 'Sections set to Full' : 'Sections set to Summary or Tabulated'}
+  if (mode === 'full') {
+    const grouped = assignRoleGroups(roles)
+    const groups = normalizeGroups(style.default_full_groups)
+      ?? defaultGroups(style.default_details_first ?? (style.date_position ?? '').startsWith('lead'))
+    return (
+      <GroupedPartList
+        title="Sections set to Full"
         items={items}
-        settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head }))}
-        mode={mode}
-        tabulated={false}
+        settings={grouped.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head, group: r.group, br: r.br }))}
+        groups={groups}
         opts={style}
         defaultLabel="App default"
-        onWrite={write}
+        onWrite={(parts, next) => onChange({
+          default_full_parts: parts.map((p) => ({
+            role: p.key, show: p.show,
+            bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
+            head: p.group === 'heading' || undefined,
+            group: p.group,
+            br: p.br || undefined,
+          })),
+          default_full_groups: storedGroups(next),
+        })}
         onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
-        headSep={{ value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }}
+        headSepDefault={style.heading_separator ?? ' • '}
+        ptOf={ptOf}
       />
-      {mode === 'full' && (
-        <label className="rv-toggle rv-parts-flip">
-          <input
-            type="checkbox"
-            checked={style.default_details_first ?? (style.date_position ?? '').startsWith('lead')}
-            onChange={(e) => onChange({ default_details_first: e.target.checked })}
-          />
-          <span>Details line above the heading</span>
-        </label>
-      )}
-    </>
+    )
+  }
+  const sizes = style.default_summary_sizes ?? {}
+  const setSize = (line: 'line1' | 'line2', v: SizeStep | undefined) =>
+    onChange({ default_summary_sizes: { ...sizes, [line]: v } })
+  return (
+    <PartList
+      // Named after the section detail levels they serve, which is how the
+      // view editor's per-section toggle names them.
+      title="Sections set to Summary or Tabulated"
+      items={items}
+      settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head }))}
+      mode={mode}
+      tabulated={false}
+      opts={style}
+      defaultLabel="App default"
+      onWrite={write}
+      onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
+      headSep={{ value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }}
+      lineSizes={{
+        line1: <SizeMenu name="Line 1" value={sizes.line1 ?? -1} def={-1} ptOf={ptOf} onChange={(v) => setSize('line1', v)} />,
+        line2: <SizeMenu name="Line 2" value={sizes.line2 ?? -2} def={-2} ptOf={ptOf} onChange={(v) => setSize('line2', v)} />,
+      }}
+    />
   )
 }
 
-function FoldRow({ label }: { label: string }) {
+function FoldRow({ label, extra }: { label: string; extra?: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: FOLD })
   return (
     <li ref={setNodeRef} className="rv-fold" style={{ transform: CSS.Transform.toString(transform), transition }}>
@@ -389,6 +617,7 @@ function FoldRow({ label }: { label: string }) {
         <GripVertical size={13} />
       </button>
       {label}
+      {extra}
     </li>
   )
 }
@@ -451,7 +680,7 @@ function WordingOption({ label, name, title, value, presets, customSeed, default
   )
 }
 
-function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOption }: {
+function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onBreak, onOption }: {
   item: ListItem
   part: ListSetting
   opts: OptionValues
@@ -460,6 +689,8 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
   onBold: (bold: boolean) => void
   /** Present where a tab stop after this part means something. */
   onTab?: (tab: boolean) => void
+  /** A grouped list's "start a new line" toggle; null keeps its place empty (a group's first part). */
+  onBreak?: ((br: boolean) => void) | null
   onOption: (patch: OptionValues) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.key })
@@ -564,6 +795,15 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
             </button>
           )
           : <span className="rv-part-btn is-spacer" aria-hidden="true" />}
+        {onBreak === null && <span className="rv-part-btn is-spacer" aria-hidden="true" />}
+        {onBreak && (
+          <button type="button" className="rv-part-btn" aria-pressed={!!part.br}
+            aria-label={`New line before ${name}`}
+            title={part.br ? `${name} starts a new line of its group` : `${name} continues the line — click to start a new line`}
+            onClick={() => onBreak(!part.br)}>
+            <WrapText size={13} />
+          </button>
+        )}
         {onTab && (
           <button type="button" className="rv-part-btn" aria-pressed={!!part.tab}
             aria-label={`Tab stop after ${name}`}

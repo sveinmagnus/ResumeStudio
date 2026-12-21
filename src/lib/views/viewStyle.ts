@@ -19,7 +19,7 @@ import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS } from '../expo
 import type {
   ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
-  SectionNotePosition, SectionNoteAlign, SectionNoteSpace,
+  SectionNotePosition, SectionNoteAlign, SectionNoteSpace, SizeStep,
 } from '../../../shared/types'
 import {
   fontById, resolveFontId, CATALOG_DEFAULT_FONTS,
@@ -29,7 +29,7 @@ import {
 import { PARA_GAP_LINES, paraGapEm } from '../core/richText'
 import { normalizeExtras, NO_EXTRAS } from './sectionExtras'
 import { lookup } from '../../../shared/lookup'
-import { resolveParts, type PartLayout } from './itemParts'
+import { resolveParts, normalizeSizeStep, type PartLayout } from './itemParts'
 import { DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
@@ -304,6 +304,8 @@ export interface ResolvedSectionStyle extends ViewStyle {
   link_lead?: string
   link_bold: boolean
   link_italic: boolean
+  /** A summary's two lines, in size steps from the body size (section → view → -1 / -2). */
+  summary_sizes: { line1: SizeStep; line2: SizeStep }
   /** Summary-line slot order (resolved: section → view → 'date-title-org'). */
   summary_layout: SummaryLayout
   /** Full-item title/meta layout (resolved + legacy-normalised: section → view → 'title-org-date'). */
@@ -622,6 +624,18 @@ export function sectionHeadingText(
   return resolveLocalized(resolved.heading_text, locale) || fallbackLabel
 }
 
+/** The smallest size a step may reach, the same floor deriveTokens gives the meta size. */
+const MIN_STEP_PT = 7
+
+/**
+ * A text size from a step: the body size plus one point per step, or the item
+ * heading size for a heading. Every adapter sizes a group or a summary line
+ * through this, so the preview, the PDF and Word agree.
+ */
+export function stepPt(tokens: Pick<StyleTokens, 'bodyFontSizePt' | 'h3Pt'>, step: number, heading = false): number {
+  return Math.max(MIN_STEP_PT, (heading ? tokens.h3Pt : tokens.bodyFontSizePt) + step)
+}
+
 /** A section note ready to draw: one line of plain text and where it goes. */
 export interface SectionNote {
   text: string
@@ -694,6 +708,10 @@ export function resolveSectionStyle(
     link_lead: normalizeLinkLead(section?.link_lead),
     link_bold: section?.link_bold === true,
     link_italic: section?.link_italic === true,
+    summary_sizes: {
+      line1: normalizeSizeStep(section?.summary_sizes?.line1) ?? normalizeSizeStep(view.default_summary_sizes?.line1) ?? -1,
+      line2: normalizeSizeStep(section?.summary_sizes?.line2) ?? normalizeSizeStep(view.default_summary_sizes?.line2) ?? -2,
+    },
     // Item-layout controls resolve section override → view-wide default → base.
     summary_layout: section?.summary_layout ?? view.summary_layout ?? DEFAULT_SUMMARY_LAYOUT,
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),

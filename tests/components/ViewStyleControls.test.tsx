@@ -12,12 +12,12 @@ describe('<ViewStyleControls> — default item parts', () => {
     const { container } = render(<ViewStyleControls style={DEFAULT_VIEW_STYLE} onChange={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: /default item parts/i }))
     const grid = container.querySelector('.rv-vs-parts-grid')!
-    // Exactly one grid cell per list: a list's own extras (the details-line
-    // switch) must stay inside its column, not become a cell of their own.
+    // Exactly one grid cell per list: a list's own controls (the Full list's
+    // groups) must stay inside its column, not become a cell of their own.
     const cols = [...grid.children]
     expect(cols).toHaveLength(2)
     expect(cols[0].textContent).toMatch(/Sections set to Summary or Tabulated/)
     expect(cols[1].textContent).toMatch(/Sections set to Full/)
-    expect(cols[1].textContent).toMatch(/Details line above the heading/i)
+    expect(cols[1].textContent).toMatch(/More details/)
   })
 })

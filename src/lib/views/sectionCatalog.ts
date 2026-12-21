@@ -202,7 +202,26 @@ export interface ItemView {
   titleSegs?: Array<{ text: string; bold: boolean }>
   /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
   headSep?: string
+  /**
+   * A full item drawn in groups (plans/full-part-groups.md): what every
+   * adapter draws, in order, in place of title / meta / factLines / blockOrder.
+   * Present for the default shape in full mode; absent elsewhere.
+   */
+  rows?: ItemRow[]
 }
+
+/**
+ * One row of a grouped full item. A heading or details row holds one or more
+ * LINES (a part set to start a new line breaks it), each a run of parts with
+ * their weight, joined with `sep`. `size` is a step from the body size (the
+ * heading's from the item-heading size), turned into points by
+ * `viewStyle.stepPt`.
+ */
+export type ItemRow =
+  | { kind: 'heading'; lines: TextRun[][]; sep: string; size: number }
+  | { kind: 'details'; lines: TextRun[][]; sep: string; size: number; second?: boolean }
+  | { kind: 'block'; block: BlockKind; size: number }
+  | { kind: 'facts'; segs: TextRun[]; sep: string; size: number }
 
 /**
  * One-line summary, expressed as ordered semantic parts rather than a fixed

@@ -1,9 +1,8 @@
 # Part groups for the full item
 
-Status: **decided** (21 December 2026); the owner's answers are in the last
-section, and the group sizes below were added with them. Waiting for the
-go-ahead to build. Builds on `plans/item-parts.md`; when it ships, both files
-are deleted.
+Status: **built** (21 December 2026), awaiting the owner's review in the app.
+The owner's answers are in the last section. Builds on `plans/item-parts.md`;
+once the design settles, both files are deleted.
 
 ## What the owner asked for
 

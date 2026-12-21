@@ -33,12 +33,16 @@ function setup(renderKey: string, mode: 'full' | 'summary', style: SectionStyle 
 const names = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
 
 describe('<PartsEditor>', () => {
-  it('shows a full item’s parts with the fold after the heading, as the view renders it today', () => {
+  it('shows a full item’s parts in their groups, as the view renders it today', () => {
     setup('projects', 'full')
     const rows = names()
-    expect(rows[0]).toContain('Project name')
-    expect(rows[1]).toContain('Below the heading')
-    expect(screen.getByText('Heading')).toBeInTheDocument()
+    expect(rows[0]).toMatch(/^Heading/)
+    expect(rows[1]).toContain('Project name')
+    expect(rows[2]).toMatch(/^Details/)
+    expect(rows.findIndex((r) => /^More details/.test(r))).toBeLessThan(rows.findIndex((r) => /^Content/.test(r)))
+    // More details is listed but off until asked for; the others are on.
+    expect(screen.getByRole('button', { name: 'Hide More details group' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Hide Details group' })).toHaveAttribute('aria-pressed', 'false')
     // Optional groups start hidden, exactly as the export renders them.
     expect(screen.getByRole('button', { name: 'Hide Team size' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Hide Customer' })).toHaveAttribute('aria-pressed', 'false')
@@ -78,11 +82,14 @@ describe('<PartsEditor>', () => {
     expect(onChange).toHaveBeenLastCalledWith({ tag_style: 'inline' })
   })
 
-  it('chooses the heading separator beside the heading zone, a bullet by default', async () => {
+  it('chooses each line group\u2019s separator on its header, the heading\u2019s falling back to the view\u2019s', async () => {
     const { onChange } = setup('projects', 'full')
-    expect(menu('Heading separator')).toHaveAccessibleName('Heading separator: View default (•)')
-    await pick('Heading separator', ' | ')
-    expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' | ' })
+    expect(menu('Heading group separator')).toHaveAccessibleName('Heading group separator: View default (•)')
+    expect(menu('Details group separator')).toHaveAccessibleName('Details group separator: Default (·)')
+    expect(screen.queryByRole('button', { name: /^Content group separator/ })).toBeNull()
+    await pick('Heading group separator', ' | ')
+    const patch = onChange.mock.lastCall![0] as SectionStyle
+    expect(patch.full_groups!.find((g) => g.id === 'heading')).toMatchObject({ sep: ' | ' })
   })
 
   it('offers the heading separator on a summary line too, but not where the section draws none', () => {
@@ -95,10 +102,31 @@ describe('<PartsEditor>', () => {
     expect(screen.queryByLabelText(/Heading separator/)).toBeNull()
   })
 
-  it('flips the details line above the heading', async () => {
+  it('turns a group on, sizes it, and breaks a line before a part', async () => {
     const { onChange } = setup('projects', 'full')
-    await userEvent.click(screen.getByRole('checkbox', { name: /details line above the heading/i }))
-    expect(onChange).toHaveBeenLastCalledWith({ details_first: true })
+    const last = () => onChange.mock.lastCall![0] as SectionStyle
+    await userEvent.click(screen.getByRole('button', { name: 'Hide More details group' }))
+    expect(last().full_groups!.find((g) => g.id === 'details2')!.show).toBe(true)
+    expect(menu('Heading group size')).toHaveAccessibleName('Heading group size: 11 pt (default)')
+    await pick('Heading group size', '1')
+    expect(last().full_groups!.find((g) => g.id === 'heading')!.size).toBe(1)
+    // The first part of a group has nothing to break from.
+    expect(screen.queryByRole('button', { name: 'New line before Customer' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'New line before Roles' }))
+    expect(last().full_parts!.find((p) => p.key === 'roles')).toMatchObject({ br: true, group: 'details' })
+  })
+
+  it('keeps the fold, and no groups, where a full item is not a heading row', () => {
+    setup('recommendations', 'full')
+    expect(screen.queryByRole('button', { name: /group$/ })).toBeNull()
+  })
+
+  it('sizes a summary\u2019s two lines, one and two steps under the body by default', async () => {
+    const { onChange } = setup('projects', 'summary')
+    expect(menu('Line 1 size')).toHaveAccessibleName('Line 1 size: 10 pt (default)')
+    expect(menu('Line 2 size')).toHaveAccessibleName('Line 2 size: 9 pt (default)')
+    await pick('Line 2 size', '-1')
+    expect(onChange).toHaveBeenLastCalledWith({ summary_sizes: { line2: -1 } })
   })
 
   it('labels the summary fold as two lines, and offers only summary-capable parts', () => {
@@ -163,7 +191,8 @@ describe('<PartsEditor>', () => {
 describe('<DefaultPartsEditor>', () => {
   it('lists the roles every section shares, starting from the old view layout', () => {
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={() => {}} />)
-    expect(names()[0]).toMatch(/^Title/)
+    expect(names()[0]).toMatch(/^Heading/)
+    expect(names()[1]).toMatch(/^Title/)
     expect(screen.getByRole('button', { name: /^Move Organisation/ })).toBeInTheDocument()
   })
 
@@ -179,7 +208,11 @@ describe('<DefaultPartsEditor>', () => {
   it('offers a view-wide heading separator', async () => {
     const onChange = vi.fn()
     render(<DefaultPartsEditor mode="full" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    await pick('Heading separator', ' – ')
+    await pick('Heading group separator', ' – ')
+    const patch = onChange.mock.lastCall![0] as { default_full_groups: Array<{ id: string; sep?: string }> }
+    expect(patch.default_full_groups.find((g) => g.id === 'heading')!.sep).toBe(' – ')
+    render(<DefaultPartsEditor mode="summary" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
+    await pick(/^Line 1 .* separator:/, ' – ')
     expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' – ' })
   })
 

@@ -182,8 +182,8 @@ Resume Views: filtering, the section plan and catalog, style. Read
   every export reads
 - `itemTitle` — the EDITOR's item title/subtitle: item lists, search, completeness
 - `viewEdits` — the view editor's section edits as pure functions, and countPrintedItems
-- `previewJump` — scrolling the editor's preview to a section by its `data-section` anchor;
-  what counts as typing (a jump waits for the field's blur)
+- `previewJump` — scrolling the editor's preview to a section (`data-section`) or an item
+  (`data-item`); what counts as typing (a jump waits for the field's blur)
 - `sectionBody` — planSectionBody: what one section prints, decided once; each adapter
   serialises it with an exhaustive switch
 - `newView` — a new Resume View as the browser makes it, list and tailor alike
@@ -195,7 +195,9 @@ Resume Views: filtering, the section plan and catalog, style. Read
 - `sectionMode` — the Off/Tabulated/Summary/Full control over detail + tabulate
 - `itemLayout` — summary slot order + full-item date placement, shared by all adapters
 - `itemParts` — every section's PARTS + a view's per-mode part list; defaults DERIVED from the
-  older settings so un-arranged views render unchanged
+  older settings so un-arranged views render unchanged; a full item's GROUPS and its `rows`
+- `partGroupsEdit` — the parts editor's grouped list: its flat order, what a drag does, the role
+  list's groups (editor-only, so it stays out of the first load)
 - `viewStyle` — tokens, deriveTokens (sanitises at the render boundary), dividerSpec, tagChipHex
 - `viewHeader` — the header/footer render-boundary sanitisers (withHeaderDefaults)
 - `safeUrl` — exportHref, the ONE gate before a stored URL becomes a link in an export; SECURITY-CRITICAL

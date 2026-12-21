@@ -30,7 +30,8 @@ import { unzipSync, strFromU8 } from 'fflate'
 import {
   emptyStore, makeResume, makeProject, makeView, makeCertification, makeEducation,
 } from './fixtures'
-import type { ResumeStore, ResumeView } from '../shared/types'
+import type { ResumeStore, ResumeView, SectionStyle } from '../shared/types'
+import { resolveSectionStyle, withDefaults, deriveTokens } from '../src/lib/views/viewStyle'
 
 // ─── The document under test ────────────────────────────────────────────────
 
@@ -504,5 +505,112 @@ describe('export parity — a section note sits where the view places it', () =>
       sections: [{ key: 'promoted_projects', detail: 'summary' as const, sort_order: 0, style: { note_text: { en: '  ' } } }],
     }) as ResumeView
     expect(body(buildViewHtml(noteStore(), blank, 'en'))).not.toContain('ve-sec-note')
+  })
+})
+
+describe('export parity — part groups and their sizes', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { lastBlob = b as Blob; return 'blob:x' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  /** The projects section with `style` added, the rest as `viewWith(true)`. */
+  const withProjects = (style: SectionStyle, detail: 'full' | 'summary' = 'full'): ResumeView => {
+    const base = viewWith(true)
+    return {
+      ...base,
+      sections: base.sections.map((sec) => (sec.key === 'projects' ? { ...sec, detail, style: { ...sec.style, ...style } } : sec)),
+    }
+  }
+  const projectParts = () =>
+    resolveSectionStyle(withDefaults({}), { extras: ALL_GROUPS.projects }, 'projects').full_parts!.parts
+
+  /** Every pdfmake node whose own text (or one of its runs) contains `needle`. */
+  function pdfNodesWith(node: unknown, needle: string, out: Array<Record<string, unknown>> = []): Array<Record<string, unknown>> {
+    if (Array.isArray(node)) { for (const n of node) pdfNodesWith(n, needle, out); return out }
+    if (!node || typeof node !== 'object') return out
+    const rec = node as Record<string, unknown>
+    const t = rec.text
+    if ((typeof t === 'string' && t.includes(needle))
+      || (Array.isArray(t) && t.some((r) => typeof r === 'object' && r && String((r as { text?: unknown }).text).includes(needle)))) out.push(rec)
+    for (const v of Object.values(rec)) if (v && typeof v === 'object') pdfNodesWith(v, needle, out)
+    return out
+  }
+  const docxXml = async (view: ResumeView) => {
+    lastBlob = null
+    await exportDocx(populatedStore(), view, 'en')
+    return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+  }
+
+  it('splits a heading over two lines in every format, and keeps it one heading', async () => {
+    const view = withProjects({
+      full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, group: 'heading' as const, head: true, bold: true, br: true } : p)),
+    })
+    const out = await renderAll(populatedStore(), view)
+    expect(out['HTML preview']).toContain('<h3>Payments platform<br>Acme</h3>')
+    expect(out['ATS text']).toContain('Payments platform\nAcme')
+    expect(out.Markdown).toContain('### Payments platform\n**Acme**')
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    const heading = pdfNodesWith(dd.content, 'Payments platform').find((n) => Array.isArray(n.text))!
+    expect((heading.text as Array<{ text: string }>).map((r) => r.text).join('')).toBe('Payments platform\nAcme')
+    const xml = await docxXml(view)
+    expect(xml).toMatch(/Payments platform<\/w:t><\/w:r><w:r>(?:(?!<\/w:p>).)*<w:br\/>(?:(?!<\/w:p>).)*Acme/)
+  })
+
+  it('escapes a crafted group separator and keeps it short', () => {
+    const view = withProjects({
+      full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, group: 'heading' as const, head: true, bold: true } : p)),
+      full_groups: [{ id: 'heading', sep: '</h3><img src=x onerror=alert(1)>' }, { id: 'details' }, { id: 'content' }],
+    })
+    const html = buildViewHtml(populatedStore(), view, 'en')
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('Payments platform&lt;/h3&gt;&lt;img s')
+  })
+
+  it('draws the groups in the view\u2019s order in every format', async () => {
+    const view = withProjects({ full_groups: [{ id: 'details' }, { id: 'heading' }, { id: 'content' }] })
+    const out = await renderAll(populatedStore(), view)
+    for (const [adapter, text] of Object.entries(out)) {
+      const t = text.replace(/<style[\s\S]*?<\/style>/g, '')
+      const details = t.indexOf('Acme')
+      const heading = t.indexOf('Payments platform')
+      expect(details, adapter).toBeGreaterThan(-1)
+      expect(details, adapter).toBeLessThan(heading)
+    }
+  })
+
+  it('sizes the content and the details by the view\u2019s steps in the PDF, Word and the preview', async () => {
+    const view = withProjects({ full_groups: [{ id: 'heading' }, { id: 'details', size: -1 }, { id: 'content', size: 1 }] })
+    const t = deriveTokens(withDefaults({}))
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    expect(pdfNodesWith(dd.content, 'Rebuilt the settlement engine.')[0].fontSize).toBe(t.bodyFontSizePt + 1)
+    expect(pdfNodesWith(dd.content, 'Acme')[0].fontSize).toBe(t.bodyFontSizePt - 1)
+    const xml = await docxXml(view)
+    expect(xml).toMatch(new RegExp(`<w:sz w:val="${(t.bodyFontSizePt + 1) * 2}"/>(?:(?!</w:r>).)*Rebuilt the settlement engine`))
+    const html = buildViewHtml(populatedStore(), view, 'en')
+    expect(html).toContain(`.ve-sec-projects .ve-lead, .ve-sec-projects .ve-desc, .ve-sec-projects .ve-points { font-size: ${t.bodyFontSizePt + 1}pt; }`)
+    expect(html).toContain(`.ve-sec-projects .ve-meta:not(.ve-meta2):not(.ve-facts) { font-size: ${t.bodyFontSizePt - 1}pt; }`)
+  })
+
+  it('prints content smaller than its heading by default, in the PDF as in the preview', async () => {
+    const t = deriveTokens(withDefaults({}))
+    const dd = await buildPdfDocDefinition(populatedStore(), viewWith(true), 'en')
+    const heading = pdfNodesWith(dd.content, 'Payments platform').find((n) => Array.isArray(n.text))!
+    const headingSize = Number((heading.text as Array<{ fontSize?: number }>)[0].fontSize)
+    const body = Number(pdfNodesWith(dd.content, 'Rebuilt the settlement engine.')[0].fontSize)
+    expect(body).toBeLessThan(headingSize)
+    expect(body).toBe(t.bodyFontSizePt - 1)
+  })
+
+  it('sizes a summary\u2019s line one by the view\u2019s step in the PDF, Word and the preview', async () => {
+    const view = withProjects({ summary_sizes: { line1: 1 } }, 'summary')
+    const t = deriveTokens(withDefaults({}))
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    expect(pdfNodesWith(dd.content, 'Payments platform')[0].fontSize).toBe(t.bodyFontSizePt + 1)
+    const xml = await docxXml(view)
+    expect(xml).toMatch(new RegExp(`<w:sz w:val="${(t.bodyFontSizePt + 1) * 2}"/>(?:(?!</w:r>).)*Payments platform`))
+    expect(buildViewHtml(populatedStore(), view, 'en')).toContain(`.ve-sec-projects .ve-item-line { font-size: ${t.bodyFontSizePt + 1}pt; }`)
   })
 })

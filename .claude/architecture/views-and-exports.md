@@ -68,6 +68,23 @@ ticking Dates back on an older view stored `show: true` and still printed
 nothing. The skill matrix, which has no part list, keeps it as its "last used"
 column switch. Descriptors also no longer know which adapter asks
 (`ctx.target` is gone): the paged layout hints are carried for every target.
+**A full item of the default shape is drawn in GROUPS** (`plans/full-part-groups.md`):
+Heading, Details, More details and Content, each with an order, an eye, a size
+step and (line groups) a separator (`SectionStyle.full_groups`, normalised by
+`normalizeGroups`), every part carrying its `group` and an optional `br`
+(start a new line of the group). A list stored before groups is READ into them
+(`assignGroups`: heading parts to Heading, facts before the first shown block to
+Details, the rest to Content; `details_first` sets the order), so it draws as it
+did. `buildFull` emits `ItemView.rows` — heading and details rows of one or more
+lines, blocks, and fact lines, each with its size step — and every adapter
+draws a full item from `rows` alone; the older title / meta / factLines /
+blockOrder fields stay for the quote and inline shapes. **Sizes are steps from
+the body size, turned into points only by `viewStyle.stepPt`** (a heading from
+`h3Pt`), so the targets cannot drift apart again; the defaults (heading 0,
+content -1, details -2, summary lines -1 / -2) are the preview's, and the preview
+only adds per-section CSS for a size that differs from them. A break inside a
+heading is a line break within the one heading node in every target, never a
+second heading. The editor's drag decision is `moveInGroups` (pure).
 **A quote is the one shape whose text crosses the fold.** Recommendations
 render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
 detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`

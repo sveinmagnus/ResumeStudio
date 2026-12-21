@@ -420,9 +420,9 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
     const row = screen.getByText('Projects').closest('.rv-sec-row') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^expand .* settings$/i }))
-    // Full mode: the fold separates the heading from what sits below it.
-    expect(within(row).getByText('Heading')).toBeInTheDocument()
-    expect(within(row).getByText('Below the heading')).toBeInTheDocument()
+    // Full mode: the parts sit in groups, the heading first.
+    expect(within(row).getByRole('button', { name: 'Move Heading group' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Move Content group' })).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('radio', { name: /^summary$/i }))
     expect(within(row).getByText(/Line 1/)).toBeInTheDocument()
     // A grid has columns, not lines: no fold to draw.

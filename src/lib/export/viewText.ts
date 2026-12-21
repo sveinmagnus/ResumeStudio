@@ -18,7 +18,7 @@ import { planViewSections } from '../views/viewSectionPlan'
 import { planSectionBody, unhandledBody } from '../views/sectionBody'
 import { type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, POINT_LABEL_SEP, type SummarySegment } from '../views/itemLayout'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, POINT_LABEL_SEP, type SummarySegment, type DrawBlock } from '../views/itemLayout'
 import { matrixCells } from '../views/skillMatrix'
 import { sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
@@ -122,12 +122,11 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
     return lines
   }
 
-  const titleLine = v.title ? [md ? `### ${v.title}` : v.title] : []
-  const metaLine = metaTxt ? [md ? `*${metaTxt}*` : metaTxt] : []
-  lines.push(...(metaFirst ? [...metaLine, ...titleLine] : [...titleLine, ...metaLine]))
-  // The blocks, in the order the view's part list put them.
-  let factIdx = 0
-  for (const block of blockOrderOf(v)) {
+  const factLine = (segs: ReadonlyArray<{ text: string; bold: boolean }>, sep = ' · ') => {
+    const txt = segs.map((m) => strong(m, fmt)).join(sep)
+    if (txt) lines.push(md ? `*${txt}*` : txt)
+  }
+  const drawBlock = (block: Exclude<DrawBlock, 'facts'>) => {
     switch (block) {
       case 'lead': if (v.plainBody) lines.push(v.plainBody); break
       case 'body': lines.push(...richToLines(v.body, fmt)); break
@@ -145,12 +144,35 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
       case 'links':
         for (const l of v.links) lines.push([v.linkLine?.lead ?? '', linkText(l, fmt)].filter(Boolean).join(' '))
         break
-      case 'facts': {
-        const segs = v.factLines?.[factIdx++] ?? []
-        const txt = segs.map((m) => strong(m, fmt)).join(' · ')
-        if (txt) lines.push(md ? `*${txt}*` : txt)
-        break
+    }
+  }
+
+  if (v.rows) {
+    // A grouped item: its rows in order, each line of a row a line of text.
+    // A heading's first line is the Markdown heading; a second reads bold.
+    for (const r of v.rows) {
+      if (r.kind === 'heading') {
+        r.lines.forEach((l, i) => {
+          const txt = l.map((t) => t.text).join(r.sep)
+          lines.push(md ? (i ? `**${txt}**` : `### ${txt}`) : txt)
+        })
+      } else if (r.kind === 'details') {
+        for (const l of r.lines) factLine(l, r.sep)
+      } else if (r.kind === 'facts') {
+        factLine(r.segs, r.sep)
+      } else {
+        drawBlock(r.block)
       }
+    }
+  } else {
+    const titleLine = v.title ? [md ? `### ${v.title}` : v.title] : []
+    const metaLine = metaTxt ? [md ? `*${metaTxt}*` : metaTxt] : []
+    lines.push(...(metaFirst ? [...metaLine, ...titleLine] : [...titleLine, ...metaLine]))
+    // The blocks, in the order the view's part list put them.
+    let factIdx = 0
+    for (const block of blockOrderOf(v)) {
+      if (block === 'facts') factLine(v.factLines?.[factIdx++] ?? [])
+      else drawBlock(block)
     }
   }
 

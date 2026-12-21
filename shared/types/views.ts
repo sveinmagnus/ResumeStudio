@@ -137,11 +137,15 @@ export interface ViewStyle {
    * arranged itself. See lib/views/itemParts → partsFromRoles. Untrusted-import
    * surface, normalised at the render boundary (normalizeRoles).
    */
-  default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
+  default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
   /** As `default_full_parts`, for summary lines. */
   default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
-  /** View-wide default for "details line above the heading". */
+  /** View-wide default for "details line above the heading". Read only while no group order is stored. */
   default_details_first?: boolean
+  /** The view-wide default order, visibility, separator and size of a full item's groups. */
+  default_full_groups?: FullGroupSetting[]
+  /** The view-wide default text size of a summary's two lines. */
+  default_summary_sizes?: SummarySizes
   summary_layout?: SummaryLayout
   /** View-wide default placement of a full item's date block (default 'default'). */
   date_position?: FullLayout
@@ -184,6 +188,27 @@ export interface ViewStyle {
    */
   sort?: SortMode
 }
+
+/**
+ * The groups a full item is drawn in (plans/full-part-groups.md): the heading,
+ * two details lines and the content. Their order is the view's to choose.
+ */
+export type FullGroupId = 'heading' | 'details' | 'details2' | 'content'
+
+/** A text size as steps from the view's body size (one point per step). */
+export type SizeStep = -2 | -1 | 0 | 1 | 2
+
+/** One group's place in a full item: order is the array's; the rest optional. */
+export interface FullGroupSetting {
+  id: FullGroupId
+  show?: boolean
+  /** Joiner between the group's parts on a line (heading and details groups). */
+  sep?: string
+  size?: SizeStep
+}
+
+/** The text size of a summary's line one and line two. */
+export interface SummarySizes { line1?: SizeStep; line2?: SizeStep }
 
 /** Where a section's note sits — see `SectionStyle.note_position`. */
 export type SectionNotePosition = 'below' | 'beside' | 'after'
@@ -352,7 +377,16 @@ export interface SectionStyle {
    * existed renders unchanged. See lib/views/itemParts. Untrusted-import surface,
    * normalised against the section's parts at the render boundary.
    */
-  full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean }>
+  full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
+  /**
+   * The full item's groups as this view arranges them: order, show/hide,
+   * separator and text size. Absent: read from `details_first` and the
+   * heading separator, so a view arranged before groups renders unchanged.
+   * Untrusted-import surface, normalised by `itemParts.normalizeGroups`.
+   */
+  full_groups?: FullGroupSetting[]
+  /** The text size of this section's summary line one and line two. */
+  summary_sizes?: SummarySizes
   /** As `full_parts`, for summary and tabulated mode (`head` = line one). */
   summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean; tab?: boolean }>
   /** Full mode: draw the details line above the heading row. */

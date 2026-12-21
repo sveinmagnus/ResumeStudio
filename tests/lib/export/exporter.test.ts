@@ -16,7 +16,7 @@ import { viewPackage,
   makeIndustry, makePresentation,
 } from '../../fixtures'
 import { withHeaderDefaults, withFooterDefaults } from '../../../src/lib/views/viewHeader'
-import { DEFAULT_VIEW_STYLE, deriveTokens } from '../../../src/lib/views/viewStyle'
+import { DEFAULT_VIEW_STYLE, deriveTokens, stepPt } from '../../../src/lib/views/viewStyle'
 import type { ResumeStore } from '../../../shared/types'
 
 /**
@@ -1223,11 +1223,11 @@ describe('exportDocx — spacing and sizes come from the tokens', () => {
   const tokensFor = (style: Record<string, unknown> = {}) =>
     deriveTokens({ ...DEFAULT_VIEW_STYLE, ...style } as never)
 
-  it('writes body runs at the token size in HALF-points', async () => {
+  it('writes body runs one step under the body size, the Content group default, in HALF-points', async () => {
     for (const body_size of ['small', 'normal', 'large'] as const) {
       const xml = await xmlFor('<p>Body text.</p>', { body_size })
       const t = tokensFor({ body_size })
-      expect(runSizes(paraWith(xml, 'Body text.')), body_size).toEqual([t.bodyFontSizePt * 2])
+      expect(runSizes(paraWith(xml, 'Body text.')), body_size).toEqual([stepPt(t, -1) * 2])
     }
   })
 
@@ -1303,9 +1303,9 @@ describe('exportDocx — spacing and sizes come from the tokens', () => {
       const xml = await xmlFor('<p>Body text.</p>', { body_size })
       const t = tokensFor({ body_size })
       // A large item title is one point over h3, and stands alone on its line
-      // — the date sits on the details line below it, at the body size.
+      // — the date sits on the details line below it, two steps under the body.
       expect(runSizes(paraWith(xml, 'AcmeCo')), body_size).toEqual([(t.h3Pt + 1) * 2])
-      expect(runSizes(paraWith(xml, 'Jan 2022')), body_size).toEqual([t.bodyFontSizePt * 2])
+      expect(runSizes(paraWith(xml, 'Jan 2022')), body_size).toEqual([stepPt(t, -2) * 2])
     }
   })
 })
@@ -1744,14 +1744,14 @@ describe('exportDocx — the item builders, with the document to themselves', ()
     expect(strayText(xml)).toEqual([])
   })
 
-  it('sets the meta line in italics, subdued, at the body size', async () => {
+  it('sets the meta line in italics, subdued, two steps under the body size', async () => {
     // The meta line is the item's second voice — the degree under the school.
     // Losing the italics or the grey makes it read as a second title.
     const meta = paraOf(await xmlFor(), 'MSc Informatics')
     expect(meta).toContain('<w:i/>')
     expect(meta).toContain('w:color w:val="666666"')
     expect(numOf(meta, 'w:after')).toBe(80)
-    expect(sizesOf(meta)).toEqual([t.bodyFontSizePt * 2])
+    expect(sizesOf(meta)).toEqual([stepPt(t, -2) * 2])
   })
 
   it('drops the meta line entirely when the item has no meta', async () => {

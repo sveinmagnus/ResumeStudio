@@ -4,8 +4,8 @@
 > section. It is built (December 2026) and awaits the owner's review; once the
 > design settles, that file is deleted like every shipped plan. Its follow-up,
 > `plans/full-part-groups.md` (draggable part groups with line breaks for the
-> full item, replacing the single fold, plus a text size per group), is decided and awaits the owner's
-> go-ahead. Nothing else is in flight.
+> full item, replacing the single fold, plus a text size per group), is built (December 2026) and
+> awaits the owner's review too. Nothing else is in flight.
 
 > **Closed: do not re-propose** (reasons in section 3 below):
 > - a native SQLite driver (`better-sqlite3` or any native addon);

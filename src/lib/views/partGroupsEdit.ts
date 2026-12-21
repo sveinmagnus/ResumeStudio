@@ -1,0 +1,87 @@
+/**
+ * PURE: the parts editor's grouped list (plans/full-part-groups.md) — the flat
+ * order it shows, what a drag in it does, and the view-wide role list's groups.
+ * Editor-only, so it stays out of the first load with the editor that uses it;
+ * what a group means for an export lives in `itemParts`.
+ */
+
+import type { FullGroupId } from '../../../shared/types'
+import { FULL_GROUP_IDS, PART_ROLES, type ResolvedGroup, type ResolvedRole } from './itemParts'
+
+/** A grouped list entry the editor moves: a part (or role) with its group. */
+export interface GroupedEntry { key: string; group?: FullGroupId; head: boolean; bold: boolean }
+
+/** The id a group's header row carries in the editor's flat list. */
+export const groupRowId = (id: FullGroupId): string => `group:${id}`
+
+/** The editor's flat list: each group's header, then its parts in order. */
+export function groupedIds(entries: readonly GroupedEntry[], groups: readonly ResolvedGroup[]): string[] {
+  return groups.flatMap((g) => [groupRowId(g.id), ...entries.filter((p) => p.group === g.id).map((p) => p.key)])
+}
+
+/**
+ * A drag in the grouped list, as the new parts and groups, or null for a move
+ * that changes nothing or is refused. Dragging a header moves the group (and
+ * so its parts) to where it was dropped; dragging a part moves it there, into
+ * whichever group's header sits above that spot. Into the heading a part reads
+ * as heading (bold), out of it as a detail (plain). A block outside Content is
+ * refused; a part dropped into a hidden group turns the group on.
+ */
+export function moveInGroups<E extends GroupedEntry>(
+  entries: readonly E[], groups: readonly ResolvedGroup[], activeId: string, overId: string,
+  isBlock: (key: string) => boolean,
+): { entries: E[]; groups: ResolvedGroup[] } | null {
+  if (activeId === overId) return null
+  const ids = groupedIds(entries, groups)
+  const from = ids.indexOf(activeId)
+  const to = ids.indexOf(overId)
+  if (from < 0 || to < 0) return null
+  const groupAt = (order: readonly string[], i: number): FullGroupId => {
+    for (let j = i; j >= 0; j--) {
+      const g = groups.find((x) => groupRowId(x.id) === order[j])
+      if (g) return g.id
+    }
+    return groups[0].id
+  }
+  const header = groups.findIndex((g) => groupRowId(g.id) === activeId)
+  if (header >= 0) {
+    const target = groups.findIndex((g) => g.id === groupAt(ids, to))
+    if (target === header) return null
+    const next = [...groups]
+    next.splice(target, 0, next.splice(header, 1)[0])
+    return { entries: [...entries], groups: next }
+  }
+  const order = [...ids]
+  order.splice(to, 0, order.splice(from, 1)[0])
+  const byKey = new Map(entries.map((p) => [p.key, p]))
+  const next = order.filter((k) => byKey.has(k)).map((k) => {
+    const p = byKey.get(k)!
+    const group = groupAt(order, order.indexOf(k))
+    if (group === p.group) return p
+    const head = group === 'heading'
+    return { ...p, group, head, bold: head ? true : p.group === 'heading' ? false : p.bold }
+  })
+  if (next.some((p) => isBlock(p.key) && p.group !== 'content')) return null
+  const landed = next.find((p) => p.key === activeId)?.group
+  return { entries: next, groups: groups.map((g) => (g.id === landed && !g.show ? { ...g, show: true } : g)) }
+}
+
+/**
+ * The view-wide role list's groups, as `assignGroups` reads a section's: the
+ * stored group where valid, else the fold — heading roles in Heading, the
+ * facts before the first shown block in Details, blocks in Content.
+ */
+export function assignRoleGroups(roles: readonly ResolvedRole[]): ResolvedRole[] {
+  const block = new Map(PART_ROLES.map((r) => [r.role as string, r.block]))
+  let blockSeen = false
+  return roles.map((r) => {
+    const isBlock = !!block.get(r.role)
+    const group: FullGroupId = isBlock ? 'content'
+      : r.group && FULL_GROUP_IDS.includes(r.group) ? r.group
+      : r.head ? 'heading'
+      : blockSeen ? 'content' : 'details'
+    if (isBlock && r.show) blockSeen = true
+    const { br, ...rest } = r
+    return { ...rest, group, head: group === 'heading', ...(br && !isBlock ? { br: true } : {}) }
+  })
+}

@@ -9,7 +9,7 @@
 import type { ResumeStore, ResumeView, LocalizedString } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { type ItemView, type SummaryView, type ItemLink, type LinkLine, type TextRun, summaryRuns } from '../views/sectionCatalog'
+import { type ItemView, type ItemRow, type SummaryView, type ItemLink, type LinkLine, type TextRun, summaryRuns } from '../views/sectionCatalog'
 import {
   headingSep,
   tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
@@ -19,13 +19,13 @@ import {
 import { matrixCells, matrixRowStyle } from '../views/skillMatrix'
 import { renderRichHtml, renderRichInlineHtml } from '../core/richText'
 import { NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { deriveTokens, sectionHeadingText, sectionNote, type SectionNote, NOTE_SPACE_SCALE, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from '../views/viewStyle'
+import { deriveTokens, sectionHeadingText, sectionNote, type SectionNote, NOTE_SPACE_SCALE, stepPt, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { SECTION_ICON_INNER } from '../../generated/sectionIcons'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { planViewSections } from '../views/viewSectionPlan'
 import { planSectionBody, unhandledBody } from '../views/sectionBody'
-import { quoteRich } from '../views/itemParts'
+import { quoteRich, DEFAULT_GROUP_SIZE } from '../views/itemParts'
 import { lookup } from '../../../shared/lookup'
 import { escapeHtml } from '../../../shared/plainText'
 import { SECTION_ANCHOR_ATTR, ITEM_ANCHOR_ATTR } from '../views/previewJump'
@@ -312,8 +312,9 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
     lines: v.extraLines.filter(Boolean).map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join(''),
     links: v.links.map((l) => linkLineHtml(l, v.linkLine)).join(''),
   }
-  // The blocks in the order the view's part list put them.
-  const inner = `${head}
+  // Grouped items draw their rows; the others keep the heading / details /
+  // blocks order the view's part list put them in.
+  const inner = v.rows ? rowsHtml(v.rows, blockHtml) : `${head}
         ${blockOrderOf(v).map((b) => (b === 'facts' ? factHtml() : blockHtml[b])).join('\n        ')}`
   // Bullets (default layout only): a two-column flex row places the glyph in
   // its own column so every content line aligns under the heading, not the
@@ -327,6 +328,56 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
   return `<div class="ve-item">
         ${inner}
       </div>`
+}
+
+/**
+ * A grouped full item's rows (lib/views/itemParts → buildFull). Heading and
+ * details rows run straight on, as the heading and details line always did;
+ * each block or fact line starts on a line of the markup of its own. A
+ * part set to start a new line breaks its row with <br>, so a two-line heading
+ * stays one heading. Sizes other than the defaults come from the section's CSS.
+ */
+function rowsHtml(rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock, 'facts'>, string>): string {
+  const runs = (line: readonly TextRun[], sep: string) => line.map(runHtml).join(escapeHtml(sep))
+  // A heading part the view un-bolded drops to the body weight in place.
+  const headingLine = (line: readonly TextRun[], sep: string) => line.every((t) => t.bold)
+    ? escapeHtml(line.map((t) => t.text).join(sep))
+    : line.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(escapeHtml(sep))
+  let out = ''
+  for (const r of rows) {
+    switch (r.kind) {
+      case 'heading': out += `<h3>${r.lines.map((l) => headingLine(l, r.sep)).join('<br>')}</h3>`; break
+      case 'details': out += `<div class="ve-meta${r.second ? ' ve-meta2' : ''}">${r.lines.map((l) => runs(l, r.sep)).join('<br>')}</div>`; break
+      case 'facts': out += `\n        <div class="ve-meta ve-facts">${runs(r.segs, r.sep)}</div>`; break
+      case 'block': out += `\n        ${blockHtml[r.block]}`; break
+    }
+  }
+  return out
+}
+
+/**
+ * A section's text sizes that differ from the defaults the global CSS already
+ * sets (lib/views/itemParts → DEFAULT_GROUP_SIZE; summary lines -1 / -2), as
+ * rules scoped to the section. Nothing for a section left at the defaults.
+ */
+function sectionSizeCss(secKey: string, resolved: ResolvedSectionStyle, tokens: StyleTokens): string {
+  const sec = `.ve-sec-${secKey}`
+  const rules: string[] = []
+  const rule = (sel: string, pt: number) => rules.push(`${sel} { font-size: ${pt}pt; }`)
+  for (const g of resolved.full_parts?.groups ?? []) {
+    if (g.size === DEFAULT_GROUP_SIZE[g.id]) continue
+    if (g.id === 'heading') rule(`${sec} .ve-item h3`, stepPt(tokens, g.size, true))
+    else if (g.id === 'details') rule(`${sec} .ve-meta:not(.ve-meta2):not(.ve-facts)`, stepPt(tokens, g.size))
+    else if (g.id === 'details2') rule(`${sec} .ve-meta2`, stepPt(tokens, g.size))
+    else {
+      rule(`${sec} .ve-lead, ${sec} .ve-desc, ${sec} .ve-points`, stepPt(tokens, g.size))
+      rule(`${sec} .ve-extra, ${sec} .ve-tag, ${sec} .ve-facts`, stepPt(tokens, g.size - 1))
+    }
+  }
+  const { line1, line2 } = resolved.summary_sizes
+  if (line1 !== -1) rule(`${sec} .ve-item-line`, stepPt(tokens, line1))
+  if (line2 !== -2) rule(`${sec} .ve-summary-short-below`, stepPt(tokens, line2))
+  return rules.join('\n    ')
 }
 
 /**
@@ -347,6 +398,7 @@ function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTok
   const rowPad = showDivider ? Math.max(1, Math.round(rowGap / 2)) : 0
   const noteGap = Math.round(tokens.itemGapPx * lookup(NOTE_SPACE_SCALE, resolved.note_space, 1))
   return `
+    ${sectionSizeCss(secKey, resolved, tokens)}
     .ve-sec-${secKey} p.ve-sec-note { margin: 0 0 ${noteGap}px; }
     .ve-sec-${secKey} p.ve-sec-note-after { margin: ${noteGap}px 0 0; }
     .ve-sec-${secKey} .ve-linkline { margin: ${tokens.paraGapPt}pt 0 ${tokens.paraGapPt / 2}pt; }

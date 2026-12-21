@@ -31,7 +31,7 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  type ItemView,
+  type ItemView, type ItemRow,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
@@ -47,7 +47,7 @@ import { planSectionBody, unhandledBody, type SectionBody } from '../views/secti
 import { NO_FIT, type SpillFit } from '../views/pageBreaks'
 import { parseRichBlocks, inlineListMarker, type RichRun } from '../core/richText'
 import { sectionIconDataUri, BLANK_PNG_URI } from './sectionIcon'
-import { deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, type ResolvedSectionStyle, type StyleTokens, type SectionNote, type DividerSpec, type DividerKind } from '../views/viewStyle'
+import { deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontDocx, stepPt, type ResolvedSectionStyle, type StyleTokens, type SectionNote, type DividerSpec, type DividerKind } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, DOCX_IMAGE_TYPES, type ImageInfo } from '../core/image'
@@ -790,18 +790,21 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): DocBlo
     case 'summary': {
       // The section's tab stops, from every summary line it draws.
       const stopsEm = tabStopsEm(plan.lines)
+      // Each line at the section's size for it (viewStyle.stepPt).
+      const line1: ExportCtx = { ...ctx, tokens: { ...ctx.tokens, smallFontSizePt: stepPt(ctx.tokens, ctx.resolved.summary_sizes.line1) } }
+      const line2: ExportCtx = { ...ctx, tokens: { ...ctx.tokens, bodyFontSizePt: stepPt(ctx.tokens, ctx.resolved.summary_sizes.line2) } }
       blocks = plan.lines.map((s) => {
-        const out: Paragraph[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx, { view: s, stopsEm }, bullet)]
+        const out: Paragraph[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), line1, { view: s, stopsEm }, bullet)]
         const below = summaryRuns(s.below, s.belowSegs)
         if (below.length === 1 && !below[0].bold) {
-          out.push(para(below[0].text, ctx, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
+          out.push(para(below[0].text, line2, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
         } else if (below.length) {
           out.push(new Paragraph({
             spacing: { after: 60 },
             ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}),
             children: below.map((r) => new TextRun({
               text: r.text, bold: r.bold || undefined, color: SUBTLE_HEX,
-              size: ctx.tokens.bodyFontSizePt * 2, font: ctx.tokens.bodyFontDocx,
+              size: line2.tokens.bodyFontSizePt * 2, font: ctx.tokens.bodyFontDocx,
             })),
           }))
         }
@@ -914,6 +917,7 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
   // indented, just without a glyph.
   const IND = bullet ? 260 : 0
   const bodyIndent = IND ? { left: IND } : undefined
+  if (v.rows) return [...out, ...rowsDocx(v, v.rows, ctx, bullet, IND)]
 
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
@@ -960,26 +964,91 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
       case 'lines':
         for (const line of v.extraLines) out.push(para(line, ctx, { color: SUBTLE_HEX, after: 40, indent: bodyIndent }))
         break
-      case 'links':
-        for (const l of v.links) {
-          const line = v.linkLine
-          const size = ctx.tokens.bodyFontSizePt * 2
-          const emph = { bold: line?.bold, italic: line?.italic }
-          out.push(new Paragraph({
-            spacing: { before: ctx.tokens.paraGapTwips, after: Math.round(ctx.tokens.paraGapTwips / 2) }, indent: bodyIndent,
-            children: [
-              ...(line?.lead ? [new TextRun({
-                text: `${line.lead} `, color: SUBTLE_HEX, size, font: ctx.tokens.bodyFontDocx,
-                bold: emph.bold || undefined, italics: emph.italic || undefined,
-              })] : []),
-              linkRun(l, ctx, size, emph),
-            ],
-          }))
-        }
-        break
+      case 'links': out.push(...linkParas(v, ctx, ctx.tokens.bodyFontSizePt * 2, bodyIndent)); break
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
         if (segs.length) out.push(factsPara(segs))
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** An item's link lines: the view's lead-in, then the link, spaced by the density. */
+function linkParas(v: ItemView, ctx: ExportCtx, size: number, indent: { left: number } | undefined): Paragraph[] {
+  const line = v.linkLine
+  const emph = { bold: line?.bold, italic: line?.italic }
+  return v.links.map((l) => new Paragraph({
+    spacing: { before: ctx.tokens.paraGapTwips, after: Math.round(ctx.tokens.paraGapTwips / 2) }, indent,
+    children: [
+      ...(line?.lead ? [new TextRun({
+        text: `${line.lead} `, color: SUBTLE_HEX, size, font: ctx.tokens.bodyFontDocx,
+        bold: emph.bold || undefined, italics: emph.italic || undefined,
+      })] : []),
+      linkRun(l, ctx, size, emph),
+    ],
+  }))
+}
+
+/**
+ * A grouped full item's rows (lib/views/itemParts → buildFull), each at its
+ * group's size. A part set to start a new line breaks its row inside the same
+ * paragraph, so a two-line heading keeps together. The bullet rides the heading.
+ */
+function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet: string | null, IND: number): Paragraph[] {
+  const font = ctx.tokens.bodyFontDocx
+  const bodyIndent = IND ? { left: IND } : undefined
+  const sized = (pt: number): ExportCtx => ({ ...ctx, tokens: { ...ctx.tokens, bodyFontSizePt: pt } })
+  const lineRuns = (lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, run: { size: number; italics?: boolean; color?: string; sepBold?: boolean }) =>
+    lines.flatMap((line, li) => line.flatMap((t, i) => [
+      ...(i ? [new TextRun({ text: sep, bold: run.sepBold || undefined, italics: run.italics, color: run.color, size: run.size, font })] : []),
+      new TextRun({ text: t.text, bold: t.bold || undefined, italics: run.italics, color: run.color, size: run.size, font, ...(li && !i ? { break: 1 } : {}) }),
+    ]))
+  const out: Paragraph[] = []
+  let bulletDrawn = false
+  for (const r of rows) {
+    switch (r.kind) {
+      case 'heading': {
+        const size = (stepPt(ctx.tokens, r.size, true) + (v.titleStyle === 'large' ? 1 : 0)) * 2
+        const glyph = bullet && !bulletDrawn
+        bulletDrawn = true
+        out.push(new Paragraph({
+          spacing: { before: v.spacingBefore || undefined, after: 40 },
+          indent: IND ? { left: IND, hanging: glyph ? IND : 0 } : undefined,
+          children: [
+            ...(glyph ? [new TextRun({ text: `${bullet}\t`, bold: true, size, font })] : []),
+            ...lineRuns(r.lines, r.sep, { size, sepBold: true }),
+          ],
+        }))
+        break
+      }
+      case 'details':
+        // One plain line is one run, as the details line always was.
+        out.push(r.lines.length === 1 && r.lines[0].every((t) => !t.bold)
+          ? para(r.lines[0].map((t) => t.text).join(r.sep), sized(stepPt(ctx.tokens, r.size)), { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })
+          : new Paragraph({
+            spacing: { after: 80 }, indent: bodyIndent,
+            children: lineRuns(r.lines, r.sep, { size: stepPt(ctx.tokens, r.size) * 2, italics: true, color: SUBTLE_HEX }),
+          }))
+        break
+      case 'facts':
+        out.push(new Paragraph({
+          spacing: { after: 80 }, indent: bodyIndent,
+          children: lineRuns([r.segs], r.sep, { size: stepPt(ctx.tokens, r.size - 1) * 2, italics: true, color: SUBTLE_HEX }),
+        }))
+        break
+      case 'block': {
+        const at = sized(stepPt(ctx.tokens, r.size))
+        const small = sized(stepPt(ctx.tokens, r.size - 1))
+        switch (r.block) {
+          case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { after: 80, indent: bodyIndent })); break
+          case 'body': if (v.body) out.push(...richParagraphs(v.body, at, { after: 100, indent: bodyIndent })); break
+          case 'points': out.push(...pointParas(v, at, bodyIndent)); break
+          case 'tags': out.push(...tagParas(v, ctx, bodyIndent)); break
+          case 'lines': for (const line of v.extraLines) out.push(para(line, small, { color: SUBTLE_HEX, after: 40, indent: bodyIndent })); break
+          case 'links': out.push(...linkParas(v, ctx, stepPt(ctx.tokens, r.size - 1) * 2, bodyIndent)); break
+        }
         break
       }
     }

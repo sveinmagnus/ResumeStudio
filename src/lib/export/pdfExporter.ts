@@ -29,7 +29,7 @@ import { resolveLetterParts } from './coverLetter'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
-  type ItemView,
+  type ItemView, type ItemRow,
   type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
 } from '../views/sectionCatalog'
 import {
@@ -49,7 +49,7 @@ import {
 import { parseRichBlocks, inlineListMarker } from '../core/richText'
 import {
   deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph,
-  withDefaults, withResolvedFonts, resolveFontPdf,
+  withDefaults, withResolvedFonts, resolveFontPdf, stepPt,
   type ResolvedSectionStyle, type StyleTokens, type SectionNote, type DividerSpec,
 } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
@@ -107,11 +107,11 @@ function para(text: string, tokens: StyleTokens, opts: PStyle = {}): PdfNode {
 }
 
 /** A summary's line two: `para` with each run keeping its own bold. */
-function runsPara(runs: readonly SummaryRun[], tokens: StyleTokens): PdfNode {
+function runsPara(runs: readonly SummaryRun[], tokens: StyleTokens, size = tokens.bodyFontSizePt): PdfNode {
   return {
     text: runs.map((r) => ({ text: r.text, ...(r.bold ? { bold: true } : {}) })),
     color: SUBTLE,
-    fontSize: tokens.bodyFontSizePt,
+    fontSize: size,
     margin: [0, 0, 0, 3] as Margin,
   }
 }
@@ -282,6 +282,8 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
     return out
   }
 
+  if (v.rows) return withBullet([...out, ...rowsPdf(v, v.rows, tokens)], bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
+
   // The date rides the details line, in the slot the view's full-item layout
   // asks for — not hung off the end of the title, which ignored the setting.
   const { metaSegs, metaFirst } = fullItemLayout(v)
@@ -322,17 +324,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
       case 'points': out.push(...pointNodes(v, tokens)); break
       case 'tags': out.push(...tagNodes(v, tokens)); break
       case 'lines': for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 })); break
-      case 'links': {
-        const line = v.linkLine
-        for (const l of v.links) {
-          out.push({
-            text: [...(line?.lead ? [{ text: `${line.lead} ` }] : []), linkNode(l)],
-            ...(line?.bold ? { bold: true } : {}), ...(line?.italic ? { italics: true } : {}),
-            fontSize: tokens.bodyFontSizePt, margin: [0, tokens.paraGapPt, 0, tokens.paraGapPt / 2] as Margin,
-          })
-        }
-        break
-      }
+      case 'links': out.push(...linkNodes(v, tokens.bodyFontSizePt, tokens)); break
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
         if (segs.length) out.push(factsNode(segs))
@@ -342,6 +334,73 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
   }
   // Default layout only — the inline/quote layouts returned earlier.
   return withBullet(out, bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
+}
+
+/**
+ * A grouped full item's rows (lib/views/itemParts → buildFull), each at its
+ * group's size. A part set to start a new line breaks its row with a newline
+ * inside the same text node, so a two-line heading keeps together.
+ */
+function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): PdfNode[] {
+  const out: PdfNode[] = []
+  const lineRuns = (lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, sepBold: boolean): PdfNode[] =>
+    lines.flatMap((line, li) => [
+      ...(li ? [{ text: '\n' }] : []),
+      ...line.flatMap((t, i) => [
+        ...(i ? [{ text: sep, ...(sepBold ? { bold: true } : {}) }] : []),
+        { text: t.text, ...(t.bold ? { bold: true } : {}) },
+      ]),
+    ])
+  const factsNode = (segs: readonly SummaryRun[], sep: string, size: number): PdfNode => ({
+    text: lineRuns([segs], sep, false), italics: true, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin,
+  })
+  for (const r of rows) {
+    switch (r.kind) {
+      case 'heading': {
+        const size = stepPt(tokens, r.size, true) + (v.titleStyle === 'large' ? 1 : 0)
+        const plain = r.lines.length === 1 && r.lines[0].every((t) => t.bold)
+        out.push({
+          text: (plain ? [{ text: r.lines[0].map((t) => t.text).join(r.sep), bold: true }] : lineRuns(r.lines, r.sep, true)).map((n) => ({ ...(n as Record<string, unknown>), fontSize: size })),
+          fontSize: size, color: INK,
+          margin: [0, v.spacingBefore ? twip(v.spacingBefore) : 0, 0, 3] as Margin,
+        })
+        break
+      }
+      case 'details': {
+        const size = stepPt(tokens, r.size)
+        const plain = r.lines.every((l) => l.every((t) => !t.bold))
+        out.push(plain
+          ? para(r.lines.map((l) => l.map((t) => t.text).join(r.sep)).join('\n'), tokens, { italics: true, color: SUBTLE, bottom: 5, size })
+          : { text: lineRuns(r.lines, r.sep, false), italics: true, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin })
+        break
+      }
+      case 'facts': out.push(factsNode(r.segs, r.sep, stepPt(tokens, r.size - 1))); break
+      case 'block': {
+        const size = stepPt(tokens, r.size)
+        const at: StyleTokens = { ...tokens, bodyFontSizePt: size }
+        switch (r.block) {
+          case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { bottom: 5 })); break
+          case 'body': if (v.body) out.push(...richToPdf(v.body, at, { bottom: 6 })); break
+          case 'points': out.push(...pointNodes(v, at)); break
+          case 'tags': out.push(...tagNodes(v, tokens)); break
+          case 'lines': for (const line of v.extraLines) out.push(para(line, at, { color: SUBTLE, bottom: 3, size: stepPt(tokens, r.size - 1) })); break
+          case 'links': out.push(...linkNodes(v, stepPt(tokens, r.size - 1), tokens)); break
+        }
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** An item's link lines: the view's lead-in, then the link, spaced by the density. */
+function linkNodes(v: ItemView, size: number, tokens: StyleTokens): PdfNode[] {
+  const line = v.linkLine
+  return v.links.map((l) => ({
+    text: [...(line?.lead ? [{ text: `${line.lead} ` }] : []), linkNode(l)],
+    ...(line?.bold ? { bold: true } : {}), ...(line?.italic ? { italics: true } : {}),
+    fontSize: size, margin: [0, tokens.paraGapPt, 0, tokens.paraGapPt / 2] as Margin,
+  }))
 }
 
 /** A full item's points, one bullet line each. */
@@ -508,15 +567,18 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): PdfNod
     case 'summary': {
       // The section's tab stops, from every summary line it draws.
       const stopsEm = tabStopsEm(plan.lines)
-      // Sized to the summary line, its line two hanging under it.
-      const fs = ctx.tokens.smallFontSizePt
+      // Sized to the summary line, its line two hanging under it, each at the
+      // section's size for that line.
+      const fs = stepPt(ctx.tokens, ctx.resolved.summary_sizes.line1)
+      const size2 = stepPt(ctx.tokens, ctx.resolved.summary_sizes.line2)
+      const lineTokens: StyleTokens = { ...ctx.tokens, smallFontSizePt: fs }
       blocks = plan.lines.map((s) => {
-        const line: PdfNode[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), ctx.tokens, { view: s, stopsEm })]
+        const line: PdfNode[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), lineTokens, { view: s, stopsEm })]
         // Every run of line two, as the preview and Word draw it — only the
         // first used to print when none was bold.
         const below = summaryRuns(s.below, s.belowSegs)
-        if (below.length === 1 && !below[0].bold) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3 }))
-        else if (below.length) line.push(runsPara(below, ctx.tokens))
+        if (below.length === 1 && !below[0].bold) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3, size: size2 }))
+        else if (below.length) line.push(runsPara(below, ctx.tokens, size2))
         return withBullet(line, bullet, ctx.tokens, fs * 0.9, fs, 3)
       })
       break

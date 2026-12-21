@@ -371,11 +371,25 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   dragged (or set from the keyboard) on a handle and kept per browser; it hides
   itself ("Preview: no room") when the editor is too narrow for the form and a
   preview, measured on the editor's own width (`lib/editor/paneLayout.ts`). A change to a
-  section's config scrolls the preview to that section once rebuilt (typing
-  jumps once, on blur), and each section row has a **Show in preview** button
-  (`lib/views/previewJump.ts`, `data-section` anchors). All catalog-driven
+  section's config scrolls the preview to that section once rebuilt, unless it
+  is on screen already (typing jumps once, on blur); turning an item on or off
+  shows that item, or its nearest neighbour once it has gone; and each section
+  row has a **Show in preview** button (`lib/views/previewJump.ts`,
+  `data-section` / `data-item` anchors). All catalog-driven
   render paths share the
   **section-descriptor catalog** (`lib/views/sectionCatalog.ts`).
+- **Part groups for a full item** (`plans/full-part-groups.md`) — a full item
+  of the default shape is laid out in four groups, Heading, Details, More
+  details and Content, in an order the view chooses (drag a group's header to
+  move it with its parts). Each group has an eye (More details starts hidden),
+  a **Size** of two steps either side of the view's body size, and, for the
+  three line groups, a separator. A part can move into any group (a block
+  stays in Content) and can **start a new line** of its group, so a heading
+  splits over two lines and stays one heading. A summary's two lines take a
+  Size too. Defaults are the preview's long-standing sizes, so the PDF and
+  Word now print content one step under the heading in both modes. One
+  `ItemView.rows` list from `buildFull` is what the preview, PDF, Word and
+  text draw. Quotes and language lines keep the single fold.
 - **Read-through mode** (`editor/views/ReadThroughMode.tsx` + `lib/views/readThrough.ts`) —
   a full-screen reading overlay ("Read through" in the view editor header):
   the view's content as ONE flowing document, rendered from the same section
