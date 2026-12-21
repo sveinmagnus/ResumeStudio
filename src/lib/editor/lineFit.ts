@@ -12,8 +12,8 @@
  * estimated from the font's category otherwise (jsdom, no canvas).
  */
 
-import { DEFAULT_VIEW_STYLE, deriveTokens, withResolvedFonts } from '../views/viewStyle'
-import { CATALOG_DEFAULT_FONTS, fontById, type FontCategory, type GlobalFonts } from '../views/fonts'
+import { DEFAULT_VIEW_STYLE, BODY_SCALE, PAGE_MARGIN_MAP } from '../views/styleScales'
+import { CATALOG_DEFAULT_FONTS, DEFAULT_BODY_FONT, fontById, resolveFontId, type FontCategory, type GlobalFonts } from '../views/fonts'
 import { lookup } from '../../../shared/lookup'
 
 const A4_WIDTH_PT = 595.28
@@ -41,12 +41,13 @@ export interface LineBudget {
 export type MeasurePt = (text: string, budget: LineBudget) => number | null
 
 export function defaultLineBudget(fonts: GlobalFonts = CATALOG_DEFAULT_FONTS): LineBudget {
-  const tokens = deriveTokens(withResolvedFonts(DEFAULT_VIEW_STYLE, fonts))
-  const m = tokens.pageMarginTwips
+  // The same lookups deriveTokens makes, without the renderers it brings.
+  const font = fontById(resolveFontId(DEFAULT_VIEW_STYLE.body_font, fonts.body), DEFAULT_BODY_FONT)
+  const m = lookup(PAGE_MARGIN_MAP, DEFAULT_VIEW_STYLE.page_margin, PAGE_MARGIN_MAP.normal).marginTwips
   return {
-    fontCss: tokens.bodyFontCss,
-    category: fontById(tokens.bodyFontId).category,
-    sizePt: tokens.bodyFontSizePt,
+    fontCss: font.cssStack,
+    category: font.category,
+    sizePt: lookup(BODY_SCALE, DEFAULT_VIEW_STYLE.body_size, BODY_SCALE.normal).bodyPt,
     widthPt: A4_WIDTH_PT - (m.left + m.right) / TWIPS_PER_PT,
   }
 }

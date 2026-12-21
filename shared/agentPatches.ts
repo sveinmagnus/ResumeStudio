@@ -354,16 +354,7 @@ export function createdIds(p: Patch): string[] {
   return []
 }
 
-/** The item (or view) a patch touches, for markers and labels. */
-export function touchedId(p: Patch): string {
-  switch (p.kind) {
-    case 'insert_item': return String(p.item.id)
-    case 'insert_view': return String(p.view.id)
-    case 'remove_view':
-    case 'update_view': return p.viewId
-    default: return p.itemId
-  }
-}
+export { touchedId } from './agentPatchIds'
 
 
 /** Apply each entry as a unit: an entry with any stale patch applies none of them. */

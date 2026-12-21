@@ -6,13 +6,10 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BulkImportModal } from '../../src/components/ui/BulkImportModal'
 import { SortBar } from '../../src/components/ui/SortBar'
-import { bulkSpec, BULK_IMPORT_SCHEMA, type BulkSectionSpec } from '../../src/lib/import/bulkImport'
+import { BULK_IMPORT_SCHEMA } from '../../src/lib/import/bulkImport'
 import { useStore } from '../../src/store/useStore'
 import { resetStore } from '../helpers/store-reset'
 import { emptyStore, makeResume, makeCourse, makeSkill } from '../fixtures'
-
-const coursesSpec = bulkSpec('courses') as BulkSectionSpec
-const projectsSpec = bulkSpec('projects') as BulkSectionSpec
 
 function seed(over: Partial<ReturnType<typeof useStore.getState>> = {}) {
   useStore.setState({
@@ -42,7 +39,7 @@ describe('BulkImportModal — instructions', () => {
   it('copies section-specific instructions naming the resume locales', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
 
     await userEvent.click(screen.getByRole('button', { name: /Copy instructions/ }))
     const md = writeText.mock.calls[0][0] as string
@@ -53,14 +50,14 @@ describe('BulkImportModal — instructions', () => {
   })
 
   it('tells the user the instructions are tailored to both languages', () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     expect(screen.getByText(/asks for NO \+ EN in one pass/)).toBeInTheDocument()
   })
 })
 
 describe('BulkImportModal — validation feedback', () => {
   it('reports invalid JSON without throwing', async () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     const user = userEvent.setup()
     await user.click(screen.getByLabelText('Bulk import JSON'))
     await user.paste('{not json')
@@ -69,7 +66,7 @@ describe('BulkImportModal — validation feedback', () => {
   })
 
   it('refuses a file meant for another section, naming both', async () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste({ $schema: BULK_IMPORT_SCHEMA, section: 'projects', items: [{ customer: 'X' }] })
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('section')
@@ -77,7 +74,7 @@ describe('BulkImportModal — validation feedback', () => {
   })
 
   it('lists field-pathed issues from a malformed file', async () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste({ $schema: BULK_IMPORT_SCHEMA, section: 'courses', items: [{ completed: { year: 12 } }] })
     expect(screen.getByText('items[0].completed.year')).toBeInTheDocument()
   })
@@ -94,7 +91,7 @@ describe('BulkImportModal — preview and confirm', () => {
   }
 
   it('previews each item and adds the ticked ones on confirm', async () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste(twoCourses)
 
     expect(screen.getByText('2 items found')).toBeInTheDocument()
@@ -110,7 +107,7 @@ describe('BulkImportModal — preview and confirm', () => {
   })
 
   it('only adds the items left ticked', async () => {
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste(twoCourses)
 
     // Select-all is [0]
@@ -124,7 +121,7 @@ describe('BulkImportModal — preview and confirm', () => {
 
   it('bumps mutationCount so the add is undoable and auto-saves', async () => {
     const before = useStore.getState().mutationCount
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste(twoCourses)
     await userEvent.click(screen.getByRole('button', { name: /Add 2 to Courses/ }))
     expect(useStore.getState().mutationCount).toBeGreaterThan(before)
@@ -132,7 +129,7 @@ describe('BulkImportModal — preview and confirm', () => {
 
   it('closes after a successful add', async () => {
     const onClose = vi.fn()
-    render(<BulkImportModal spec={coursesSpec} onClose={onClose} />)
+    render(<BulkImportModal section="courses" onClose={onClose} />)
     await paste(twoCourses)
     await userEvent.click(screen.getByRole('button', { name: /Add 2 to Courses/ }))
     expect(onClose).toHaveBeenCalled()
@@ -146,7 +143,7 @@ describe('BulkImportModal — preview and confirm', () => {
         courses: [makeCourse({ name: { no: 'Kubernetes grunnkurs' }, completed: null })],
       },
     })
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste(twoCourses)
 
     expect(screen.getByText(/looks like|item looks/)).toBeInTheDocument()
@@ -163,7 +160,7 @@ describe('BulkImportModal — preview and confirm', () => {
         courses: [makeCourse({ id: 'existing', name: { no: 'Kubernetes grunnkurs' }, completed: null })],
       },
     })
-    render(<BulkImportModal spec={coursesSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="courses" onClose={() => {}} />)
     await paste(twoCourses)
 
     // Tick the flagged one
@@ -180,7 +177,7 @@ describe('BulkImportModal — preview and confirm', () => {
         skills: [makeSkill({ id: 's-ts', name: { en: 'TypeScript' } })],
       },
     })
-    render(<BulkImportModal spec={projectsSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="projects" onClose={() => {}} />)
     await paste({
       $schema: BULK_IMPORT_SCHEMA,
       section: 'projects',
@@ -198,7 +195,7 @@ describe('BulkImportModal — preview and confirm', () => {
   })
 
   it('does not add a registry entry only a deselected item referenced', async () => {
-    render(<BulkImportModal spec={projectsSpec} onClose={() => {}} />)
+    render(<BulkImportModal section="projects" onClose={() => {}} />)
     await paste({
       $schema: BULK_IMPORT_SCHEMA,
       section: 'projects',

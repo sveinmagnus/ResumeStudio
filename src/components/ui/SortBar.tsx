@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDownUp, ListPlus, Filter } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { availableSortModes, SORT_LABELS, type SortMode } from '../../lib/editor/sectionSort'
-import { bulkSpec } from '../../lib/import/bulkImport'
+import { isBulkSection, BULK_SECTION_LABELS } from '../../lib/import/bulkSections'
 import { BulkImportModal } from '../lazyModals'
 import { SummarizeAllButton } from './SummarizeAllButton'
 import { SectionAdviceButton } from './SectionAdviceButton'
@@ -45,7 +45,7 @@ export function SortBar({ section }: { section: ArraySection }) {
   const total = items.length
   const modes = availableSortModes(section)
   const showSort = total >= 2 && modes.length >= 2
-  const spec = bulkSpec(section)
+  const bulk = isBulkSection(section) ? section : null
 
   // Facet groups for the type filter (only those with actual values), built off
   // the UNFILTERED items so options don't vanish once a filter is applied. The
@@ -55,7 +55,7 @@ export function SortBar({ section }: { section: ArraySection }) {
     .filter((s) => s.groups.length > 0)
   const showFilter = facetSets.length > 0 || !!filterKey
 
-  if (!showSort && !showFilter && !spec && !summaryFields(section)) return null
+  if (!showSort && !showFilter && !bulk && !summaryFields(section)) return null
 
   return (
     <div className="sortbar">
@@ -107,17 +107,17 @@ export function SortBar({ section }: { section: ArraySection }) {
       <div className="sortbar-actions">
         <SectionAdviceButton section={section} />
         <SummarizeAllButton section={section} />
-        {spec && (
+        {bulk && (
           <button
             className="sortbar-bulk"
             onClick={() => setBulkOpen(true)}
-            title={`Add many ${spec.label.toLowerCase()} at once, with help from your own AI`}
+            title={`Add many ${BULK_SECTION_LABELS[bulk].toLowerCase()} at once, with help from your own AI`}
           >
             <ListPlus size={13} /> Bulk add
           </button>
         )}
       </div>
-      {bulkOpen && spec && <BulkImportModal spec={spec} onClose={() => setBulkOpen(false)} />}
+      {bulkOpen && bulk && <BulkImportModal section={bulk} onClose={() => setBulkOpen(false)} />}
       <style>{`
         .sortbar {
           display: flex; align-items: center; gap: 8px; margin-bottom: 12px;

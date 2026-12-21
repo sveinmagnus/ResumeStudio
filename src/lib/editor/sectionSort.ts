@@ -13,7 +13,7 @@
 
 import type { YearMonth, SortMode } from '../../../shared/types'
 import type { SectionRow } from '../core/sectionRows'
-import { SECTION_CATALOG, type AnyItem } from '../views/sectionCatalog'
+import { SECTION_TITLES } from '../views/sectionTitles'
 import { lookup } from '../../../shared/lookup'
 
 // The canonical definition lives in `types` so `ViewSection` can reference it
@@ -24,11 +24,11 @@ export type { SortMode }
 /** An item's display title for the alphabetical sort — via the section catalog
  *  directly (not viewFilter) so this module has no import cycle with it. */
 function titleOf(section: string, item: unknown, locale: string): string {
-  const it = item as AnyItem
-  const desc = SECTION_CATALOG[section]
-  if (desc) return desc.title(it, locale)
+  const it = item as Record<string, unknown>
+  const naming = SECTION_TITLES[section]
+  if (naming) return naming.title(it, locale)
   // Resume Views have no export descriptor; their title is a plain name.
-  const name = (item as { name?: unknown }).name
+  const name = it.name
   return typeof name === 'string' ? name : String(it.id ?? 'Item')
 }
 

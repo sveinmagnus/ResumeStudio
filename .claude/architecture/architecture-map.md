@@ -36,6 +36,7 @@ files import it with a `.js` suffix, client files without.
   every editor, assist, bulk add and MCP add_item/create_view starts there
 - `cvFields` — per-section text fields: prose vs identity, rich, list (advisors + MCP)
 - `agentPatches` — the compare-and-swap patch applier: the server applies, the browser accepts/reverts
+- `agentPatchIds` — touchedId alone, so the editor's first load marks additions without the applier
 - `viewProfile` — a view's profile PACKAGE (title, introduction, description, competencies),
   overrides per part laid over its master; the v15 lift of the old title/introduction
   fields (exports, migrate, MCP view scope + ops); selectedMasterOf is THE answer to "which
@@ -181,6 +182,8 @@ Resume Views: filtering, the section plan and catalog, style. Read
 - `viewFilter` — applyView: which items, which profile, the title and introduction — the filter
   every export reads
 - `itemTitle` — the EDITOR's item title/subtitle: item lists, search, completeness
+- `sectionTitles` — every section's item title/subtitle; the catalog spreads them in, the editor reads them on first load
+- `styleScales` — DEFAULT_VIEW_STYLE and the body-size and margin scales (data only; viewStyle and lineFit read them)
 - `viewEdits` — the view editor's section edits as pure functions, and countPrintedItems
 - `previewJump` — scrolling the editor's preview to a section (`data-section`) or an item
   (`data-item`); what counts as typing (a jump waits for the field's blur)
@@ -242,6 +245,7 @@ Importers. Read `.claude/skills/cvpartner-import.md` before touching `importer`.
 - `importerJsonResume` — jsonresume.org v1; a POSITIVE detector that never claims our own or CVpartner files
 - `aiImport` — resumestudio-ai/v1
 - `bulkImport` — resumestudio-bulk/v1, one spec per section (CLAUDE.md §9)
+- `bulkSections` — which sections take a bulk add and their labels (the sort bar's first-load part)
 - `skillNormalize` — canonicalise imported skill names against the taxonomy
 
 ### `src/lib/skills/`
@@ -285,7 +289,8 @@ The advanced tier (CLAUDE.md §15). Build new advisors on `cvDigest` and `shared
 
 ### `src/lib/agents/`
 The person's side of external agents (CLAUDE.md §17).
-- `agentInbox` — pending/unreviewed logic, accept/revert, the view-export warning
+- `agentInbox` — accept/revert, the entry previews, the view-export warning
+- `agentAttention` — pending/unreviewed counts and ids (the store's first-load part of the inbox)
 - `agentApi` — `/api/agents` + `/api/oauth`
 
 ### `src/components/`

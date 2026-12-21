@@ -34,8 +34,8 @@ describe('projectContacts', () => {
 
   it('formats one localized line, skipping absent parts', () => {
     const c = contact({ role: { en: 'Project owner', no: 'Prosjekteier' }, phone: '+47 1', email: 'k@x.no' })
-    expect(contactLine(c, 'en')).toBe('Contact: Kari Nordmann, Project owner · +47 1 · k@x.no')
-    expect(contactLine(contact({}), 'no')).toBe('Kontaktperson: Kari Nordmann')
+    expect(contactLine(c, 'en', 'Contact')).toBe('Contact: Kari Nordmann, Project owner · +47 1 · k@x.no')
+    expect(contactLine(contact({}), 'no', 'Kontaktperson')).toBe('Kontaktperson: Kari Nordmann')
   })
 
   it('keeps exactly one primary through set, remove and add', () => {

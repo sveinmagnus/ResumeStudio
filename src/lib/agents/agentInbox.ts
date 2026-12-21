@@ -16,7 +16,8 @@
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { Changeset, ChangesetEntry } from './agentApi'
-import { applyEntries, invertEntry, touchedId, type Patch } from '../../../shared/agentPatches'
+import { applyEntries, invertEntry, type Patch } from '../../../shared/agentPatches'
+import { isPending } from './agentAttention'
 import { applyView } from '../views/viewFilter'
 import { richToPlain } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -31,41 +32,7 @@ import { courseCategoryLabel } from '../editor/courseCategories'
 
 type Rec = Record<string, unknown>
 
-export function isPending(c: Changeset): boolean {
-  return c.status === 'pending'
-}
-
-export function isUnreviewed(c: Changeset): boolean {
-  return (c.status === 'applied' || c.status === 'partial') && c.reviewed_at === null
-    && c.entries.some((e) => e.state === 'applied')
-}
-
-/** What the header badge counts: decisions waiting plus live, unchecked additions. */
-export function attentionCount(list: readonly Changeset[]): number {
-  return list.filter((c) => isPending(c) || isUnreviewed(c)).length
-}
-
-/**
- * Ids of the items and views that carry an agent's addition nobody has
- * reviewed yet. Not only what the agent CREATED: a highlight, a filled field or
- * a link added to an existing item lands just as directly, and a view that
- * exports that item has to warn about it the same way. A registry entry made
- * for a link is counted too.
- */
-export function unreviewedIds(list: readonly Changeset[]): Set<string> {
-  const out = new Set<string>()
-  for (const c of list) {
-    if (!isUnreviewed(c)) continue
-    for (const e of c.entries) {
-      if (e.state !== 'applied') continue
-      for (const p of e.patches) {
-        out.add(touchedId(p))
-        if (p.kind === 'add_link' && p.registry) out.add(String(p.registry.entry.id))
-      }
-    }
-  }
-  return out
-}
+export { isPending, isUnreviewed, attentionCount, unreviewedIds } from './agentAttention'
 
 /** Items of an unreviewed agent addition that this view would export. */
 export function unreviewedInView(store: ResumeStore, view: ResumeView, ids: ReadonlySet<string>): number {

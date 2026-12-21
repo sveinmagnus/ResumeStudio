@@ -17,7 +17,7 @@
 import { resolveDuration, type DurationStyle } from './duration'
 import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS } from '../export/exportStrings'
 import type {
-  ViewStyle, SectionStyle, Density, BodySize, PageMargin, TagStyle, DividerStyle,
+  ViewStyle, SectionStyle, Density, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
   SectionNotePosition, SectionNoteAlign, SectionNoteSpace, SizeStep,
 } from '../../../shared/types'
@@ -29,32 +29,14 @@ import {
 import { PARA_GAP_LINES, paraGapEm } from '../core/richText'
 import { normalizeExtras, NO_EXTRAS } from './sectionExtras'
 import { lookup } from '../../../shared/lookup'
+import { DEFAULT_VIEW_STYLE, BODY_SCALE, PAGE_MARGIN_MAP } from './styleScales'
+
+export { DEFAULT_VIEW_STYLE }
 import { resolveParts, normalizeSizeStep, type PartLayout } from './itemParts'
 import { DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
-
-/**
- * Cartavio brand defaults — what every view inherits unless the user changed
- * something. Match the original hardcoded styling so a fresh view looks
- * identical to the pre-styling-options output.
- */
-export const DEFAULT_VIEW_STYLE: ViewStyle = {
-  density: 'normal',
-  body_size: 'normal',
-  // Fonts inherit the app-wide default (which defaults to the brand fonts), so
-  // changing the global default in Settings flows through to views that didn't
-  // pick their own. `withResolvedFonts` maps 'inherit' → the concrete id.
-  heading_font: 'inherit',
-  body_font: 'inherit',
-  accent_color: '#002E6E',
-  page_margin: 'normal',
-  tag_style: 'chips',
-  item_divider: true,
-  divider_style: 'line',
-  item_bullets: false,
-  bullet_style: 'disc',
-}
+// DEFAULT_VIEW_STYLE and the size and margin scales live in ./styleScales.
 
 /**
  * Merge a possibly-undefined ViewStyle with defaults. Used at the boundary
@@ -177,22 +159,7 @@ function tightened(d: typeof DENSITY_SCALE.normal, step: unknown): typeof DENSIT
   }
 }
 
-const BODY_SCALE: Record<BodySize, { bodyPt: number; h1Pt: number; h2Pt: number; h3Pt: number }> = {
-  small:  { bodyPt:  9, h1Pt: 24, h2Pt: 13, h3Pt: 10 },
-  normal: { bodyPt: 11, h1Pt: 30, h2Pt: 15, h3Pt: 11 },
-  large:  { bodyPt: 12, h1Pt: 34, h2Pt: 17, h3Pt: 12 },
-}
 
-const PAGE_MARGIN_MAP: Record<PageMargin, {
-  cssPadding: string
-  // twips for DOCX (1 inch = 1440 twips)
-  marginTwips: { top: number; bottom: number; left: number; right: number }
-}> = {
-  // Vertical / horizontal in inches: 0.5/0.6, 0.75/0.85, 1/1.1.
-  tight:    { cssPadding: '20px 36px', marginTwips: { top:  720, bottom:  720, left:  864, right:  864 } },
-  normal:   { cssPadding: '32px 48px', marginTwips: { top: 1080, bottom: 1080, left: 1224, right: 1224 } },
-  generous: { cssPadding: '48px 72px', marginTwips: { top: 1440, bottom: 1440, left: 1584, right: 1584 } },
-}
 
 /**
  * Resolve a header text-style font choice (a font id or the sentinel `'body'`)

@@ -20,14 +20,13 @@
 
 import type { LocalizedString, SectionDetail } from '../../../shared/types'
 import { kqVisibility, type ResolvedSectionStyle } from './viewStyle'
-import { publicationTypeLabel } from '../editor/publicationTypes'
-import { positionTypeLabel } from '../editor/positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/locales'
 import { xs, xt, teamText, ongoingText, linkLeadText } from '../export/exportStrings'
 import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from '../editor/cefr'
 import { isNoCountry, isMultinational } from '../core/countries'
 import { exportHref, displayUrl } from './safeUrl'
+import { SECTION_TITLES, publisherWithType } from './sectionTitles'
 import { splitContacts, contactLine } from '../core/projectContacts'
 import {
   buildFull, buildSummary, defaultFullParts, defaultSummaryParts,
@@ -347,8 +346,6 @@ const rangeParts = (it: AnyItem, ctx: CatalogCtx): { start: string; end: string 
   return { start, end: end && dur ? `${end}${dur}` : end || dur.trim() }
 }
 
-const rawRange = (it: AnyItem): string => fmtRange(it.start as YM, it.end as YM)
-
 /** A plain string field, trimmed. Empty for anything that isn't one. */
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
@@ -379,14 +376,6 @@ const countryName = (code: unknown, locale: string): string => {
   }
 }
 
-/** Publication publisher with its type in parentheses, e.g. "IEEE (Research Publication)". */
-const publisherWithType = (it: AnyItem, locale: string): string => {
-  const pub = ls(it, 'publisher', locale)
-  const type = publicationTypeLabel(it.publication_type as string | undefined, locale)
-  if (pub && type) return `${pub} (${type})`
-  return pub || (type ? `(${type})` : '')
-}
-
 /** Comma-joined co-author names for a publication, or '' when none. */
 const coAuthorsLine = (it: AnyItem): string => {
   const authors = Array.isArray(it.co_authors) ? (it.co_authors as string[]).filter(Boolean) : []
@@ -396,7 +385,7 @@ const coAuthorsLine = (it: AnyItem): string => {
 /**
  * The exported customer name for a project: the anonymized alias when the
  * project asks for it, and never the real name as a fallback. Every export
- * uses this — the editor title() below deliberately does not, so the
+ * uses this — the editor title (lib/views/sectionTitles) deliberately does not, so the
  * consultant always recognizes the real client in the View editor's item list.
  */
 export function projectCustomer(
@@ -502,9 +491,7 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
 
 export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   projects: partsDescriptor('projects', {
-    title: (it, locale) =>
-      ls(it, 'customer', locale) || ls(it, 'description', locale) || 'Untitled project',
-    subtitle: (it) => rawRange(it),
+    ...SECTION_TITLES.projects,
     values(it, ctx, mode, layout) {
       const { locale } = ctx
       const shortDesc = ls(it, 'short_description', locale)
@@ -538,8 +525,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
           .map((h) => resolve(h, locale)).filter(Boolean).map((h) => ({ label: '', body: h })),
         skills: skillNames(it, locale),
         link: anon ? [] : linkOf(it.external_url, ls(it, 'external_url_label', locale)),
-        contact: contacts.primary ? contactLine(contacts.primary, locale) : '',
-        other_contacts: contacts.others.map((c) => contactLine(c, locale)),
+        contact: contacts.primary ? contactLine(contacts.primary, locale, xs('contact_person', locale)) : '',
+        other_contacts: contacts.others.map((c) => contactLine(c, locale, xs('contact_person', locale))),
       }
     },
     base: (ctx) => ({
@@ -554,6 +541,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   key_qualifications: partsDescriptor('key_qualifications', {
+    ...SECTION_TITLES.key_qualifications,
     // Profile blocks are prose, not a one-line summary, so BOTH details draw
     // the full shape, each from its own part list (summaryAsFull). Summary's
     // key points, when the view turns them on, are their names only. The
@@ -564,7 +552,6 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     // default (it doubles as the resume title, set from the header); a view
     // shows it by turning its part on.
     summaryAsFull: true,
-    title: (it, locale) => ls(it, 'tag_line', locale) || 'Untitled profile',
     values(it, ctx, mode) {
       const { locale } = ctx
       const points = ((it.key_points as Array<AnyItem & { disabled?: boolean }> | undefined) ?? [])
@@ -583,7 +570,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   key_competencies: partsDescriptor('key_competencies', {
-    title: (it, locale) => ls(it, 'title', locale) || 'Untitled competency',
+    ...SECTION_TITLES.key_competencies,
     values: (it, ctx) => ({
       title: ls(it, 'title', ctx.locale),
       short: shortOf(it, ctx.locale),
@@ -597,10 +584,8 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   // extract, each from its own part list — so the two read alike and the
   // testimonial's side of the fold decides whether the quote comes first.
   recommendations: partsDescriptor('recommendations', {
+    ...SECTION_TITLES.recommendations,
     summaryAsFull: true,
-    title: (it) => (it.recommender_name as string) || 'Recommendation',
-    subtitle: (it, locale) =>
-      [ls(it, 'recommender_title', locale), it.recommender_company].filter(Boolean).join(', '),
     values(it, ctx) {
       const rel = ls(it, 'relationship', ctx.locale)
       return {
@@ -619,11 +604,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   work_experiences: partsDescriptor('work_experiences', {
-    title: (it, locale) => ls(it, 'employer', locale) || 'Untitled employer',
-    subtitle: (it, locale) => {
-      const r = rawRange(it)
-      return `${ls(it, 'role_title', locale)}${r ? ' · ' + r : ''}`
-    },
+    ...SECTION_TITLES.work_experiences,
     values(it, ctx) {
       const { locale } = ctx
       // Headcounts read as one line rather than three: the qualifier belongs to
@@ -649,11 +630,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   educations: partsDescriptor('educations', {
-    title: (it, locale) => ls(it, 'school', locale) || 'Untitled school',
-    subtitle: (it, locale) => {
-      const r = rawRange(it)
-      return `${ls(it, 'degree', locale)}${r ? ' · ' + r : ''}`
-    },
+    ...SECTION_TITLES.educations,
     values: (it, ctx) => ({
       school: ls(it, 'school', ctx.locale),
       degree: ls(it, 'degree', ctx.locale),
@@ -668,8 +645,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   courses: partsDescriptor('courses', {
-    title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
-    subtitle: (it) => rawRange(it),
+    ...SECTION_TITLES.courses,
     values: (it, ctx) => ({
       name: ls(it, 'name', ctx.locale),
       program: ls(it, 'program', ctx.locale),
@@ -680,8 +656,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   certifications: partsDescriptor('certifications', {
-    title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
-    subtitle: (it, locale) => ls(it, 'organiser', locale),
+    ...SECTION_TITLES.certifications,
     values(it, ctx) {
       const { locale } = ctx
       const issued = dateAt(it, 'issued', ctx)
@@ -704,14 +679,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   positions: partsDescriptor('positions', {
-    // The ORGANISATION is the heading, with the role name on the line below.
-    // The position TYPE is an editor-only organizing field and never exported.
-    title: (it, locale) => ls(it, 'organisation', locale) || ls(it, 'name', locale) || 'Untitled',
-    subtitle: (it, locale) => {
-      const r = rawRange(it)
-      const role = [ls(it, 'name', locale), positionTypeLabel(it.position_type as string | undefined, locale)].filter(Boolean).join(' · ')
-      return `${role}${r ? ' · ' + r : ''}`
-    },
+    ...SECTION_TITLES.positions,
     values: (it, ctx) => ({
       organisation: ls(it, 'organisation', ctx.locale),
       name: ls(it, 'name', ctx.locale),
@@ -733,7 +701,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   //               lines when understanding/spoken/written disagree (cefrLines).
   //   tabulated — name | level | Europass, each its own column.
   spoken_languages: partsDescriptor('spoken_languages', {
-    title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
+    ...SECTION_TITLES.spoken_languages,
     values(it, ctx, mode) {
       const lines = cefrLines((it as AnyItem).cefr as CefrMap | undefined, ctx.locale)
       // Full: one value stays on the line, a split passport drops below it.
@@ -750,15 +718,14 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   // projection of the skill-category system: `name` is the category's
   // localized name, `skills` its highlighted members.
   technology_categories: partsDescriptor('technology_categories', {
-    title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
+    ...SECTION_TITLES.technology_categories,
     values: (it, ctx) => ({ name: ls(it, 'name', ctx.locale), skills: skillNames(it, ctx.locale) }),
     skip: (_it, v, mode) => mode === 'full' && !v.name && !(v.skills as string[]).length,
     base: () => ({ tagsLabel: '' }),
   }),
 
   presentations: partsDescriptor('presentations', {
-    title: (it, locale) => ls(it, 'title', locale) || 'Untitled',
-    subtitle: (it, locale) => ls(it, 'event', locale),
+    ...SECTION_TITLES.presentations,
     values: (it, ctx) => ({
       title: ls(it, 'title', ctx.locale),
       event: ls(it, 'event', ctx.locale),
@@ -770,7 +737,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   honor_awards: partsDescriptor('honor_awards', {
-    title: (it, locale) => ls(it, 'name', locale) || 'Untitled',
+    ...SECTION_TITLES.honor_awards,
     values: (it, ctx) => ({
       name: ls(it, 'name', ctx.locale),
       issuer: ls(it, 'issuer', ctx.locale),
@@ -782,8 +749,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   publications: partsDescriptor('publications', {
-    title: (it, locale) => ls(it, 'title', locale) || 'Untitled',
-    subtitle: (it, locale) => publisherWithType(it, locale),
+    ...SECTION_TITLES.publications,
     values: (it, ctx) => ({
       title: ls(it, 'title', ctx.locale),
       publisher: publisherWithType(it, ctx.locale),
@@ -796,7 +762,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   references: partsDescriptor('references', {
-    title: (it) => (it.name as string) || 'Unnamed',
+    ...SECTION_TITLES.references,
     // A referee's phone number and inbox are someone ELSE's personal data, so
     // they ship only when the view turns those parts on.
     values: (it, ctx) => ({
@@ -812,7 +778,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
   }),
 
   // Registries — present for editor / search titles only, never rendered as sections.
-  skills:     { title: (it, locale) => ls(it, 'name', locale) || 'Unnamed skill' },
-  roles:      { title: (it, locale) => ls(it, 'name', locale) || 'Unnamed role' },
-  industries: { title: (it, locale) => ls(it, 'name', locale) || 'Unnamed industry' },
+  skills: SECTION_TITLES.skills,
+  roles: SECTION_TITLES.roles,
+  industries: SECTION_TITLES.industries,
 }

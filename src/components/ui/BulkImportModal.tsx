@@ -6,8 +6,9 @@ import {
 import {
   validateBulkImport, mapBulkItems, appendBulkItems, findDuplicates,
   bulkInstructions, intakeInstructions, InvalidBulkImportError,
-  type BulkSectionSpec, type BulkImportIssue, type BulkRegistryAdditions,
+  bulkSpec, type BulkSectionSpec, type BulkImportIssue, type BulkRegistryAdditions,
 } from '../../lib/import/bulkImport'
+import type { BulkSectionKey } from '../../lib/import/bulkSections'
 import { useStore } from '../../store/useStore'
 import { ModalShell } from './ModalShell'
 import { useCopyFlash } from './useCopyFlash'
@@ -17,7 +18,7 @@ import { readPastedJson } from '../../lib/ai/pastedJson'
 import { downloadText } from '../../lib/core/download'
 
 interface BulkImportModalProps {
-  spec: BulkSectionSpec
+  section: BulkSectionKey
   onClose: () => void
 }
 
@@ -39,7 +40,9 @@ interface Staged {
  * The confirm applies through `replaceData` so the whole batch is ONE undo step
  * and auto-save picks it up (CLAUDE.md §7).
  */
-export function BulkImportModal({ spec, onClose }: BulkImportModalProps) {
+export function BulkImportModal({ section, onClose }: BulkImportModalProps) {
+  // Every bulk section has a spec (lib/import/bulkImport → BULK_SPECS).
+  const spec = bulkSpec(section) as BulkSectionSpec
   const data = useStore((s) => s.data)
   const primaryLocale = useStore((s) => s.primaryLocale)
   const replaceData = useStore((s) => s.replaceData)

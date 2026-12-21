@@ -10,7 +10,6 @@
 
 import type { LocalizedString, ProjectContact } from '../../../shared/types'
 import { resolve } from './locales'
-import { xs } from '../export/exportStrings'
 import { uuidv4 } from './uuid'
 import { isPlainObject } from './coerce'
 
@@ -47,11 +46,15 @@ export function splitContacts(project: unknown): { primary: ProjectContact | nul
   return { primary: all[idx], others: all.filter((_, i) => i !== idx) }
 }
 
-/** One export line: "Contact: Kari Nordmann, Project owner · +47 … · kari@…". */
-export function contactLine(c: ProjectContact, locale: string): string {
+/**
+ * One export line: "Contact: Kari Nordmann, Project owner · +47 … · kari@…".
+ * The caller passes the localized label (exportStrings 'contact_person'): this
+ * module is on the editor's first load, the export wording is not.
+ */
+export function contactLine(c: ProjectContact, locale: string, label: string): string {
   const who = [c.name, resolve(c.role, locale)].filter(Boolean).join(', ')
   const parts = [who, c.phone ?? '', c.email ?? ''].filter(Boolean)
-  return `${xs('contact_person', locale)}: ${parts.join(' · ')}`
+  return `${label}: ${parts.join(' · ')}`
 }
 
 /** Mark `id` as THE primary; every other contact loses the flag. */

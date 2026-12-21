@@ -32,6 +32,7 @@
  */
 
 import { sectionFieldRowsOf } from '../core/sectionRows'
+import { BULK_SECTION_LABELS, isBulkSection, type BulkSectionKey } from './bulkSections'
 import { uuidv4 } from '../core/uuid'
 import { itemTemplate, newItem, newRole, newSkill } from '../../../shared/itemTemplates'
 import type {
@@ -51,11 +52,7 @@ import {
 
 export const BULK_IMPORT_SCHEMA = 'resumestudio-bulk/v1'
 
-/** The sections that accept a bulk add. */
-export type BulkSectionKey =
-  | 'projects' | 'work_experiences' | 'positions' | 'educations' | 'courses'
-  | 'certifications' | 'presentations' | 'publications' | 'honor_awards'
-  | 'recommendations' | 'references' | 'key_qualifications' | 'key_competencies'
+export { isBulkSection, type BulkSectionKey }
 
 /**
  * A field as the LLM should produce it. `kind` drives both the generated
@@ -186,7 +183,7 @@ const PUBLICATION_TYPES = ['article', 'research', 'whitepaper', 'book', 'book_ch
 export const BULK_SPECS: readonly BulkSectionSpec[] = [
   {
     key: 'projects',
-    label: 'Projects',
+    label: BULK_SECTION_LABELS.projects,
     blurb: 'Client or internal projects/assignments — one entry per engagement.',
     fields: [
       { name: 'customer', kind: 'text', doc: 'The client (customer) the work was for.' },
@@ -244,7 +241,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'work_experiences',
-    label: 'Employment',
+    label: BULK_SECTION_LABELS.work_experiences,
     blurb: 'Jobs held — one entry per employer/position.',
     fields: [
       { name: 'employer', kind: 'text', doc: 'Company name.' },
@@ -282,7 +279,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'positions',
-    label: 'Other roles',
+    label: BULK_SECTION_LABELS.positions,
     blurb: 'Board seats, volunteer work, committee memberships and other non-employment roles.',
     fields: [
       { name: 'organisation', kind: 'text', doc: 'The organisation.' },
@@ -314,7 +311,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'educations',
-    label: 'Education',
+    label: BULK_SECTION_LABELS.educations,
     blurb: 'Degree-bearing study. Shorter training belongs in Courses.',
     fields: [
       { name: 'school', kind: 'text', doc: 'Institution name.' },
@@ -347,7 +344,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'courses',
-    label: 'Courses',
+    label: BULK_SECTION_LABELS.courses,
     blurb: 'Shorter courses, training and workshops.',
     fields: [
       { name: 'name', kind: 'text', doc: 'Course name.' },
@@ -378,7 +375,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'certifications',
-    label: 'Certifications',
+    label: BULK_SECTION_LABELS.certifications,
     blurb: 'Formal accreditations with an issuing body.',
     fields: [
       { name: 'name', kind: 'text', doc: 'Certification name.' },
@@ -409,7 +406,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'presentations',
-    label: 'Presentations',
+    label: BULK_SECTION_LABELS.presentations,
     blurb: 'Talks, conference sessions and workshops you delivered.',
     fields: [
       { name: 'title', kind: 'text', doc: 'Talk title.' },
@@ -442,7 +439,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'publications',
-    label: 'Publications',
+    label: BULK_SECTION_LABELS.publications,
     blurb: 'Articles, papers, books and other published writing.',
     fields: [
       { name: 'title', kind: 'text', doc: 'Publication title.' },
@@ -477,7 +474,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'honor_awards',
-    label: 'Awards',
+    label: BULK_SECTION_LABELS.honor_awards,
     blurb: 'Awards, honours and recognitions received.',
     fields: [
       { name: 'name', kind: 'text', doc: 'Award name.' },
@@ -506,7 +503,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'recommendations',
-    label: 'Recommendations',
+    label: BULK_SECTION_LABELS.recommendations,
     blurb: 'Written recommendations and testimonials others gave you.',
     fields: [
       { name: 'recommender_name', kind: 'plain', doc: 'Who wrote it (a person name — never translated).' },
@@ -539,7 +536,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'references',
-    label: 'References',
+    label: BULK_SECTION_LABELS.references,
     blurb: 'People who can vouch for you. Contact details stay private unless you mark a reference for export.',
     fields: [
       { name: 'name', kind: 'plain', doc: 'Their name.' },
@@ -572,7 +569,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'key_qualifications',
-    label: 'Professional summary',
+    label: BULK_SECTION_LABELS.key_qualifications,
     blurb: 'Top-level positioning paragraphs. Usually one; several only if you pitch distinct profiles.',
     fields: [
       { name: 'label', kind: 'text', doc: 'Heading for this profile, e.g. Senior architect.' },
@@ -597,7 +594,7 @@ export const BULK_SPECS: readonly BulkSectionSpec[] = [
   },
   {
     key: 'key_competencies',
-    label: 'Key competencies',
+    label: BULK_SECTION_LABELS.key_competencies,
     blurb: 'Short capability statements — a title plus a sentence or two.',
     fields: [
       { name: 'title', kind: 'text', doc: 'The competency, e.g. Cloud migration.' },
@@ -627,10 +624,6 @@ export function bulkSpec(section: string): BulkSectionSpec | undefined {
   return SPEC_BY_KEY.get(section)
 }
 
-/** True when this section offers a bulk add (drives the SortBar button). */
-export function isBulkSection(section: string): section is BulkSectionKey {
-  return SPEC_BY_KEY.has(section)
-}
 
 // ─── Detection + validation ──────────────────────────────────────────────────
 

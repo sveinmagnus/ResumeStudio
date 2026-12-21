@@ -1,19 +1,19 @@
 /**
  * An item's title and subtitle as the EDITOR names it — the view editor's item
- * list, search, completeness, the tailoring catalog. Thin reads of the section
- * catalog, so they agree with every render path. Exports use the descriptors
+ * list, search, completeness, the tailoring catalog. Read from sectionTitles,
+ * which the export catalog spreads in, so they agree with every render path. Exports use the descriptors
  * themselves (an anonymised client never reaches an export title).
  */
-import { SECTION_CATALOG, type AnyItem } from './sectionCatalog'
+import { SECTION_TITLES } from './sectionTitles'
 import { renderKeyFor } from './viewSectionPlan'
 
+type Item = Record<string, unknown>
+
 export function getItemTitle(sectionKey: string, item: unknown, locale: string): string {
-  const it = item as AnyItem
-  const desc = SECTION_CATALOG[renderKeyFor(sectionKey)]
-  return desc ? desc.title(it, locale) : String(it.id || 'Item')
+  const naming = SECTION_TITLES[renderKeyFor(sectionKey)]
+  return naming ? naming.title(item as Item, locale) : String((item as Item).id || 'Item')
 }
 
 export function getItemSubtitle(sectionKey: string, item: unknown, locale: string): string {
-  const desc = SECTION_CATALOG[renderKeyFor(sectionKey)]
-  return desc?.subtitle?.(item as AnyItem, locale) ?? ''
+  return SECTION_TITLES[renderKeyFor(sectionKey)]?.subtitle?.(item as Item, locale) ?? ''
 }
