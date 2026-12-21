@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   normalizeViewProfile, withViewProfile, selectedMasterOf, resolveViewPackage,
-  overridePart, overriddenKeys, profileFieldsOf, sameParts, hasPart,
+  overridePart, overriddenKeys, profileFieldsOf, sameParts, hasPart, liftLegacyViewFields,
 } from '../../shared/viewProfile'
 import { plainToRich } from '../../shared/plainText'
 
@@ -208,8 +208,91 @@ describe('sameParts', () => {
 
   it('compares text per locale ignoring outer whitespace, a missing locale reading empty', () => {
     expect(sameParts({ en: ' a ' }, { en: 'a' })).toBe(true)
+    expect(sameParts({ en: 'a' }, { en: ' a\n' })).toBe(true)
     expect(sameParts({ en: 'a', no: '' }, { en: 'a' })).toBe(true)
     expect(sameParts({ en: 'a', no: 'b' }, { en: 'a' })).toBe(false)
     expect(sameParts({ en: 'a' }, { en: 'b' })).toBe(false)
+  })
+})
+
+describe('liftLegacyViewFields — the old per-view introduction', () => {
+  const data = { key_qualifications: [master('m1')] }
+
+  it('an introduction of markup and non-breaking spaces alone is no introduction', () => {
+    const view = { id: 'v', introduction: { en: '<p>&nbsp;</p>', no: ' &#160; ' }, sections: [] }
+    const out = liftLegacyViewFields(view, data) as Rec
+    expect(out.introduction).toBeUndefined()
+    // The short summary was never printed, so it stays unprinted: an explicit empty override.
+    expect((out.profile as Rec).summary_short).toEqual({})
+  })
+
+  it('a real introduction becomes the package introduction, as paragraphs', () => {
+    const view = { id: 'v', introduction: { en: 'Hello\nthere', no: '<b></b>' }, sections: [] }
+    const out = liftLegacyViewFields(view, data) as Rec
+    expect((out.profile as Rec).summary_short).toEqual({ en: plainToRich('Hello\nthere') })
+  })
+
+  it('in Summary mode, joins the introduction and the short summary in reading order, per language', () => {
+    const view = {
+      id: 'v', introduction: { en: 'Lead' },
+      sections: [{ key: 'key_qualifications', detail: 'summary' }],
+    }
+    const out = liftLegacyViewFields(view, { key_qualifications: [master('m1', { summary_short: { en: '<p>Short</p>', no: '<p>Kort</p>' } })] }) as Rec
+    expect((out.profile as Rec).summary_short).toEqual({ en: `${plainToRich('Lead')}<p>Short</p>`, no: '<p>Kort</p>' })
+    expect((out.sections as Rec[])[0].detail).toBe('off')
+  })
+
+  it('keeps the section on in Summary mode when it showed its tag line too', () => {
+    const view = {
+      id: 'v', introduction: { en: '' },
+      sections: [{ key: 'key_qualifications', detail: 'summary', style: { kq_show_tagline: true } }, { key: 'projects' }],
+    }
+    const out = liftLegacyViewFields(view, data) as Rec
+    expect((out.sections as Rec[]).map((s) => s.detail)).toEqual(['summary', undefined])
+  })
+})
+
+describe('liftLegacyViewFields — an override that says what the master says', () => {
+  const m = master('m1')
+  const pkg = (part: Rec, base: Rec) => ({ source_id: 'm1', copied_at: '2026-01-01T00:00:00Z', base, ...part })
+
+  it('is dropped when the base agrees too, so the part follows the master again', () => {
+    const view = { id: 'v', introduction: {}, profile: pkg({ tag_line: { en: 'm1 title' } }, { tag_line: { en: 'm1 title' } }) }
+    const out = liftLegacyViewFields(view, { key_qualifications: [m] }) as Rec
+    expect(out.profile === undefined || !hasPart(out.profile as Rec, 'tag_line')).toBe(true)
+  })
+
+  it('is dropped when it has no base at all', () => {
+    const view = { id: 'v', introduction: {}, profile: pkg({ tag_line: { en: 'm1 title' } }, {}) }
+    const out = liftLegacyViewFields(view, { key_qualifications: [m] }) as Rec
+    expect(out.profile === undefined || !hasPart(out.profile as Rec, 'tag_line')).toBe(true)
+  })
+
+  it('is kept when its base differs: the master changed under it and a person must see that', () => {
+    const view = { id: 'v', introduction: {}, profile: pkg({ tag_line: { en: 'm1 title' } }, { tag_line: { en: 'older title' } }) }
+    const out = liftLegacyViewFields(view, { key_qualifications: [m] }) as Rec
+    expect((out.profile as Rec).tag_line).toEqual({ en: 'm1 title' })
+    expect(((out.profile as Rec).base as Rec).tag_line).toEqual({ en: 'older title' })
+  })
+
+  it('an override that differs from the master is kept with its base', () => {
+    const view = { id: 'v', introduction: {}, profile: pkg({ tag_line: { en: 'Mine' } }, { tag_line: { en: 'm1 title' } }) }
+    const out = liftLegacyViewFields(view, { key_qualifications: [m] }) as Rec
+    expect((out.profile as Rec).tag_line).toEqual({ en: 'Mine' })
+  })
+
+  it('an inert copy of another master stays as it was when the lift has nothing to say', () => {
+    const other = { source_id: 'gone', copied_at: '2026-01-01T00:00:00Z', base: {}, tag_line: { en: 'm1 title' } }
+    const view = { id: 'v', introduction: {}, profile: other }
+    const out = liftLegacyViewFields(view, { key_qualifications: [master('m1', { summary_short: {} })] }) as Rec
+    expect(out.profile).toEqual(other)
+  })
+
+  it('an inert copy gives way when the lift has something to say', () => {
+    const other = { source_id: 'gone', copied_at: '2026-01-01T00:00:00Z', base: {}, tag_line: { en: 'x' } }
+    const view = { id: 'v', introduction: { en: 'Hi' }, profile: other }
+    const out = liftLegacyViewFields(view, { key_qualifications: [m] }) as Rec
+    expect(out.profile).toMatchObject({ source_id: 'm1', summary_short: { en: plainToRich('Hi') } })
+    expect(hasPart(out.profile as Rec, 'tag_line')).toBe(false)
   })
 })
