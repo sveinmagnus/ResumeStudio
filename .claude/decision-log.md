@@ -194,17 +194,21 @@ language ("not Swedish") puts it in the context, the opposite of the goal. Detai
 
 ## External agents (MCP)
 
-### Every editor field is offered; the inbox is the gate, not the op
+### Every editor field is offered, under the same safeguards
 An agent could not change a project's industries the way it changed a job's
-roles: `set_field` had no `industries`, `link`/`unlink` moved one link at a
-time and `unlink` refused without a ten-character reason (reported by the owner,
-December 2026, reproduced from the op table: `set_field projects industries`
-answered "no plain field"). The same audit found `disabled`, ordering, the
-header, references, cover letters and the registries' own fields offered
-nowhere. The owner's decision: every editor field through MCP, nothing limiting
-what reaches the inbox, the person's review as the safety. So removals need no
-reason, `expect_rev` is optional (a rev that IS sent must match; every patch
-still carries its before-value, so accepting stays compare-and-swap), and the
-50-pending and 500-ops-a-day caps are gone; the per-token call rate stays.
-Guard: `tests/server/mcpEveryField.test.ts`, and `tests/mcpMirrors.test.ts`
-fails when a template field is offered nowhere.
+roles: `set_field` had no `industries`, and `link`/`unlink` moved one link at
+a time (reported by the owner, December 2026, reproduced from the op table:
+`set_field projects industries` answered "no plain field"). The same audit
+found `disabled`, ordering, the header, references, cover letters and the
+registries' own fields offered nowhere; 1.3.5 offered them all.
+
+1.3.5 also dropped the written reason on removals, the required `expect_rev`
+on replacements and the inbox caps. That was read into "it is not needed to
+limit what can be submitted to the inbox"; the owner had asked for field
+access only, and 1.3.6 restored all three. The reason is what a person reads
+beside a removal, and the rev proves the agent read what it replaces: the
+before-value check at accept time catches a STALE proposal, not a blind one.
+New ops carry the same rules: `reorder` needs the section's `order_rev`, a
+link list is a reviewed plain field. Guard: the restored assertions in
+`tests/server/mcp*.test.ts`, and `tests/server/mcpEveryField.test.ts` for the
+new ops. Ask before relaxing a safeguard that a request does not name.

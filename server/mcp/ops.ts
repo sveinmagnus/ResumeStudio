@@ -6,8 +6,8 @@
  * classified:
  *
  *  - `add` — fills an EMPTY prose slot, appends a highlight, creates an item,
- *    a link or a view, appends to a linked list, or edits something this same
- *    token added that nobody has reviewed yet.
+ *    a link or a view, or edits something this same token added that nobody
+ *    has reviewed yet.
  *  - `replace` — overwrites non-empty text, touches an identity field, a plain
  *    field or a date, stars/unstars, reorders, removes, merges registry
  *    entries, or edits an existing view.
@@ -322,17 +322,18 @@ function projectLinks(
   return { links, patches }
 }
 
-/** True when `after` only appends to `before`: nothing there is taken away, moved or changed. */
-function onlyAppends(before: unknown, after: unknown): boolean {
-  const b = Array.isArray(before) ? before : []
-  const a = Array.isArray(after) ? after : []
-  return a.length >= b.length && b.every((x, i) => sameValue(x, a[i]))
+/**
+ * Replacing what is there requires having read it: the rev proves which
+ * version the agent is replacing, and a mismatch means someone changed it since.
+ */
+function requireRev(op: Rec, current: unknown, missing: string, stale: string): string | null {
+  if (op.expect_rev === rev(current)) return null
+  return op.expect_rev === undefined ? missing : stale
 }
 
-/** The compare-and-swap check an agent MAY ask for: a rev it read that no longer matches is stale. */
-function staleRev(op: Rec, current: unknown): string | null {
-  if (op.expect_rev === undefined || op.expect_rev === null || op.expect_rev === '') return null
-  return op.expect_rev === rev(current) ? null : 'stale: it changed since you read it (expect_rev does not match); read it again'
+/** A removal always says why: it is drawn in red in the inbox with this text. */
+function needsWhy(op: Rec, name: string): string | null {
+  return why(op).length < 10 ? `${name} needs a "why" a person can judge (10+ characters)` : null
 }
 
 // ─── The ops ─────────────────────────────────────────────────────────────────
@@ -374,9 +375,9 @@ function setText(ctx: OpContext, op: Rec): OpResult {
   if ('error' in stored) return { ok: false, error: stored.error }
   if (stored.value === before) return { ok: false, error: 'the text is unchanged' }
 
-  // The patch carries the text it replaces, so accepting it is compare-and-swap
-  // whatever the agent sent; a rev it does send must still match.
-  const stale = before !== '' ? staleRev(op, before) : null
+  const stale = before !== '' ? requireRev(op, before,
+    'this slot already has text; send expect_rev (from get_items) to propose replacing it',
+    'stale: the text changed since you read it (expect_rev does not match); read it again') : null
   if (stale) return { ok: false, error: stale }
   if (REGISTRY_SECTIONS.includes(section) && field.key === 'name') {
     const clash = registryClash(ctx, section, String(item.id), stored.value)
@@ -625,6 +626,7 @@ function unlink(ctx: OpContext, op: Rec): OpResult {
     ? items(ctx.data, registry).find((e) => e.id === op.entry_id) ?? null
     : findRegistry(ctx, kind, str(op.name))
   if (!entry) return { ok: false, error: `no ${kind} matching ${JSON.stringify(op.entry_id ?? op.name)} (send entry_id from get_registry, or its name)` }
+  if (why(op).length < 10) return { ok: false, error: 'unlink needs a "why" a person can judge (10+ characters)' }
   const name = registryName(entry, ctx.primary)
   const label = `Unlink ${kind} "${name}" — ${itemLabel(section, item, ctx.primary)}`
   let patch: Patch
@@ -679,7 +681,9 @@ function setRegistryName(ctx: OpContext, op: Rec): OpResult {
   const slots = isRec(entry.name) ? entry.name : {}
   const before = typeof slots[op.locale] === 'string' ? (slots[op.locale] as string) : ''
   if (before === name) return { ok: false, error: 'the name is unchanged' }
-  const stale = before ? staleRev(op, before) : null
+  const stale = before ? requireRev(op, before,
+    'this language already has a name; send expect_rev (from get_registry "revs") to propose renaming it',
+    'stale: the name changed since you read it (expect_rev does not match); read it again') : null
   if (stale) return { ok: false, error: stale }
   const clash = registryClash(ctx, registry, String(entry.id), name)
   if (clash) return { ok: false, error: clash }
@@ -750,6 +754,8 @@ function removeItem(ctx: OpContext, op: Rec): OpResult {
   if (SINGLE_SECTIONS.includes(section)) return { ok: false, error: `${section} cannot be removed; clear its fields with set_text/set_field instead` }
   const item = findItem(ctx.data, section, op.item_id)
   if (!item) return { ok: false, error: `no ${section} item with id ${JSON.stringify(op.item_id)}` }
+  const noWhy = needsWhy(op, 'remove_item')
+  if (noWhy) return { ok: false, error: noWhy }
   // A skill, role or industry takes every reference to it along, as the
   // editor's delete does: links left behind print with nothing to edit.
   const kind = section === 'skills' ? 'skill' : section === 'roles' ? 'role' : section === 'industries' ? 'industry' : null
@@ -782,6 +788,22 @@ function removeItem(ctx: OpContext, op: Rec): OpResult {
   }
 }
 
+function sortNum(it: Rec): number {
+  return typeof it.sort_order === 'number' ? it.sort_order : 0
+}
+
+/** A section's items in their custom order (ties by position in the list). */
+function inOrder(list: readonly Rec[]): Rec[] {
+  return list.map((it, i) => ({ it, i })).sort((a, b) => sortNum(a.it) - sortNum(b.it) || a.i - b.i).map((x) => x.it)
+}
+
+/** The rev of a section's order, which `reorder` echoes as expect_rev; null for a section with no order of its own. */
+export function orderRev(data: Rec, section: string): string | null {
+  const list = items(data, section)
+  if (SINGLE_SECTIONS.includes(section) || !list.some((it) => 'sort_order' in it)) return null
+  return rev(inOrder(list).map((it) => String(it.id)))
+}
+
 /**
  * Put items of one section in a new order. The listed items are rearranged
  * among the places they hold now, so an item left out keeps its position — the
@@ -798,8 +820,13 @@ function reorder(ctx: OpContext, op: Rec): OpResult {
   const byId = new Map(list.map((it) => [String(it.id), it]))
   const unknown = ids.filter((id) => !byId.has(id))
   if (unknown.length) return { ok: false, error: `no ${section} item with id ${unknown.slice(0, 3).map((x) => JSON.stringify(x)).join(', ')}` }
-  const num = (it: Rec) => (typeof it.sort_order === 'number' ? it.sort_order : 0)
-  const current = list.map((it, i) => ({ it, i })).sort((a, b) => num(a.it) - num(b.it) || a.i - b.i).map((x) => x.it)
+  const num = sortNum
+  const current = inOrder(list)
+  // Reordering replaces the order a person set: the agent must have read it.
+  const stale = requireRev(op, current.map((it) => String(it.id)),
+    'reorder needs expect_rev: the section\'s order_rev from get_outline',
+    'stale: the order changed since you read it (expect_rev does not match); read it again')
+  if (stale) return { ok: false, error: stale }
   const chosen = new Set(ids)
   let k = 0
   const next = current.map((it) => (chosen.has(String(it.id)) ? byId.get(ids[k++])! : it))
@@ -964,7 +991,7 @@ function updateView(ctx: OpContext, op: Rec): OpResult {
   if ('introduction' in view || (isRec(view.header) && 'title_override' in view.header)) {
     return { ok: false, error: 'this view was saved by an older version of the app; ask the user to open the resume once, then try again' }
   }
-  const stale = staleRev(op, view)
+  const stale = requireRev(op, view, 'update_view needs expect_rev (the view rev from get_view)', 'stale: the view changed since you read it')
   if (stale) return { ok: false, error: stale }
   const r = viewFields(ctx, op, view)
   if ('error' in r) return { ok: false, error: r.error }
@@ -1021,8 +1048,8 @@ function setFieldVerb(kind: string, current: unknown, next: unknown): string {
  * Set one plain (non-localized) field of an existing item: a URL, a category,
  * a type, a number, a country, an id list, a project's contacts. ALWAYS a
  * person's call, filled or not (see scalars.ts) — unless the item is this
- * token's own unreviewed addition, or the change only appends to a linked
- * list (as `link` does). A rev the agent sends must match what is there.
+ * token's own unreviewed addition. Replacing a value that is there requires
+ * the field's rev from get_items, as replacing text does.
  *
  * A project's skills, roles and industries are set here as a WHOLE list of
  * names or ids, so one op adds, removes, replaces and reorders them, like the
@@ -1066,20 +1093,21 @@ function setField(ctx: OpContext, op: Rec): OpResult {
     value = r.value
   }
   if (sameValue(valueOrNull(value), valueOrNull(current))) return { ok: false, error: 'the value is unchanged' }
-  const stale = valueOrNull(current) !== null ? staleRev(op, current) : null
+  const stale = valueOrNull(current) !== null ? requireRev(op, current,
+    'this field already has a value; send expect_rev (from get_items "values") to propose replacing it',
+    'stale: the value changed since you read it (expect_rev does not match); read it again') : null
   if (stale) return { ok: false, error: stale }
   // A confirmation is dated, as the editor dates it when a person sets it.
   if (section === 'references' && field.key === 'consent_status' && value === 'confirmed') {
     extra.push({ kind: 'set_value', section, itemId: String(item.id), field: 'consent_confirmed_at', before: item.consent_confirmed_at ?? null, after: new Date().toISOString() })
   }
-  const appends = (field.kind === 'links' || (field.kind === 'ids' && !!registryKindOf(field))) && onlyAppends(current, value)
   return {
     ok: true,
     resolved: {
       op: 'set_field',
       label: `${setFieldVerb(field.kind, current, value)} ${field.label} — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
-      cls: agentOwns(ctx, item) || appends ? 'add' : 'replace',
+      cls: agentOwns(ctx, item) ? 'add' : 'replace',
       patches: [{ kind: 'set_value', section, itemId: String(item.id), field: field.key, before: current, after: value }, ...extra],
     },
   }

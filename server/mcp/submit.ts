@@ -1,6 +1,6 @@
 /**
- * One agent write call, end to end: resolve → classify → apply the additions
- * the tier allows → queue the rest → record.
+ * One agent write call, end to end: budget → resolve → classify → apply the
+ * additions the tier allows → queue the rest → record.
  *
  * THE TIER TABLE (.claude/architecture/mcp-agents.md):
  *
@@ -24,12 +24,9 @@ import { agentOwns, resolveOp, type ResolvedOp, type OpContext } from './ops.js'
 import { applyEntries, applyPatches, createdIds, touchedId, type Patch } from '../../shared/agentPatches.js'
 import { isRec, type Rec } from './rec.js'
 
-/**
- * One call is one changeset. The inbox itself is not capped: everything an
- * agent sends waits for a person, who can reject a whole batch at once, and a
- * runaway loop is still held by the per-token call rate (`protocol.ts`).
- */
-export const MAX_OPS_PER_CALL = 500
+export const MAX_OPS_PER_CALL = 50
+export const MAX_PENDING_CHANGESETS = 50
+export const MAX_OPS_PER_DAY = 500
 
 export type SubmitMode = 'propose' | 'apply'
 
@@ -83,6 +80,14 @@ export function submitChanges(
 
   const full = db.getResume(viewer, resumeId)
   if (!full || !canWrite(viewer, { ...full.meta, id: full.meta.id })) return { ok: false, error: 'resume not found' }
+
+  // Budgets. A runaway loop SUCCEEDS, so failure-counting limiters never see it.
+  if (db.agents.countPending(grant.tokenId) >= MAX_PENDING_CHANGESETS) {
+    return { ok: false, error: `${MAX_PENDING_CHANGESETS} changesets are waiting for review; ask the user to review the inbox before sending more` }
+  }
+  if (db.agents.opsSince(grant.tokenId, 86_400_000) + ops.length > MAX_OPS_PER_DAY) {
+    return { ok: false, error: `daily limit of ${MAX_OPS_PER_DAY} ops reached for this token` }
+  }
 
   const { primary, locales } = localesOf(full.data, full.meta.primary_locale)
   const own = db.agents.ownUnreviewedIds(resumeId, grant.tokenId)

@@ -121,7 +121,7 @@ describe('merge_registry_entries', () => {
     expect(err(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 'ghost', into_id: 's-javascript', why: WHY })).toMatch(/from_id/)
     expect(err(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 'r-dev', why: WHY })).toMatch(/into_id/)
     expect(err(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-js', why: WHY })).toMatch(/same entry/)
-    expect(ok(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript' }).cls).toBe('replace')
+    expect(err(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why: 'dup' })).toMatch(/needs a "why"/)
   })
 
   it('previews as source → target in the inbox, not as a removal', () => {
@@ -132,12 +132,12 @@ describe('merge_registry_entries', () => {
 })
 
 describe('remove_registry_entry', () => {
-  it('is a replacement, with or without a reason', () => {
+  it('is a replacement that needs a reason', () => {
     const c = ctx()
     expect(ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-unused', why: 'Never used anywhere' })).toMatchObject({
       cls: 'replace', label: 'Remove skill: Fortran (unused)',
     })
-    expect(ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-unused' }).cls).toBe('replace')
+    expect(err(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-unused', why: 'old' })).toMatch(/needs a "why"/)
     expect(err(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 'r-dev', why: 'Never used anywhere' })).toMatch(/no skill with id/)
   })
 
@@ -223,6 +223,7 @@ describe('registry ops — refusals', () => {
     [{ op: 'remove_registry_entry', kind: 'skill', entry_id: 7, why: WHY }, 'no skill with id'],
     [{ op: 'remove_registry_entry', kind: 'role', entry_id: 's-js', why: WHY }, 'no role with id'],
     [{ op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 'nope', why: WHY }, 'into_id'],
+    [{ op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why: 'short' }, '10+ characters'],
   ])('%j', (op, message) => {
     expect(err(ctx(), op)).toContain(message)
   })

@@ -86,10 +86,10 @@ describe('set_field', () => {
     expect(ok(own, { op: 'set_field', section: 'courses', item_id: 'c1', field: 'category', value: 'finance' }).cls).toBe('add')
   })
 
-  it('replaces a value that is set with or without a rev, and refuses a stale one', () => {
+  it('needs the rev to replace a value that is set, and refuses a stale one', () => {
     const c = ctx()
     const op = { op: 'set_field', section: 'projects', item_id: 'p1', field: 'external_url', value: 'https://new.example/' }
-    expect(ok(c, op).patches[0]).toMatchObject({ before: 'https://old.example/', after: 'https://new.example/' })
+    expect(err(c, op)).toMatch(/expect_rev/)
     expect(err(c, { ...op, expect_rev: rev('https://older.example/') })).toMatch(/stale/)
     expect(ok(c, { ...op, expect_rev: rev('https://old.example/') }).label).toMatch(/^Change Link/)
   })

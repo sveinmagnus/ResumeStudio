@@ -94,6 +94,7 @@ export function removeRegistryEntry(ctx: OpContext, op: Rec): OpResult {
   if (!kind) return { ok: false, error: 'kind must be skill, role or industry' }
   const entry = findEntry(ctx, kind, op.entry_id)
   if (!entry) return { ok: false, error: `no ${kind} with id ${JSON.stringify(op.entry_id)} (ids from get_registry)` }
+  if (why(op).length < 10) return { ok: false, error: 'remove_registry_entry needs a "why" a person can judge (10+ characters)' }
   const refs = referencePatches(ctx.data, kind, String(entry.id), null)
   const section = REGISTRY_KINDS[kind].section
   return {
@@ -117,6 +118,7 @@ export function mergeRegistryEntries(ctx: OpContext, op: Rec): OpResult {
   const into = findEntry(ctx, kind, op.into_id)
   if (!into) return { ok: false, error: `no ${kind} with id ${JSON.stringify(op.into_id)} (into_id; ids from get_registry)` }
   if (from.id === into.id) return { ok: false, error: 'from_id and into_id are the same entry' }
+  if (why(op).length < 10) return { ok: false, error: 'merge_registry_entries needs a "why" a person can judge (10+ characters)' }
   const refs = referencePatches(ctx.data, kind, String(from.id), into)
   const section = REGISTRY_KINDS[kind].section
   return {

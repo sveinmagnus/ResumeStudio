@@ -617,7 +617,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   (header robot button) for the person, who applies ticked entries as one undo
   step. Apply-tier additions land at once and stay flagged (item card marker,
   view-editor export warning) until reviewed or reverted. Per-resume opt-out,
-  view-scoped read grants, a per-token call rate, a read-inclusive audit log, agent
+  view-scoped read grants, budgets, a read-inclusive audit log, agent
   snapshots under their own cap, and `scripts/mcp-bridge.mjs` for stdio-only
   clients (shipped in the desktop build).
 

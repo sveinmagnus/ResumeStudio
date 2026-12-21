@@ -11,7 +11,7 @@ const RULES = `Rules that always hold in Resume Studio:
 - Never change identity facts (customer, employer, school, titles, dates) unless the user told you the correct value.
 - No hedging ("might have", "was possibly involved in"). Three true words beat a padded sentence.
 - Plain text only — never HTML or Markdown. Use {"bullets": [...]} for a list.
-- Read before you replace: get_items first, and send the slot's rev as expect_rev so a change made since is caught.
+- Read before you replace: replacing existing text needs the slot's rev from get_items as expect_rev.
 - Check list_changesets first. A rejected proposal was the user's decision; do not send it again.
 - Keep batches small and coherent, with a one-line summary the user can judge in the inbox.`
 

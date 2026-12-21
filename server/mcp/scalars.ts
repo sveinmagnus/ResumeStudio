@@ -5,10 +5,9 @@
  *
  * Localized text goes through `set_text` (fields.ts), dates through
  * `set_dates`, stars through `set_starred`. Everything here goes through ONE
- * op, `set_field`, and is a person's call (ops.ts): a URL, a team size or a
- * category an agent invents is a fact in an export, not prose, so even filling
- * an empty one waits in the inbox. Only appending to a linked list is not, as
- * `link` is not. The same table validates the plain
+ * op, `set_field`, and is ALWAYS a person's call (ops.ts): a URL, a team size
+ * or a category an agent invents is a fact in an export, not prose, so even
+ * filling an empty one waits in the inbox. The same table validates the plain
  * fields of `add_item`.
  *
  * Left out on purpose: fields nothing in the app reads or writes any more

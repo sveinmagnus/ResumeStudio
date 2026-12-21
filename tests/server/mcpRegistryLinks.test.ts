@@ -126,9 +126,9 @@ describe('link by name, on any item that holds the kind', () => {
 })
 
 describe('unlink: one link off one item, always a person\u2019s call', () => {
-  it('takes a role off a job, leaves the registry entry, and is a removal (a reason is optional)', () => {
+  it('takes a role off a job, leaves the registry entry, and is a removal with a reason', () => {
     const c = ctx()
-    expect(ok(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-dev' }).cls).toBe('replace')
+    expect(err(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-dev' })).toMatch(/why/)
     const r = ok(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-dev', why: WHY })
     expect(r.cls).toBe('replace')
     expect(r.label).toBe('Unlink role "Developer" — Initech')
@@ -170,10 +170,10 @@ describe('set_registry_name: translate or rename an entry', () => {
     expect(entryAction(e)).toBe('adds')
   })
 
-  it('a rename is reviewed, and refused when the rev it sends is stale', () => {
+  it('a rename needs the rev and is reviewed', () => {
     const c = ctx()
     const op = { op: 'set_registry_name', kind: 'role', entry_id: 'r-arch', locale: 'en', name: 'Solution Architect' }
-    expect(ok(c, op).cls).toBe('replace')
+    expect(err(c, op)).toMatch(/expect_rev/)
     expect(err(c, { ...op, expect_rev: 'nope' })).toMatch(/stale/)
     const r = ok(c, { ...op, expect_rev: rev('Architect') })
     expect(r.cls).toBe('replace')
