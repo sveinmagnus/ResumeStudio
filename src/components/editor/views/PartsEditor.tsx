@@ -6,7 +6,7 @@ import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical, Italic, WrapText } f
 import type { SectionStyle, ViewStyle, DateFormat, TagStyle, FullGroupId, SizeStep } from '../../../../shared/types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
-  normalizeGroups, defaultGroups, FULL_GROUP_LABELS, DEFAULT_GROUP_SIZE,
+  normalizeGroups, defaultGroups, groupKind, groupSizeOf, viewSummaryGroups, FULL_GROUP_LABELS, type GroupKind,
   type PartDef, type PartLayout, type PartRole, type ResolvedGroup, quoteBlock,
   quoteParts, quoteChoice, withQuoteChoice, type QuoteText,
 } from '../../../lib/views/itemParts'
@@ -21,10 +21,8 @@ const FOLD = '__fold'
 interface ListItem {
   key: string
   label: string
-  /** Takes lines of its own: never above the fold (a summary's lead excepted). */
+  /** Takes lines of its own: never in the heading. A summary line has none. */
   block: boolean
-  /** A summary's short description may sit on line one, trailing it. */
-  lead?: boolean
   boldable: boolean
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
 }
@@ -61,12 +59,6 @@ interface OptionValues {
   link_lead?: string; link_bold?: boolean; link_italic?: boolean; link_lead_bold?: boolean; link_lead_italic?: boolean
 }
 
-/**
- * The draggable list itself, shared by a section's parts and the view-wide
- * role default: drag to order, drag the fold line to choose what sits above it
- * (the heading in a full item, line one of a summary), the eye to show or hide,
- * B for bold, and the row's own option.
- */
 /** The part rows' look, shared by the plain and the grouped list. */
 const PARTS_CSS = `
         .rv-parts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
@@ -115,11 +107,15 @@ const PARTS_CSS = `
         .rv-parts-note { margin: 2px 0 0; font-size: 11px; color: var(--ink-faint); }
       `
 
-function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOption, defaultLabel, headSep, lineSizes, tabStops = false, quote = false }: {
+/**
+ * The plain draggable list, for what has no groups: a quote's name line and a
+ * language's full line, where the fold divides the name from what follows it,
+ * and a grid, where every part is a column.
+ */
+function PartList({ title, items, settings, tabulated, opts, onWrite, onOption, defaultLabel, headSep, quote = false }: {
   title: string
   items: ListItem[]
   settings: ListSetting[]
-  mode: 'full' | 'summary'
   tabulated: boolean
   opts: OptionValues
   onWrite: (next: ListSetting[]) => void
@@ -129,10 +125,6 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
   /** The heading separator control, beside the heading zone; absent where the
    *  section draws no separator of its own (a quote, the showcase's colon). */
   headSep?: { value: string | undefined; onChange: (v: string | undefined) => void }
-  /** A summary list's Size menus for line one (beside the separator) and line two (on the fold). */
-  lineSizes?: { line1: React.ReactNode; line2: React.ReactNode }
-  /** Offer a tab stop after each line-one part (a section's summary list). */
-  tabStops?: boolean
   /** A quote-shaped section: the quoted text leads when it sits above the fold. */
   quote?: boolean
 }) {
@@ -157,16 +149,12 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
       // In a grid the fold is not drawn, so a move keeps each row's side.
       if (tabulated) return p
       const head = order.indexOf(k) < fold
-      // Crossing the fold in full mode takes on that side's weight: into the
-      // heading reads as heading (bold), out of it as a detail (plain).
-      // A tab stop belongs to line one; leaving it drops the stop.
-      const moved = head ? { ...p, head } : { ...p, head, tab: false }
-      return mode === 'full' && head !== p.head ? { ...moved, bold: head } : moved
+      // Crossing the fold takes on that side's weight: into the heading reads
+      // as heading (bold), out of it as a detail (plain).
+      return head !== p.head ? { ...p, head, bold: head } : p
     })
-    // A block (description, highlights…) takes lines of its own: it can never
-    // join the heading or the summary line. A summary's short description can
-    // — it then trails line one.
-    if (next.some((p) => p.head && byKey.get(p.key)!.block && !(mode === 'summary' && byKey.get(p.key)!.lead))) return
+    // A block (a description, a link) takes lines of its own: never the heading.
+    if (!tabulated && next.some((p) => p.head && byKey.get(p.key)!.block)) return
     onWrite(next)
   }
 
@@ -175,9 +163,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
 
   const foldLabels = quote
     ? { above: 'Name line', below: 'After the name line' }
-    : mode === 'full'
-      ? { above: 'Heading', below: 'Below the heading' }
-      : { above: 'Line 1 — the summary line', below: 'Line 2 — below it' }
+    : { above: 'Heading', below: 'Below the heading' }
 
   return (
     <div className="rv-parts">
@@ -198,13 +184,12 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
             onChange={headSep.onChange}
           />
         )}
-        {lineSizes?.line1}
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="rv-parts-list" aria-labelledby={headId}>
             {ids.map((id) => id === FOLD
-              ? <FoldRow key={FOLD} label={foldLabels.below} extra={lineSizes?.line2} />
+              ? <FoldRow key={FOLD} label={foldLabels.below} />
               : (
                 <PartRow
                   key={id}
@@ -215,9 +200,6 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
                   onShow={(show) => update(id, { show })}
                   onBold={(bold) => update(id, { bold })}
                   onItalic={(italic) => update(id, { italic })}
-                  onTab={tabStops && !tabulated && rows.find((p) => p.key === id)?.head && byKey.get(id)!.boldable
-                    ? (tab) => update(id, { tab })
-                    : undefined}
                   onOption={onOption}
                 />
               ))}
@@ -230,24 +212,25 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
 }
 
 /** Groups as stored: order and visibility always, a separator or size only when set. */
-function storedGroups(groups: readonly ResolvedGroup[]) {
+function storedGroups(groups: readonly ResolvedGroup[], kind: GroupKind) {
   return groups.map((g) => ({
     id: g.id, show: g.show,
     ...(g.sep !== undefined ? { sep: g.sep } : {}),
-    ...(g.size !== DEFAULT_GROUP_SIZE[g.id] ? { size: g.size } : {}),
+    ...(g.size !== groupSizeOf(kind, g.id) ? { size: g.size } : {}),
   }))
 }
 
 /**
- * A full item's parts in their groups (.claude/architecture/views-and-exports.md): each group a
+ * An item's parts in their groups (.claude/architecture/views-and-exports.md): each group a
  * header with a grip that moves the group and its parts together, its eye, its
  * size and (heading and details) its separator; the parts below it in order,
- * draggable within the group and into another. A block stays in Content; a
- * part dropped into a hidden group turns the group on, so it never silently
+ * draggable within the group and into another, a block into any but the
+ * heading. A part dropped into a hidden group turns the group on, so it never silently
  * disappears.
  */
-function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOption, defaultLabel, headSepDefault, ptOf }: {
+function GroupedPartList({ title, kind, items, settings, groups, opts, onWrite, onOption, defaultLabel, headSepDefault, tabStops = false, ptOf }: {
   title: string
+  kind: GroupKind
   items: ListItem[]
   settings: ListSetting[]
   groups: ResolvedGroup[]
@@ -257,6 +240,8 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
   defaultLabel: string
   /** The separator the heading falls back to (the section's or view's heading separator). */
   headSepDefault: string
+  /** Offer a tab stop after each part of the heading's first line (a section's summary). */
+  tabStops?: boolean
   ptOf: PtOf
 }) {
   const headId = useId()
@@ -277,7 +262,7 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragging(null)
     if (!over) return
-    const moved = moveInGroups(rows, groups, String(active.id), String(over.id), (k) => !!byKey.get(k)?.block)
+    const moved = moveInGroups(rows, groups, String(active.id), String(over.id), (k) => !!byKey.get(k)?.block, kind === 'line')
     if (moved) onWrite(moved.entries, moved.groups)
   }
 
@@ -296,6 +281,8 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
             {groups.map((g) => {
               const label = FULL_GROUP_LABELS[g.id]
               const parts = partsOf(g.id)
+              const size = groupSizeOf(kind, g.id)
+              const secondLine = parts.findIndex((p, i) => i > 0 && p.br)
               return [
                 <GroupRow
                   key={groupRowId(g.id)}
@@ -303,8 +290,8 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
                   label={label}
                   empty={!parts.length}
                   onShow={(show) => setGroup(g.id, { show })}
-                  size={<SizeMenu name={`${label} group`} value={g.size} def={DEFAULT_GROUP_SIZE[g.id]} ptOf={ptOf}
-                    heading={g.id === 'heading'} onChange={(v) => setGroup(g.id, { size: v ?? DEFAULT_GROUP_SIZE[g.id] })} />}
+                  size={<SizeMenu name={`${label} group`} value={g.size} def={size} ptOf={ptOf}
+                    heading={g.id === 'heading' && kind !== 'line'} onChange={(v) => setGroup(g.id, { size: v ?? size })} />}
                   sep={g.id === 'content' ? null : (
                     <WordingOption
                       label="Separator" name={`${label} group separator`} title={`The mark between the parts of a ${label.toLowerCase()} line`}
@@ -328,6 +315,9 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
                       onBold={(bold) => update(p.key, { bold })}
                       onItalic={(italic) => update(p.key, { italic })}
                       onBreak={item.block ? undefined : i > 0 ? (br) => update(p.key, { br }) : null}
+                      onTab={tabStops && g.id === 'heading' && (secondLine < 0 || i < secondLine)
+                        ? (tab) => update(p.key, { tab })
+                        : undefined}
                       onOption={onOption}
                     />
                   )
@@ -453,11 +443,13 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   // A quote's text is not a part you hide or drag: the section always quotes
   // something, so it gets its own two choices above the list instead.
   const quotes = shape === 'quote' ? quoteParts(renderKey, mode) : null
+  const kind = groupKind(renderKey, mode)
   const items: ListItem[] = offered(sp, mode).filter((d) => !quotes || !quoteBlock(sp, d)).map((d) => ({
-    key: d.key, label: d.label, block: d.kind !== 'inline', lead: d.kind === 'lead',
+    key: d.key, label: d.label, block: kind !== 'line' && d.kind !== 'inline',
     boldable: canBold(d), option: d.option,
   }))
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
+  const groupsField = mode === 'full' ? 'full_groups' : 'summary_groups'
   const quoteRows = layout.parts.filter((p) => { const d = sp.parts.find((x) => x.key === p.key); return !!d && quoteBlock(sp, d) })
   const choice = quotes ? quoteChoice(renderKey, layout.parts) : null
   // A full item's heading part is bold unless it says otherwise, so its bold
@@ -465,17 +457,24 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   // stored only when on.
   const write = (rows: ListSetting[]) => {
     const next = quotes ? [...quoteRows, ...rows.filter((r) => !quoteRows.some((q) => q.key === r.key))] : rows
-    writeAll(quotes && choice ? withQuoteChoice(renderKey, next, choice) : next)
+    onChange({
+      ...partsPatch(quotes && choice ? withQuoteChoice(renderKey, next, choice) : next),
+      ...(kind && layout.groups ? { [groupsField]: storedGroups(layout.groups, kind) } : {}),
+    })
   }
-  const writeAll = (next: ListSetting[]) => onChange({
+  const partsPatch = (next: ListSetting[]): SectionStyle => ({
     [field]: next.map((p) => ({
       key: p.key, show: p.show,
       bold: mode === 'full' && p.head && shape !== 'quote' ? p.bold : (p.bold || undefined),
-      italic: p.italic || undefined,
+      // A fact off a full item's heading is italic unless it says otherwise.
+      italic: kind && kind !== 'line' ? !!p.italic : (p.italic || undefined),
       head: p.head || undefined,
       tab: (mode === 'summary' && p.head && p.tab) || undefined,
+      ...(kind ? { group: p.group, br: p.br || undefined } : {}),
     })),
   })
+
+  const writeAll = (next: ListSetting[]) => onChange(partsPatch(next))
 
   const quoteOptions: Array<[QuoteText, string]> = quotes
     ? [
@@ -489,37 +488,29 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
     writeAll(withQuoteChoice(renderKey, layout.parts, { ...choice, ...patch }))
   }
 
-  // A full item of the default shape is laid out in groups.
-  if (mode === 'full' && layout.groups) {
-    const writeGrouped = (parts: ListSetting[], groups: ResolvedGroup[]) => onChange({
-      full_parts: parts.map((p) => ({
-        key: p.key, show: p.show,
-        bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
-        italic: !!p.italic,
-        head: p.group === 'heading' || undefined,
-        group: p.group,
-        br: p.br || undefined,
-      })),
-      full_groups: storedGroups(groups),
-    })
+  // A grid has no lines to group: its list is the columns, in order.
+  if (kind && layout.groups && !tabulated) {
+    const ownColon = kind === 'line' && sp.sep === ':'
     return (
       <GroupedPartList
         title="Item parts"
+        kind={kind}
         items={items}
         settings={layout.parts}
         groups={layout.groups}
         opts={style}
-        defaultLabel="View default"
-        onWrite={writeGrouped}
+        defaultLabel={ownColon ? 'Default' : 'View default'}
+        onWrite={(parts, groups) => onChange({
+          ...partsPatch(parts),
+          [groupsField]: storedGroups(groups, kind),
+        })}
         onOption={onChange}
-        headSepDefault={resolved.heading_separator}
+        headSepDefault={ownColon ? ':' : resolved.heading_separator}
+        tabStops={kind === 'line'}
         ptOf={ptOf}
       />
     )
   }
-  const sizes = resolved.summary_sizes
-  const setSize = (line: 'line1' | 'line2', v: SizeStep | undefined) =>
-    onChange({ summary_sizes: { ...style.summary_sizes, [line]: v } })
 
   return (
     <>
@@ -542,21 +533,15 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
         title="Item parts"
         items={items}
         settings={layout.parts}
-        mode={drawnFull ? 'full' : mode}
         tabulated={tabulated}
         opts={style}
         defaultLabel="View default"
         onWrite={write}
         onOption={onChange}
-        tabStops={!drawnFull}
         quote={shape === 'quote' && !tabulated}
         headSep={shape !== 'quote' && sp.sep !== ':'
           ? { value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }
           : undefined}
-        lineSizes={!drawnFull && !tabulated ? {
-          line1: <SizeMenu name="Line 1" value={sizes.line1} def={-1} ptOf={ptOf} onChange={(v) => setSize('line1', v)} />,
-          line2: <SizeMenu name="Line 2" value={sizes.line2} def={-2} ptOf={ptOf} onChange={(v) => setSize('line2', v)} />,
-        } : undefined}
       />
     </>
   )
@@ -583,74 +568,45 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
   const tokens = deriveTokens(withDefaults(style))
   const ptOf: PtOf = (step, heading = false) => stepPt(tokens, step, heading)
   const items: ListItem[] = offeredRoles(mode).map((r) => ({
-    key: r.role, label: r.label, block: r.block, lead: r.role === 'short',
+    key: r.role, label: r.label, block: mode === 'full' && r.block,
     boldable: r.role !== 'body',
     option: ROLE_OPTION[r.role],
   }))
-  const field = mode === 'full' ? 'default_full_parts' : 'default_summary_parts'
-  const write = (next: ListSetting[]) => onChange({
-    [field]: next.map((p) => ({
-      role: p.key, show: p.show,
-      bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
-      italic: p.italic || undefined,
-      head: p.head || undefined,
-    })),
-  })
-  if (mode === 'full') {
-    const grouped = assignRoleGroups(roles)
-    const groups = normalizeGroups(style.default_full_groups)
+  const full = mode === 'full'
+  const kind: GroupKind = full ? 'item' : 'line'
+  const groups = !full ? viewSummaryGroups(style)
+    : normalizeGroups(style.default_full_groups)
       ?? defaultGroups(style.default_details_first ?? (style.date_position ?? '').startsWith('lead'))
-    return (
-      <GroupedPartList
-        title="Sections set to Full"
-        items={items}
-        settings={grouped.map((r) => ({ key: r.role, show: r.show, bold: r.bold, italic: r.italic, head: r.head, group: r.group, br: r.br }))}
-        groups={groups}
-        opts={style}
-        defaultLabel="App default"
-        onWrite={(parts, next) => onChange({
-          default_full_parts: parts.map((p) => ({
-            role: p.key, show: p.show,
-            bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
-            italic: !!p.italic,
-            head: p.group === 'heading' || undefined,
-            group: p.group,
-            br: p.br || undefined,
-          })),
-          default_full_groups: storedGroups(next),
-        })}
-        onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
-        headSepDefault={style.heading_separator ?? ' • '}
-        ptOf={ptOf}
-      />
-    )
-  }
-  const sizes = style.default_summary_sizes ?? {}
-  const setSize = (line: 'line1' | 'line2', v: SizeStep | undefined) =>
-    onChange({ default_summary_sizes: { ...sizes, [line]: v } })
   return (
-    <PartList
+    <GroupedPartList
       // Named after the section detail levels they serve, which is how the
       // view editor's per-section toggle names them.
-      title="Sections set to Summary or Tabulated"
+      title={full ? 'Sections set to Full' : 'Sections set to Summary or Tabulated'}
+      kind={kind}
       items={items}
-      settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, italic: r.italic, head: r.head }))}
-      mode={mode}
-      tabulated={false}
+      settings={assignRoleGroups(roles, mode).map((r) => ({ key: r.role, show: r.show, bold: r.bold, italic: r.italic, head: r.head, group: r.group, br: r.br }))}
+      groups={groups}
       opts={style}
       defaultLabel="App default"
-      onWrite={write}
+      onWrite={(parts, next) => onChange({
+        [full ? 'default_full_parts' : 'default_summary_parts']: parts.map((p) => ({
+          role: p.key, show: p.show,
+          bold: full && p.group === 'heading' ? p.bold : (p.bold || undefined),
+          italic: full ? !!p.italic : (p.italic || undefined),
+          head: p.group === 'heading' || undefined,
+          group: p.group,
+          br: p.br || undefined,
+        })),
+        [full ? 'default_full_groups' : 'default_summary_groups']: storedGroups(next, kind),
+      })}
       onOption={(patch) => onChange(patch as Partial<ViewStyle>)}
-      headSep={{ value: style.heading_separator, onChange: (v) => onChange({ heading_separator: v }) }}
-      lineSizes={{
-        line1: <SizeMenu name="Line 1" value={sizes.line1 ?? -1} def={-1} ptOf={ptOf} onChange={(v) => setSize('line1', v)} />,
-        line2: <SizeMenu name="Line 2" value={sizes.line2 ?? -2} def={-2} ptOf={ptOf} onChange={(v) => setSize('line2', v)} />,
-      }}
+      headSepDefault={style.heading_separator ?? ' • '}
+      ptOf={ptOf}
     />
   )
 }
 
-function FoldRow({ label, extra }: { label: string; extra?: React.ReactNode }) {
+function FoldRow({ label }: { label: string }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: FOLD })
   return (
     <li ref={setNodeRef} className="rv-fold" style={{ transform: CSS.Transform.toString(transform), transition }}>
@@ -658,7 +614,6 @@ function FoldRow({ label, extra }: { label: string; extra?: React.ReactNode }) {
         <GripVertical size={13} />
       </button>
       {label}
-      {extra}
     </li>
   )
 }

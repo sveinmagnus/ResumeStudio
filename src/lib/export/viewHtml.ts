@@ -9,11 +9,11 @@
 import type { ResumeStore, ResumeView, LocalizedString } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { type ItemView, type ItemRow, type SummaryView, type ItemLink, type LinkLine, type TextRun, summaryRuns } from '../views/sectionCatalog'
+import { type ItemView, type ItemRow, type SummaryView, type SummaryRow, type ItemLink, type LinkLine, type TextRun } from '../views/sectionCatalog'
 import {
   headingSep,
   tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
-  segmentColumns, TAB_GAP_EM, attributionRuns,
+  segmentColumns, TAB_GAP_EM, attributionRuns, summaryRows, lineView, joinedRuns,
   type DrawBlock, type SummarySegment,
 } from '../views/itemLayout'
 import { matrixCells, matrixRowStyle } from '../views/skillMatrix'
@@ -24,8 +24,8 @@ import type { GlobalFonts } from '../views/fonts'
 import { SECTION_ICON_INNER } from '../../generated/sectionIcons'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
 import { planViewSections } from '../views/viewSectionPlan'
-import { planSectionBody, unhandledBody } from '../views/sectionBody'
-import { quoteRich, DEFAULT_GROUP_SIZE } from '../views/itemParts'
+import { planSectionBody, unhandledBody, type SectionBody } from '../views/sectionBody'
+import { quoteRich, DEFAULT_GROUP_SIZE, SUMMARY_GROUP_SIZE, type PartLayout } from '../views/itemParts'
 import { lookup } from '../../../shared/lookup'
 import { escapeHtml } from '../../../shared/plainText'
 import { SECTION_ANCHOR_ATTR, ITEM_ANCHOR_ATTR } from '../views/previewJump'
@@ -165,50 +165,43 @@ function chipsHtml(list: readonly string[]): string {
   return `<span class="ve-tags ve-tags-run">${list.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</span>`
 }
 
-/**
- * A summary as a single free-flowing line, with its trailing short description
- * and its line two.
- */
+/** A summary's heading line, and the lines of its other groups, in the view's group order. */
 function renderSummaryInline(s: SummaryView, bullet: string | null = null, chips = false): string {
-  const segments = orderedSegments(s)
-  const trail = (s.trail ?? '').trim()
-  const below = (s.below ?? '').trim()
-  if (!segments.length && !trail && !below) return ''
+  const rows = summaryRows(s)
+  if (!rows.length) return ''
   const segsHtml = (segs: readonly SummarySegment[]) => segs
     .map((g) => {
       if (chips && g.list) return `${escapeHtml(g.joiner)}${chipsHtml(g.list)}`
-      const cls = g.anchor ? '' : ' class="ve-meta-inline"'
+      const cls = g.anchor ? '' : ` class="${g.trail ? 've-summary-short' : 've-meta-inline'}"`
       const tag = g.bold ? 'strong' : 'span'
       const text = g.italic ? `<em>${escapeHtml(g.text)}</em>` : escapeHtml(g.text)
       return `${escapeHtml(g.joiner)}<${tag}${cls}>${text}</${tag}>`
     })
     .join('')
-  const runsHtml = (runs: readonly TextRun[]) => runs.map(runHtml).join('')
-  const trailHtml = (before: string) => (trail
-    ? `${before ? escapeHtml(headingSep(s)) : ''}<span class="ve-summary-short">${runsHtml(summaryRuns(trail, s.trailSegs))}</span>`
-    : '')
-  const belowHtml = below
-    ? `<div class="ve-summary-short ve-summary-short-below">${runsHtml(summaryRuns(below, s.belowSegs))}</div>`
-    : ''
+  const textHtml = (r: Extract<SummaryRow, { kind: 'text' }>) =>
+    `<div class="${r.group === 'content' ? 've-sum-content ' : ''}ve-summary-short ve-summary-short-below">${joinedRuns(r.segs, r.sep).map(runHtml).join('')}</div>`
   const glyph = bullet ? `<span class="ve-bullet ve-bullet-line" aria-hidden="true">${escapeHtml(bullet)}</span>` : ''
   // Tab stops: one cell per column, laid into the section's grid (see
-  // `.ve-tabstops`), so every item's columns start at the same place.
-  const cols = segmentColumns(s, segments)
-  if (cols) {
-    const cells = cols.map((c, i) => {
-      let html = segsHtml(c)
-      if (i === cols.length - 1) html += trailHtml(html)
-      // The bullet rides the first column, so every item's columns still line up.
-      return `<span class="ve-tcol">${i === 0 ? glyph : ''}${html}</span>`
+  // `.ve-tabstops`), so every item's columns start at the same place. Any
+  // other line spans the grid.
+  if ((s.tabCols ?? 1) > 1) {
+    let mark = glyph
+    const bulleted = (html: string) => { const out = `${mark}${html}`; mark = ''; return out }
+    const inner = rows.map((r) => {
+      if (r.kind === 'text') return textHtml(r)
+      const v = lineView(s, r)
+      const cols = segmentColumns(v, orderedSegments(v))
+      if (!cols) return `<div class="ve-sum-line">${bulleted(segsHtml(orderedSegments(v)))}</div>`
+      return cols.map((c, i) => `<span class="ve-tcol">${i === 0 ? bulleted(segsHtml(c)) : segsHtml(c)}</span>`).join('')
     }).join('')
-    return `<div class="ve-item ve-item-line ve-tabbed">${cells}${belowHtml}</div>`
+    return `<div class="ve-item ve-item-line ve-tabbed">${inner}</div>`
   }
-  let html = segsHtml(segments)
-  html += trailHtml(html)
+  const html = rows.map((r, i) => r.kind === 'text' ? textHtml(r)
+    : `${i && rows[i - 1].kind === 'line' ? '<br>' : ''}${segsHtml(orderedSegments(lineView(s, r)))}`).join('')
   if (glyph) {
-    return `<div class="ve-item ve-item-line ve-bulleted">${glyph}<div class="ve-item-main">${html}${belowHtml}</div></div>`
+    return `<div class="ve-item ve-item-line ve-bulleted">${glyph}<div class="ve-item-main">${html}</div></div>`
   }
-  return `<div class="ve-item ve-item-line">${html}${belowHtml}</div>`
+  return `<div class="ve-item ve-item-line">${html}</div>`
 }
 
 /**
@@ -324,17 +317,19 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
       ? `<div class="ve-meta">${lineHtml(segs, ' · ')}</div>`
       : ''
   }
+  const linesHtml = (from: number, to: number): string => v.extraLines
+    .map((l, i) => (l && i >= from && i < to ? `<div class="ve-extra${lookCls(v.lineLooks?.[i])}">${escapeHtml(l)}</div>` : '')).join('')
   const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
     lead: v.plainBody ? `<div class="ve-lead${lookCls(v.blockLook?.lead)}">${escapeHtml(v.plainBody)}</div>` : '',
     body: v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : '',
     points: pointsHtml,
     tags: renderTagsHtml(v.tags, v.tagsLabel, style, lookCls(v.blockLook?.tags)),
-    lines: v.extraLines.map((l, i) => (l ? `<div class="ve-extra${lookCls(v.lineLooks?.[i])}">${escapeHtml(l)}</div>` : '')).join(''),
+    lines: linesHtml(0, v.extraLines.length),
     links: v.links.map((l) => linkLineHtml(l, v.linkLine)).join(''),
   }
   // Grouped items draw their rows; the others keep the heading / details /
   // blocks order the view's part list put them in.
-  const inner = v.rows ? rowsHtml(v.rows, blockHtml) : `${head}
+  const inner = v.rows ? rowsHtml(v.rows, blockHtml, linesHtml) : `${head}
         ${blockOrderOf(v).map((b) => (b === 'facts' ? factHtml() : blockHtml[b])).join('\n        ')}`
   // Bullets (default layout only): a two-column flex row places the glyph in
   // its own column so every content line aligns under the heading, not the
@@ -363,7 +358,9 @@ function headingRunHtml(t: TextRun): string {
  * part set to start a new line breaks its row with <br>, so a two-line heading
  * stays one heading. Sizes other than the defaults come from the section's CSS.
  */
-function rowsHtml(rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock, 'facts'>, string>): string {
+function rowsHtml(
+  rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock, 'facts'>, string>, linesHtml: (from: number, to: number) => string,
+): string {
   const runs = lineHtml
   // A heading part the view un-bolded drops to the body weight in place.
   const headingLine = (line: readonly TextRun[], sep: string) => line.every((t) => t.bold && !t.italic)
@@ -375,7 +372,12 @@ function rowsHtml(rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock,
       case 'heading': out += `<h3>${r.lines.map((l) => headingLine(l, r.sep)).join('<br>')}</h3>`; break
       case 'details': out += `<div class="ve-meta${r.second ? ' ve-meta2' : ''}">${r.lines.map((l) => runs(l, r.sep)).join('<br>')}</div>`; break
       case 'facts': out += `\n        <div class="ve-meta ve-facts">${runs(r.segs, r.sep)}</div>`; break
-      case 'block': out += `\n        ${blockHtml[r.block]}`; break
+      case 'block': {
+        const html = r.lines ? linesHtml(...r.lines) : blockHtml[r.block]
+        // Its group's size reaches a block among the details through the wrapper.
+        out += `\n        ${r.group === 'content' ? html : `<div class="ve-in-${r.group}">${html}</div>`}`
+        break
+      }
     }
   }
   return out
@@ -386,11 +388,21 @@ function rowsHtml(rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock,
  * sets (lib/views/itemParts → DEFAULT_GROUP_SIZE; summary lines -1 / -2), as
  * rules scoped to the section. Nothing for a section left at the defaults.
  */
-function sectionSizeCss(secKey: string, resolved: ResolvedSectionStyle, tokens: StyleTokens): string {
+function sectionSizeCss(secKey: string, layout: PartLayout | null, asLine: boolean, tokens: StyleTokens): string {
   const sec = `.ve-sec-${secKey}`
   const rules: string[] = []
   const rule = (sel: string, pt: number) => rules.push(`${sel} { font-size: ${pt}pt; }`)
-  for (const g of resolved.full_parts?.groups ?? []) {
+  for (const g of layout?.groups ?? []) {
+    if (asLine) {
+      if (g.size === SUMMARY_GROUP_SIZE[g.id]) continue
+      rule(g.id === 'heading' ? `${sec} .ve-item-line`
+        : `${sec} .ve-summary-short-below${g.id === 'content' ? '.ve-sum-content' : ':not(.ve-sum-content)'}`, stepPt(tokens, g.size))
+      continue
+    }
+    if ((g.id === 'details' || g.id === 'details2') && layout?.parts.some((p) => p.show && p.group === g.id)) {
+      const at = `${sec} .ve-in-${g.id}`
+      rule(['.ve-lead', '.ve-desc', '.ve-points', '.ve-extra', '.ve-tag', '.ve-tags-inline'].map((c) => `${at} ${c}`).join(', '), stepPt(tokens, g.size))
+    }
     if (g.size === DEFAULT_GROUP_SIZE[g.id]) continue
     if (g.id === 'heading') rule(`${sec} .ve-item h3`, stepPt(tokens, g.size, true))
     else if (g.id === 'details') rule(`${sec} .ve-meta:not(.ve-meta2):not(.ve-facts)`, stepPt(tokens, g.size))
@@ -400,9 +412,6 @@ function sectionSizeCss(secKey: string, resolved: ResolvedSectionStyle, tokens: 
       rule(`${sec} .ve-extra, ${sec} .ve-tag, ${sec} .ve-facts`, stepPt(tokens, g.size - 1))
     }
   }
-  const { line1, line2 } = resolved.summary_sizes
-  if (line1 !== -1) rule(`${sec} .ve-item-line`, stepPt(tokens, line1))
-  if (line2 !== -2) rule(`${sec} .ve-summary-short-below`, stepPt(tokens, line2))
   return rules.join('\n    ')
 }
 
@@ -411,7 +420,11 @@ function sectionSizeCss(secKey: string, resolved: ResolvedSectionStyle, tokens: 
  * Each section gets a unique class — `ve-sec-{key}` — so we can override
  * dividers/density without touching the global rules.
  */
-function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTokens: StyleTokens): string {
+function sectionStyleCss(plan: Exclude<SectionBody, { kind: 'matrix' }>, baseTokens: StyleTokens): string {
+  const { section: { key: secKey, detail }, resolved } = plan
+  // The list this body prints from: the profile's Summary is a full item
+  // drawn from the summary list.
+  const layout = plan.kind === 'full' && detail !== 'summary' ? resolved.full_parts : resolved.summary_parts
   const tokens = deriveTokens(resolved)
   const spec = dividerSpec(resolved, baseTokens.accentHex)
   // 'Space only' keeps the gap and draws no rule, so the padding follows the
@@ -424,7 +437,7 @@ function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTok
   const rowPad = showDivider ? Math.max(1, Math.round(rowGap / 2)) : 0
   const noteGap = Math.round(tokens.itemGapPx * lookup(NOTE_SPACE_SCALE, resolved.note_space, 1))
   return `
-    ${sectionSizeCss(secKey, resolved, tokens)}
+    ${sectionSizeCss(secKey, layout, plan.kind !== 'full', tokens)}
     .ve-sec-${secKey} p.ve-sec-note { margin: 0 0 ${noteGap}px; }
     .ve-sec-${secKey} p.ve-sec-note-after { margin: ${noteGap}px 0 0; }
     .ve-sec-${secKey} .ve-linkline { margin: ${tokens.paraGapPt}pt 0 ${tokens.paraGapPt / 2}pt; }
@@ -511,7 +524,7 @@ export function buildViewHtml(
       }
       // Per-section density/divider CSS applies to BOTH the regular item list and
       // the tabulated grid (the rules target `.ve-item` and `.ve-tab-row`).
-      perSectionCss.push(sectionStyleCss(s.key, resolved, tokens))
+      perSectionCss.push(sectionStyleCss(plan, tokens))
       let itemsHtml: string
       switch (plan.kind) {
         case 'tabulated':
@@ -797,7 +810,7 @@ export function buildViewHtml(
     .ve-tabstops > .ve-tabbed { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
     .ve-tcol { white-space: nowrap; }
     .ve-tcol:last-of-type { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
-    .ve-tabbed > .ve-summary-short-below { grid-column: 1 / -1; }
+    .ve-tabbed > .ve-summary-short-below, .ve-tabbed > .ve-sum-line { grid-column: 1 / -1; }
     .ve-item-line { padding-bottom: 0; border-bottom: none; margin-bottom: 4px; font-size: ${tokens.smallFontSizePt}pt; }
     .ve-summary-short { color: #6B7280; }
     .ve-summary-short-below { margin-top: 1px; font-size: ${tokens.metaFontSizePt}pt; }

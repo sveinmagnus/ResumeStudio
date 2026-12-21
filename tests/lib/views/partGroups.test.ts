@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
-  resolveParts, buildFull, normalizeGroups, defaultGroups, assignGroups,
+  resolveParts, buildFull, buildSummary, SECTION_PARTS, normalizeGroups, defaultGroups, assignGroups,
   normalizeSizeStep, normalizeGroupSep, defaultRoles, type ResolvedGroup, type ResolvedPart, type PartLayout,
 } from '../../../src/lib/views/itemParts'
 import { assignRoleGroups, moveInGroups, groupRowId } from '../../../src/lib/views/partGroupsEdit'
 import { DEFAULT_VIEW_STYLE, deriveTokens, stepPt, resolveSectionStyle, withDefaults } from '../../../src/lib/views/viewStyle'
+import { orderedSegments, summaryRows, lineView } from '../../../src/lib/views/itemLayout'
 import type { ItemRow } from '../../../src/lib/views/sectionCatalog'
 import type { SectionStyle } from '../../../shared/types'
 
@@ -51,13 +52,17 @@ describe('resolving a full item\u2019s groups', () => {
     expect(l.parts.find((p) => p.key === 'team')!.group).toBe('content')
   })
 
-  it('never lets a block out of Content, whatever was stored', () => {
-    const l = resolve({ full_parts: [{ key: 'name', show: true, head: true }, { key: 'description', show: true, group: 'heading' }] })
-    expect(l.parts.find((p) => p.key === 'description')!.group).toBe('content')
+  it('keeps a block in the details group it was moved to, never in the heading', () => {
+    const groupOf = (group: 'heading' | 'details' | 'details2') =>
+      resolve({ full_parts: [{ key: 'name', show: true, head: true }, { key: 'description', show: true, group }] })
+        .parts.find((p) => p.key === 'description')!.group
+    expect(groupOf('details')).toBe('details')
+    expect(groupOf('details2')).toBe('details2')
+    expect(groupOf('heading')).toBe('content')
   })
 
-  it('is grouped only for a full item of the default shape', () => {
-    expect(resolveParts('projects', 'summary', {}, DEFAULT_VIEW_STYLE, {})!.groups).toBeUndefined()
+  it('groups no quote and no full language line', () => {
+    expect(resolveParts('recommendations', 'summary', {}, DEFAULT_VIEW_STYLE, {})!.groups).toBeUndefined()
     expect(resolveParts('recommendations', 'full', {}, DEFAULT_VIEW_STYLE, {})!.groups).toBeUndefined()
     expect(resolveParts('spoken_languages', 'full', {}, DEFAULT_VIEW_STYLE, {})!.groups).toBeUndefined()
   })
@@ -178,8 +183,19 @@ describe('moving in the grouped list', () => {
     expect(out).toMatchObject({ group: 'details', head: false, bold: false })
   })
 
-  it('refuses a block outside Content', () => {
-    expect(move('description', 'customer')).toBeNull()
+  it('takes every kind of part out of Content into either details group, and refuses a block in the heading', () => {
+    for (const key of ['short', 'description', 'highlights', 'skills', 'link', 'contact']) {
+      expect(move(key, 'customer')!.entries.find((p) => p.key === key), key).toMatchObject({ group: 'details', italic: false })
+      expect(move(key, groupRowId('details2'))!.entries.find((p) => p.key === key)!.group, key).toBe('details2')
+      expect(move(key, 'name'), key).toBeNull()
+    }
+  })
+
+  it('puts a part dragged up onto a header in the group above, unless the group is empty', () => {
+    expect(move('dates', groupRowId('details'))!.entries.find((p) => p.key === 'dates')!.group).toBe('heading')
+    const filled = move('description', groupRowId('details2'))!
+    const again = moveInGroups(filled.entries, filled.groups, 'skills', groupRowId('details2'), block)!
+    expect(again.entries.find((p) => p.key === 'skills')!.group).toBe('details')
   })
 
   it('turns a hidden group on when a part lands in it', () => {
@@ -235,11 +251,18 @@ describe('size steps in points', () => {
     expect(stepPt({ bodyFontSizePt: 8, h3Pt: 9 }, -2)).toBe(7)
   })
 
-  it('resolves a summary\u2019s two line sizes: the section\u2019s, else the view\u2019s, else one and two steps down', () => {
-    expect(resolveSectionStyle(withDefaults({}), {}, 'projects').summary_sizes).toEqual({ line1: -1, line2: -2 })
-    const view = withDefaults({ default_summary_sizes: { line1: 0 } })
-    expect(resolveSectionStyle(view, { summary_sizes: { line2: 1 } }, 'projects').summary_sizes).toEqual({ line1: 0, line2: 1 })
-    expect(resolveSectionStyle(view, { summary_sizes: { line2: 7 as never } }, 'projects').summary_sizes.line2).toBe(-2)
+  it('sizes a summary\u2019s groups from the line sizes stored before them: the section\u2019s, else the view\u2019s, else one and two steps down', () => {
+    const sizes = (view: Parameters<typeof withDefaults>[0], style: SectionStyle) =>
+      resolveSectionStyle(withDefaults(view), style, 'projects').summary_parts!.groups!.map((g) => g.size)
+    expect(sizes({}, {})).toEqual([-1, -2, -2])
+    const view = { default_summary_sizes: { line1: 0 as const } }
+    expect(sizes(view, { summary_sizes: { line2: 1 } })).toEqual([0, 1, 1])
+    expect(sizes(view, { summary_sizes: { line2: 7 as never } })).toEqual([0, -2, -2])
+    // A size chosen on the view's groups reaches an arranged section; the section's own still wins.
+    const grouped = { default_summary_groups: [{ id: 'heading' as const, size: 2 as const }] }
+    const arranged: SectionStyle = { summary_parts: [{ key: 'name', show: true, head: true }] }
+    expect(sizes(grouped, arranged)).toEqual([2, -2, -2])
+    expect(sizes(grouped, { ...arranged, summary_sizes: { line1: 0 } })).toEqual([0, -2, -2])
   })
 })
 
@@ -284,5 +307,127 @@ describe('italic on a full item\u2019s parts', () => {
     expect(into.italic).toBe(false)
     const out = moveInGroups(l.parts, l.groups!, 'name', 'customer', () => false)!.entries.find((p) => p.key === 'name')!
     expect(out.italic).toBe(true)
+  })
+})
+
+describe('a block in a details group', () => {
+  it('draws on lines of its own at the group\u2019s size, between the facts around it', () => {
+    const l = resolve()
+    const order = ['name', 'customer', 'description', 'dates']
+    const style: SectionStyle = {
+      full_parts: order.map((k) => ({ ...l.parts.find((p) => p.key === k)!, group: k === 'name' ? 'heading' as const : 'details' as const })),
+      full_groups: [{ id: 'heading' }, { id: 'details', size: -1 }, { id: 'content' }],
+    }
+    const r = rows(style)
+    expect(r.map(text)).toEqual(['Payments platform', 'Acme', '[body]', 'Jan 2022 – Jun 2023'])
+    expect(r[2]).toMatchObject({ kind: 'block', group: 'details', size: -1, small: -1 })
+  })
+
+  it('draws each part\u2019s own detail lines where that part sits', () => {
+    const values = { name: 'Kari', email: 'kari@example.com', phone: '12345678' }
+    const style: SectionStyle = { full_parts: [
+      { key: 'name', show: true, head: true, group: 'heading' },
+      { key: 'phone', show: true, group: 'details' }, { key: 'email', show: true, group: 'content' },
+    ] }
+    const v = buildFull('references', values, resolveParts('references', 'full', style, DEFAULT_VIEW_STYLE, {})!)
+    const drawn = v.rows!.flatMap((r) => (r.kind === 'block' && r.lines ? [[r.group, ...v.extraLines.slice(...r.lines)]] : []))
+    expect(drawn).toEqual([['details', '12345678'], ['content', 'kari@example.com']])
+  })
+})
+
+describe('a summary\u2019s groups', () => {
+  const summary = (style: SectionStyle = {}, key = 'projects', values: object = projectValues, view = DEFAULT_VIEW_STYLE) =>
+    buildSummary(key, values as never, resolveParts(key, 'summary', style, view, {})!, false)
+  const lines = (...args: Parameters<typeof summary>) => {
+    const s = summary(...args)
+    return summaryRows(s).map((r) => r.kind === 'text' ? r.segs.map((x) => x.text).join(r.sep)
+      : orderedSegments(lineView(s, r)).map((g) => g.joiner + g.text).join(''))
+  }
+  const part = (key: string, group: 'heading' | 'details' | 'content', more: object = {}) => ({ key, show: true, group, ...more })
+
+  it('gives every section drawn as lines or as an item the three groups, never More details', () => {
+    for (const [key, sp] of Object.entries(SECTION_PARTS)) {
+      if (sp.shape === 'quote') continue
+      const view = { ...DEFAULT_VIEW_STYLE, default_summary_groups: [{ id: 'details2' as const, show: true }, { id: 'heading' as const }] }
+      for (const v of [DEFAULT_VIEW_STYLE, view]) {
+        const l = resolveParts(key, 'summary', {}, v, {})!
+        expect(l.groups!.map((g) => g.id), key).toEqual(['heading', 'details', 'content'])
+        expect(l.parts.every((p) => p.group && p.group !== 'details2'), key).toBe(true)
+      }
+    }
+  })
+
+  it('reads line one as the Heading and a lone short description as the Content', () => {
+    const l = resolveParts('projects', 'summary', {}, DEFAULT_VIEW_STYLE, {})!
+    const groupOf = (k: string) => l.parts.find((p) => p.key === k)!.group
+    expect([groupOf('name'), groupOf('dates'), groupOf('industries'), groupOf('short')]).toEqual(['heading', 'heading', 'details', 'content'])
+  })
+
+  it('keeps a line two of facts and a short description one line, as it printed', () => {
+    const parts = [{ key: 'name', show: true, head: true }, { key: 'industries', show: true }, { key: 'short', show: true }]
+    expect(lines({ summary_parts: parts })).toEqual(['Payments platform', 'Rebuilt settlement · Banking'])
+  })
+
+  it('draws the groups in the view\u2019s order, each with its separator and size, and nothing of a hidden one', () => {
+    const style: SectionStyle = {
+      summary_parts: [part('name', 'heading'), part('customer', 'heading'), part('roles', 'heading'), part('industries', 'details'), part('dates', 'details'), part('short', 'content')],
+      summary_groups: [{ id: 'details', sep: ' / ', size: 1 }, { id: 'heading', sep: ' | ' }, { id: 'content', show: false }],
+    }
+    expect(lines(style)).toEqual(['Banking / Jan 2022 – Jun 2023', 'Payments platform | Acme | Architect'])
+    expect(summaryRows(summary(style)).map((r) => r.size)).toEqual([1, -1])
+  })
+
+  it('breaks a line in any group, and gives a short description in Content a line of its own', () => {
+    expect(lines({ summary_parts: [
+      part('name', 'heading'), part('customer', 'heading', { br: true }),
+      part('industries', 'details'), part('dates', 'details', { br: true }),
+      part('roles', 'content'), part('short', 'content'), part('team', 'content'),
+    ] })).toEqual(['Payments platform', 'Acme', 'Banking', 'Jan 2022 – Jun 2023', 'Architect', 'Rebuilt settlement', 'Team of 5'])
+  })
+
+  it('prints a short description where the Heading lists it', () => {
+    expect(lines({ summary_parts: [part('name', 'heading'), part('short', 'heading'), part('customer', 'heading')] }))
+      .toEqual(['Payments platform • Rebuilt settlement · Acme'])
+  })
+
+  it('keeps tab stops on the heading\u2019s first line only', () => {
+    const s = summary({ summary_parts: [
+      part('name', 'heading', { head: true, tab: true }), part('customer', 'heading', { head: true }),
+      part('dates', 'heading', { head: true, br: true, tab: true }), part('roles', 'heading', { head: true }),
+    ] })
+    expect(s.tabCols).toBe(2)
+    expect(summaryRows(s).map((r) => (r.kind === 'line' ? r.tabCols : null))).toEqual([2, undefined])
+  })
+
+  it('moves a part without changing its weight, and any part into the Heading', () => {
+    const l = resolveParts('projects', 'summary', {}, DEFAULT_VIEW_STYLE, {})!
+    const m = moveInGroups(l.parts, l.groups!, 'short', 'customer', () => false, true)!
+    expect(m.entries.find((p) => p.key === 'short')).toMatchObject({ group: 'heading', head: true, bold: false })
+    const out = moveInGroups(l.parts, l.groups!, 'name', 'industries', () => false, true)!
+    expect(out.entries.find((p) => p.key === 'name')).toMatchObject({ group: 'details', head: false, bold: true })
+  })
+
+  it('draws the profile\u2019s Summary as a full item in its three groups', () => {
+    const style: SectionStyle = {
+      summary_parts: [part('text', 'details'), part('tagline', 'heading')],
+      summary_groups: [{ id: 'details' }, { id: 'heading' }],
+    }
+    const l = resolveParts('key_qualifications', 'summary', style, DEFAULT_VIEW_STYLE, {})!
+    const v = buildFull('key_qualifications', { tagline: 'Architect', text: '<p>P</p>', points: [] }, l, {}, ' • ', 'summary')
+    expect(v.rows!.map(text)).toEqual(['[body]', 'Architect'])
+  })
+
+  it('keeps a showcase\u2019s skills on its line, stored, and under a view-wide role list that has no skills', () => {
+    const values = { name: 'Languages', skills: ['Go', 'TypeScript'] }
+    const stored = [{ key: 'name', show: true, head: true }, { key: 'skills', show: true, head: true }]
+    expect(lines({ summary_parts: stored }, 'technology_categories', values)).toEqual(['Languages: Go, TypeScript'])
+    const view = { ...DEFAULT_VIEW_STYLE, default_summary_parts: [{ role: 'title', show: true, head: true }] }
+    expect(lines({}, 'technology_categories', values, view)).toEqual(['Languages: Go, TypeScript'])
+  })
+
+  it('reads the view-wide role list the same way', () => {
+    const roles = assignRoleGroups(defaultRoles('summary', DEFAULT_VIEW_STYLE), 'summary')
+    const groupOf = (r: string) => roles.find((x) => x.role === r)!.group
+    expect([groupOf('title'), groupOf('other'), groupOf('short')]).toEqual(['heading', 'details', 'content'])
   })
 })

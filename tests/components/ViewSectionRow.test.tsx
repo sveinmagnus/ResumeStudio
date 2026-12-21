@@ -21,6 +21,13 @@ describe('sectionConfigChips: the full item group order', () => {
     expect(chips).not.toContain('Details first')
   })
 
+  it('says when a summary\u2019s groups are arranged, but not over a grid, which has none', () => {
+    const summary = (tabulate: boolean): ViewSection =>
+      ({ key: 'projects', detail: 'summary', style: { tabulate, summary_groups: [{ id: 'details' }] } }) as ViewSection
+    expect(sectionConfigChips(summary(false), DEFAULT_VIEW_STYLE)).toContain('Arranged groups')
+    expect(sectionConfigChips(summary(true), DEFAULT_VIEW_STYLE)).not.toContain('Arranged groups')
+  })
+
   it('shows neither on an untouched full section', () => {
     expect(sectionConfigChips(full({}), DEFAULT_VIEW_STYLE)).toEqual([])
   })

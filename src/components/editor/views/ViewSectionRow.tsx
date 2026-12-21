@@ -53,6 +53,7 @@ export function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): strin
     // 'Tabulated' belongs to the mode button, so it never doubles as a chip.
     if (s.summary_parts) chips.push('Arranged parts')
     else if (s.summary_layout) chips.push(LAYOUT_LABEL.get(s.summary_layout) ?? summaryLayoutLabel(s.summary_layout))
+    if (s.summary_groups && !(s.tabulate ?? viewStyle.tabulate)) chips.push('Arranged groups')
   } else if (vs.detail === 'full') {
     if (s.full_parts) chips.push('Arranged parts')
     else if (s.date_position) {

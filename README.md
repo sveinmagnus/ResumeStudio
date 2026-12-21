@@ -138,8 +138,8 @@ The full feature tour lives on the
   every heading, month name and label a client reads localized in all 15
   offered languages. Each section's items are an ordered list of **parts**
   (title, client, role, dates, country, description…) you arrange, show, hide,
-  bold and italicise per view; in Full mode they sit in **groups** (heading,
-  details, more details, content) that you reorder, hide and size as a whole.
+  bold and italicise per view, in **groups** (heading, details, content, and
+  more details in Full mode) that you reorder, hide and size as a whole.
   A view can also order a section its own way, add how long
   each item lasted, line summaries up in columns, and start a section on a new
   page. A **read-through mode** reads the view as one document and lets you

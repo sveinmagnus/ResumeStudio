@@ -17,7 +17,7 @@
  */
 
 import type { SummaryLayout, SummarySlot } from '../../../shared/types'
-import type { SummaryPartKey, SummaryView, ItemView, TextRun } from './sectionCatalog'
+import type { SummaryPartKey, SummaryRow, SummaryView, ItemView, TextRun } from './sectionCatalog'
 import { lookup } from '../../../shared/lookup'
 
 /**
@@ -84,6 +84,8 @@ export interface SummarySegment {
   anchor?: boolean
   /** The tab column it sits in (see SummaryView.tabCols); 0 when absent. */
   col?: number
+  /** A short description on the line. */
+  trail?: boolean
   /** A tag list's members, for targets that draw them as chips. */
   list?: string[]
 }
@@ -189,42 +191,71 @@ export function mergeRuns(runs: readonly TextRun[]): TextRun[] {
  * is the line's anchor.
  */
 /**
- * A summary with nothing to print: no segment on line one, no trailing text,
- * no line two. Every adapter skips it, so a section of such lines is dropped
+ * What a summary draws, top to bottom. Every adapter walks these rows; a grid's
+ * summary read as lines is its one line of parts.
+ */
+export function summaryRows(v: SummaryView): SummaryRow[] {
+  return v.rows ?? (orderedSegments(v).length ? [{ kind: 'line', parts: v.parts, size: -1 }] : [])
+}
+
+/** One heading line of a summary, as the summary it would be on its own. */
+export const lineView = (v: SummaryView, row: Extract<SummaryRow, { kind: 'line' }>): SummaryView =>
+  ({ ...v, parts: row.parts, tabCols: row.tabCols })
+
+/** A row's runs with their joiners between them, neighbours of one weight merged. */
+export const joinedRuns = (segs: readonly TextRun[], sep: string): TextRun[] =>
+  mergeRuns(segs.flatMap((r, i) => (i ? [{ text: sep, bold: false }, r] : [r])))
+
+/** A summary with nothing to print. Every adapter skips it, so a section of such lines is dropped
  * everywhere — it used to vanish from the preview while the PDF and Word file
  * kept an empty heading and the text printed a bare dash.
  */
 export function isEmptySummary(v: SummaryView): boolean {
-  return !orderedSegments(v).length && !(v.trail ?? '').trim() && !(v.below ?? '').trim()
+  return !summaryRows(v).length
 }
 
 /** Between a key point's name and its text, in every target. */
 export const POINT_LABEL_SEP = ': '
 
+/**
+ * A line's segments with what joins each to the one before: the heading
+ * group's separator where the view chose one, else the title separator after
+ * the anchor (and before a short description) and a dot between the rest.
+ */
+function withJoiners(v: SummaryView, segs: readonly SummarySegment[]): SummarySegment[] {
+  return segs.map((g, i) => ({
+    ...g,
+    joiner: !i ? ''
+      : v.lineSep ?? (g.trail ? headingSep(v)
+        : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · '),
+  }))
+}
+
 export function orderedSegments(v: SummaryView): SummarySegment[] {
-  const groups: Array<{ part: string; texts: string[]; bold: boolean; italic: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
+  const groups: Array<{ part: string; texts: string[]; bold: boolean; italic: boolean; anchor: boolean; range: boolean; trail: boolean; col: number; list?: string[] }> = []
   for (const p of v.parts) {
     const part = p.part ?? p.key
     const last = groups[groups.length - 1]
     if (last && last.part === part) { last.texts.push(p.value); continue }
     groups.push({
-      part, texts: [p.value], bold: !!p.bold, italic: !!p.italic, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end',
+      part, texts: [p.value], bold: !!p.bold, italic: !!p.italic, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end', trail: !!p.trail,
       col: p.col ?? 0, ...(p.list?.length ? { list: p.list } : {}),
     })
   }
   const segs = groups
     .map((g) => ({ ...g, text: g.texts.filter(Boolean).join(g.range ? ' – ' : ' · ') }))
     .filter((g) => g.text)
-  return segs.map((g, i) => ({
+  return withJoiners(v, segs.map((g) => ({
     slot: g.part,
     text: g.text,
     bold: g.bold,
     ...(g.italic ? { italic: true } : {}),
     anchor: g.anchor,
-    joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
+    joiner: '',
+    ...(g.trail ? { trail: true } : {}),
     ...(g.col ? { col: g.col } : {}),
     ...(g.list ? { list: g.list } : {}),
-  }))
+  })))
 }
 
 // ─── Tab stops in a summary line ────────────────────────────────────────────
@@ -242,10 +273,7 @@ export function segmentColumns(v: SummaryView, segments: readonly SummarySegment
   if (!(n > 1)) return null
   const cols: SummarySegment[][] = Array.from({ length: n }, () => [])
   for (const g of segments) cols[Math.min(Math.max(g.col ?? 0, 0), n - 1)].push(g)
-  return cols.map((c) => c.map((g, i) => ({
-    ...g,
-    joiner: i === 0 ? '' : i === 1 && c[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
-  })))
+  return cols.map((c) => withJoiners(v, c))
 }
 
 /** Rough advance widths, in em, by character class — see `estimateTextWidthEm`. */

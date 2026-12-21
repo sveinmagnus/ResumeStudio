@@ -6,7 +6,7 @@
  */
 
 import type { FullGroupId } from '../../../shared/types'
-import { FULL_GROUP_IDS, PART_ROLES, type ResolvedGroup, type ResolvedRole } from './itemParts'
+import { PART_ROLES, assignSummaryGroups, groupFor, type ResolvedGroup, type ResolvedRole } from './itemParts'
 
 /** A grouped list entry the editor moves: a part (or role) with its group. */
 export interface GroupedEntry { key: string; group?: FullGroupId; head: boolean; bold: boolean; italic?: boolean }
@@ -24,12 +24,13 @@ export function groupedIds(entries: readonly GroupedEntry[], groups: readonly Re
  * that changes nothing or is refused. Dragging a header moves the group (and
  * so its parts) to where it was dropped; dragging a part moves it there, into
  * whichever group's header sits above that spot. Into the heading a part reads
- * as heading (bold), out of it as a detail (plain). A block outside Content is
+ * as heading (bold), out of it as a detail (plain), unless `keepLook` (a
+ * summary, whose line one bolds only its title). A block in the heading is
  * refused; a part dropped into a hidden group turns the group on.
  */
 export function moveInGroups<E extends GroupedEntry>(
   entries: readonly E[], groups: readonly ResolvedGroup[], activeId: string, overId: string,
-  isBlock: (key: string) => boolean,
+  isBlock: (key: string) => boolean, keepLook = false,
 ): { entries: E[]; groups: ResolvedGroup[] } | null {
   if (activeId === overId) return null
   const ids = groupedIds(entries, groups)
@@ -51,8 +52,13 @@ export function moveInGroups<E extends GroupedEntry>(
     next.splice(target, 0, next.splice(header, 1)[0])
     return { entries: [...entries], groups: next }
   }
+  // A header gives way to a part dragged up onto it, which puts the part in
+  // the group above; an empty group has only its header to drop on, so there
+  // the part goes under it.
+  const over = groups.find((g) => groupRowId(g.id) === overId)
+  const intoEmpty = !!over && from > to && !entries.some((p) => p.group === over.id)
   const order = [...ids]
-  order.splice(to, 0, order.splice(from, 1)[0])
+  order.splice(intoEmpty ? to + 1 : to, 0, order.splice(from, 1)[0])
   const byKey = new Map(entries.map((p) => [p.key, p]))
   const next = order.filter((k) => byKey.has(k)).map((k) => {
     const p = byKey.get(k)!
@@ -61,6 +67,7 @@ export function moveInGroups<E extends GroupedEntry>(
     // Into the heading a part takes the heading's look (bold, upright); out of
     // it, a fact's (plain, italic). Between the other groups it keeps its own.
     const head = group === 'heading'
+    if (keepLook) return { ...p, group, head }
     const fromHeading = p.group === 'heading'
     return {
       ...p, group, head,
@@ -68,7 +75,7 @@ export function moveInGroups<E extends GroupedEntry>(
       italic: head ? false : fromHeading ? !isBlock(k) : p.italic,
     }
   })
-  if (next.some((p) => isBlock(p.key) && p.group !== 'content')) return null
+  if (next.some((p) => isBlock(p.key) && p.group === 'heading')) return null
   const landed = next.find((p) => p.key === activeId)?.group
   return { entries: next, groups: groups.map((g) => (g.id === landed && !g.show ? { ...g, show: true } : g)) }
 }
@@ -78,15 +85,18 @@ export function moveInGroups<E extends GroupedEntry>(
  * stored group where valid, else the fold — heading roles in Heading, the
  * facts before the first shown block in Details, blocks in Content.
  */
-export function assignRoleGroups(roles: readonly ResolvedRole[]): ResolvedRole[] {
+export function assignRoleGroups(roles: readonly ResolvedRole[], mode: 'full' | 'summary' = 'full'): ResolvedRole[] {
+  if (mode === 'summary') {
+    // The optional facts are off in nearly every section, so that role alone
+    // does not put facts on line two.
+    const facts = roles.some((r) => r.show && !r.head && r.role !== 'other' && r.role !== 'short')
+    return assignSummaryGroups(roles, (r) => r.role === 'short', facts)
+  }
   const block = new Map(PART_ROLES.map((r) => [r.role as string, r.block]))
   let blockSeen = false
   return roles.map((r) => {
     const isBlock = !!block.get(r.role)
-    const group: FullGroupId = isBlock ? 'content'
-      : r.group && FULL_GROUP_IDS.includes(r.group) ? r.group
-      : r.head ? 'heading'
-      : blockSeen ? 'content' : 'details'
+    const group = groupFor(r, isBlock, blockSeen)
     if (isBlock && r.show) blockSeen = true
     const { br, ...rest } = r
     const italic = r.italic ?? (!isBlock && group !== 'heading')

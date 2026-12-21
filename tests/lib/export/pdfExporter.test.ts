@@ -1738,7 +1738,7 @@ describe('pdfExporter - the section dispatcher', () => {
     const row = pdfNodes(dd.content)
       .filter((n) => Array.isArray(n.text))
       .find((n) => (n.text as Record<string, unknown>[])[0]?.text === 'Architect')!
-    expect((row.text as Record<string, unknown>[])[1].text).toBe(' • Ran the platform.')
+    expect((row.text as Record<string, unknown>[]).map((r) => r.text)).toEqual(['Architect', ' • ', 'Ran the platform.'])
   })
 
   it('prints no heading for a section whose every item opts out of exports', async () => {

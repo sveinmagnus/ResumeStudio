@@ -5,6 +5,8 @@ import {
   PART_ROLES, roleOf, normalizeRoles, defaultRoles, quoteChoice, withQuoteChoice, quoteParts,
 } from '../../../src/lib/views/itemParts'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
+import { orderedSegments, summaryRows, lineView } from '../../../src/lib/views/itemLayout'
+import type { SummaryView } from '../../../src/lib/views/sectionCatalog'
 
 const layout = (parts: Array<[string, { show?: boolean; bold?: boolean; head?: boolean }?]>, detailsFirst = false): PartLayout => ({
   parts: parts.map(([key, o = {}]) => ({ key, show: o.show ?? true, bold: !!o.bold, head: !!o.head })),
@@ -257,6 +259,13 @@ describe('buildFull — a missing description', () => {
   })
 })
 
+/** What a summary prints, one string per line. */
+const summaryText = (s: SummaryView): string[] => summaryRows(s).map((r) => r.kind === 'text'
+  ? r.segs.map((x) => x.text).join(r.sep)
+  : orderedSegments(lineView(s, r)).map((g) => g.joiner + g.text).join(''))
+
+const textRuns = (s: SummaryView) => summaryRows(s).flatMap((r) => (r.kind === 'text' ? r.segs : []))
+
 describe('buildSummary', () => {
   it('orders the line, introduces the second segment only after the anchor, and puts the rest below', () => {
     const s = buildSummary('projects', projectValues, layout([
@@ -265,22 +274,19 @@ describe('buildSummary', () => {
     ]), false)
     expect(s.parts.map((p) => p.key)).toEqual(['title', 'org', 'start', 'end'])
     expect(s.parts[0]).toMatchObject({ anchor: true, bold: true })
-    expect(s.below).toBe('Rebuilt settlement · Banking')
-    expect(s.trail).toBe('')
+    expect(summaryText(s)).toEqual(['Payments platform • Acme · Jan 2022 – Jun 2023', 'Rebuilt settlement · Banking'])
   })
 
   it('trails the short description on the line when it is above the fold', () => {
     const s = buildSummary('projects', projectValues, layout([['name', { head: true }], ['short', { head: true }]]), false)
-    expect(s.trail).toBe('Rebuilt settlement')
-    expect(s.below).toBe('')
+    expect(summaryText(s)).toEqual(['Payments platform • Rebuilt settlement'])
   })
 
   it('makes every shown part a column in a grid, the short description included', () => {
     const s = buildSummary('projects', projectValues, layout([['name', { head: true }], ['short'], ['industries']]), true)
     expect(s.parts.map((p) => p.key)).toEqual(['title', 'short', 'industries'])
     expect(s.parts.find((p) => p.key === 'short')?.value).toBe(projectValues.short)
-    expect(s.below).toBe('')
-    expect(s.trail).toBe('')
+    expect(s.rows).toBeUndefined()
   })
 
   it('puts a line-one short description after line one in the grid, and leaves a hidden one out', () => {
@@ -370,24 +376,18 @@ describe('bold beside and below the fold (summary)', () => {
     const s = buildSummary('key_competencies', kc, layout([
       ['title', { bold: true }], ['short'], ['description', { show: false }],
     ]), false)
-    expect(s.below).toBe('Short one · Architecture')
-    expect(s.belowSegs).toEqual([
-      { text: 'Short one', bold: false }, { text: ' · ', bold: false }, { text: 'Architecture', bold: true },
-    ])
-    // The runs say exactly what the string says.
-    expect(s.belowSegs!.map((r) => r.text).join('')).toBe(s.below)
+    expect(summaryText(s)).toEqual(['Short one · Architecture'])
+    expect(textRuns(s)).toEqual([{ text: 'Short one', bold: false }, { text: 'Architecture', bold: true }])
   })
 
-  it('leaves line two a plain string when nothing on it is bold', () => {
+  it('leaves line two one plain run when nothing on it is bold', () => {
     const s = buildSummary('key_competencies', kc, layout([['title', { head: true, bold: true }], ['short']]), false)
-    expect(s.below).toBe('Short one')
-    expect(s.belowSegs).toBeUndefined()
+    expect(textRuns(s)).toEqual([{ text: 'Short one', bold: false }])
   })
 
   it('keeps a bold short description bold where it trails line one', () => {
     const s = buildSummary('key_competencies', kc, layout([['title', { head: true }], ['short', { head: true, bold: true }]]), false)
-    expect(s.trail).toBe('Short one')
-    expect(s.trailSegs).toEqual([{ text: 'Short one', bold: true }])
+    expect(orderedSegments(s)[1]).toMatchObject({ text: 'Short one', bold: true, joiner: ' • ' })
   })
 
   it('carries the bold of every section, not only key competencies', () => {
@@ -397,7 +397,7 @@ describe('bold beside and below the fold (summary)', () => {
       const values = Object.fromEntries(inline.map((p) => [p.key, `v-${p.key}`]))
       const [first, second] = inline
       const s = buildSummary(key, values, layout([[first.key, { head: true }], [second.key, { bold: true }]]), false)
-      const run = s.belowSegs?.find((r) => r.text === `v-${second.key}`)
+      const run = textRuns(s).find((r) => r.text === `v-${second.key}`)
       expect(run?.bold, key).toBe(true)
     }
   })

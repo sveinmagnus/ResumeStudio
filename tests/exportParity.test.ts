@@ -28,7 +28,7 @@ import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
 import {
-  emptyStore, makeResume, makeProject, makeView, makeCertification, makeEducation,
+  emptyStore, makeResume, makeProject, makeProjectRole, makeView, makeCertification, makeEducation,
 } from './fixtures'
 import type { ResumeStore, ResumeView, SectionStyle } from '../shared/types'
 import { resolveSectionStyle, withDefaults, deriveTokens } from '../src/lib/views/viewStyle'
@@ -416,7 +416,7 @@ describe('export parity — bold survives the fold in a summary', () => {
       { key: 'name', show: true, head: true, bold: true },
       { key: 'short', show: true, head: true, bold: true },
     ])
-    expect(buildViewHtml(store, view, 'en')).toContain('<span class="ve-summary-short"><strong>Rebuilt settlement</strong></span>')
+    expect(buildViewHtml(store, view, 'en')).toContain('<strong class="ve-summary-short">Rebuilt settlement</strong>')
     expect(buildViewMarkdown(store, view, 'en')).toContain('**Rebuilt settlement**')
     expect(pdfBoldTexts((await buildPdfDocDefinition(store, view, 'en')).content)).toContain('Rebuilt settlement')
     expect(docxBold(await docxXml(store, view), 'Rebuilt settlement')).toBe(true)
@@ -565,6 +565,69 @@ describe('export parity — part groups and their sizes', () => {
     expect((heading.text as Array<{ text: string }>).map((r) => r.text).join('')).toBe('Payments platform\nAcme')
     const xml = await docxXml(view)
     expect(xml).toMatch(/Payments platform<\/w:t><\/w:r><w:r>(?:(?!<\/w:p>).)*<w:br\/>(?:(?!<\/w:p>).)*Acme/)
+  })
+
+  it('draws a block moved to the details above the heading, at the details\u2019 size, in every format', async () => {
+    const view = withProjects({
+      full_parts: projectParts().map((p) => (p.key === 'description' ? { ...p, group: 'details' as const } : p)),
+      full_groups: [{ id: 'details' }, { id: 'heading' }, { id: 'content' }],
+    })
+    const out = await renderAll(populatedStore(), view)
+    for (const [target, text] of Object.entries(out)) {
+      const body = text.slice(Math.max(0, text.indexOf('<body')))
+      expect(body.indexOf('Rebuilt the settlement engine.'), target).toBeGreaterThan(-1)
+      expect(body.indexOf('Rebuilt the settlement engine.'), target).toBeLessThan(body.indexOf('Payments platform'))
+    }
+    const t = deriveTokens(withDefaults({}))
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    expect(pdfNodesWith(dd.content, 'Rebuilt the settlement engine.')[0].fontSize).toBe(t.bodyFontSizePt - 2)
+    expect(await docxXml(view)).toMatch(new RegExp(`<w:sz w:val="${(t.bodyFontSizePt - 2) * 2}"/>(?:(?!</w:r>).)*Rebuilt the settlement engine`))
+    const html = buildViewHtml(populatedStore(), view, 'en')
+    expect(html).toContain('<div class="ve-in-details"><div class="ve-desc">')
+    expect(html).toMatch(new RegExp(`\\.ve-sec-projects \\.ve-in-details \\.ve-desc[^{]*\\{ font-size: ${t.bodyFontSizePt - 2}pt; \\}`))
+  })
+
+  const summaryGroups = (sep = ' / ') => withProjects({
+    summary_parts: [
+      { key: 'name', show: true, head: true, bold: true, group: 'heading' as const },
+      { key: 'roles', show: true, head: true, group: 'heading' as const, br: true },
+      { key: 'customer', show: true, group: 'details' as const }, { key: 'dates', show: true, group: 'details' as const },
+      { key: 'short', show: true, group: 'content' as const },
+    ],
+    summary_groups: [{ id: 'details', sep, size: 1 }, { id: 'heading' }, { id: 'content' }],
+  }, 'summary')
+
+  it('draws a summary\u2019s groups in the view\u2019s order, broken lines and sizes included, in every format', async () => {
+    const s = populatedStore()
+    s.projects[0].short_description = { en: 'Rebuilt settlement' }
+    s.projects[0].roles = [makeProjectRole({ id: 'pr1', name: { en: 'Architect' } })]
+    const text = buildViewText(s, summaryGroups(), 'en')
+    expect(text).toMatch(/- Acme \/ [^\n]+\n {2}Payments platform\n {2}Architect\n {2}Rebuilt settlement/)
+    for (const [target, out] of Object.entries(await renderAll(s, summaryGroups()))) {
+      const body = out.slice(Math.max(0, out.indexOf('<body')))
+      const at = ['Acme', 'Payments platform', 'Architect', 'Rebuilt settlement'].map((x) => body.indexOf(x))
+      expect(at, target).toEqual([...at].sort((a, b) => a - b))
+      expect(at[0], target).toBeGreaterThan(-1)
+    }
+    const t = deriveTokens(withDefaults({}))
+    const dd = await buildPdfDocDefinition(s, summaryGroups(), 'en')
+    expect(pdfNodesWith(dd.content, 'Acme')[0].fontSize).toBe(t.bodyFontSizePt + 1)
+    expect(await docxXml(summaryGroups())).toMatch(new RegExp(`<w:sz w:val="${(t.bodyFontSizePt + 1) * 2}"/>(?:(?!</w:r>).)*Acme`))
+    const html = buildViewHtml(s, summaryGroups(), 'en')
+    expect(html).toContain(`.ve-sec-projects .ve-summary-short-below:not(.ve-sum-content) { font-size: ${t.bodyFontSizePt + 1}pt; }`)
+    expect(html).toContain('Payments platform</strong><br>')
+  })
+
+  it('escapes a crafted summary separator on line one and in the details', () => {
+    const crafted = '<img src=x>'
+    const view = summaryGroups(crafted)
+    view.sections[0].style!.summary_groups![1].sep = crafted
+    view.sections[0].style!.summary_parts![1].br = false
+    const s = populatedStore()
+    s.projects[0].roles = [makeProjectRole({ id: 'pr1', name: { en: 'Architect' } })]
+    const html = buildViewHtml(s, view, 'en')
+    expect(html).not.toContain('<img src=x')
+    expect(html.split('&lt;img src=x&gt;')).toHaveLength(3)
   })
 
   it('escapes a crafted group separator and keeps it short', () => {

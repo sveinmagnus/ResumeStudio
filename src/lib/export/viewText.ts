@@ -16,9 +16,9 @@ import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections } from '../views/viewSectionPlan'
 import { planSectionBody, unhandledBody } from '../views/sectionBody'
-import { type ItemView, type ItemLink, summaryRuns } from '../views/sectionCatalog'
+import type { ItemView, ItemLink, SummaryView } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, POINT_LABEL_SEP, type SummarySegment, type DrawBlock } from '../views/itemLayout'
+import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP, type DrawBlock } from '../views/itemLayout'
 import { matrixCells } from '../views/skillMatrix'
 import { sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
@@ -76,14 +76,16 @@ const strong = (r: { text: string; bold?: boolean; italic?: boolean }, fmt: Form
   return mark ? `${mark}${r.text}${[...mark].reverse().join('')}` : r.text
 }
 
-function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format, bullet: string | null = null): string {
-  const body = segments
-    .map((g) => `${g.joiner}${strong(g, fmt)}`)
-    .join('')
+/** A summary's lines in the view's group order, the first behind the item's mark. */
+function summaryLines(s: SummaryView, fmt: Format, bullet: string | null = null): string[] {
   // Markdown keeps its own list marker; plain text uses the view's glyph.
   const mark = bullet && fmt === 'text' ? `${bullet} ` : '- '
-  if (!trail) return `${mark}${body}`
-  return `${mark}${body}${body ? sep : ''}${trail}`
+  return summaryRows(s).map((r, i) => {
+    const line = r.kind === 'text'
+      ? joinedRuns(r.segs, r.sep).map((x) => strong(x, fmt)).join('')
+      : orderedSegments(lineView(s, r)).map((g) => `${g.joiner}${strong(g, fmt)}`).join('')
+    return `${i ? '  ' : mark}${line}`
+  })
 }
 
 /**
@@ -133,7 +135,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
     const txt = segs.map((m) => strong(whole ? { text: m.text, bold: m.bold } : m, fmt)).join(sep)
     if (txt) lines.push(md && whole ? `*${txt}*` : txt)
   }
-  const drawBlock = (block: Exclude<DrawBlock, 'facts'>) => {
+  const drawBlock = (block: Exclude<DrawBlock, 'facts'>, [from, to]: [number, number] = [0, v.extraLines.length]) => {
     switch (block) {
       case 'lead': if (v.plainBody) lines.push(strong({ text: v.plainBody, ...v.blockLook?.lead }, fmt)); break
       case 'body': lines.push(...richToLines(v.body, fmt)); break
@@ -147,7 +149,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
         }
         break
       case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
-      case 'lines': v.extraLines.forEach((l, i) => { if (l) lines.push(strong({ text: l, ...v.lineLooks?.[i] }, fmt)) }); break
+      case 'lines': v.extraLines.forEach((l, i) => { if (l && i >= from && i < to) lines.push(strong({ text: l, ...v.lineLooks?.[i] }, fmt)) }); break
       case 'links':
         for (const l of v.links) lines.push([v.linkLine?.lead ?? '', linkText(l, fmt)].filter(Boolean).join(' '))
         break
@@ -168,7 +170,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
       } else if (r.kind === 'facts') {
         factLine(r.segs, r.sep)
       } else {
-        drawBlock(r.block)
+        drawBlock(r.block, r.lines)
       }
     }
   } else {
@@ -250,10 +252,7 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
       case 'tabulated':
       case 'summary':
         for (const sum of plan.kind === 'summary' ? plan.lines : plan.summaries) {
-          const trail = summaryRuns(sum.trail, sum.trailSegs).map((r) => strong(r, fmt)).join('')
-          body.push(summaryLine(orderedSegments(sum), trail, headingSep(sum), fmt, bullet))
-          const below = summaryRuns(sum.below, sum.belowSegs).map((r) => strong(r, fmt)).join('')
-          if (below) body.push(`  ${below}`)
+          body.push(...summaryLines(sum, fmt, bullet))
         }
         break
       case 'full':

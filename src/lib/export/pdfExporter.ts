@@ -30,12 +30,12 @@ import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
   type ItemView, type ItemRow,
-  type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
+  type SummaryView, type ItemLink, type TextRun as SummaryRun,
 } from '../views/sectionCatalog'
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, POINT_LABEL_SEP,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
 import { matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
@@ -204,44 +204,42 @@ function chipRuns(list: readonly string[], tokens: StyleTokens): PdfNode[] {
   ])
 }
 
-function summaryLine(
-  segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, tokens: StyleTokens,
-  tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
-): PdfNode {
+/** One line of a summary's heading group, `fs` points tall. */
+function summaryLine(v: SummaryView, stopsEm: readonly number[] | null, fs: number, tokens: StyleTokens): PdfNode {
   const chips = tokens.tagStyle === 'chips'
   const runsOf = (segs: readonly SummarySegment[]): PdfNode[] => segs.flatMap((g): PdfNode[] => [
-    ...(g.joiner ? [{ text: g.joiner }] : []),
+    ...(g.joiner ? [{ text: g.joiner, ...(g.trail ? { color: SUBTLE } : {}) }] : []),
     ...(chips && g.list ? chipRuns(g.list, tokens)
       : [{ text: g.text, ...em(g), ...(g.anchor ? {} : { color: SUBTLE }) }]),
   ])
-  // One run for a plain trail, as it always was; split only to draw a bold part.
-  const withTrail = (runs: PdfNode[]): PdfNode[] => {
-    if (!trail.length) return runs
-    const lead = runs.length ? sep : ''
-    if (!trail.some((r) => r.bold || r.italic)) return [...runs, { text: `${lead}${trail.map((r) => r.text).join('')}`, color: SUBTLE }]
-    return [
-      ...runs,
-      ...(lead ? [{ text: lead, color: SUBTLE }] : []),
-      ...trail.map((r) => ({ text: r.text, color: SUBTLE, ...em(r) })),
-    ]
-  }
-  const fs = tokens.smallFontSizePt
+  const segments = orderedSegments(v)
   // Tab stops: each column a fixed width up to the next stop, the last one
   // the rest of the line, so a column starts at the same x in every item.
-  const cols = tabs?.stopsEm ? segmentColumns(tabs.view, segments) : null
-  if (cols && tabs?.stopsEm) {
-    const stops = tabs.stopsEm
+  const cols = stopsEm ? segmentColumns(v, segments) : null
+  if (cols && stopsEm) {
     return {
       columns: cols.map((c, i) => {
-        const runs = i === cols.length - 1 ? withTrail(runsOf(c)) : runsOf(c)
+        const runs = runsOf(c)
         const text = runs.length ? runs : ''
-        if (i >= stops.length) return { width: '*', text }
-        return { width: (stops[i] - (i ? stops[i - 1] : 0)) * fs, text }
+        if (i >= stopsEm.length) return { width: '*', text }
+        return { width: (stopsEm[i] - (i ? stopsEm[i - 1] : 0)) * fs, text }
       }),
       columnGap: 0, fontSize: fs, margin: [0, 0, 0, 2] as Margin,
     }
   }
-  return { text: withTrail(runsOf(segments)), fontSize: fs, margin: [0, 0, 0, 2] as Margin }
+  return { text: runsOf(segments), fontSize: fs, margin: [0, 0, 0, 2] as Margin }
+}
+
+/** A summary's rows, each at its group's size. */
+function summaryNodes(s: SummaryView, stopsEm: readonly number[] | null, tokens: StyleTokens): PdfNode[] {
+  return summaryRows(s).map((r) => {
+    const size = stepPt(tokens, r.size)
+    if (r.kind === 'line') return summaryLine(lineView(s, r), stopsEm, size, tokens)
+    const runs = joinedRuns(r.segs, r.sep)
+    return runs.length === 1 && !runs[0].bold && !runs[0].italic
+      ? para(runs[0].text, tokens, { color: SUBTLE, bottom: 3, size })
+      : runsPara(runs, tokens, size)
+  })
 }
 
 // ─── Item rendering (mirrors renderItemDocx) ────────────────────────────────
@@ -393,9 +391,12 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
           case 'points': out.push(...pointNodes(v, at, v.blockLook?.points)); break
           case 'tags': out.push(...tagNodes(v, tokens).map((n) => ({ ...(n as Record<string, unknown>), ...em(v.blockLook?.tags) }))); break
           case 'lines':
-            v.extraLines.forEach((line, i) => out.push({ ...(para(line, at, { color: SUBTLE, bottom: 3, size: stepPt(tokens, r.size - 1) }) as Record<string, unknown>), ...em(v.lineLooks?.[i]) }))
+            v.extraLines.forEach((line, i) => {
+              if (r.lines && (i < r.lines[0] || i >= r.lines[1])) return
+              out.push({ ...(para(line, at, { color: SUBTLE, bottom: 3, size: stepPt(tokens, r.small) }) as Record<string, unknown>), ...em(v.lineLooks?.[i]) })
+            })
             break
-          case 'links': out.push(...linkNodes(v, stepPt(tokens, r.size - 1), tokens)); break
+          case 'links': out.push(...linkNodes(v, stepPt(tokens, r.small), tokens)); break
         }
         break
       }
@@ -582,19 +583,11 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): PdfNod
     case 'summary': {
       // The section's tab stops, from every summary line it draws.
       const stopsEm = tabStopsEm(plan.lines)
-      // Sized to the summary line, its line two hanging under it, each at the
-      // section's size for that line.
-      const fs = stepPt(ctx.tokens, ctx.resolved.summary_sizes.line1)
-      const size2 = stepPt(ctx.tokens, ctx.resolved.summary_sizes.line2)
-      const lineTokens: StyleTokens = { ...ctx.tokens, smallFontSizePt: fs }
       blocks = plan.lines.map((s) => {
-        const line: PdfNode[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), lineTokens, { view: s, stopsEm })]
-        // Every run of line two, as the preview and Word draw it — only the
-        // first used to print when none was bold.
-        const below = summaryRuns(s.below, s.belowSegs)
-        if (below.length === 1 && !below[0].bold && !below[0].italic) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3, size: size2 }))
-        else if (below.length) line.push(runsPara(below, ctx.tokens, size2))
-        return withBullet(line, bullet, ctx.tokens, fs * 0.9, fs, 3)
+        const nodes = summaryNodes(s, stopsEm, ctx.tokens)
+        // The bullet is the size of the line it stands beside.
+        const fs = stepPt(ctx.tokens, summaryRows(s)[0]?.size ?? -1)
+        return withBullet(nodes, bullet, ctx.tokens, fs * 0.9, fs, 3)
       })
       break
     }

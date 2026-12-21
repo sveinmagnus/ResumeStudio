@@ -2624,7 +2624,7 @@ describe('exportDocx — sections and items that render nothing', () => {
     await exportDocx(talkStore('One line.'), onlySection('presentations', 'summary', { short_desc_line: 'inline' }), 'en')
     const xml = await documentXml(lastBlob!)
     expect(bodyParas(xml)).toHaveLength(2)
-    expect(textsOf(xml)).toEqual(['PRESENTATIONS', 'A talk about testing', ' • One line.'])
+    expect(textsOf(xml)).toEqual(['PRESENTATIONS', 'A talk about testing', ' • ', 'One line.'])
   })
 
   it('puts a below-the-line short description in its own subdued paragraph', async () => {

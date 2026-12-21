@@ -19,7 +19,7 @@ import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS } from '../expo
 import type {
   ViewStyle, SectionStyle, Density, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
-  SectionNotePosition, SectionNoteAlign, SectionNoteSpace, SizeStep,
+  SectionNotePosition, SectionNoteAlign, SectionNoteSpace,
 } from '../../../shared/types'
 import {
   fontById, resolveFontId, CATALOG_DEFAULT_FONTS,
@@ -32,7 +32,7 @@ import { lookup } from '../../../shared/lookup'
 import { DEFAULT_VIEW_STYLE, BODY_SCALE, PAGE_MARGIN_MAP } from './styleScales'
 
 export { DEFAULT_VIEW_STYLE }
-import { resolveParts, normalizeSizeStep, type PartLayout } from './itemParts'
+import { resolveParts, type PartLayout } from './itemParts'
 import { DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
@@ -273,8 +273,6 @@ export interface ResolvedSectionStyle extends ViewStyle {
   link_italic: boolean
   link_lead_bold: boolean
   link_lead_italic: boolean
-  /** A summary's two lines, in size steps from the body size (section → view → -1 / -2). */
-  summary_sizes: { line1: SizeStep; line2: SizeStep }
   /** Summary-line slot order (resolved: section → view → 'date-title-org'). */
   summary_layout: SummaryLayout
   /** Full-item title/meta layout (resolved + legacy-normalised: section → view → 'title-org-date'). */
@@ -679,10 +677,6 @@ export function resolveSectionStyle(
     link_italic: section?.link_italic === true,
     link_lead_bold: section?.link_lead_bold === true,
     link_lead_italic: section?.link_lead_italic === true,
-    summary_sizes: {
-      line1: normalizeSizeStep(section?.summary_sizes?.line1) ?? normalizeSizeStep(view.default_summary_sizes?.line1) ?? -1,
-      line2: normalizeSizeStep(section?.summary_sizes?.line2) ?? normalizeSizeStep(view.default_summary_sizes?.line2) ?? -2,
-    },
     // Item-layout controls resolve section override → view-wide default → base.
     summary_layout: section?.summary_layout ?? view.summary_layout ?? DEFAULT_SUMMARY_LAYOUT,
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),

@@ -414,7 +414,7 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(names).toEqual(['Off', 'Summary', 'Full'])
   })
 
-  it('lays the item parts out with a fold that follows the mode', async () => {
+  it('lays the item parts out in the groups the mode has', async () => {
     seed()
     render(<ResumeViewsEditor />)
     await userEvent.click(screen.getByRole('button', { name: /new view/i }))
@@ -424,10 +424,11 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(within(row).getByRole('button', { name: 'Move Heading group' })).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Move Content group' })).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('radio', { name: /^summary$/i }))
-    expect(within(row).getByText(/Line 1/)).toBeInTheDocument()
-    // A grid has columns, not lines: no fold to draw.
+    expect(within(row).getByRole('button', { name: 'Move Content group' })).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Move More details group' })).not.toBeInTheDocument()
+    // A grid has columns, not lines: no groups to draw.
     await userEvent.click(within(row).getByRole('radio', { name: /^tabulated$/i }))
-    expect(within(row).queryByText(/Line 1/)).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /^Move .* group$/ })).not.toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Move Project name' })).toBeInTheDocument()
   })
 

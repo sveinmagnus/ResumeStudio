@@ -139,12 +139,14 @@ export interface ViewStyle {
    */
   default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
   /** As `default_full_parts`, for summary lines. */
-  default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean }>
+  default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
   /** View-wide default for "details line above the heading". Read only while no group order is stored. */
   default_details_first?: boolean
   /** The view-wide default order, visibility, separator and size of a full item's groups. */
   default_full_groups?: FullGroupSetting[]
-  /** The view-wide default text size of a summary's two lines. */
+  /** As `default_full_groups`, for a summary: `details2` is never one of them. */
+  default_summary_groups?: FullGroupSetting[]
+  /** The view-wide size of a summary's two lines, from before it had groups. Seeds their sizes. */
   default_summary_sizes?: SummarySizes
   summary_layout?: SummaryLayout
   /** View-wide default placement of a full item's date block (default 'default'). */
@@ -389,10 +391,15 @@ export interface SectionStyle {
    * Untrusted-import surface, normalised by `itemParts.normalizeGroups`.
    */
   full_groups?: FullGroupSetting[]
-  /** The text size of this section's summary line one and line two. */
+  /**
+   * As `full_groups`, for summary mode: heading, details and content, never
+   * `details2`. Absent: read from the old fold and `summary_sizes`.
+   */
+  summary_groups?: FullGroupSetting[]
+  /** The size of a summary's two lines, from before it had groups. Read only while no `summary_groups` is stored. */
   summary_sizes?: SummarySizes
   /** As `full_parts`, for summary and tabulated mode (`head` = line one). */
-  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; tab?: boolean }>
+  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }>
   /** Full mode: draw the details line above the heading row. */
   details_first?: boolean
   /**

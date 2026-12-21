@@ -91,6 +91,7 @@ The fix puts each description in one module the adapters read:
 |---|---|---|
 | Summary slot order, quote attribution | `lib/views/itemLayout.ts` | runs / paragraphs / lines |
 | A full item's groups, line breaks and emphasis | `itemParts.buildFull` → `ItemView.rows` | each adapter walks the rows, never re-composes the item |
+| A summary's groups and lines | `itemParts.buildSummary` → `SummaryView.rows` (read through `itemLayout.summaryRows`) | the same: one line or paragraph per row |
 | Text size of a group or summary line | `viewStyle.stepPt` (a step from the body size) | pt / pdfmake `fontSize` / Word half-points |
 | Between-items rule | `viewStyle.dividerSpec` | CSS border, pdfmake table hairline, Word paragraph border |
 | Skill-chip fill | `viewStyle.tagChipHex` | CSS background, pdfmake run `background`, Word run shading |

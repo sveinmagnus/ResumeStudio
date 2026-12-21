@@ -116,9 +116,10 @@ styling, and section choices — that's what you actually send to a client.
    the **header/footer** (which contact fields, labels, separators, photo and
    logo placement, footer note) — these live on the view, not the master CV.
 8. Open a section's **parts** to arrange what each item prints: drag the parts
-   into order, hide them, make them bold or italic. In *Full* mode the parts
-   sit in four groups (Heading, Details, More details, Content); drag a group
-   to move it whole, and give each group its own text size and separator.
+   into order, hide them, make them bold or italic. The parts sit in
+   groups (Heading, Details and Content, plus More details in *Full* mode);
+   drag a part into another group or a group to move it whole, and give each
+   group its own text size and separator.
 
 The **live preview pane** re-renders as you tune the view, and shows a
 page-count estimate against your page limit, so you can dial it in without

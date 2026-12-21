@@ -6,8 +6,8 @@ import { useDialog } from '../../ui/useDialog'
 import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/viewFilter'
 import { quoteRich } from '../../../lib/views/itemParts'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
-import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type ItemView } from '../../../lib/views/sectionCatalog'
-import { headingSep, orderedSegments, fullItemLayout, blockOrderOf, attributionRuns, type DrawBlock } from '../../../lib/views/itemLayout'
+import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type ItemView, type TextRun } from '../../../lib/views/sectionCatalog'
+import { headingSep, orderedSegments, fullItemLayout, blockOrderOf, attributionRuns, summaryRows, lineView, joinedRuns, type DrawBlock } from '../../../lib/views/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/core/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText } from '../../../lib/views/viewStyle'
@@ -134,22 +134,22 @@ export function ReadThroughMode({ view, locale, onClose }: {
                 if (s.detail === 'summary' && !desc.alwaysFull) {
                   const sum = desc.summary?.(item as AnyItem, cctx)
                   if (!sum) return null
-                  const segments = orderedSegments(sum)
-                  const trail = (sum.trail ?? '').trim()
-                  const below = (sum.below ?? '').trim()
                   return (
                     <FlagTarget key={id} flagged={flagged} onFlag={flag} label={label}>
                       <p className="rt-line">
-                        {segments.map((g, gi) => (
-                          <span key={gi}>
-                            {g.joiner}
-                            {g.bold
-                              ? <strong className={g.anchor ? undefined : 'rt-meta-inline'}>{g.text}</strong>
-                              : <span className={g.anchor ? undefined : 'rt-meta-inline'}>{g.text}</span>}
-                          </span>
-                        ))}
-                        {trail && <span className="rt-meta-inline"> — {trail}</span>}
-                        {below && <span className="rt-meta-inline rt-below">{below}</span>}
+                        {summaryRows(sum).map((r, ri, all) => r.kind === 'text'
+                          ? <span key={ri} className="rt-meta-inline rt-below"><Runs runs={joinedRuns(r.segs, r.sep)} /></span>
+                          : (
+                            <Fragment key={ri}>
+                              {ri > 0 && all[ri - 1].kind === 'line' && <br />}
+                              {orderedSegments(lineView(sum, r)).map((g, gi) => (
+                                <span key={gi}>
+                                  {g.joiner}
+                                  <span className={g.anchor ? undefined : 'rt-meta-inline'}><Runs runs={[{ text: g.text, bold: !!g.bold, italic: g.italic }]} /></span>
+                                </span>
+                              ))}
+                            </Fragment>
+                          ))}
                       </p>
                     </FlagTarget>
                   )
@@ -387,6 +387,8 @@ function FullItem({ v }: { v: ItemView }) {
       </p>
     )
   }
+  const detailLines = (from: number, to: number): ReactNode =>
+    v.extraLines.slice(from, to).filter(Boolean).map((l, i) => <p key={i} className="rt-extra">{l}</p>)
   const blocks: Record<Exclude<DrawBlock, 'facts'>, ReactNode> = {
     lead: v.plainBody && <p className="rt-para">{v.plainBody}</p>,
     body: v.body && <RichBody html={v.body} />,
@@ -398,10 +400,36 @@ function FullItem({ v }: { v: ItemView }) {
       </ul>
     ),
     tags: v.tags.length > 0 && <p className="rt-tags">{v.tagsLabel}{v.tags.join(', ')}</p>,
-    lines: v.extraLines.filter(Boolean).map((l, i) => <p key={i} className="rt-extra">{l}</p>),
+    lines: detailLines(0, v.extraLines.length),
     // Plain text here: the read-through is for reading, and a click on a link
     // would leave the page you are annotating.
     links: v.links.map((l, i) => <p key={i} className="rt-extra">{l.text}</p>),
+  }
+  // A grouped item reads in the order its rows print.
+  if (v.rows) {
+    const line = (segs: readonly TextRun[], sep: string) => segs.map((t, i) => <Fragment key={i}>{i > 0 && sep}<Runs runs={[t]} /></Fragment>)
+    const lines = (ls: ReadonlyArray<readonly TextRun[]>, sep: string) => ls.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{line(l, sep)}</Fragment>)
+    return (
+      <>
+        {v.rows.map((r, i) => {
+          switch (r.kind) {
+            case 'heading': return (
+              <h3 key={i} className="rt-item-title">
+                {r.lines.map((l, li) => (
+                  <Fragment key={li}>
+                    {li > 0 && <br />}
+                    {l.map((t, ti) => <span key={ti}>{ti > 0 && r.sep}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>)}
+                  </Fragment>
+                ))}
+              </h3>
+            )
+            case 'details': return <p key={i} className="rt-meta">{lines(r.lines, r.sep)}</p>
+            case 'facts': return <p key={i} className="rt-meta">{line(r.segs, r.sep)}</p>
+            case 'block': return <Fragment key={i}>{r.lines ? detailLines(...r.lines) : blocks[r.block]}</Fragment>
+          }
+        })}
+      </>
+    )
   }
   return (
     <>

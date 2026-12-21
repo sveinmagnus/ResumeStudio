@@ -8,8 +8,31 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Added
+
+- **Part groups in Summary mode.** A section set to Summary now has the same
+  groups as Full, without More details: Heading (the summary line), Details and
+  Content. Drag a group or a part anywhere, hide a group, set its text size and
+  separator, and start a new line at any part. It works in every section except
+  Recommendations, which has no groups in Full either, and in the view-wide
+  default. Views you have already arranged print as before.
+
+### Changed
+
+- **The profile's text in Summary mode prints one step smaller in PDF and
+  Word**, the size the preview and Full mode already used.
+
 ### Fixed
 
+- **A part dragged out of Content stays where you drop it.** The description,
+  short description, highlights, skills, links and detail lines jumped back to
+  Content when moved to Details or More details. They now stay, and print there
+  at that group's size. Dropping a part on an empty group puts it in that
+  group.
+- **A skill showcase keeps its skills on the summary line** after its parts are
+  edited, and under a view-wide default part list, which used to drop them. The
+  same default no longer drops the profile's text in Summary mode.
+- **Read-through mode follows a view's groups**, their order included.
 - **A view section no longer shows a "Details first" label it cannot
   change.** The label came from the switch part groups replaced. A section
   whose groups you have arranged now says "Arranged groups"; one that has

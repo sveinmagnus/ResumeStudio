@@ -304,15 +304,15 @@ has been followed.
   layout — all stored on the view, not the master CV.
 - **Arrange every fact of an item.** Each section's items are a list of parts —
   title, client, role, dates, country, description, highlights, skills, links —
-  that you drag into order, show or hide, make bold or italic, and place on
-  line one or line two of a summary. A view-wide default by role (title,
+  that you drag into order, show or hide, and make bold or italic. A view-wide default by role (title,
   organisation, dates…) sets every section you haven't arranged yourself.
-- **Part groups in Full mode.** A full item's parts sit in four groups —
-  Heading, Details, More details and Content — that you drag into any order,
-  each with its own eye, text size and (for the line groups) separator; More
-  details starts hidden. Any part can start a new line of its group, so a
-  heading can run over two lines and still be one heading. Dragging a group
-  carries the whole group.
+- **Part groups.** An item's parts sit in groups — Heading, Details and
+  Content, plus More details in Full mode — that you drag into any order, each
+  with its own eye, text size and (for the line groups) separator; More details
+  starts hidden. A part can start a new line of its group, so a heading can run
+  over two lines and still be one heading. Drag parts from group to group: a
+  description or a skill list can sit among a full item's details. Dragging a
+  group carries the whole group.
 - **A text size per group**, in steps up or down from the view's body size, so
   the body size still scales everything together. By default an item's content
   prints one step smaller than its heading and the details line two steps

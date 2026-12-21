@@ -235,7 +235,7 @@ export function ViewStyleControls({ style, onChange }: { style: ViewStyle; onCha
             per section.
           </p>
           {/* One column per list — each editor renders more than one element
-              (the full list carries its "details line" switch), so without a
+              (its list and its styles), so without a
               wrapper the grid lays those out as cells of their own. Summary
               first, as the section rows order their detail levels. */}
           <div className="rv-vs-parts-grid">

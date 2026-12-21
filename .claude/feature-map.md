@@ -386,21 +386,24 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   `data-section` / `data-item` anchors). All catalog-driven
   render paths share the
   **section-descriptor catalog** (`lib/views/sectionCatalog.ts`).
-- **Part groups for a full item** — a full item
+- **Part groups for an item** — a full item
   of the default shape is laid out in four groups, Heading, Details, More
   details and Content, in an order the view chooses (drag a group's header to
   move it with its parts). Each group has an eye (More details starts hidden),
   a **Size** of two steps either side of the view's body size, and, for the
-  three line groups, a separator. A part can move into any group (a block
-  stays in Content) and can **start a new line** of its group, so a heading
-  splits over two lines and stays one heading. A summary's two lines take a
-  Size too. Every part but the long description takes **B and I** (summary
+  three line groups, a separator. A part can move into any group (a block,
+  such as the description, into any but the Heading) and can **start a new line** of its group, so a heading
+  splits over two lines and stays one heading. A **summary** has
+  the same groups without More details, in every section but the quotes: its
+  Heading is the summary line (tab stops on its first line), Details and
+  Content the lines around it. A tabulated grid has columns, so no groups. Every part but the long description takes **B and I** (summary
   lines, headings, details, and the blocks: short description, highlights,
   skills, detail lines, links); facts off the heading start italic. The link's
   lead-in has its own B and I. Defaults are the preview's long-standing sizes, so the PDF and
   Word now print content one step under the heading in both modes. One
   `ItemView.rows` list from `buildFull` is what the preview, PDF, Word and
-  text draw. Quotes and language lines keep the single fold.
+  text draw; `SummaryView.rows` from `buildSummary` is the same for a summary.
+  Quotes and a language's full line keep the single fold.
 - **Read-through mode** (`editor/views/ReadThroughMode.tsx` + `lib/views/readThrough.ts`) —
   a full-screen reading overlay ("Read through" in the view editor header):
   the view's content as ONE flowing document, rendered from the same section

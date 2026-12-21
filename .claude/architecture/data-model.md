@@ -141,8 +141,9 @@ overrides, enabled sections in display order, the excluded-items list, the
 starred-only toggle, an optional page limit. `lib/views/viewFilter.ts → applyView()`
 produces a filtered `ResumeStore`; every exporter and the HTML renderer consume it.
 A section's look lives in its `SectionStyle` (and the view-wide defaults in
-`ViewStyle`): the part lists per mode (`full_parts` / `summary_parts`), the full
-item's groups (`full_groups`) and the summary lines' size steps (`summary_sizes`).
+`ViewStyle`): the part lists per mode (`full_parts` / `summary_parts`), the groups
+per mode (`full_groups` / `summary_groups`) and, from before a summary had
+groups, its lines' size steps (`summary_sizes`, which seed them).
 All of it is additive and optional, never migrated: a section without it derives
 it from the older fields at render time, and every stored value is untrusted and
 normalised there (`lib/views/itemParts.ts`, `lib/views/viewStyle.ts`).

@@ -46,9 +46,8 @@ three renderings of one spec, never three opinions.
 described a slice of an item — slot order, bold slots, optional-field groups,
 hide dates, short-description placement, title/date placement — became one
 list per section and mode (`lib/views/itemParts.ts`): each part ordered, shown or
-hidden, bold or not, and placed above or below a FOLD (summary: line one vs
-line two; the quote and inline shapes alike; a default-shape full item has
-GROUPS instead, below). Descriptors
+hidden, bold or not, and placed above or below a FOLD (the quote and inline
+shapes) or in a GROUP (everything else, below). Descriptors
 in `sectionCatalog` now declare part VALUES only; `buildFull`/`buildSummary`
 assemble the views. Two rules hold it together: a section with no stored list
 DERIVES its list from the older settings (`defaultFullParts` /
@@ -91,6 +90,26 @@ details line reads as it always printed, and a line whose parts are ALL italic
 is set italic as a whole (joiners included) in every target. A block part's
 emphasis travels as `ItemView.blockLook` / `lineLooks`; the long description
 has none (rich text carries its own). The editor's drag decision is `moveInGroups` (pure).
+**A block may leave Content for a details group, never for the Heading.** Four
+places have to agree on that or the part springs back: `moveInGroups`,
+`groupFor` (which reads a stored list back), `groupRows` (a block splits the
+group's lines and is a row of its own) and each adapter's block size
+(`ItemRow.small`, and the preview's `.ve-in-<group>` wrapper). A detail-line
+row names its slice of `extraLines`, so two parts of that kind can sit in
+different groups. A part dropped on an EMPTY group's header goes into that
+group; on a filled one's, dragged upward, into the group above.
+**A summary has the same groups without More details** (`groupKind`: `line`,
+or `block` for the profile, whose Summary is drawn as a full item;
+`SectionStyle.summary_groups`). `buildSummary` emits `SummaryView.rows`: the
+Heading's lines as semantic parts, then Details and Content as lines of text;
+adapters read them through `itemLayout.summaryRows`. Everything a summary offers
+is text, so any part may sit in any group and a move keeps its weight. A list
+stored before summaries had groups is read from its fold
+(`assignSummaryGroups`): line one is the Heading, line two the Details, and a
+short description alone on line two the Content; `summary_sizes` seeds the group
+sizes. A group separator joins every part of its line; without one, the
+heading separator follows the title and a dot joins the rest, as before. A grid
+ignores the groups: its columns are the list in order.
 **A quote is the one shape whose text crosses the fold.** Recommendations
 render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
 detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`
@@ -130,7 +149,7 @@ An item with nothing to name it by takes the next fact of its anchor chain,
 the same chain in both details, and only then a localized "Untitled"
 (`xs('untitled')`); a missing description is filled by the short description
 unless the view prints that too (`itemParts.withBodyFallback`).
-A summary's line-one part can also carry a **tab stop** (`tab`, off by
+A part on the first line of a summary's Heading can also carry a **tab stop** (`tab`, off by
 default): what follows starts in a column that lines up across the section's
 items. Columns come from the LIST, not the item, so an item missing a part
 still lands the next one in the right column. It is visual only — the ATS
@@ -156,7 +175,7 @@ leaving an empty heading in PDF/Word and a bare dash in text); a key point's
 name and text are joined by `itemLayout.POINT_LABEL_SEP`; a list inside a key
 point keeps its markers when folded onto one line (`richText.inlineListMarker`);
 the text export places the footer note through `footerLines` like the others;
-the PDF prints every run of a summary's line two; Word puts the photo beside
+the PDF prints every run of a summary's text lines; Word puts the photo beside
 the name and title only for the `…_of_name` placements; and the languages
 summary is one line per language in the preview too (Summary columns lay items
 side by side in every target). `tests/exportDivergences.test.ts` pins them.

@@ -32,12 +32,12 @@ import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
   type ItemView, type ItemRow, type BlockLook,
-  type SummaryView, type ItemLink, type TextRun as SummaryRun, summaryRuns,
+  type SummaryView, type ItemLink, type TextRun as SummaryRun,
 } from '../views/sectionCatalog'
 import {
   headingSep,
   fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
-  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, POINT_LABEL_SEP,
+  segmentColumns, tabStopsEm, attributionRuns, mergeRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
 import { matrixCells, matrixRowStyle, type SkillMatrixRow, type MatrixRowStyle } from '../views/skillMatrix'
@@ -265,21 +265,23 @@ function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number
 /** The hanging indent of a bulleted summary line, in twips. */
 const SUMMARY_BULLET_IND = 220
 
-/** A summary line as one paragraph: its segments, then its trailing short description. */
+/** Bullet and tab that open a bulleted summary's first paragraph; the glyph hangs in the indent. */
+const summaryBullet = (bullet: string, size: number, font: string): TextRun[] =>
+  [new TextRun({ text: bullet, bold: true, size, font }), new TextRun({ children: [new Tab()], size, font })]
+
+/** One line of a summary's heading group as a paragraph, `pt` points tall. */
 function summaryLine(
-  segments: SummarySegment[], trail: readonly SummaryRun[], sep: string, ctx: ExportCtx,
-  tabs?: { view: SummaryView; stopsEm: readonly number[] | null },
-  bullet: string | null = null,
+  v: SummaryView, stopsEm: readonly number[] | null, pt: number, ctx: ExportCtx,
+  /** The item's bullet on its first paragraph, '' on the ones under it, null without bullets. */
+  bullet: string | null,
 ): Paragraph {
-  const size = ctx.tokens.smallFontSizePt * 2
+  const size = pt * 2
   const font = ctx.tokens.bodyFontDocx
-  const children: TextRun[] = []
-  // A bullet hangs in the indent; the first tab carries the text to it.
-  const ind = bullet ? SUMMARY_BULLET_IND : 0
-  if (bullet) children.push(new TextRun({ text: bullet, bold: true, size, font }), new TextRun({ children: [new Tab()], size, font }))
+  const ind = bullet === null ? 0 : SUMMARY_BULLET_IND
+  const children: TextRun[] = bullet ? summaryBullet(bullet, size, font) : []
   const pushSegs = (segs: readonly SummarySegment[]) => {
     for (const g of segs) {
-      if (g.joiner) children.push(new TextRun({ text: g.joiner, size, font }))
+      if (g.joiner) children.push(new TextRun({ text: g.joiner, color: g.trail ? SUBTLE_HEX : undefined, size, font }))
       if (g.list && ctx.tokens.tagStyle === 'chips') { children.push(...chipRunsDocx(g.list, ctx.tokens, size)); continue }
       children.push(new TextRun({
         text: g.text, size, font,
@@ -291,8 +293,9 @@ function summaryLine(
   }
   // Tab stops are Word's own: a left stop per column boundary, and a tab
   // character where each column starts, so Word lines the columns up.
-  const cols = tabs?.stopsEm ? segmentColumns(tabs.view, segments) : null
-  const stops = cols && tabs?.stopsEm ? tabs.stopsEm : null
+  const segments = orderedSegments(v)
+  const cols = stopsEm ? segmentColumns(v, segments) : null
+  const stops = cols && stopsEm ? stopsEm : null
   if (cols && stops) {
     cols.forEach((c, i) => {
       if (i) children.push(new TextRun({ children: [new Tab()], size, font }))
@@ -301,26 +304,36 @@ function summaryLine(
   } else {
     pushSegs(segments)
   }
-  if (trail.length) {
-    const lead = children.length > (bullet ? 2 : 0) && !(cols && cols[cols.length - 1].length === 0)
-    // One run for a plain trail, as it always was; split only to draw a bold part.
-    if (!trail.some((r) => r.bold || r.italic)) {
-      children.push(new TextRun({ text: `${lead ? sep : ''}${trail.map((r) => r.text).join('')}`, color: SUBTLE_HEX, size, font }))
-    } else {
-      if (lead) children.push(new TextRun({ text: sep, color: SUBTLE_HEX, size, font }))
-      for (const r of trail) children.push(new TextRun({ text: r.text, bold: r.bold || undefined, italics: r.italic || undefined, color: SUBTLE_HEX, size, font }))
-    }
-  }
   return new Paragraph({
     spacing: { after: Math.max(30, ctx.tokens.itemGapTwips / 3) },
-    ...(ind ? { indent: { left: ind, hanging: ind } } : {}),
+    ...(ind ? { indent: { left: ind, hanging: bullet ? ind : 0 } } : {}),
     ...(stops || ind ? {
       tabStops: [
         ...(ind ? [{ type: TabStopType.LEFT, position: ind }] : []),
-        ...(stops ?? []).map((em) => ({ type: TabStopType.LEFT, position: ind + Math.round(em * ctx.tokens.smallFontSizePt * 20) })),
+        ...(stops ?? []).map((em) => ({ type: TabStopType.LEFT, position: ind + Math.round(em * pt * 20) })),
       ],
     } : {}),
     children,
+  })
+}
+
+/** A summary's rows, each at its group's size; the bullet rides the first. */
+function summaryParas(s: SummaryView, stopsEm: readonly number[] | null, ctx: ExportCtx, bullet: string | null): Paragraph[] {
+  return summaryRows(s).map((r, i) => {
+    const pt = stepPt(ctx.tokens, r.size)
+    const mark = bullet && i ? '' : bullet
+    if (r.kind === 'line') return summaryLine(lineView(s, r), stopsEm, pt, ctx, mark)
+    const font = ctx.tokens.bodyFontDocx
+    return new Paragraph({
+      spacing: { after: 60 },
+      ...(mark !== null ? { indent: { left: SUMMARY_BULLET_IND, hanging: mark ? SUMMARY_BULLET_IND : 0 } } : {}),
+      children: [
+        ...(mark ? summaryBullet(mark, pt * 2, font) : []),
+        ...joinedRuns(r.segs, r.sep).map((x) => new TextRun({
+          text: x.text, bold: x.bold || undefined, italics: x.italic || undefined, color: SUBTLE_HEX, size: pt * 2, font,
+        })),
+      ],
+    })
   })
 }
 
@@ -794,26 +807,7 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): DocBlo
     case 'summary': {
       // The section's tab stops, from every summary line it draws.
       const stopsEm = tabStopsEm(plan.lines)
-      // Each line at the section's size for it (viewStyle.stepPt).
-      const line1: ExportCtx = { ...ctx, tokens: { ...ctx.tokens, smallFontSizePt: stepPt(ctx.tokens, ctx.resolved.summary_sizes.line1) } }
-      const line2: ExportCtx = { ...ctx, tokens: { ...ctx.tokens, bodyFontSizePt: stepPt(ctx.tokens, ctx.resolved.summary_sizes.line2) } }
-      blocks = plan.lines.map((s) => {
-        const out: Paragraph[] = [summaryLine(orderedSegments(s), summaryRuns(s.trail, s.trailSegs), headingSep(s), line1, { view: s, stopsEm }, bullet)]
-        const below = summaryRuns(s.below, s.belowSegs)
-        if (below.length === 1 && !below[0].bold && !below[0].italic) {
-          out.push(para(below[0].text, line2, { color: SUBTLE_HEX, after: 60, ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}) }))
-        } else if (below.length) {
-          out.push(new Paragraph({
-            spacing: { after: 60 },
-            ...(bullet ? { indent: { left: SUMMARY_BULLET_IND } } : {}),
-            children: below.map((r) => new TextRun({
-              text: r.text, bold: r.bold || undefined, italics: r.italic || undefined, color: SUBTLE_HEX,
-              size: line2.tokens.bodyFontSizePt * 2, font: ctx.tokens.bodyFontDocx,
-            })),
-          }))
-        }
-        return out
-      })
+      blocks = plan.lines.map((s) => summaryParas(s, stopsEm, ctx, bullet))
       break
     }
     case 'full':
@@ -1047,16 +1041,19 @@ function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet:
         break
       case 'block': {
         const at = sized(stepPt(ctx.tokens, r.size))
-        const small = sized(stepPt(ctx.tokens, r.size - 1))
+        const small = sized(stepPt(ctx.tokens, r.small))
         switch (r.block) {
           case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { after: 80, indent: bodyIndent, ...lookOpts(v.blockLook?.lead) })); break
           case 'body': if (v.body) out.push(...richParagraphs(v.body, at, { after: 100, indent: bodyIndent })); break
           case 'points': out.push(...pointParas(v, at, bodyIndent, v.blockLook?.points)); break
           case 'tags': out.push(...tagParas(v, ctx, bodyIndent, v.blockLook?.tags)); break
           case 'lines':
-            v.extraLines.forEach((line, i) => out.push(para(line, small, { color: SUBTLE_HEX, after: 40, indent: bodyIndent, ...lookOpts(v.lineLooks?.[i]) })))
+            v.extraLines.forEach((line, i) => {
+              if (r.lines && (i < r.lines[0] || i >= r.lines[1])) return
+              out.push(para(line, small, { color: SUBTLE_HEX, after: 40, indent: bodyIndent, ...lookOpts(v.lineLooks?.[i]) }))
+            })
             break
-          case 'links': out.push(...linkParas(v, ctx, stepPt(ctx.tokens, r.size - 1) * 2, bodyIndent)); break
+          case 'links': out.push(...linkParas(v, ctx, stepPt(ctx.tokens, r.small) * 2, bodyIndent)); break
         }
         break
       }

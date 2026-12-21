@@ -27,7 +27,7 @@
  */
 
 import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot, FullGroupId, SizeStep } from '../../../shared/types'
-import type { ItemView, ItemPoint, ItemLink, ItemRow, SummaryView, SummaryPart, TextRun } from './sectionCatalog'
+import type { ItemView, ItemPoint, ItemLink, ItemRow, SummaryView, SummaryPart, SummaryRow, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
 import { hasPart } from '../../../shared/viewProfile'
@@ -319,9 +319,9 @@ export interface PartSetting {
   italic?: boolean
   head?: boolean
   tab?: boolean
-  /** Full mode, default shape: the group the part is drawn in. */
+  /** The group the part is drawn in, where the section has groups (`groupKind`). */
   group?: FullGroupId
-  /** Full mode: the part starts a new line of its group. */
+  /** The part starts a new line of its group. */
   br?: boolean
 }
 
@@ -336,11 +336,11 @@ export interface PartLayout {
   parts: Array<ResolvedPart>
   /** Full mode: draw the details line above the heading row. Superseded by `groups` where they exist. */
   detailsFirst: boolean
-  /** Full mode, default shape: the groups, in drawing order. Every part then carries its `group`. */
+  /** The groups, in drawing order, where the section has them. Every part then carries its `group`. */
   groups?: ResolvedGroup[]
 }
 
-// ─── Groups (full mode, default shape) ──────────────────────────────────────
+// ─── Groups ─────────────────────────────────────────────────────────────────
 
 export const FULL_GROUP_IDS: readonly FullGroupId[] = ['heading', 'details', 'details2', 'content']
 
@@ -350,6 +350,28 @@ export const FULL_GROUP_LABELS: Record<FullGroupId, string> = {
 
 /** Each group's default text size, in steps from the body size (the preview's long-standing sizes). */
 export const DEFAULT_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: 0, details: -2, details2: -2, content: -1 }
+
+/** A summary's: line one a step under the body, whatever follows it two. */
+export const SUMMARY_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: -1, details: -2, details2: -2, content: -2 }
+
+/**
+ * Which groups a section's list has in a mode. `item` = a full item (heading
+ * row, details, blocks); `line` = a summary, whose every part is a run of
+ * text; `block` = a summary drawn as a full item (the profile). Only `item`
+ * has More details. Null = none: a quote, a language's full line.
+ */
+export type GroupKind = 'item' | 'block' | 'line'
+
+export function groupKind(renderKey: string, mode: 'full' | 'summary'): GroupKind | null {
+  const sp = sectionParts(renderKey)
+  if (!sp || sp.shape === 'quote') return null
+  if (mode === 'summary') return sp.summaryFromFull ? 'block' : 'line'
+  return (sp.shape ?? 'default') === 'default' ? 'item' : null
+}
+
+/** A group's default size in a list of that kind. */
+export const groupSizeOf = (kind: GroupKind, id: FullGroupId): SizeStep =>
+  (kind === 'line' ? SUMMARY_GROUP_SIZE : DEFAULT_GROUP_SIZE)[id]
 
 /** The details groups' default separator; the heading's is the heading separator. */
 export const DETAILS_SEPARATOR = ' · '
@@ -370,11 +392,12 @@ export function normalizeGroupSep(v: unknown): string | undefined {
 }
 
 /** The groups as they stood before groups existed: details above the heading or below it. */
-export function defaultGroups(detailsFirst: boolean): ResolvedGroup[] {
+export function defaultGroups(detailsFirst: boolean, kind: GroupKind = 'item'): ResolvedGroup[] {
   const order: FullGroupId[] = detailsFirst
     ? ['details', 'heading', 'details2', 'content']
     : ['heading', 'details', 'details2', 'content']
-  return order.map((id) => ({ id, show: id !== 'details2', size: DEFAULT_GROUP_SIZE[id] }))
+  return order.filter((id) => kind === 'item' || id !== 'details2')
+    .map((id) => ({ id, show: id !== 'details2', size: groupSizeOf(kind, id) }))
 }
 
 /**
@@ -382,7 +405,7 @@ export function defaultGroups(detailsFirst: boolean): ResolvedGroup[] {
  * missing ones appended in their default place; show, separator and size
  * normalised. Null when nothing usable was stored.
  */
-export function normalizeGroups(raw: unknown): ResolvedGroup[] | null {
+export function normalizeGroups(raw: unknown, kind: GroupKind = 'item'): ResolvedGroup[] | null {
   if (!Array.isArray(raw)) return null
   const seen = new Set<string>()
   const out: ResolvedGroup[] = []
@@ -390,6 +413,7 @@ export function normalizeGroups(raw: unknown): ResolvedGroup[] | null {
     if (!r || typeof r !== 'object') continue
     const id = (r as { id?: unknown }).id
     if (typeof id !== 'string' || !(FULL_GROUP_IDS as readonly string[]).includes(id) || seen.has(id)) continue
+    if (id === 'details2' && kind !== 'item') continue
     seen.add(id)
     const o = r as Record<string, unknown>
     const gid = id as FullGroupId
@@ -398,19 +422,20 @@ export function normalizeGroups(raw: unknown): ResolvedGroup[] | null {
       id: gid,
       show: gid === 'details2' ? o.show === true : o.show !== false,
       ...(sep !== undefined ? { sep } : {}),
-      size: normalizeSizeStep(o.size) ?? DEFAULT_GROUP_SIZE[gid],
+      size: normalizeSizeStep(o.size) ?? groupSizeOf(kind, gid),
     })
   }
   if (!out.length) return null
-  for (const g of defaultGroups(false)) if (!seen.has(g.id)) out.push(g)
+  for (const g of defaultGroups(false, kind)) if (!seen.has(g.id)) out.push(g)
   return out
 }
 
 /**
  * Every part's group and italic: the stored ones where valid, else read from the
  * fold as it stood — heading parts in Heading, the facts before the first
- * shown block in Details, the rest in Content. A block is only ever in
- * Content; a heading part keeps `head` in step so older readers agree.
+ * shown block in Details, the rest in Content. A block is in Content unless
+ * the view moved it to a details group, and never in the heading; a heading
+ * part keeps `head` in step so older readers agree.
  */
 export function assignGroups(renderKey: string, parts: readonly ResolvedPart[]): ResolvedPart[] {
   const sp = sectionParts(renderKey)
@@ -418,10 +443,7 @@ export function assignGroups(renderKey: string, parts: readonly ResolvedPart[]):
   let blockSeen = false
   return parts.map((p) => {
     const block = isBlock(lookupDef(sp, p.key))
-    const group: FullGroupId = block ? 'content'
-      : p.group && FULL_GROUP_IDS.includes(p.group) ? p.group
-      : p.head ? 'heading'
-      : blockSeen ? 'content' : 'details'
+    const group = groupFor(p, block, blockSeen)
     if (block && p.show) blockSeen = true
     const { br, ...rest } = p
     // A fact off the heading has always printed italic (the details line and
@@ -430,6 +452,48 @@ export function assignGroups(renderKey: string, parts: readonly ResolvedPart[]):
     return { ...rest, group, head: group === 'heading', ...(italic ? { italic: true } : { italic: false }), ...(br && !block ? { br: true } : {}) }
   })
 }
+
+/** The group of a full item's part or role: the stored one where it can go there, else read from the fold. */
+export function groupFor(p: { group?: FullGroupId; head?: boolean }, block: boolean, blockSeen: boolean): FullGroupId {
+  if (p.group && FULL_GROUP_IDS.includes(p.group) && !(block && p.group === 'heading')) return p.group
+  if (block) return 'content'
+  return p.head ? 'heading' : blockSeen ? 'content' : 'details'
+}
+
+/**
+ * A summary's parts in their groups. A list stored before a summary had groups
+ * is read from its fold, so it prints as it did: line one is the Heading (a
+ * short description trailing it), line two the Details, and a short
+ * description that had line two to itself the Content.
+ */
+export function assignSummaryGroups<P extends { head: boolean; show: boolean; group?: FullGroupId }>(
+  parts: readonly P[], isLead: (p: P) => boolean,
+  factsBelow = parts.some((p) => p.show && !p.head && !isLead(p)),
+): P[] {
+  const stored = (p: P): FullGroupId | null =>
+    p.group === 'details2' ? 'details' : p.group && FULL_GROUP_IDS.includes(p.group) ? p.group : null
+  const place = (p: P): P => {
+    const group = stored(p) ?? (p.head ? 'heading' : isLead(p) && !factsBelow ? 'content' : 'details')
+    return { ...p, group, head: group === 'heading' }
+  }
+  if (parts.some((p) => p.group)) return parts.map(place)
+  return [
+    ...parts.filter((p) => p.head && !isLead(p)), ...parts.filter((p) => p.head && isLead(p)),
+    ...parts.filter((p) => !p.head && isLead(p)), ...parts.filter((p) => !p.head && !isLead(p)),
+  ].map(place)
+}
+
+/** A summary's groups before any were stored, at the sizes its two lines had. */
+function summaryGroupsFromLines(style: SectionStyle | undefined, view: ViewStyle | undefined): ResolvedGroup[] {
+  const size = (line: 'line1' | 'line2') =>
+    normalizeSizeStep(style?.summary_sizes?.[line]) ?? normalizeSizeStep(view?.default_summary_sizes?.[line])
+  return defaultGroups(false, 'line')
+    .map((g) => ({ ...g, size: size(g.id === 'heading' ? 'line1' : 'line2') ?? g.size }))
+}
+
+/** The view-wide default groups of a summary, as its editor shows them. */
+export const viewSummaryGroups = (view: ViewStyle): ResolvedGroup[] =>
+  normalizeGroups(view.default_summary_groups, 'line') ?? summaryGroupsFromLines(undefined, view)
 
 const isBlock = (d: PartDef | undefined): boolean => !!d && d.kind !== 'inline'
 
@@ -444,6 +508,7 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
   const sp = sectionParts(renderKey)
   if (!sp || !Array.isArray(raw)) return null
   const defs = offered(sp, mode)
+  const kind = groupKind(renderKey, mode)
   const byKey = new Map(defs.map((d) => [d.key, d]))
   const seen = new Set<string>()
   const out: PartSetting[] = []
@@ -453,15 +518,14 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
     if (typeof key !== 'string' || !byKey.has(key) || seen.has(key)) continue
     seen.add(key)
     const o = r as Record<string, unknown>
-    // A block never joins line one, except a summary's short description,
-    // which then trails it; the editor offers that move and the role list
-    // below keeps it, so dropping it here put the part back on line two.
+    // A block never joins a heading. A summary line has no blocks: whatever
+    // it offers (a short description, a showcase's skills) is text on it.
     const d = byKey.get(key)
     // …and a quote's text, whose side of the fold says whether the quote or
     // the name comes first. Dropping it here put every arranged testimonial
     // below the name for good.
     const head = o.head === true
-      && (!isBlock(d) || quoteBlock(sp, d!) || (mode === 'summary' && d?.kind === 'lead'))
+      && (!isBlock(d) || quoteBlock(sp, d!) || kind === 'line')
     out.push({
       key,
       show: o.show !== false,
@@ -473,8 +537,8 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
       head,
       ...(typeof o.italic === 'boolean' && d?.kind !== 'body' ? { italic: o.italic } : {}),
       ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
-      ...(mode === 'full' && typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
-      ...(mode === 'full' && o.br === true && !isBlock(d) ? { br: true } : {}),
+      ...(kind && typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
+      ...(kind && o.br === true && (kind === 'line' || !isBlock(d)) ? { br: true } : {}),
     })
   }
   if (!out.length) return null
@@ -696,13 +760,39 @@ export function resolveParts(
   style: SectionStyle | undefined, view: ViewStyle | undefined, legacy: LegacyInputs,
 ): PartLayout | null {
   const layout = resolvePartList(renderKey, mode, style, view, legacy)
-  if (!layout || mode !== 'full' || (sectionParts(renderKey)?.shape ?? 'default') !== 'default') return layout
+  const kind = groupKind(renderKey, mode)
+  if (!layout || !kind) return layout
+  if (mode === 'summary') {
+    const own = normalizeGroups(style?.summary_groups, kind)
+    const fromView = own ? null : normalizeGroups(view?.default_summary_groups, kind)
+    if (kind === 'block') {
+      return {
+        ...layout,
+        parts: assignGroups(renderKey, layout.parts).map((p) => (p.group === 'details2' ? { ...p, group: 'details' as const } : p)),
+        groups: own ?? (style?.summary_parts === undefined ? fromView : null) ?? defaultGroups(false, kind),
+      }
+    }
+    const lines = summaryGroupsFromLines(style, view)
+    // The view's sizes reach a section arranged before groups too, as the
+    // view-wide line sizes always did; a size the section set itself wins.
+    const sized = (g: ResolvedGroup, size: SizeStep | undefined): ResolvedGroup =>
+      ({ ...g, size: normalizeSizeStep(style?.summary_sizes?.[g.id === 'heading' ? 'line1' : 'line2']) ?? size ?? g.size })
+    const inherited = !fromView ? lines
+      : style?.summary_parts === undefined ? fromView.map((g) => sized(g, g.size))
+      : lines.map((g) => sized(g, fromView.find((x) => x.id === g.id)?.size))
+    return { ...layout, parts: summaryPartsGrouped(renderKey, layout.parts), groups: own ?? inherited }
+  }
   // The groups: the section's own, else the view's, else read from the old
   // "details first" switch, so an item arranged before groups draws as it did.
   const groups = normalizeGroups(style?.full_groups)
     ?? (style?.full_parts === undefined ? normalizeGroups(view?.default_full_groups) : null)
     ?? defaultGroups(layout.detailsFirst)
   return { ...layout, parts: assignGroups(renderKey, layout.parts), groups }
+}
+
+const summaryPartsGrouped = (renderKey: string, parts: readonly ResolvedPart[]): ResolvedPart[] => {
+  const sp = sectionParts(renderKey)!
+  return assignSummaryGroups(parts, (p) => lookupDef(sp, p.key)?.kind === 'lead')
 }
 
 function resolvePartList(
@@ -806,7 +896,7 @@ export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Resolved
     if (typeof role !== 'string' || !defs.has(role) || seen.has(role)) continue
     seen.add(role)
     const o = r as Record<string, unknown>
-    const head = o.head === true && !defs.get(role)!.block
+    const head = o.head === true && (mode === 'summary' || !defs.get(role)!.block)
     out.push({
       role: role as PartRole,
       show: o.show !== false,
@@ -814,8 +904,8 @@ export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Resolved
       head,
       ...(typeof o.italic === 'boolean' && role !== 'body' ? { italic: o.italic } : {}),
       ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
-      ...(mode === 'full' && typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
-      ...(mode === 'full' && o.br === true && !defs.get(role)!.block ? { br: true } : {}),
+      ...(typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
+      ...(o.br === true && (mode === 'summary' || !defs.get(role)!.block) ? { br: true } : {}),
     })
   }
   if (!out.length) return null
@@ -863,6 +953,7 @@ export function partsFromRoles(
   const baseShow = new Map(base.parts.map((p) => [p.key, p.show]))
   const baseHead = new Map(base.parts.map((p) => [p.key, p.head]))
   const defs = offered(sp, mode)
+  const grouped = groupKind(renderKey, mode) !== null
   const parts: Array<ResolvedPart> = []
   for (const r of roles) {
     for (const d of defs.filter((x) => roleOf(x) === r.role)) {
@@ -876,10 +967,14 @@ export function partsFromRoles(
       parts.push({
         key: d.key, show: r.show && (baseShow.get(d.key) ?? false), bold: r.bold, head,
         ...(r.italic !== undefined && d.kind !== 'body' ? { italic: r.italic } : {}),
-        ...(mode === 'full' && r.group ? { group: r.group } : {}), ...(mode === 'full' && r.br ? { br: true } : {}),
+        ...(grouped && r.group ? { group: r.group } : {}), ...(grouped && r.br ? { br: true } : {}),
       })
     }
   }
+  // A summary offers fewer roles than its sections have parts for (a
+  // showcase's skills): one no role speaks for keeps the section's own place.
+  const placed = new Set(parts.map((p) => p.key))
+  parts.push(...base.parts.filter((p) => !placed.has(p.key)))
   return { parts, detailsFirst: base.detailsFirst }
 }
 
@@ -946,11 +1041,13 @@ const emph = (x: { bold: boolean; italic?: boolean }) => ({ bold: x.bold, ...(x.
 /** Shown inline parts with a value, glue applied (merged into the part before). */
 function inlineRun(
   sp: SectionParts, parts: Array<ResolvedPart>, values: PartValues, mode: 'full' | 'summary',
+  /** On a summary line, where a short description is text like the rest. */
+  leads = false,
 ): InlineOut[] {
   const out: InlineOut[] = []
   for (const p of parts) {
     const d = lookupDef(sp, p.key)
-    if (!d || d.kind !== 'inline' && !(mode === 'summary' && d.kind === 'tags')) continue
+    if (!d || d.kind !== 'inline' && !(mode === 'summary' && d.kind === 'tags') && !(leads && d.kind === 'lead')) continue
     if (!p.show) continue
     const v = values[p.key]
     const text = textOf(v)
@@ -1089,6 +1186,8 @@ export function buildFull(
   // Blocks, in list order, with any later run of facts as a line between them.
   const order: Array<BlockKind | 'facts'> = []
   const factLines: Array<Array<{ text: string; bold: boolean }>> = []
+  // Which of the detail lines each part put there, so a group draws its own.
+  const linesOf = new Map<string, [number, number]>()
   let run = 0
   for (const p of belowParts) {
     const d = lookupDef(sp, p.key)
@@ -1111,6 +1210,7 @@ export function buildFull(
         if (look || view.lineLooks) {
           view.lineLooks = [...(view.lineLooks ?? view.extraLines.map(() => null)), ...lines.map(() => look)]
         }
+        linesOf.set(p.key, [view.extraLines.length, view.extraLines.length + lines.length])
         view.extraLines = [...view.extraLines, ...lines]
         break
       }
@@ -1157,77 +1257,80 @@ export function buildFull(
     view.metaBold = onLine.map((x) => x.bold)
   }
   view.metaFirst = layout.detailsFirst
-  if (layout.groups && mode === 'full' && shape === 'default') {
-    view.rows = groupRows(sp, a.order, a.values, layout.groups, headSep)
+  if (layout.groups && shape === 'default') {
+    view.rows = groupRows(sp, a.order, a.values, layout.groups, headSep, linesOf)
   }
   return view
 }
 
 /**
- * A full item's rows, group by group in the view's order. A heading or details
- * group is one or more lines; Content is its blocks in order, with any run of
- * facts between them on a line of its own.
+ * A full item's rows, group by group in the view's order. A heading is one or
+ * more lines; the other groups are lines of facts split by the blocks among
+ * them, each block on lines of its own.
  */
 function groupRows(
   sp: SectionParts, order: readonly ResolvedPart[], values: PartValues, groups: readonly ResolvedGroup[], headSep: string,
+  linesOf: ReadonlyMap<string, [number, number]>,
 ): ItemRow[] {
   const seg = (x: InlineOut): TextRun => ({ text: x.text, ...emph(x) })
   const rows: ItemRow[] = []
   for (const g of groups) {
     if (!g.show) continue
-    const parts = order.filter((p) => p.group === g.id)
-    if (g.id === 'content') {
-      let facts: ResolvedPart[] = []
-      const flush = () => {
-        const segs = inlineRun(sp, facts, values, 'full')
-        if (segs.length) rows.push({ kind: 'facts', segs: segs.map(seg), sep: DETAILS_SEPARATOR, size: g.size })
-        facts = []
-      }
-      const drawn = new Set<BlockKind>()
-      for (const p of parts) {
-        const d = lookupDef(sp, p.key)
-        if (!d) continue
-        if (d.kind === 'inline') {
-          if (p.br) flush()
-          facts.push(p)
-          continue
-        }
-        if (!p.show || !hasValue(values[p.key])) continue
-        flush()
-        if (!drawn.has(d.kind)) {
-          drawn.add(d.kind)
-          rows.push({ kind: 'block', block: d.kind, size: g.size })
-        }
-      }
-      flush()
-      continue
-    }
-    const lines: TextRun[][] = []
+    const content = g.id === 'content'
+    const sep = g.sep ?? (g.id === 'heading' ? headSep : DETAILS_SEPARATOR)
+    let lines: TextRun[][] = []
     let line: ResolvedPart[] = []
     const flushLine = () => {
-      const segs = inlineRun(sp, line, values, 'full')
-      if (segs.length) lines.push(segs.map(seg))
+      const segs = inlineRun(sp, line, values, 'full').map(seg)
+      if (segs.length) {
+        if (content) rows.push({ kind: 'facts', segs, sep, size: g.size })
+        else lines.push(segs)
+      }
       line = []
     }
-    for (const p of parts) {
-      if (p.br) flushLine()
-      line.push(p)
+    const flush = () => {
+      flushLine()
+      if (lines.length) {
+        rows.push(g.id === 'heading'
+          ? { kind: 'heading', lines, sep, size: g.size }
+          : { kind: 'details', lines, sep, size: g.size, ...(g.id === 'details2' ? { second: true } : {}) })
+      }
+      lines = []
     }
-    flushLine()
-    if (!lines.length) continue
-    const sep = g.sep ?? (g.id === 'heading' ? headSep : DETAILS_SEPARATOR)
-    rows.push(g.id === 'heading'
-      ? { kind: 'heading', lines, sep, size: g.size }
-      : { kind: 'details', lines, sep, size: g.size, ...(g.id === 'details2' ? { second: true } : {}) })
+    for (const p of order.filter((x) => x.group === g.id)) {
+      const d = lookupDef(sp, p.key)
+      if (!d) continue
+      if (d.kind === 'inline') {
+        if (p.br) flushLine()
+        line.push(p)
+        continue
+      }
+      if (!p.show || !hasValue(values[p.key])) continue
+      flush()
+      const at = linesOf.get(p.key)
+      const last = rows[rows.length - 1]
+      if (at && last?.kind === 'block' && last.group === g.id && last.lines?.[1] === at[0]) {
+        last.lines = [last.lines[0], at[1]]
+        continue
+      }
+      rows.push({
+        kind: 'block', block: d.kind, group: g.id, size: g.size,
+        // Content's small print sits a step under it; a details group is one size.
+        small: content ? g.size - 1 : g.size,
+        ...(at ? { lines: at } : {}),
+      })
+    }
+    flush()
   }
   return rows
 }
 
 /**
- * A summary line from part values and a resolved list. Parts above the fold
- * make the line, in order, each its own segment with its own bold; the parts
- * below it make line two (or, in a tabulated grid, more columns). A short
- * description above the fold trails the line; below it, it heads line two.
+ * A summary from part values and a resolved list, group by group in the view's
+ * order. The Heading is the summary line: its parts in order, each its own
+ * segment with its own bold. Details and Content are lines of text under (or
+ * over) it; in Content a short description takes a line of its own. In a
+ * tabulated grid every shown part is a column, in list order.
  */
 export function buildSummary(
   renderKey: string, values: PartValues, layout: PartLayout, tabulated: boolean,
@@ -1236,95 +1339,77 @@ export function buildSummary(
   untitled = '',
 ): SummaryView {
   const sp = sectionParts(renderKey)!
-  const a = anchored(layout.parts, values, sp.summaryAnchor, untitled)
-  const parts: SummaryPart[] = []
+  const listed = layout.groups ? layout.parts : summaryPartsGrouped(renderKey, layout.parts)
+  const groups = layout.groups ?? defaultGroups(false, 'line')
+  const a = anchored(listed, values, sp.summaryAnchor, untitled)
   // A stand-in for an empty anchor takes the anchor's slot, so a grid still
   // columns it under the title and a reader of the parts finds the title.
   const anchorDef = sp.summaryAnchor ? lookupDef(sp, sp.summaryAnchor.chain[0]) : undefined
-  const emit = (x: InlineOut) => {
-    const c = colOf.get(x.key)
-    const inCol = c ? { col: c } : {}
-    const d = x.key === a.anchorKey && anchorDef ? anchorDef : lookupDef(sp, x.key)
-    const slotKey = d?.slot === 'date'
-      ? undefined
-      : (d?.slot ?? x.key)
-    if (d?.slot === 'date') {
-      const v = x.value
-      if (isRange(v)) {
-        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, ...emph(x), ...inCol })
-        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, ...emph(x), ...inCol })
-        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, ...emph(x), ...inCol })
-      } else {
-        parts.push({ key: 'date', value: x.text, part: x.key, ...emph(x), ...inCol })
+  const partsOf = (line: ResolvedPart[], colOf?: ReadonlyMap<string, number>): SummaryPart[] =>
+    inlineRun(sp, line, a.values, 'summary', true).flatMap((x): SummaryPart[] => {
+      const col = colOf?.get(x.key)
+      const rest = { part: x.key, ...emph(x), ...(col ? { col } : {}) }
+      const d = x.key === a.anchorKey && anchorDef ? anchorDef : lookupDef(sp, x.key)
+      if (d?.slot === 'date') {
+        const v = x.value
+        if (!isRange(v)) return [{ key: 'date', value: x.text, ...rest }]
+        if (!v.start && !v.end) return v.range ? [{ key: 'date', value: v.range, ...rest }] : []
+        return [
+          ...(v.start ? [{ key: 'start', value: v.start, ...rest }] : []),
+          ...(v.end ? [{ key: 'end', value: v.end, ...rest }] : []),
+        ]
       }
-      return
-    }
-    parts.push({
-      key: slotKey ?? x.key, value: x.text, part: x.key, ...emph(x),
-      anchor: x.key === a.anchorKey,
-      // A tag list keeps its members, so a target can draw them as chips.
-      ...(d?.kind === 'tags' && Array.isArray(x.value) ? { list: x.value as string[] } : {}),
-      ...inCol,
+      return [{
+        key: d?.slot ?? x.key, value: x.text, ...rest,
+        anchor: x.key === a.anchorKey,
+        ...(d?.kind === 'lead' && !tabulated ? { trail: true } : {}),
+        // A tag list keeps its members, so a target can draw them as chips.
+        ...(d?.kind === 'tags' && Array.isArray(x.value) ? { list: x.value as string[] } : {}),
+      }]
     })
+  const base = { sep: sp.sep ?? '—' as const, headSep }
+  if (tabulated) return { ...base, parts: partsOf(a.order) }
+
+  // The view's lines, before anything is known about which parts have a value.
+  const linesOf = (id: FullGroupId): ResolvedPart[][] => {
+    const lines: ResolvedPart[][] = [[]]
+    let afterLead = false
+    for (const p of a.order.filter((x) => x.group === id)) {
+      const lead = id === 'content' && p.show && lookupDef(sp, p.key)?.kind === 'lead'
+      if (lines[lines.length - 1].length && (p.br || lead || afterLead)) lines.push([])
+      lines[lines.length - 1].push(p)
+      afterLead = lead
+    }
+    return lines
   }
-  const headParts = a.order.filter((p) => p.head)
-  const belowParts = a.order.filter((p) => !p.head)
-  // Tab stops: each line-one part's column, decided by the LIST, not by which
-  // parts this item happens to have — an item missing a part still puts the
-  // next one in the column the other items put it in.
+  const [first, ...more] = linesOf('heading')
+  // Tab stops: each part's column, decided by the LIST, not by which parts
+  // this item happens to have — an item missing a part still puts the next
+  // one in the column the other items put it in.
   const colOf = new Map<string, number>()
   let col = 0
   let lastCol = 0
-  for (const p of headParts) {
-    const d = lookupDef(sp, p.key)
-    if (tabulated || !p.show || !d || !(d.kind === 'inline' || d.kind === 'tags')) continue
+  for (const p of first) {
+    if (!p.show) continue
     colOf.set(p.key, col)
     lastCol = col
     if (p.tab) col += 1
   }
-  for (const x of inlineRun(sp, headParts, a.values, 'summary')) emit(x)
-
-  let trail = ''
-  let below = ''
-  const leadParts = (ps: Array<ResolvedPart>) =>
-    ps.filter((p) => p.show && lookupDef(sp, p.key)?.kind === 'lead')
-  // In the grid a shown short description is a column of its own, where the
-  // plain line puts it: after line one's parts when it trails them, before
-  // line two's when it heads them. Dropping it, as the grid once did, left
-  // the tabulated view saying less than the plain one.
-  const leadColumns = (ps: Array<ResolvedPart>) => {
-    for (const p of leadParts(ps)) {
-      const value = textOf(a.values[p.key])
-      if (value) parts.push({ key: p.key, value, part: p.key, ...emph(p) })
+  const heading = groups.find((g) => g.id === 'heading')
+  const parts = heading?.show === false ? [] : partsOf(first, colOf)
+  const rows: SummaryRow[] = groups.filter((g) => g.show).flatMap((g): SummaryRow[] => {
+    if (g.id === 'heading') {
+      return [parts, ...more.map((l) => partsOf(l))].filter((l) => l.some((p) => p.value))
+        .map((l) => ({ kind: 'line', parts: l, size: g.size, ...(l === parts && lastCol > 0 ? { tabCols: lastCol + 1 } : {}) }))
     }
-  }
-  // Line one's trailing short description and line two are strings for the
-  // adapters, plus runs that keep each part's bold when any part is bold.
-  const leadRuns = (ps: Array<ResolvedPart>): TextRun[] => leadParts(ps)
-    .map((p) => ({ text: textOf(a.values[p.key]), ...emph(p) }))
-    .filter((r) => r.text)
-  const joinRuns = (rs: TextRun[], joiner: string): { text: string; segs?: TextRun[] } => {
-    const text = rs.map((r) => r.text).join(joiner)
-    if (!rs.some((r) => r.bold || r.italic)) return { text }
-    return { text, segs: rs.flatMap((r, i) => (i ? [{ text: joiner, bold: false }, r] : [r])) }
-  }
-  let trailSegs: TextRun[] | undefined
-  let belowSegs: TextRun[] | undefined
-  if (tabulated) leadColumns(headParts)
-  else ({ text: trail, segs: trailSegs } = joinRuns(leadRuns(headParts), headSep))
-
-  const belowInline = inlineRun(sp, belowParts, a.values, 'summary')
-  if (tabulated) {
-    leadColumns(belowParts)
-    for (const x of belowInline) emit(x)
-  } else {
-    const runs = [...leadRuns(belowParts), ...belowInline.map((x) => ({ text: x.text, ...emph(x) }))].filter((r) => r.text)
-    ;({ text: below, segs: belowSegs } = joinRuns(runs, ' · '))
-  }
+    return linesOf(g.id)
+      .map((l) => inlineRun(sp, l, a.values, 'summary', true).filter((x) => x.text).map((x) => ({ text: x.text, ...emph(x) })))
+      .filter((segs) => segs.length)
+      .map((segs) => ({ kind: 'text', group: g.id as 'details' | 'content', segs, sep: g.sep ?? DETAILS_SEPARATOR, size: g.size }))
+  })
   return {
-    parts, sep: sp.sep ?? '—', trail, below, headSep,
-    ...(trailSegs ? { trailSegs } : {}),
-    ...(belowSegs ? { belowSegs } : {}),
-    ...(lastCol > 0 ? { tabCols: lastCol + 1 } : {}),
+    ...base, parts, rows,
+    ...(heading?.sep !== undefined ? { lineSep: heading.sep } : {}),
+    ...(lastCol > 0 && heading?.show !== false ? { tabCols: lastCol + 1 } : {}),
   }
 }

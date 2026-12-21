@@ -18,7 +18,7 @@
  * of them; the preview and the text simply do not read them.
  */
 
-import type { LocalizedString, SectionDetail } from '../../../shared/types'
+import type { FullGroupId, LocalizedString, SectionDetail } from '../../../shared/types'
 import { kqVisibility, type ResolvedSectionStyle } from './viewStyle'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/locales'
 import { xs, xt, teamText, ongoingText, linkLeadText } from '../export/exportStrings'
@@ -239,7 +239,8 @@ export interface ItemView {
 export type ItemRow =
   | { kind: 'heading'; lines: TextRun[][]; sep: string; size: number }
   | { kind: 'details'; lines: TextRun[][]; sep: string; size: number; second?: boolean }
-  | { kind: 'block'; block: BlockKind; size: number }
+  /** `small` is the size of its small print (detail lines, links); `lines` the range of `extraLines` it draws. */
+  | { kind: 'block'; block: BlockKind; group: FullGroupId; size: number; small: number; lines?: [number, number] }
   | { kind: 'facts'; segs: TextRun[]; sep: string; size: number }
 
 /**
@@ -269,6 +270,8 @@ export interface SummaryPart {
   italic?: boolean
   /** The line's anchor: a following segment is introduced with the title separator. */
   anchor?: boolean
+  /** A short description on the line: always introduced with the title separator. */
+  trail?: boolean
   /** Which tab column of line one this part sits in (0 when absent). */
   col?: number
   /** A tag list's members ('value' is them joined), for targets that draw chips. */
@@ -277,36 +280,31 @@ export interface SummaryPart {
 /** A run of text with its own weight. */
 export interface TextRun { text: string; bold: boolean; italic?: boolean }
 
-/** A summary's `trail` or `below` as runs: its bold runs, else the one plain run. */
-export function summaryRuns(text: string | undefined, segs: readonly TextRun[] | undefined): TextRun[] {
-  if (segs?.length) return [...segs]
-  const t = (text ?? '').trim()
-  return t ? [{ text: t, bold: false }] : []
-}
+/**
+ * One row of a summary: a line of the heading group, as semantic parts, or a
+ * line of text from Details or Content. `size` is a step from the body size.
+ */
+export type SummaryRow =
+  | { kind: 'line'; parts: SummaryPart[]; size: number; tabCols?: number }
+  | { kind: 'text'; group: 'details' | 'content'; segs: TextRun[]; sep: string; size: number }
 
 /**
- * The parts arrive in final order (the view's part list was applied), with
- * `trail` appended to the line and `below` as line two. `sep` ':' joins the
- * anchor to what follows with a colon rather than the heading separator.
+ * The parts arrive in final order (the view's part list was applied). `sep`
+ * ':' joins the anchor to what follows with a colon rather than the heading
+ * separator.
  */
 export interface SummaryView {
   /** The item it draws, so the editor's preview can find it (lib/views/previewJump). */
   itemId?: string
+  /** Every column in a grid; else the heading's first line. */
   parts: SummaryPart[]
   sep: '—' | ':'
-  trail?: string
-  below?: string
-  /**
-   * `trail` and `below` as runs that each keep their part's bold, joiners
-   * included as plain runs, so their text joins to exactly the string. Present
-   * only when some part in them is bold, like `ItemView.titleSegs`, so a plain
-   * line stays one string for the adapters. A part moved below the fold kept
-   * its bold setting but lost the bold, because line two was only a string.
-   */
-  trailSegs?: TextRun[]
-  belowSegs?: TextRun[]
-  /** The joiner after the title, and before `trail`. Absent → ' • '. */
+  /** What a summary draws, in the view's group order (itemLayout.summaryRows). Absent in a grid. */
+  rows?: SummaryRow[]
+  /** The joiner after the title, and before a short description. Absent → ' • '. */
   headSep?: string
+  /** The heading group's own separator: joins every part of the line. */
+  lineSep?: string
   /**
    * Line one's column count when the view set tab stops in it (absent = one
    * flowing line). Every item of a section carries the same count, so the

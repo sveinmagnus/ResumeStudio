@@ -6,6 +6,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/views/PartsEditor'
 import { DEFAULT_VIEW_STYLE } from '../../src/lib/views/viewStyle'
+import { SECTION_PARTS } from '../../src/lib/views/itemParts'
 import type { SectionStyle } from '../../shared/types'
 
 /** The option menu button whose accessible name starts with `name` (then ": <current>"). */
@@ -94,7 +95,7 @@ describe('<PartsEditor>', () => {
 
   it('offers the heading separator on a summary line too, but not where the section draws none', () => {
     setup('projects', 'summary')
-    expect(menu(/^Line 1 .* separator:/)).toBeInTheDocument()
+    expect(menu('Heading group separator')).toHaveAccessibleName('Heading group separator: View default (•)')
   })
 
   it('offers no heading separator on a quote or a showcase line', () => {
@@ -151,24 +152,41 @@ describe('<PartsEditor>', () => {
     expect(screen.queryByRole('button', { name: /group$/ })).toBeNull()
   })
 
-  it('sizes a summary\u2019s two lines, one and two steps under the body by default', async () => {
+  it('sizes a summary\u2019s groups, one and two steps under the body by default', async () => {
     const { onChange } = setup('projects', 'summary')
-    expect(menu('Line 1 size')).toHaveAccessibleName('Line 1 size: 10 pt (default)')
-    expect(menu('Line 2 size')).toHaveAccessibleName('Line 2 size: 9 pt (default)')
-    await pick('Line 2 size', '-1')
-    expect(onChange).toHaveBeenLastCalledWith({ summary_sizes: { line2: -1 } })
+    expect(menu('Heading group size')).toHaveAccessibleName('Heading group size: 10 pt (default)')
+    expect(menu('Details group size')).toHaveAccessibleName('Details group size: 9 pt (default)')
+    await pick('Details group size', '-1')
+    expect((onChange.mock.lastCall![0] as SectionStyle).summary_groups!.find((g) => g.id === 'details')!.size).toBe(-1)
   })
 
-  it('labels the summary fold as two lines, and offers only summary-capable parts', () => {
+  it.each(Object.keys(SECTION_PARTS).filter((k) => SECTION_PARTS[k].shape !== 'quote'))(
+    'groups %s in Summary: Heading, Details and Content, never More details', (key) => {
+      setup(key, 'summary')
+      expect(screen.getAllByRole('button', { name: /^Move .* group$/ }).map((b) => b.getAttribute('aria-label')))
+        .toEqual(['Move Heading group', 'Move Details group', 'Move Content group'])
+    })
+
+  it('stores a summary\u2019s group choices and line breaks', async () => {
+    const { onChange } = setup('projects', 'summary')
+    const last = () => onChange.mock.lastCall![0] as SectionStyle
+    await userEvent.click(screen.getByRole('button', { name: 'Hide Details group' }))
+    expect(last().summary_groups!.map((g) => [g.id, g.show])).toEqual([['heading', true], ['details', false], ['content', true]])
+    await userEvent.click(screen.getByRole('button', { name: 'New line before Customer' }))
+    expect(last().summary_parts!.find((p) => p.key === 'customer')).toMatchObject({ br: true, group: 'heading', head: true })
+    await pick('Details group separator', ' | ')
+    expect(last().summary_groups!.find((g) => g.id === 'details')!.sep).toBe(' | ')
+  })
+
+  it('offers only summary-capable parts in a summary', () => {
     setup('projects', 'summary')
-    expect(screen.getByText(/Line 1/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Move Description' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Bold Project name' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('draws no fold in a grid', () => {
     setup('projects', 'summary', {}, true)
-    expect(screen.queryByText(/Line 1/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /group$/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Move the fold line' })).toBeNull()
   })
 
@@ -241,9 +259,12 @@ describe('<DefaultPartsEditor>', () => {
     await pick('Heading group separator', ' – ')
     const patch = onChange.mock.lastCall![0] as { default_full_groups: Array<{ id: string; sep?: string }> }
     expect(patch.default_full_groups.find((g) => g.id === 'heading')!.sep).toBe(' – ')
+    document.body.innerHTML = ''
     render(<DefaultPartsEditor mode="summary" style={DEFAULT_VIEW_STYLE} onChange={onChange} />)
-    await pick(/^Line 1 .* separator:/, ' – ')
-    expect(onChange).toHaveBeenLastCalledWith({ heading_separator: ' – ' })
+    await pick('Heading group separator', ' – ')
+    const summary = onChange.mock.lastCall![0] as { default_summary_groups: Array<{ id: string; sep?: string }> }
+    expect(summary.default_summary_groups.map((g) => g.id)).toEqual(['heading', 'details', 'content'])
+    expect(summary.default_summary_groups[0].sep).toBe(' – ')
   })
 
   it('offers a view-wide role separator on the Sub-title row', async () => {
