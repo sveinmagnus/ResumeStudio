@@ -240,3 +240,116 @@ describe('which profile a view presents (one decision, A1)', () => {
     expect(viewTitle(s, view, 'en')).toBe('Cloud architect')
   })
 })
+
+describe('the package editing functions, one by one', () => {
+  const pkg = (over: Partial<ViewProfile> = {}): ViewProfile => ({
+    source_id: 'kq1', copied_at: 't0',
+    tag_line: { en: 'Bid title' }, summary: { en: '<p>Bid summary.</p>' },
+    base: { tag_line: { en: 'Cloud architect' }, summary: { en: '<p>Master summary.</p>' } },
+    ...over,
+  })
+
+  it('activeVariant: a package applies to its own master, or as view-only when there is none', () => {
+    const v = (profile: unknown) => makeView({ id: 'v', profile } as Partial<ResumeView>) as ResumeView
+    expect(activeVariant(v(pkg()), master())).toEqual(pkg())
+    expect(activeVariant(v(pkg({ source_id: 'kq2' })), master())).toBeNull()
+    expect(activeVariant(v(pkg({ source_id: null })), undefined)?.source_id).toBeNull()
+    expect(activeVariant(v(pkg()), undefined)).toBeNull()
+    expect(activeVariant(v(undefined), master())).toBeNull()
+  })
+
+  it('resetField keeps the other parts and their bases, and never touches the original', () => {
+    const before = pkg()
+    expect(resetField(before, 'tag_line')).toEqual({
+      source_id: 'kq1', copied_at: 't0', summary: { en: '<p>Bid summary.</p>' }, base: { summary: { en: '<p>Master summary.</p>' } },
+    })
+    expect(before).toEqual(pkg())
+  })
+
+  it('copyVariant copies every part and only the bases that exist, sharing nothing', () => {
+    const from = pkg({ competency_ids: ['c3'], base: { tag_line: { en: 'Cloud architect' } } })
+    const out = copyVariant(from, 't1')
+    expect(out).toEqual({ ...from, copied_at: 't1' })
+    expect(Object.keys(out.base)).toEqual(['tag_line'])
+    out.competency_ids!.push('x')
+    out.base.tag_line!.en = 'y'
+    expect(from.competency_ids).toEqual(['c3'])
+    expect(from.base.tag_line).toEqual({ en: 'Cloud architect' })
+  })
+
+  it('masterChanges skips a part with no recorded base; customizedFields skips one that matches the profile', () => {
+    const m = makeKQ({ ...master(), tag_line: { en: 'Moved on' } })
+    const v = pkg({ summary: { en: '<p>Master summary.</p>' }, competency_ids: ['c1'], base: { tag_line: { en: 'Cloud architect' } } })
+    expect(masterChanges(m, v)).toEqual(['tag_line'])
+    expect(customizedFields(m, v)).toEqual(['tag_line', 'competency_ids'])
+  })
+
+  it('keepMine moves the base for the named parts only, and only for parts the view overrides', () => {
+    const m = makeKQ({ ...master(), tag_line: { en: 'Moved on' }, summary: { en: '<p>New.</p>' } })
+    const out = keepMine(pkg(), m, ['tag_line', 'summary_short'])
+    expect(out.base).toEqual({ tag_line: { en: 'Moved on' }, summary: { en: '<p>Master summary.</p>' } })
+    expect(keepMine(pkg(), m).base).toEqual({ tag_line: { en: 'Moved on' }, summary: { en: '<p>New.</p>' } })
+  })
+
+  it('rebaseVariant: nothing to carry, the same master, or the parts rewritten against the new one', () => {
+    const other = makeKQ({ id: 'kq2', tag_line: { en: 'Board member' }, summary: { en: '<p>Board.</p>' } })
+    expect(rebaseVariant(null, other)).toBeUndefined()
+    const same = pkg()
+    expect(rebaseVariant(same, master())).toBe(same)
+    expect(rebaseVariant(pkg(), other)).toEqual({
+      ...pkg(), source_id: 'kq2', base: { tag_line: { en: 'Board member' }, summary: { en: '<p>Board.</p>' } },
+    })
+  })
+
+  it('variantsIn lists packages written against a master, optionally one master\'s', () => {
+    const s = store()
+    s.views = [
+      makeView({ id: 'a', profile: pkg() } as Partial<ResumeView>) as ResumeView,
+      makeView({ id: 'b', profile: pkg({ source_id: 'kq2' }) } as Partial<ResumeView>) as ResumeView,
+      makeView({ id: 'c', profile: pkg({ source_id: null }) } as Partial<ResumeView>) as ResumeView,
+      makeView({ id: 'd' }) as ResumeView,
+    ]
+    expect(variantsIn(s).map((r) => r.view.id)).toEqual(['a', 'b'])
+    expect(variantsIn(s, 'kq2').map((r) => r.view.id)).toEqual(['b'])
+    expect(variantsIn({ ...s, views: undefined } as unknown as ResumeStore)).toEqual([])
+  })
+
+  it('promoteVariant names the copy after the view in every language, and makes a clean new profile', () => {
+    const s = store()
+    s.key_qualifications[0] = makeKQ({
+      ...master(), label: { en: 'Architect', no: 'Arkitekt', se: '  ' }, sort_order: 4,
+      key_points: [{ id: 'kp', text: { en: 'x' } }] as never, starred: true, internal_notes: 'private',
+    })
+    s.key_qualifications[1] = makeKQ({ ...s.key_qualifications[1], sort_order: 7 })
+    const { profile } = promoteVariant(s, s.key_qualifications[0], pkg({ competency_ids: ['c3'] }), '  Equinor bid ', 'en')
+    expect(profile.label).toEqual({ en: 'Architect — Equinor bid', no: 'Arkitekt — Equinor bid' })
+    expect(profile.tag_line).toEqual({ en: 'Bid title' })
+    expect(profile.summary).toEqual({ en: '<p>Bid summary.</p>' })
+    expect(profile.summary_short).toEqual({ en: '<p>Master intro.</p>' })
+    expect(profile.competency_ids).toEqual(['c3'])
+    expect(profile.sort_order).toBe(8)
+    expect(profile.key_points).toEqual([])
+    expect(profile.starred).toBe(false)
+    expect(profile.internal_notes).toBeNull()
+    expect(profile.id).not.toBe('kq1')
+  })
+
+  it('promoteVariant without a view name or a label, and with no profiles yet', () => {
+    const s = { ...store(), key_qualifications: [] }
+    const m = makeKQ({ ...master(), label: { en: ' ' } })
+    const { profile } = promoteVariant(s, m, pkg(), '   ', 'no')
+    expect(profile.label).toEqual({ no: 'Variant' })
+    expect(profile.sort_order).toBe(0)
+  })
+
+  it('promoteVariant copies the parts, so the view and the new profile never share one', () => {
+    const v = pkg({ competency_ids: ['c3'] })
+    const { profile } = promoteVariant(store(), master(), v, 'Bid', 'en')
+    profile.competency_ids.push('x')
+    profile.tag_line.en = 'changed'
+    ;(profile.summary as Record<string, string>).en = 'changed'
+    expect(v.competency_ids).toEqual(['c3'])
+    expect(v.tag_line).toEqual({ en: 'Bid title' })
+    expect(v.summary).toEqual({ en: '<p>Bid summary.</p>' })
+  })
+})

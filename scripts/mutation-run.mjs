@@ -66,6 +66,8 @@
  *   node scripts/mutation-run.mjs --report        # print what's been measured
  *   node scripts/mutation-run.mjs --survivors x   # print x's UNKILLED mutants
  *   node scripts/mutation-run.mjs --tests x       # print the suites x is measured against
+ *   node scripts/mutation-run.mjs --force x --mutant-timeout 10
+ *                                                 # a fast module whose mutants hang
  *   node scripts/mutation-run.mjs --survivors --skip StringLiteral
  *                                                 # …minus the prompt wording
  */
@@ -98,6 +100,20 @@ const argv = process.argv.slice(2)
  */
 const timeoutIdx = argv.indexOf('--timeout')
 const PER_FILE_TIMEOUT_MS = (timeoutIdx >= 0 && Number(argv[timeoutIdx + 1]) > 0 ? Number(argv[timeoutIdx + 1]) : 60) * 60 * 1000
+
+/**
+ * --mutant-timeout <seconds>: how long ONE mutant may run past its expected
+ * time before Stryker calls it a timeout (Stryker's timeoutMS; default 60).
+ *
+ * A mutant that loops forever, or turns a regex catastrophic, costs this much
+ * every time, plus a worker restart. Sixty seconds is a safe default for a
+ * module behind slow supertest suites, and ruinous for one whose suites finish
+ * in a third of a second: lib/ai/advanced/atsAudit, a tokenizer full of loops
+ * and regexes over posting text, ran past three hours on 2026-12-20 and
+ * recorded nothing.
+ */
+const mutantTimeoutIdx = argv.indexOf('--mutant-timeout')
+const MUTANT_TIMEOUT_MS = (mutantTimeoutIdx >= 0 && Number(argv[mutantTimeoutIdx + 1]) > 0 ? Number(argv[mutantTimeoutIdx + 1]) : 60) * 1000
 
 /**
  * `npm run test:mutation --force` never passes --force to this script: npm takes
@@ -165,7 +181,8 @@ const names = argv.filter((a, i) => !a.startsWith('--')
   && !(skipIdx >= 0 && i === skipIdx + 1)
   && !(fromIdx >= 0 && i === fromIdx + 1)
   && !(budgetIdx >= 0 && i === budgetIdx + 1)
-  && !(timeoutIdx >= 0 && i === timeoutIdx + 1))
+  && !(timeoutIdx >= 0 && i === timeoutIdx + 1)
+  && !(mutantTimeoutIdx >= 0 && i === mutantTimeoutIdx + 1))
 
 /**
  * Every mutable module, read off disk each run — never a checked-in list.
@@ -726,7 +743,7 @@ function writeScopedConfigs(key, tests) {
     // the timeout, and a later run can tell an orphan from a live sandbox.
     tempDirName: path.relative(ROOT, tempDirFor(key)).replace(/\\/g, '/'),
     concurrency: 2,
-    timeoutMS: 60000,
+    timeoutMS: MUTANT_TIMEOUT_MS,
     // A CEILING, not a delay — it costs nothing when the dry run is quick.
     // Five was set when every measurable module was a lib module with one or
     // two node suites. A server module can pull in eight supertest files that
@@ -790,10 +807,23 @@ function runOne(key, tests) {
     const text = stripAnsi(`${(e.stdout || '').toString()}\n${(e.stderr || '').toString()}`)
     const parsed = parseScore(text)
     if (parsed) return { ...parsed, seconds: secs() }
-    const strykerErr = text.split('\n').find((l) => /ERROR|error:/i.test(l))
-    const reason = e.killed || e.signal
+    const lines = text.split('\n')
+    const at = lines.findIndex((l) => /ERROR|error:/i.test(l))
+    let reason = e.killed || e.signal
       ? `timed out after ${PER_FILE_TIMEOUT_MS / 60000}m`
-      : (strykerErr || (e.message || 'failed').split('\n')[0]).trim().slice(0, 200)
+      : (at >= 0 ? lines[at] : (e.message || 'failed').split('\n')[0]).trim().slice(0, 200)
+    /*
+     * "One or more tests failed in the initial test run:" names the test on the
+     * lines that follow, and a first-line-only reason dropped exactly that: the
+     * 2026-12-20 batch reported eleven dry-run failures and not one test name.
+     * The failing test goes into the reason, and the whole output into a log
+     * beside the module's report.
+     */
+    if (at >= 0 && /initial test run/i.test(lines[at])) {
+      const failed = lines.slice(at + 1).map((l) => l.trim()).filter(Boolean).slice(0, 2).join(' — ')
+      if (failed) reason = `${reason} ${failed}`.slice(0, 400)
+    }
+    try { writeFileSync(detailPath(key).replace(/\.json$/, '.error.log'), text) } catch { /* the reason is enough */ }
     return { error: reason, seconds: secs() }
   } finally {
     rmSync(vitestFile, { force: true })

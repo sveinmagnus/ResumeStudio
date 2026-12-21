@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   SECTION_PARTS, normalizeParts, defaultFullParts, defaultSummaryParts, resolveParts,
   buildFull, buildSummary, sectionParts, type PartLayout,
-  PART_ROLES, roleOf, normalizeRoles, defaultRoles, quoteChoice, withQuoteChoice,
+  PART_ROLES, roleOf, normalizeRoles, defaultRoles, quoteChoice, withQuoteChoice, quoteParts,
 } from '../../../src/lib/views/itemParts'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 
@@ -454,5 +454,57 @@ describe('a quote section always quotes something, from either side of the name'
     const view = buildFull(quoteKey, { recommender: 'Jane', short: 'A rare talent.', description: '' }, layout)
     expect(view.plainBody).toBe('A rare talent.')
     expect(view.quoteFirst).toBe(true)
+  })
+})
+
+describe('the quote of a recommendation — each helper on its own', () => {
+  const Q = 'recommendations'
+  const p = (key: string, show: boolean, head = false, bold = false) => ({ key, show, head, bold })
+
+  it('quoteParts offers the testimonial and the key extract, in both details, and nothing elsewhere', () => {
+    for (const mode of ['full', 'summary'] as const) {
+      const q = quoteParts(Q, mode)!
+      expect(q.body?.key).toBe('description')
+      expect(q.lead?.key).toBe('short')
+    }
+    expect(quoteParts('projects', 'full')).toBeNull()
+  })
+
+  it('quoteChoice reads which text is quoted, and the side from the first quote shown', () => {
+    expect(quoteChoice(Q, [p('recommender', true, true), p('short', true, false), p('description', false, true)]))
+      .toEqual({ text: 'lead', first: false })
+    expect(quoteChoice(Q, [p('description', true, true), p('short', false)])).toEqual({ text: 'body', first: true })
+  })
+
+  it('quoteChoice with no quote shown still reads the side the quotes sit on', () => {
+    expect(quoteChoice(Q, [p('recommender', true), p('short', false, true), p('description', false, true)]))
+      .toEqual({ text: 'body', first: true })
+    expect(quoteChoice(Q, [p('recommender', true, true)])).toEqual({ text: 'body', first: false })
+  })
+
+  it('withQuoteChoice shows only the chosen text, on the chosen side, never bold, quotes first', () => {
+    const parts = [p('recommender', true, true, true), p('description', true, false, true), p('short', false)]
+    expect(withQuoteChoice(Q, parts, { text: 'lead', first: true })).toEqual([
+      p('short', true, true, false), p('description', false, true, false), p('recommender', true, true, true),
+    ])
+    expect(withQuoteChoice(Q, parts, { text: 'body', first: false }).slice(0, 2)).toEqual([
+      p('short', false, false, false), p('description', true, false, false),
+    ])
+  })
+
+  it('withQuoteChoice leaves another section\'s list as it was, as a copy', () => {
+    const parts = [p('customer', true, true)]
+    const out = withQuoteChoice('projects', parts, { text: 'lead', first: false })
+    expect(out).toEqual(parts)
+    expect(out).not.toBe(parts)
+  })
+
+  it('a stored list keeps the quote it shows, and puts every quote on that quote\'s side, unbolded', () => {
+    const full = normalizeParts([
+      { key: 'short', show: true, head: false, bold: true },
+      { key: 'description', show: false, head: true },
+    ], Q, 'full')!
+    expect(full.find((x) => x.key === 'short')).toMatchObject({ show: true, head: false, bold: false })
+    expect(full.find((x) => x.key === 'description')).toMatchObject({ show: false, head: false, bold: false })
   })
 })

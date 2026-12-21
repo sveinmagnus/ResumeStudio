@@ -9,7 +9,7 @@
  * an inbox state the browser never produced.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
 import { SESSION_COOKIE } from '../../server/auth/auth'
@@ -435,5 +435,54 @@ describe('POST /api/agents/changesets/:id/revert', () => {
     const pending = changeset(karis, ['pending'])
     expect((await revert(pending, { reverted: [0] })).status).toBe(409)
     expect((await revert('nope', { reverted: [0] })).status).toBe(404)
+  })
+})
+
+describe('/api/agents — what each refusal says', () => {
+  const issue = (body: object) => post(kari, '/api/agents/tokens', body)
+
+  it('explains each bad token request in words a person can act on', async () => {
+    expect((await issue({ name: '' })).body.error).toMatch(/Give the token a name/)
+    expect((await issue({ name: 'T', tier: 'owner' })).body.error).toBe('tier must be read, propose or apply')
+    expect((await issue({ name: 'T', resume_ids: 'all' })).body.error).toBe('resume_ids must be "own" or a list of resume ids')
+    expect((await issue({ name: 'T', resume_ids: [karis, 7] })).body.error).toBe('resume_ids must be "own" or a list of resume ids')
+    expect((await issue({ name: 'T', view_id: 'v1' })).body.error).toBe('A view-scoped token names exactly one resume and one of its views.')
+    expect((await issue({ name: 'T', resume_ids: [karis], view_id: 7 })).body.error).toBe('A view-scoped token names exactly one resume and one of its views.')
+    expect((await issue({ name: 'T', resume_ids: [karis], view_id: 'nope' })).body.error).toBe('Unknown view')
+    expect((await issue({ name: 'T', locales: ['EN'] })).body.error).toBe('locales must be language codes')
+    expect((await issue({ name: 'T', ttl_days: 0 })).body.error).toBe('ttl_days must be 1-365')
+    process.env.RESUME_MCP_ENABLED = ''
+    expect((await issue({ name: 'T' })).body.error).toBe('Turn on external agents (MCP) in Settings first.')
+  })
+
+  it('says what is wrong with a decision', async () => {
+    const id = changeset(karis, ['pending', 'pending'])
+    expect((await post(kari, `/api/agents/changesets/${id}/resolve`, { accepted: [9] })).body.error).toBe('Invalid entry indexes')
+    expect((await post(kari, `/api/agents/changesets/${id}/resolve`, { accepted: [0], stale: [0] })).body.error).toBe('An entry is named more than once')
+    await post(kari, `/api/agents/changesets/${id}/resolve`, { accepted: [0] })
+    expect((await post(kari, `/api/agents/changesets/${id}/resolve`, { rejected: [0] })).body.error).toBe('An entry named here was already decided')
+    const done = changeset(karis, ['rejected'], 'rejected')
+    expect((await post(kari, `/api/agents/changesets/${done}/resolve`, { accepted: [] })).body.error).toBe('Changeset is rejected')
+    expect((await post(kari, `/api/agents/changesets/${done}/review`)).body.error).toBe('Changeset is rejected')
+    expect((await post(kari, `/api/agents/changesets/${done}/revert`, { reverted: [] })).body.error).toBe('Changeset is rejected')
+    expect((await post(kari, '/api/agents/changesets/nope/review')).body.error).toBe('Not found')
+    expect((await put(kari, `/api/agents/resumes/${karis}/access`, { agents: 'x' })).body.error).toBe('agents must be allowed or blocked')
+  })
+
+  it('a resolve on a closed changeset is refused even with nothing named', async () => {
+    const done = changeset(karis, ['applied'], 'applied')
+    expect((await post(kari, `/api/agents/changesets/${done}/resolve`, {})).status).toBe(409)
+  })
+
+  it('shows a token past its expiry as inactive', async () => {
+    const res = await post(kari, '/api/agents/tokens', { name: 'Short', ttl_days: 1 })
+    expect(res.body.info.active).toBe(true)
+    const later = Date.now() + 2 * 86_400_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      expect(((await get(kari, '/api/agents/tokens')).body.tokens as Array<{ active: boolean }>)[0].active).toBe(false)
+    } finally {
+      clock.mockRestore()
+    }
   })
 })

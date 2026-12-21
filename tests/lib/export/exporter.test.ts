@@ -927,6 +927,32 @@ describe('exportDocx — item layouts', () => {
       const xml = await recXml({ recommender_name: '', recommender_title: {}, relationship: {}, recommender_company: '' })
       expect(xml).not.toContain('—')
     })
+
+    const linkXml = async (over: Record<string, unknown>) => {
+      await exportDocx(recStore({ contact_url: 'https://example.test/rec', ...over }), makeView({
+        sections: [{ key: 'recommendations', detail: 'full', sort_order: 0, style: { extras: ['links'] } } as never],
+      }), 'en')
+      return documentXml(lastBlob!)
+    }
+
+    it('writes the recommendation\'s link as a real Word hyperlink after the name', async () => {
+      const attribution = paragraphWith(await linkXml({}), 'Jane Boss')
+      expect(attribution).toContain('<w:hyperlink')
+      expect(attribution.indexOf('Jane Boss')).toBeLessThan(attribution.indexOf('<w:hyperlink'))
+      expect(attribution).toContain(' · ')
+      expect(attribution).toMatch(/<w:u w:val="single"\/>/)
+    })
+
+    it('signs a link with the dash when there is no name to sign with', async () => {
+      const xml = await linkXml({ recommender_name: '', recommender_title: {}, relationship: {}, recommender_company: '' })
+      const attribution = paragraphWith(xml, '<w:hyperlink')
+      expect(attribution).toContain('— ')
+      expect(attribution).not.toContain(' · ')
+    })
+
+    it('leaves the link out unless the view turns links on', async () => {
+      expect(await recXml({ contact_url: 'https://example.test/rec' })).not.toContain('<w:hyperlink')
+    })
   })
 })
 
