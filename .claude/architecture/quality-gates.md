@@ -61,6 +61,10 @@ config before adding to it; a rule that is OFF carries its reason there.
   exists) and `scripts/check-doc-paths.mjs` (every repo path and § reference in the
   agent docs exists; every agent doc is a `knowledge.yaml` unit).
 - `npm run check:bundle`: the initial-payload budget and that the heavy chunks stay lazy.
+  A first-load module carries everything it imports from, so a small helper living
+  beside a large module drags the large one in: move the helper out (data-only
+  `styleScales`, `sectionTitles`, `bulkSections`, `agentAttention`) rather than raise
+  the budget.
 - `npm run test:coverage`: a ratchet set just below current, so it catches decay, not
   noise. The thresholds live in `vite.config.ts`; do not copy the numbers into docs.
 - `npm run test:mutation`: Stryker over `src/lib`, `server/` and `shared/`, ONE module

@@ -108,9 +108,17 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   header, ranks title matches first, and jumps to the item.
 - **Translation assist** on every `DualField` secondary input: "Copy from
   primary" (no network) plus an optional "Draft translation" that proxies
-  through the server to a self-hosted LibreTranslate instance (drafts are
-  review-required). The Draft button only appears when the server reports a
-  backend is configured (`LIBRETRANSLATE_URL`). See §8.
+  through the server to the configured provider (LibreTranslate, DeepL, Google,
+  Azure or the configured LLM; drafts are review-required). The Draft button
+  only appears when the server reports a backend is configured. See §8 and
+  `.claude/architecture/translation.md`.
+- **Short descriptions fit one printed line** — the field is a text area that
+  starts at one line and grows to show the whole text, still refusing line
+  breaks. Under each language column a counter (`LineFitCounter`) shows the
+  characters used against a budget for one printed line at the master font,
+  body size and margins on A4 (`lib/editor/lineFit.ts`, measured with a canvas),
+  and warns with the estimated line count once it would wrap. A hint, never a
+  limit: a view may print another font or size.
 
 ## Registries and skills
 
@@ -577,8 +585,9 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   terms from the registries in every locale, names the posting marks — a capital
   counts only where it is not positional — the bundled skill library and
   repetition, using the word lists in `postingWords.ts`; pass 2 reports beside
-  its button and may call a term `noise`; it opens from the view toolbar as a
-  non-modal side panel with Include buttons for excluded items carrying a term
+  its button and may call a term `noise`; it opens from the view toolbar in the
+  side dock (`layout/SideDock.tsx`, shared with the AI advisors, one pane at a
+  time), which narrows the editor rather than covering the preview, with Include buttons for excluded items carrying a term
   and a "Not relevant" set-aside) and
   **registry hygiene** (`lib/ai/advanced/registryHygiene.ts` — semantic merge + category
   proposals; proposal-only by construction, nothing pre-ticked, no "select all"
@@ -643,7 +652,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   may only add** — every rewrite, identity/date change, star, reorder and
   removal waits in the **Agent inbox**
   (header robot button) for the person, who applies ticked entries as one undo
-  step. Apply-tier additions land at once and stay flagged (item card marker,
+  step. Opening every field kept the inbox safeguards: a removal states why, a
+  replacement carries the rev the agent read, and the inbox and daily op caps hold. Apply-tier additions land at once and stay flagged (item card marker,
   view-editor export warning) until reviewed or reverted. Per-resume opt-out,
   view-scoped read grants, budgets, a read-inclusive audit log, agent
   snapshots under their own cap, and `scripts/mcp-bridge.mjs` for stdio-only

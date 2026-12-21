@@ -46,8 +46,9 @@ three renderings of one spec, never three opinions.
 described a slice of an item — slot order, bold slots, optional-field groups,
 hide dates, short-description placement, title/date placement — became one
 list per section and mode (`lib/views/itemParts.ts`): each part ordered, shown or
-hidden, bold or not, and placed above or below a FOLD (full: the heading row
-vs the details line and blocks; summary: line one vs line two). Descriptors
+hidden, bold or not, and placed above or below a FOLD (summary: line one vs
+line two; the quote and inline shapes alike; a default-shape full item has
+GROUPS instead, below). Descriptors
 in `sectionCatalog` now declare part VALUES only; `buildFull`/`buildSummary`
 assemble the views. Two rules hold it together: a section with no stored list
 DERIVES its list from the older settings (`defaultFullParts` /

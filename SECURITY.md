@@ -87,15 +87,15 @@ decide who gets to see what:
   | `accounts` | any user account exists | a session cookie, or `RESUME_API_TOKEN` as a service credential with owner-equivalent reach. `RESUME_API_TOKENS` stops authenticating entirely. |
   | `token` | no accounts, but `RESUME_API_TOKEN`/`RESUME_API_TOKENS` is set | the pre-accounts behaviour: any valid token has full access to every CV |
   | `open` | neither | every request passes, as an owner-equivalent viewer |
-  | `setup` | neither, but `RESUME_REQUIRE_ACCOUNTS=1` (the web-host package's default) | nobody: every API request is refused until the owner is created with the bootstrap code |
+  | `setup` | neither, on a production server (`NODE_ENV=production`, not the desktop build) or with `RESUME_REQUIRE_ACCOUNTS=1` | nobody: every API request is refused until the owner is created with the bootstrap code |
 
   `open` is what makes local development and the loopback desktop build usable
-  without ceremony, and exposing such an instance to a network is a deployment
-  choice rather than a vulnerability. Note the shape of a fresh server: with no
-  token and no accounts it starts in `open` mode and prints a one-time setup
-  code, and it stays open until somebody spends that code. Reaching it in that
-  window is the same deployment choice — which is why `setup` mode exists, and
-  why the web-host package turns it on.
+  without ceremony. A fresh production server therefore starts in `setup`, not
+  `open`: it prints a one-time setup code and refuses everything until somebody
+  spends it. Running a server open takes `RESUME_REQUIRE_ACCOUNTS=0`, and such
+  an instance listens on loopback only (unless `RESUME_HOST` says otherwise)
+  and refuses settings changes. Exposing it to a network after that is a
+  deployment choice rather than a vulnerability.
 
   What *is* in scope is any way to bypass a mode that is active — reaching data
   without a session on an instance that has accounts, or without a token on one

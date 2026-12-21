@@ -2,7 +2,12 @@
 
 Status: **built** (December 2026), awaiting the owner's review. Adjustments go
 here until the design settles; then this file is deleted like every shipped
-plan.
+plan. **Superseded for the full item** by `plans/full-part-groups.md` (also
+built): a default-shape full item is laid out in part groups. The single fold
+below now applies only to summary lines, quotes and language lines, and the
+"Details line above the heading" switch is gone (a stored `details_first` is
+read into the group order, never written). Bold and italic are per part on
+every part but the long description.
 
 ## The problem
 

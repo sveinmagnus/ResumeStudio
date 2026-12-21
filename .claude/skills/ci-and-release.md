@@ -5,7 +5,8 @@ description: How Resume Studio's GitHub Actions CI and release pipeline actually
 
 # CI & release pipeline
 
-Two workflows, one app. Read this before changing `.github/workflows/*` or when
+Two workflows, one app (`codeql.yml` and `secrets.yml` only scan: CodeQL and
+gitleaks). Read this before changing `.github/workflows/*` or when
 a check is red. Pairs with CLAUDE.md §11 (verifying changes) and §14 (desktop
 build & release invariants), and the `software-testing` skill (the local gate).
 
@@ -46,8 +47,9 @@ environmental (the harness noise in `software-testing` §6 is about *local* runs
   a missing module in `launcher.cjs` is a server import esbuild cannot bundle
   to CJS, a missing `systray2` dependency fails the build itself.
 - **check:arch red** → the cheapest failure on the list, and never ambiguous:
-  you added a module and CLAUDE.md §3 does not name it. The output says which
-  file and which region of the map it belongs in. Add the line rather than
+  you added a module and `.claude/architecture/architecture-map.md` does not name
+  it under its folder (CLAUDE.md §3), or a doc names a path or § that does not
+  exist. The output says which file and where it belongs. Add the line rather than
   reaching for an exception — the check is worth having only because the map has
   none.
 - **e2e red** → the job boots the REAL prod server and runs BOTH suites in

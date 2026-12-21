@@ -196,12 +196,14 @@ Resume Views: filtering, the section plan and catalog, style. Read
 - `sectionCatalog` — one descriptor per section feeds ALL render adapters; data only
 - `sectionExtras` — the OPTIONAL fact groups a view switches on, per section
 - `sectionMode` — the Off/Tabulated/Summary/Full control over detail + tabulate
-- `itemLayout` — summary slot order + full-item date placement, shared by all adapters
+- `itemLayout` — summary slot order, the fold layout of the shapes without groups (quote, inline),
+  the quote attribution and tab stops, shared by all adapters
 - `itemParts` — every section's PARTS + a view's per-mode part list; defaults DERIVED from the
   older settings so un-arranged views render unchanged; a full item's GROUPS and its `rows`
 - `partGroupsEdit` — the parts editor's grouped list: its flat order, what a drag does, the role
   list's groups (editor-only, so it stays out of the first load)
-- `viewStyle` — tokens, deriveTokens (sanitises at the render boundary), dividerSpec, tagChipHex
+- `viewStyle` — tokens, deriveTokens (sanitises at the render boundary), dividerSpec, tagChipHex,
+  stepPt (the one place a group or line size step becomes points)
 - `viewHeader` — the header/footer render-boundary sanitisers (withHeaderDefaults)
 - `safeUrl` — exportHref, the ONE gate before a stored URL becomes a link in an export; SECURITY-CRITICAL
 - `socialSite` — the platform a URL names (curated map + hostname fallback)

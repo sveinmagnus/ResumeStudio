@@ -60,13 +60,14 @@ launcher.
 
 Two ways to start, both from the picker:
 
-1. **Start fresh** — opens an empty CV with a name you pick. Add sections as
-   you go.
+1. **Start fresh** — opens an empty CV on a short **Start here** list. Add
+   sections as you go; the CV takes the person's name once you enter it.
 2. **Import** — bring an existing CV in:
    - a **CVpartner** JSON export (languages your export under-declared are
      detected from the content),
    - a **LinkedIn** data-export `.zip`,
    - a **Europass** XML or JSON file,
+   - a **JSON Resume** `resume.json`,
    - a Resume Studio **backup** file (`.json`), or
    - **any PDF / Word CV via AI import** — paste the text, run it with your
      configured model (or any LLM you trust, manually), and preview the
@@ -101,7 +102,8 @@ the primary, and vice versa.
 A **Resume View** is a curated subset of your master CV with its own intro,
 styling, and section choices — that's what you actually send to a client.
 
-1. Open **Resume Views** from the sidebar and add a new view.
+1. Open **Resume Views** (under **Tailored CVs** in the sidebar) and add a new
+   view.
 2. Give it a name, a custom **introduction**, and (optionally) a page limit.
 3. Tick the **sections** to include and drag them into the order you want.
 4. For each included section, pick a **detail level** — *Off*, *Summary*
@@ -113,10 +115,15 @@ styling, and section choices — that's what you actually send to a client.
 7. Tune the **styling** (density, font, accent color, margins, tag style) and
    the **header/footer** (which contact fields, labels, separators, photo and
    logo placement, footer note) — these live on the view, not the master CV.
+8. Open a section's **parts** to arrange what each item prints: drag the parts
+   into order, hide them, make them bold or italic. In *Full* mode the parts
+   sit in four groups (Heading, Details, More details, Content); drag a group
+   to move it whole, and give each group its own text size and separator.
 
 The **live preview pane** re-renders as you tune the view, and shows a
 page-count estimate against your page limit, so you can dial it in without
-exporting first. A one-click **template** (compact technical, formal
+exporting first. Drag its edge to widen it. It scrolls to the section or item
+you just changed, and each section row has a **Show in preview** button. A one-click **template** (compact technical, formal
 management, minimal one-pager) is the fastest starting point — apply one,
 then adjust.
 
@@ -136,6 +143,8 @@ From inside the Resume View editor, pick the **export language**, then:
   (with CEFR levels); sections Europass doesn't define — projects, courses,
   certifications and so on — aren't part of that format, so reach for PDF or
   DOCX when you need them.
+- **Export HTML** — one standalone page with its fonts inside.
+- **Export JSON Resume** — the open jsonresume.org format, for other tools.
 
 Every export respects your view's section list, detail levels, exclusions,
 styling, and header/footer — and all document labels (headings, months,
@@ -218,7 +227,10 @@ Nothing is ever sent by the app itself on that path.
 If your model is a strong one, tick **This is a high-end model** in the same
 tab to unlock the advanced assists — whole-CV review, consistency and voice,
 the cross-language meaning check, achievement mining, the job fit report and
-the ATS keyword audit. See the [feature list](features.html#the-advanced-assists).
+the ATS keyword audit. They open in the **AI advisors** side pane from the
+header, which stays open while you move between sections. Tick findings off as
+you fix them, or ask for a **suggested fix** and review it before it is
+applied. See the [feature list](features.html#the-advanced-assists).
 
 ## Connect your own AI agent (MCP)
 
@@ -234,8 +246,8 @@ propose changes directly.
    Code, or a JSON snippet for other clients. **The token is shown only once.**
    Tools that connect by URL instead ask you to approve them in the app.
 
-The agent may **add** on its own — fill an empty field, add a project or a
-highlight, create a view. Anything that **rewrites or removes** waits in the
+The agent can reach every field the editor shows. It may **add** on its own —
+fill an empty field, add a project or a highlight, create a view. Anything that **rewrites or removes** waits in the
 **Agent inbox** (the robot button at the top of the editor): open it, compare
 the current and proposed text side by side, and accept or reject per change,
 per item, or all at once. Each token's calls are listed under its Activity, and
@@ -256,8 +268,9 @@ recovery codes it shows you; that screen appears once.
 
 At a web host, where the server's output is often hard to read, set
 `RESUME_BOOTSTRAP_CODE` to a code of your own (at least 20 letters or digits)
-instead, and remove it once the owner exists. The web-host package stays
-locked — every page asks for the code — until then. See
+instead, and remove it once the owner exists. A production server stays
+locked — every page asks for the code — until then. Sign-ins end after 30 days
+without use. See
 [WEBHOSTING.md]({{ site.repo_url }}/blob/main/WEBHOSTING.md).
 
 **Adding someone.** Settings → Team → *Invite*. Copy the link and send it to
@@ -317,7 +330,8 @@ person hopping between computers.
 If you edit the *same* CV on two machines without syncing in between, the last
 one to sync wins. (If a background sync brings in a change to a CV you have
 open, the Reload notice offers it; if you *also* have unsaved edits, the next
-save raises the **Conflict** modal instead so you choose which side wins.)
+save merges the two, and only a value both sides changed raises the
+**Conflict** dialog for you to decide.)
 
 ## Backups
 
@@ -375,17 +389,18 @@ of editing, the last 50 per CV).
 - **"Restore from folder" is greyed out.** No backup file exists in the sync
   folder yet — click **Back up now** on the first machine first, and wait for
   your cloud client to sync the file across.
-- **Conflict modal popped up.** That CV was edited somewhere else (another
-  browser tab, or another machine that synced first). The modal shows what
-  changed and lets you **keep mine** (re-save your version on top) or
-  **discard mine** (take the other side).
+- **Conflict dialog popped up.** That CV was edited somewhere else (another
+  browser tab, or another machine that synced first) and both sides changed the
+  same values. Everything else has already merged; the dialog lists only those
+  values and lets you **keep your version** of them or take the other side's.
 - **The port is busy.** The launcher tries port 80 first (so the address needs
   no `:port` suffix at all), then 1923, then climbs from there. Check the
   launcher window for the actual URL. Pin one with `RESUME_LOCAL_PORT`, or in
   Settings → Local address.
 
 If something else goes wrong, **[file an issue]({{ site.repo_url }}/issues)** —
-include the contents of `resume-studio.log` and your OS.
+paste what **Settings → Version → Copy diagnostics** gives you, and include
+`resume-studio.log` and your OS.
 
 ---
 

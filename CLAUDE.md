@@ -148,7 +148,8 @@ by side**, primary left, secondary right.
   casually (brand: `.claude/skills/cartavio-brand.md`).
 - **Each component owns its CSS in an inline `<style>` block** (pattern: `DualField.tsx`).
   The only shared classes live in `index.css` (`.check-row`, `.skip-link`, `.sr-only`,
-  `.pf-*`, `.ta-*`), and `.pf-*` must stay there.
+  `.pf-*`, `.ta-*`, and the editor scaffolding `.section-pane`, `.editor-block*`,
+  `.sub-*`, `.skill-chip*`), and `.pf-*` must stay there.
 - **Text colours come from AA-verified tokens**, checked on all three surfaces. Never
   `--secondary-ink` for text (use `--secondary-ink-text`), **never dim text with
   `opacity`**, and `--gold` is an indicator colour only.

@@ -24,10 +24,10 @@ somebody configured themselves.
 | Data | Where | Notes |
 |---|---|---|
 | Résumés (all content and images) | SQLite database on the machine running the app | Desktop: the per-user OS data directory (`%APPDATA%\ResumeStudio`, `~/Library/Application Support/ResumeStudio`, `~/.local/share/resume-studio`). Self-hosted: `data/resume.db`. |
-| Snapshot history | Same database | Up to 50 per résumé, stored **image-free** — photos are re-attached from the live record on restore, so history never multiplies them. |
+| Snapshot history | Same database | Up to 50 per résumé (one per person per ten minutes), plus up to 20 versions a sync, conflict or restore replaced and up to 20 saved by AI agents, stored **image-free** — photos are re-attached from the live record on restore, so history never multiplies them. |
 | Who saved what | Same database | Each save and each snapshot carries a `saved_by` name: the signed-in user's display name, a service credential's label, or the name from Settings on a build without accounts. Attribution, shown in History and on the picker cards. |
 | Accounts (a server with accounts only) | Same database | Username, display name, role, an optional email address and whether it has been confirmed, and the times the account was created, last signed in, and disabled. The password is stored only as a **scrypt hash** — never the password itself, and not recoverable from the hash. |
-| Sessions | Same database | One row per signed-in browser: the SHA-256 of the cookie value, never the value, so a copy of the database yields no usable session. No expiry — see §5. |
+| Sessions | Same database | One row per signed-in browser: the SHA-256 of the cookie value, never the value, so a copy of the database yields no usable session. Ends after 30 days without use — see §5. |
 | Invitations, reset and confirmation links | Same database | Hashed the same way, plus the address an invitation or confirmation was addressed to. Short-lived: 7 days for an invitation, 24 hours for an address confirmation, 30 minutes for a password reset, and single-use. |
 | Recovery codes | Same database | Ten per account, displayed once when they are generated and stored only as hashes. |
 | Unsaved edits | Browser `localStorage` | One pending record per résumé, so an edit made offline is not lost. Held in plaintext; cleared once it reaches the server, and on sign-out (§5). |
@@ -217,14 +217,15 @@ from the backups" meant rewriting a file containing everyone else.
 
 ## 5. Sessions and signing out
 
-On an instance with accounts, a session lasts until something makes it
+On an instance with accounts, a session ends when something makes it
 untrustworthy — signing out, a password change, a password reset, or the account
-being disabled — and not until a timer says so. Somebody editing a CV should not
-be asked to sign in again for no reason, and revocation on those four events is
-a stronger guarantee than an expiry would be: a password change ends **every**
-session for that account,
-including the one that changed it, and disabling an account ends its sessions
-immediately.
+being disabled — or after **30 days without use**. Somebody editing a CV is not
+asked to sign in again while they keep using it; the idle limit only retires a
+sign-in left behind on a browser nobody opens. The owner can change the limit
+with `RESUME_SESSION_IDLE_DAYS` (`0` turns it off). Revocation on those four
+events is the stronger guarantee: a password change ends **every** session for
+that account, including the one that changed it, and disabling an account ends
+its sessions immediately.
 
 The cookie a browser holds is a random id that means nothing on its own; the
 server stores only its hash, so a copy of the database yields no way in.

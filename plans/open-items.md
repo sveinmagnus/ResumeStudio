@@ -74,8 +74,10 @@ states what it deletes and how many references it rewrites.
 ### B2. Posting-aligned rewrites, scoped to a view — ⚠️ needs a data-model decision
 Propose rewritten short descriptions for the items a tailored view includes,
 aligned to the posting's vocabulary, **without touching the master CV**.
-Per-view text overrides do not exist: `ResumeView` selects and excludes, it never
-rewrites. That is a shape bump plus new render-boundary handling in `applyView`.
+Per-item text overrides do not exist: `ResumeView` selects and excludes, it never
+rewrites an item (the one per-view text is the profile package, `ResumeView.profile`,
+whose part-by-part override with a kept `base` is the pattern to follow). That is a
+shape bump plus new render-boundary handling in `applyView`.
 Real value, real cost.
 **Effort: L.**
 

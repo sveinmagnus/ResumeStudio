@@ -1,6 +1,8 @@
 # Part groups for the full item
 
 Status: **built** (21 December 2026), awaiting the owner's review in the app.
+All four phases shipped, plus per-part italic (`italic`) and the group drag
+that carries the whole group; the stored shape below is as built.
 The owner's answers are in the last section. Builds on `plans/item-parts.md`;
 once the design settles, both files are deleted.
 
@@ -60,14 +62,14 @@ group means nothing and is ignored.
 
 ```ts
 // SectionStyle (shared/types/views.ts)
-full_parts?: Array<{ key; show; bold?; head?; group?: FullGroupId; br?: boolean }>
-full_groups?: Array<{ id: FullGroupId; show?: boolean; sep?: string; size?: SizeStep }>  // order, eye, separator, size
+full_parts?: Array<{ key; show; bold?; italic?; head?; group?: FullGroupId; br?: boolean }>
+full_groups?: FullGroupSetting[]  // { id: FullGroupId; show?; sep?; size?: SizeStep }: order, eye, separator, size
 type FullGroupId = 'heading' | 'details' | 'details2' | 'content'
 // ViewStyle: the same for the view-wide role default
-default_full_parts?: Array<{ role; show; bold?; head?; group?; br? }>
-default_full_groups?: Array<{ id: FullGroupId; show?: boolean; sep?: string; size?: SizeStep }>
+default_full_parts?: Array<{ role; show; bold?; italic?; head?; group?; br? }>
+default_full_groups?: FullGroupSetting[]
 // Summary mode's two lines take a size too
-summary_line_sizes?: { line1?: SizeStep; line2?: SizeStep }      // section; view-wide default alike
+summary_sizes?: SummarySizes      // { line1?: SizeStep; line2?: SizeStep }; ViewStyle.default_summary_sizes alike
 type SizeStep = -2 | -1 | 0 | 1 | 2
 ```
 
@@ -157,11 +159,12 @@ one row per size setting.
 item as an ordered list of rows, decided once for every adapter.
 
 ```ts
+// as built (lib/views/sectionCatalog.ts): a size STEP and the group's separator per row
 type ItemRow =
-  | { kind: 'heading'; lines: TextRun[][]; sizePt: number }  // runs already joined with the group's separator
-  | { kind: 'details'; lines: TextRun[][]; sizePt: number }  // Details and More details alike
-  | { kind: 'block'; block: BlockKind; sizePt: number }      // drawn from the existing ItemView fields
-  | { kind: 'facts'; segs: TextRun[]; sizePt: number }       // a fact line between blocks, as today
+  | { kind: 'heading'; lines: TextRun[][]; sep: string; size: number }
+  | { kind: 'details'; lines: TextRun[][]; sep: string; size: number; second?: boolean }  // More details: second
+  | { kind: 'block'; block: BlockKind; size: number }      // drawn from the existing ItemView fields
+  | { kind: 'facts'; segs: TextRun[]; sep: string; size: number }  // a fact line between blocks, as today
 ```
 
 The four adapters (`viewHtml`, `pdfExporter`, `exporter`, `viewText`) draw the
@@ -175,8 +178,9 @@ The `date` special case (a date at either end of the details line, carried
 separately) has no distinct look in any adapter today (`fullItemLayout` only
 re-joins it), so a date becomes an ordinary run in its group.
 
-Each row carries its resolved size in points (`sizePt`), so no adapter works
-out a size of its own. That ends the drift shown above.
+Each row carries its size step; `viewStyle.stepPt` is the one place a step
+becomes points, so no adapter works out a size of its own. That ends the drift
+shown above.
 
 Spacing: each row keeps the gap its kind has today (heading, then meta
 `2px 0 5px`, then blocks). A **More details** row takes the Details gap. A

@@ -89,7 +89,9 @@ The fix puts each description in one module the adapters read:
 
 | Effect | Owner | Adapters read it as |
 |---|---|---|
-| Summary slot order, full-item date placement | `lib/views/itemLayout.ts` | runs / paragraphs / lines |
+| Summary slot order, quote attribution | `lib/views/itemLayout.ts` | runs / paragraphs / lines |
+| A full item's groups, line breaks and emphasis | `itemParts.buildFull` → `ItemView.rows` | each adapter walks the rows, never re-composes the item |
+| Text size of a group or summary line | `viewStyle.stepPt` (a step from the body size) | pt / pdfmake `fontSize` / Word half-points |
 | Between-items rule | `viewStyle.dividerSpec` | CSS border, pdfmake table hairline, Word paragraph border |
 | Skill-chip fill | `viewStyle.tagChipHex` | CSS background, pdfmake run `background`, Word run shading |
 | Section heading glyph | `lib/export/sectionIcon.ts` | inline `<svg>`, pdfmake `svg` node, Word SVG picture |
@@ -137,8 +139,8 @@ CLAUDE.md §12. Don't import `exportStrings.ts` from `components/`.
 
 ## 2. DOCX + PDF specifics
 
-- **Both are lazy-loaded.** `ViewEditor` does
-  `await import('../../../lib/exporter')` / `…/pdfExporter` on click. The
+- **Both are lazy-loaded.** `useViewExport` (and `CoverLettersEditor`) does
+  `await import('…/lib/export/exporter')` / `…/lib/export/pdfExporter` on click. The
   `docx` library is ~378 kB; pdfmake is ~950 kB plus one module per font family
   (Roboto alone is ~835 kB — 0.3 dropped the single `vfs_fonts` bundle, so each
   family is its own chunk and any one of them folding into the entry is a bigger
@@ -177,7 +179,9 @@ security-review skill for the full rationale (imported content → preview/expor
 → XSS → drive the API as the user via the session cookie).
 
 - Every `${...}` that lands inside `<...>` goes through `escapeHtml(...)`
-  (exported from `viewHtml.ts`), and description-shaped fields through
+  (from `shared/plainText.ts`; `viewHtml.ts` re-exports it, but a first-load
+  module imports it from `shared/` so it does not pull the renderer into the
+  initial bundle), and description-shaped fields through
   `renderRichHtml`. `resolve()` returns raw text and does **not** escape.
 - `buildViewHtml` emits a `<meta http-equiv="Content-Security-Policy">`
   defence-in-depth header. Keep it. Any *new* document/popup/iframe you open

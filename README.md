@@ -65,13 +65,14 @@ Opens the client on `http://localhost:5173` and the API on `http://localhost:300
 For production:
 
 ```bash
-cp .env.example .env       # set RESUME_API_TOKEN for a deployed instance
+cp .env.example .env
 npm run build
 npm start                  # serves dist/ + API from the same Express process
 ```
 
 The server reads `.env` at startup; anything set in the real environment wins
-over it.
+over it. A production server starts locked: it prints a one-time setup code,
+and nothing else works until you use it to create the owner account.
 
 **Deploying this on a VPS?** [DEPLOYING.md](./DEPLOYING.md) is the sibling of
 DESKTOP.md for the server build: TLS termination (the app has no HTTPS path),
@@ -105,7 +106,10 @@ The full feature tour lives on the
   The configured model powers the whole assist suite: one-line summaries (per field or
   "Bulk summarize" for a whole section), skill suggestions from project prose, drafted
   project highlights, an anonymization leak check, and over-length page-fit
-  advice. Every button says honestly whether content stays on this machine
+  advice. With a model you declare strong enough, the **AI advisors** side pane
+  adds a whole-CV review, a consistency pass and more; their findings become a
+  checklist, and each finding offers a suggested fix you review before it is
+  applied. Every button says honestly whether content stays on this machine
   or leaves it based on your configuration; every result is a review-before-apply draft; and with no
   model configured the buttons simply hide.
   - **Translation assist.** Per-field optional **Draft translation** 
@@ -121,7 +125,8 @@ The full feature tour lives on the
   headings, date formats, per-section sort and layout), **named templates**
   (compact technical / formal management / minimal one-pager), a configurable
   header/footer (localized contact fields, photo + logo placement), and a
-  **live preview pane** with a page-count estimate. The preview, the PDF, the
+  **live preview pane** with a page-count estimate, which you can widen and
+  which follows the section or item you are configuring. The preview, the PDF, the
   Word file and the ATS text all state the same facts and honour the same style
   controls; the optional extras (links, team/allocation metrics, referee
   contact details, grades, expiry dates…) are switched on **per view** rather
@@ -132,8 +137,10 @@ The full feature tour lives on the
   standalone **HTML** page with its fonts inside, or **JSON Resume** — with
   every heading, month name and label a client reads localized in all 15
   offered languages. Each section's items are an ordered list of **parts**
-  (title, client, role, dates, country, description…) you arrange, show, hide
-  and bold per view; a view can also order a section its own way, add how long
+  (title, client, role, dates, country, description…) you arrange, show, hide,
+  bold and italicise per view; in Full mode they sit in **groups** (heading,
+  details, more details, content) that you reorder, hide and size as a whole.
+  A view can also order a section its own way, add how long
   each item lasted, line summaries up in columns, and start a section on a new
   page. A **read-through mode** reads the view as one document and lets you
   flag what to fix.
@@ -157,8 +164,10 @@ The full feature tour lives on the
   client contact persons on projects for bid references.
 - **AI agents over MCP.** Turn it on in Settings and an AI tool you already use
   (Claude Code, Claude Desktop, any MCP client) can read your résumés and
-  propose changes. An agent may **add** on its own; anything that rewrites or
-  removes waits in the in-app **Agent inbox** for you to accept per change.
+  propose changes to any field the editor shows. An agent may **add** on its
+  own; anything that rewrites or removes waits in the in-app **Agent inbox** for
+  you to accept per change, and a change that no longer matches the resume is
+  skipped, never forced.
   Tokens are scoped, expiring, revocable and audited; off by default.
 - **Truth checks.** The Overview flags claims the CV does not back (an expert
   rating with no dated project behind it, a showcased skill nothing uses), the
@@ -205,17 +214,22 @@ The full feature tour lives on the
 - **Offline-tolerant persistence.** Auto-save (debounced ~1 s) to SQLite via
   Express, a per-resume localStorage queue that survives outages, reconnect
   draining, and optimistic concurrency with a keep-mine / discard-mine
-  conflict dialog. Server-side **version history** (last 50 snapshots per
-  resume) restorable from the header.
+  conflict dialog; edits that do not touch the same value merge silently.
+  Server-side **version history** restorable from the header: saves by the same
+  person fold into one entry per ten minutes, and versions a sync, conflict or
+  restore replaced are kept separately, marked "replaced".
 - **Editing comfort.** Undo/redo, drag-and-drop reordering everywhere (with
   keyboard fallback), skill/role registries with merge, usage
-  breakdowns, and autocomplete linking.
+  breakdowns, and autocomplete linking. Short descriptions show how much of one
+  printed line they use, and the keyword check and AI advisors open in a side
+  dock that narrows the editor instead of covering it.
 - **Desktop build.** A portable folder with bundled Node — unzip,
   double-click, edit. System-tray icon, automatic updates from GitHub
   Releases, in-app Settings, and cross-computer sync via a JSON backup file
   in your existing cloud folder (Drive/Dropbox/OneDrive) — one file per CV, so
   removing one person from the backups is deleting one file. Adds itself to the
-  Start menu (or the macOS/Linux equivalent) and can start quietly at sign-in.
+  Start menu (or the macOS/Linux equivalent) and can start quietly at sign-in;
+  Settings → Version has **Copy diagnostics** for a bug report.
   See [DESKTOP.md](./DESKTOP.md).
 
 ---
@@ -242,7 +256,7 @@ src/
 ├── components/  React UI (shell, layout, ui primitives, settings, editors)
 └── App.tsx      routes + the URL⇄store sync
 server/          Express API + SQLite, by area: auth, persistence, sync, platform,
-                 ai, agents, mcp, update, desktop, webhost, routes
+                 http, ai, agents, mcp, update, desktop, webhost, routes
 scripts/         build, CI gates, codegen, recovery
 tests/           Vitest suites mirroring the source tree; e2e/ holds Playwright
 ```
@@ -268,14 +282,17 @@ Every module, folder by folder: [.claude/architecture/architecture-map.md](./.cl
 | `npm run build:webhost` | Build the web-host upload zip in `release-dist/` (see WEBHOSTING.md) |
 | `npm run recover` | Mint a password-reset link from the server machine itself |
 | `npm run test:e2e` | Build, then run the Playwright smoke + accessibility suites |
+| `npm run verify` | Every gate below, in CI order, with the suite under coverage |
 | `npm run lint` | ESLint — a CI gate, not a style pass (see `eslint.config.js`) |
 | `npm run check:bundle` | Assert the initial-payload budget and that the heavy chunks stayed lazy |
-| `npm run check:arch` | Assert every module is named in CLAUDE.md's architecture map |
+| `npm run check:arch` | Assert every module is named in the architecture map and every path a doc cites exists |
+| `npm run check:env` | Assert every environment variable the server reads is documented in `.env.example` |
 | `npm run check:text` | Fail on a raw control character in any tracked file |
+| `npm run test:mutation` | Stryker mutation testing — a pre-release audit, not a gate |
 | `npm run dev:translate` | Start the bundled LibreTranslate Docker service (`translate:down` stops it) |
 
-CI (`.github/workflows/ci.yml`) runs lint + check:text + check:arch + typecheck
-+ test + build + check:bundle on every push and PR, plus the coverage ratchet,
+CI (`.github/workflows/ci.yml`) runs lint + check:text + check:arch + check:env
++ typecheck + test + build + check:bundle on every push and PR, plus the coverage ratchet,
 the Playwright suites on Chromium/Firefox/WebKit, CodeQL, and gitleaks.
 
 ---
@@ -291,9 +308,11 @@ translation, sync, and updates.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RESUME_API_TOKEN` | empty | Bearer token for scripts and CI. Empty = auth disabled (local dev). Once accounts exist, people sign in instead. |
+| `RESUME_API_TOKEN` | empty | Bearer token for scripts and CI. Once accounts exist, people sign in instead. |
 | `RESUME_API_TOKENS` | empty | **Retired.** Named tokens still work until you create the first account, which converts each into a real account. |
-| `RESUME_REQUIRE_ACCOUNTS` | empty | `1` = refuse every request until the owner account exists (the web-host package sets it). |
+| `RESUME_REQUIRE_ACCOUNTS` | empty | A production server with no accounts and no token refuses every request until the owner account exists. `0` = run it open instead, on this computer only and unable to change its settings. |
+| `RESUME_HOST` | empty | Interface to listen on. Unset = every interface, or `127.0.0.1` while the instance is open. |
+| `RESUME_SESSION_IDLE_DAYS` | `30` | Days a sign-in may go unused before it ends (`0` = never). |
 | `RESUME_BOOTSTRAP_CODE` | empty | Choose the one-time owner-setup code yourself (≥ 20 letters or digits) — for hosts whose console you can't read. Never logged; inert once an account exists. |
 | `RESUME_TRUST_PROXY` | empty | Set when TLS ends at a reverse proxy, so secure cookies and client IPs are right. |
 | `RESUME_MCP_ENABLED` | empty | `1` = allow AI agents on `/mcp` (also switchable in Settings → AI agents). |
@@ -315,7 +334,8 @@ translation, sync, and updates.
 
 In dev/VPS mode the SQLite database lives at `data/resume.db` (gitignored):
 one row per resume in `resumes`, plus per-resume snapshot history in
-`resume_snapshots` (last 50 saves each, duplicates skipped). WAL mode is on.
+`resume_snapshots` (50 entries each, one per person per ten minutes, plus up to
+20 versions something replaced; duplicates skipped). WAL mode is on.
 The desktop build keeps the same schema in `RESUME_DATA_DIR` instead.
 
 ### Enabling AI assist and translation support (optional)

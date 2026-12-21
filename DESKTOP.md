@@ -147,8 +147,10 @@ the app folder without touching your data:
 
 Override with `RESUME_DATA_DIR` if you want it elsewhere.
 
-The database keeps full snapshot history per resume (the in-app **History**
-button), so accidental edits are recoverable independently of backups.
+The database keeps snapshot history per resume (the in-app **History**
+button): one entry per person per ten minutes of editing, plus the versions a
+sync, a conflict or a restore replaced, kept apart so later edits never push
+them out. Accidental edits are recoverable independently of backups.
 
 ---
 
@@ -160,8 +162,9 @@ editing the launcher. It is one form with one **Save**; the tabs just organize
 it. Changes land in `settings.json` in the data folder (§3) and take effect
 immediately.
 
-- **Version** — the installed version, **Check for updates**, and **Install
-  update** (see §6).
+- **Version** — the installed version, **Check for updates**, **Install
+  update** (see §6), and **Copy diagnostics**: the version and the last sync,
+  update and server problem, ready to paste into a bug report.
 - **Translation** (the "Draft translation" button on the second language) —
   pick a provider:
   - **Off** (default) — no machine translation. "Copy from primary" still works.
@@ -604,7 +607,8 @@ your local network.
   Delete the damaged file only once you've confirmed your data is back. And if
   a sync client is replicating the data folder itself, stop it: sync the
   per-resume JSON files instead (§5 explains why).
-- **Where are the logs?** `resume-studio.log` in the data folder (§3).
+- **Where are the logs?** `resume-studio.log` in the data folder (§3). For a
+  bug report, start with Settings → Version → **Copy diagnostics**.
 - **"Resume Studio could not start".** The popup names the reason; the full
   error is in `resume-studio.log`. **Open download page**, download the latest
   release and unpack it over the app folder — your data is in the data folder

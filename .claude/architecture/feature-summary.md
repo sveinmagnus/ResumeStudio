@@ -82,11 +82,13 @@ The full catalog with per-feature design detail is in
 - **Resume Views & export** — targeted section/item selection, per-view style +
   header/footer, export templates, BYO-LLM tailoring, anonymization, skill
   matrix, per-view sort, a per-section **item-parts list** (order, show/hide,
-  bold and a heading/line fold for every fact of an item — `lib/views/itemParts.ts`);
+  bold and italic for every fact of an item; a full item arranged in draggable
+  groups with line breaks and a text size per group — `lib/views/itemParts.ts`);
   export to PDF / DOCX (lazy) / ATS text+Markdown /
   Europass XML / **JSON Resume** (jsonresume.org interchange) / **single-file
-  HTML** (fonts inlined, opens from disk — `lib/export/htmlExport.ts`); live preview
-  pane, plus a **read-through mode** (the view as one flowing document with
+  HTML** (fonts inlined, opens from disk — `lib/export/htmlExport.ts`); a resizable
+  live preview pane, a side dock (keyword check, AI advisors) that narrows the
+  editor instead of covering it, plus a **read-through mode** (the view as one flowing document with
   flag-and-fix annotations that survive navigation — `lib/views/readThrough.ts`).
   **Cover Letters** are their own entity referencing a view, with
   PDF/DOCX/text export (`CoverLettersEditor`, `lib/export/coverLetter.ts`).
@@ -105,8 +107,10 @@ The full catalog with per-feature design detail is in
   nudges for a five-question debrief whose answers become highlights/skills/
   summary through review-required drafts; questions need no model, answers can
   go through BYO copy-paste).
-- **Persistence & safety** — auth-gated server (cookie/bearer, named tokens),
-  offline editing + conflict safety, per-resume snapshot history, freshness
+- **Persistence & safety** — auth-gated server (accounts with cookie sessions
+  that end after an idle limit, bearer and named tokens; a production server
+  starts in `setup` mode, §16), offline editing + three-way merge, per-resume
+  snapshot history (coalesced per author per window), freshness
   warnings, storage readout, React error boundary.
 - **Desktop** — downloadable portable build with cross-computer JSON sync and
   auto-update (§14, `DESKTOP.md`).

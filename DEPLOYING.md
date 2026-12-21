@@ -640,8 +640,10 @@ checkout. `RESUME_DB_PATH` overrides it with an exact path. (`RESUME_DATA_DIR`
 does **not** move it — on this build that variable decides only where
 `settings.json` is written; see §9.)
 
-One file holds everything: every résumé, up to 50 snapshots per résumé in
-`resume_snapshots` (`ON DELETE CASCADE`), and the four account tables — `users`,
+One file holds everything: every résumé, its snapshot history in
+`resume_snapshots` (`ON DELETE CASCADE`; up to 50 ordinary entries per résumé,
+one per person per ten minutes, plus 20 versions something replaced and 20
+agent snapshots), and the four account tables — `users`,
 `sessions`, `grants` and `recovery_codes`. **The in-app History feature is not a
 backup** — it lives inside the file you are trying to protect. That is what §12
 is about.

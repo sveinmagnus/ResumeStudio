@@ -31,9 +31,13 @@ failure; it runs the tests under coverage (`npm run test:coverage`) instead of
    custom rule means adding its breach there.
 2. **Control characters** (`npm run check:text`) — a raw NUL makes git and grep
    treat the whole file as binary, which is how an edit escapes review.
-3. **Architecture map** (`npm run check:arch`) — every module under `src/lib`,
-   `src/store`, `server/` and `scripts/` is named in CLAUDE.md §3. It only fires
-   when you added a module, and the fix is one line in the map.
+3. **Architecture map** (`npm run check:arch`) — every module under `shared/`,
+   `src/lib`, `src/store`, `server/`, `scripts/` and the top of `src/` is a bullet
+   under its own folder in `.claude/architecture/architecture-map.md` (CLAUDE.md §3),
+   and every path and § the agent docs name exists. It fires when you added a
+   module or a doc reference, and the fix is one line.
+   **Environment names** (`npm run check:env`) run next: every variable `server/`
+   reads is documented in `.env.example`.
 4. **Typecheck** (`npm run typecheck` / `tsc --noEmit`) — covers *all* tsconfig
    projects (client *and* server). Clean types are table stakes, not done.
 5. **Tests** (`npm test`) — the behavioural contract.

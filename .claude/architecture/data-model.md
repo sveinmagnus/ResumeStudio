@@ -94,8 +94,9 @@ Plain text (imports, cover-letter bodies) goes through `plainParagraphs`, same r
   `summary_short` = the **Introduction** above every section, `summary` = the
   **Profile description** (the profile section), and its competency bundle.
 - Several profiles are allowed; **a view presents exactly ONE**: the first
-  non-disabled, non-excluded one (`viewFilter.ts → selectedViewProfile`, enforced in
-  `applyView`). Title and introduction reach every export through
+  non-disabled, non-excluded one, decided once in `shared/viewProfile.ts →
+  selectedMasterOf` (the editor reads it through `viewFilter.ts → selectedViewProfile`,
+  enforced in `applyView`; the MCP view scope through the same shared function). Title and introduction reach every export through
   `viewFilter.viewTitle` / `viewIntroParagraphs` (title falls back to the legacy
   master title).
 - The profile SECTION never prints the introduction (it would print twice). Summary
@@ -139,6 +140,12 @@ Plain text (imports, cover-letter bodies) goes through `plainParagraphs`, same r
 overrides, enabled sections in display order, the excluded-items list, the
 starred-only toggle, an optional page limit. `lib/views/viewFilter.ts → applyView()`
 produces a filtered `ResumeStore`; every exporter and the HTML renderer consume it.
+A section's look lives in its `SectionStyle` (and the view-wide defaults in
+`ViewStyle`): the part lists per mode (`full_parts` / `summary_parts`), the full
+item's groups (`full_groups`) and the summary lines' size steps (`summary_sizes`).
+All of it is additive and optional, never migrated: a section without it derives
+it from the older fields at render time, and every stored value is untrusted and
+normalised there (`lib/views/itemParts.ts`, `lib/views/viewStyle.ts`).
 How the exports stay in step: `.claude/architecture/views-and-exports.md`.
 
 ## Entities vs embedded arrays

@@ -60,6 +60,16 @@ you open the app — nothing here is buried behind config files.
   consent was never confirmed, or was confirmed more than two years ago.
 - **A readable address per CV.** Each CV opens at an address made from its
   email (`/r/name-company`) instead of a long id; old links keep working.
+- **Short descriptions that fit one line.** The field grows to show the whole
+  text, and a counter under each language shows how much of one printed line it
+  uses at the default font and size, turning amber when it would wrap.
+- **Dates you can read back.** English dates are written day first
+  (DD/MM/YYYY), and a typed date is read back to you ("Reads as 3 April 1980").
+- **A side dock for the helpers.** The keyword check and the AI advisors open
+  in a dock beside the editor that narrows it instead of covering it.
+- **A start for an empty CV.** A new resume opens on a short "Start here" list,
+  and its record takes the person's name once you enter it. Each browser tab is
+  titled after the resume and the page or view it shows.
 - **Profile photo and company logo.** Uploaded, downscaled in-browser,
   embedded in exports.
 - **Drag-and-drop reordering** on every section, with keyboard up/down
@@ -182,6 +192,12 @@ With the box unticked they are simply not there.
   totals first.
 - **Cover-letter angles and critique.**
 
+The advisors live in their own **side pane**, opened from the header and kept
+open while you move between sections; it narrows the editor instead of
+covering it. Findings become a **checklist** you tick off as you fix them, and
+each review finding offers a **suggested fix**: a separate writing pass for
+that item alone, shown as a proposal you review before it is applied.
+
 Runs survive you walking away from them: results are kept per CV, so you can go
 and fix the thing a finding just told you about and come back to the rest.
 
@@ -189,7 +205,10 @@ and fix the thing a finding just told you about and come back to the rest.
 
 Turn it on under **Settings → AI agents** and an AI tool you already use —
 Claude Code, Claude Desktop, any MCP client — can read your résumés and propose
-changes directly, instead of you copying prompts back and forth.
+changes directly, instead of you copying prompts back and forth. It can reach
+every field the editor shows: the header, references, cover letters, the
+registries, a project's industries, roles and skills (by name or id), the order
+of a section and whether an item is hidden from exports.
 
 - **It may add; only you may replace or remove.** Filling an empty field,
   adding a project from your notes, a highlight, a skill, or a tailored view
@@ -205,7 +224,12 @@ changes directly, instead of you copying prompts back and forth.
   view exports (anonymization included) — the right grant for letting someone
   else's agent ask about your CV. Any résumé can refuse agents altogether.
 - **It cannot overwrite what it did not read**, and it cannot overwrite an edit
-  you made after it read: changed text is skipped, never forced.
+  you made after it read: changed text is skipped, never forced. To propose a
+  removal it must give a reason; to propose a replacement it must quote what it
+  read. A change to a project's industries, roles or skills always waits for
+  you.
+- **It cannot flood you.** No new proposals while 50 wait for review, and at
+  most 50 changes per batch and 500 a day.
 - **Every call is listed** under the token's Activity, and any token can be
   revoked at once. Tokens expire.
 - **Connect by token or by URL.** Settings shows the exact line for Claude Code;
@@ -280,10 +304,19 @@ has been followed.
   layout — all stored on the view, not the master CV.
 - **Arrange every fact of an item.** Each section's items are a list of parts —
   title, client, role, dates, country, description, highlights, skills, links —
-  that you drag into order, show or hide, bold, and place in the heading or
-  the details below it (or line one or line two of a summary). A view-wide
-  default by role (title, organisation, dates…) sets every section you haven't
-  arranged yourself.
+  that you drag into order, show or hide, make bold or italic, and place on
+  line one or line two of a summary. A view-wide default by role (title,
+  organisation, dates…) sets every section you haven't arranged yourself.
+- **Part groups in Full mode.** A full item's parts sit in four groups —
+  Heading, Details, More details and Content — that you drag into any order,
+  each with its own eye, text size and (for the line groups) separator; More
+  details starts hidden. Any part can start a new line of its group, so a
+  heading can run over two lines and still be one heading. Dragging a group
+  carries the whole group.
+- **A text size per group**, in steps up or down from the view's body size, so
+  the body size still scales everything together. By default an item's content
+  prints one step smaller than its heading and the details line two steps
+  smaller, in the preview, the PDF and the Word file alike.
 - **The small wording choices.** How long each item lasted after its dates —
   (3y 2m), 3 yrs 2 mths or 3 years 2 months, in the export language; how an
   ongoing end reads (Present, Today, Ongoing, an open dash, or your own words);
@@ -302,7 +335,14 @@ has been followed.
   the labels and separators, name/title type size, photo and logo placement,
   and a footer note.
 - **Live preview pane.** The document re-renders as you tune the view, with a
-  page-count estimate against your page limit.
+  page-count estimate against your page limit. Drag its edge to make it wider.
+  It follows what you are configuring: changing a section's settings scrolls to
+  that section, turning an item on or off scrolls to that item, and each
+  section row has a "Show in preview" button.
+- **Further reading and section notes.** A project's further-reading link can
+  have a lead-in ("Read more:", in the export's language, or your own words),
+  with bold and italic for the lead-in and the link separately. The note on
+  Promoted Projects can be bold, aligned and spaced as you like.
 - **Export templates.** Named presets (compact technical, formal management,
   minimal one-pager) that seed a view's style, header/footer, and section
   detail in one click.
@@ -404,9 +444,10 @@ has been followed.
   work. Edits flush the moment the server returns.
 - **Status visible in the header** — Saving / Saved / Offline / Queued /
   Conflict, with a count of any resumes still waiting to sync.
-- **Optimistic concurrency.** If two devices race on the same resume, the
-  loser sees a non-blocking **Conflict** modal with a labelled diff and a
-  keep-mine / discard-mine choice.
+- **Optimistic concurrency with a merge.** If two devices race on the same
+  resume, edits that touch different values merge silently. Only a value both
+  sides changed reaches the **Conflict** dialog, which lists just those values
+  and lets you keep your version of them or take the other side's.
 
 ## Cross-computer sync (desktop)
 
@@ -441,6 +482,8 @@ has been followed.
   back from an update — it says so and offers the download page, so you can
   unpack a fresh copy over the old one. Your CVs live in a separate folder and
   are not touched.
+- **Copy diagnostics.** Settings → Version copies the version and the last
+  sync, update and server problem, ready to paste into a bug report.
 - **In the Start menu, and at sign-in if you like.** The first launch adds the
   app to the Start menu (Windows), the Applications folder (macOS) or the
   application menu (Linux). Settings → Start & menu can also start it quietly
@@ -457,9 +500,11 @@ has been followed.
   is never exposed to your network, including when you reach it under the
   friendly local name (`resumestudio.localhost`) instead of the IP.
 - **Accounts when self-hosted.** A server holds personal accounts with
-  private-by-default CVs (see Teams and accounts above). The web-host package
+  private-by-default CVs (see Teams and accounts above). A production server
   starts locked: nothing is reachable until the owner account is created with a
-  one-time code, so a fresh install on a public address is never open.
+  one-time code, so a fresh install on a public address is never open. A server
+  you choose to run without accounts listens on its own computer only.
+  Sign-ins end after 30 days without use.
 - **Content sanitised at the render boundary.** Rich text, view styling, and
   imported view configs are sanitised before they reach the export or preview
   pipelines.
