@@ -96,6 +96,7 @@ The only place data lives. Read `.claude/skills/store-and-persistence.md` before
 - `useCanonicalRegistrySync` — debounced rename → canonical registry push
 - `useAdvisors` + `useAdvisorRun` — AI assist runs; a SEPARATE store, never saved/synced/undone (§15)
 - `useAgentInbox` — the open resume's MCP changesets, polled; also a separate store (§17)
+- `useSidePane` — which pane the side dock shows (one at a time) and its width; layout, never data
 - `useUpdateReload` — follows a desktop update's restart, then reloads the tab
 
 ### `src/lib/`
@@ -143,6 +144,8 @@ Editor-only behaviour and vocabularies (never exported).
 - `registryQuery` — the registry editors' free-text filter: every language, accent-folded, all terms
 - `contentSearch` — global content search
 - `cardFacts` — the short facts a COLLAPSED card shows (country, team size, grade)
+- `lineFit` — how much of a short description fits one printed line at the master font, size and margins
+- `paneLayout` — dock and preview widths; the preview hides before the form gets too narrow
 
 ### `src/lib/insights/`
 Read-only analyses of the CV shown on the Overview.
@@ -299,9 +302,11 @@ logic longer than a line goes to `src/lib/`.
 
 ### `src/components/layout/`
 - `Sidebar` (GROUP_ORDER) · `LanguageSwitcher` (popover) · `SaveStatus` (the persistent live region) · `headerSlot`
+- `SideDock` — the right-hand dock that narrows the editor (and the SidePane frame each pane uses); page panes portal into it
 
 ### `src/components/ui/`
-- `DualField` — THE key component (CLAUDE.md §5)
+- `DualField` — THE key component (CLAUDE.md §5); `lineFit` makes it a short description's growing one-liner
+  with `LineFitCounter` under each column
 - `RichField` · `Fields` · `CountryField` · `ImageField` + `ImageCropperModal` · `Autocomplete` (ARIA combobox)
 - `EditorCard` · `SortableList` · `SortBar` · `SectionIntro` · `CollapsibleSection`
 - `ModalShell` + `useDialog` — every titled dialog (focus, Tab trap, Esc, restore)
@@ -312,6 +317,7 @@ logic longer than a line goes to `src/lib/`.
   · `ProfileGeneratorPanel` · `RegistryHygienePanel` · `LetterAdvicePanel` · `KeyPointsPanel`
   · `SectionAdviceButton` · `SummarizeAllButton` — the advisor result panels
 - `AgentInbox` — MCP proposals + unreviewed agent additions (§17)
+- `ResizeHandle` — the keyboard-operable drag handle on a right-hand pane's edge
 - `useCopyFlash` · `useDismiss` · `signOut` — small shared hooks/helpers
 
 ### `src/components/settings/`

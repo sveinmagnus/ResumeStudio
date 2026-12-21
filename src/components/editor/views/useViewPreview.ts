@@ -47,7 +47,10 @@ export interface ViewPreview {
   pageCount: number | null
   /** The exact count alone — null until pdfmake has run. */
   exactPages: number | null
+  /** The inline pane is on screen: the user wants it AND there is room for it. */
   showPreview: boolean
+  /** The user's own show/hide choice, kept while the pane is out of room. */
+  wantPreview: boolean
   setShowPreview: (v: boolean | ((p: boolean) => boolean)) => void
   poppedOut: boolean
   /** Open the preview in its own window. Returns false if the pop-up was blocked. */
@@ -108,6 +111,8 @@ export function useViewPreview(
   view: ResumeView,
   exportLocale: string,
   globalFonts: GlobalFonts,
+  /** False when the editor is too narrow for a preview column (lib/editor/paneLayout). */
+  room = true,
 ): ViewPreview {
   const [html, setHtml] = useState(() => buildViewHtml(data, view, exportLocale, globalFonts))
   const [pageEstimate, setPageEstimate] = useState<number | null>(null)
@@ -115,7 +120,8 @@ export function useViewPreview(
   // The spill fit the exact layout found for the view's page breaks, so the
   // preview shows the same tightening the PDF and Word file will carry.
   const [fit, setFit] = useState<SpillFit>(NO_FIT)
-  const [showPreview, setShowPreview] = useState(true)
+  const [wantPreview, setShowPreview] = useState(true)
+  const showPreview = wantPreview && room
   // Kept as STATE (not just the ref) so the toolbar can flip Pop out / Pop in,
   // and so an externally-closed window re-enables popping out. Independent of
   // showPreview: the inline pane can be shown or hidden either way.
@@ -313,8 +319,8 @@ export function useViewPreview(
     }
     const iframe = iframeRef.current
     if (!iframe) return
-    // Stacked under the controls on a narrow screen, the pane itself may be
-    // off screen; an explicit request brings it into view. Instantly and only
+    // A pane partly scrolled out of view (a short window) is brought back by
+    // an explicit request. Instantly and only
     // when needed: a smooth page scroll would cancel the frame's own.
     if (!inViewport(iframe)) iframe.scrollIntoView?.({ block: 'nearest' })
     jumpIn({ iframeRef, scrollRef }, iframe.contentWindow, sectionKey)
@@ -326,6 +332,7 @@ export function useViewPreview(
     pageCount: exactPages ?? pageEstimate,
     exactPages,
     showPreview,
+    wantPreview,
     setShowPreview,
     poppedOut,
     popOut,

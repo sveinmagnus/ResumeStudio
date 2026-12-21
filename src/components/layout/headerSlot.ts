@@ -8,3 +8,9 @@
  * second sticky bar guessing at the header's height.
  */
 export const HEADER_TOOLBAR_SLOT_ID = 'app-header-toolbar'
+
+/**
+ * The slot inside the side dock that a page-scoped pane portals into, so the
+ * pane's state stays with the page that owns it (layout/SideDock).
+ */
+export const SIDE_DOCK_SLOT_ID = 'app-side-dock'

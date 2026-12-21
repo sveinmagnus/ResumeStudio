@@ -686,9 +686,12 @@ export function Styles() {
         background: var(--paper-sunken);
         border: 1px solid var(--line);
         border-radius: var(--r-md);
-        overflow: hidden;
       }
+      /* Centred in the grid gap; the pane can't clip it, so the rounded
+         corners come from the header and the frame instead. */
+      .rv-preview-handle { left: -21px; }
       .rv-preview-header {
+        border-radius: var(--r-md) var(--r-md) 0 0;
         display: flex; align-items: center; gap: 10px;
         padding: 8px 14px;
         background: var(--paper-raised);
@@ -713,13 +716,7 @@ export function Styles() {
       .rv-preview-iconbtn:hover { background: var(--accent-wash); color: var(--accent); }
       .rv-preview-frame {
         flex: 1; border: none; background: #fff; width: 100%;
-      }
-      /* Too narrow for two columns: the preview stacks under the controls
-         instead of vanishing — it used to be display:none here while the
-         toolbar still offered "Hide preview" and the iframe kept rebuilding. */
-      @media (max-width: 1200px) {
-        .rv-editor-grid { grid-template-columns: minmax(0, 1fr); }
-        .rv-preview-pane { position: static; height: 80vh; min-height: 420px; }
+        border-radius: 0 0 var(--r-md) var(--r-md);
       }
     `}</style>
   )

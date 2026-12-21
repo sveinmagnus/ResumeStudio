@@ -61,6 +61,26 @@ export function setBulkPacing(v: BulkPacing): void {
   } catch { /* storage disabled */ }
 }
 
+/** A pane width the user dragged to, kept per browser like the other display preferences. */
+export type PaneWidthName = 'preview' | 'dock'
+
+const WIDTH_KEYS: Record<PaneWidthName, string> = { preview: 'rs.previewWidth', dock: 'rs.dockWidth' }
+
+/** Null when never set (the pane then picks its own default). */
+export function getPaneWidth(name: PaneWidthName): number | null {
+  try {
+    const raw = localStorage.getItem(WIDTH_KEYS[name])
+    const n = raw === null || raw.trim() === '' ? NaN : Number(raw)
+    return Number.isFinite(n) && n > 0 && n < 10_000 ? Math.round(n) : null
+  } catch {
+    return null
+  }
+}
+
+export function setPaneWidth(name: PaneWidthName, width: number): void {
+  try { localStorage.setItem(WIDTH_KEYS[name], String(Math.round(width))) } catch { /* storage disabled */ }
+}
+
 /** Subscribe to default-font changes; returns an unsubscribe function. */
 export function onDefaultFontsChanged(cb: () => void): () => void {
   const handler = () => cb()

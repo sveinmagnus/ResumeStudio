@@ -1,6 +1,10 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { HEADER_TOOLBAR_SLOT_ID } from '../../layout/headerSlot'
+import { HEADER_TOOLBAR_SLOT_ID, SIDE_DOCK_SLOT_ID } from '../../layout/headerSlot'
+import { SidePane } from '../../layout/SideDock'
+import { ResizeHandle } from '../../ui/ResizeHandle'
+import { useSidePane } from '../../../store/useSidePane'
+import { PREVIEW_MIN, previewSplit } from '../../../lib/editor/paneLayout'
 import { useStore } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
@@ -10,7 +14,7 @@ import { selectedMasterProfile, viewIntroduction } from '../../../lib/views/view
 import { activeVariant, overrideField } from '../../../lib/views/viewProfile'
 import { normalizeViewSections, sectionPlacement } from '../../../lib/views/viewSectionPlan'
 import { DEFAULT_VIEW_STYLE } from '../../../lib/views/viewStyle'
-import { getDefaultFonts, onDefaultFontsChanged } from '../../../lib/core/appPrefs'
+import { getDefaultFonts, onDefaultFontsChanged, getPaneWidth, setPaneWidth } from '../../../lib/core/appPrefs'
 import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewHeader'
 import { AnonCheckPanel } from './AnonCheckPanel'
 import { PageFitPanel } from './PageFitPanel'
@@ -22,7 +26,7 @@ import { useViewExport, viewExportLocale } from './useViewExport'
 import { ExportMenu } from './ExportMenu'
 import type { ResumeView, ViewStyle, ViewHeaderConfig, ViewFooterConfig } from '../../../../shared/types'
 import {
-  Trash2, Pencil, ArrowLeft, PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen, ScanSearch, X,
+  Trash2, Pencil, ArrowLeft, PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen, ScanSearch,
 } from 'lucide-react'
 import { ReadThroughMode } from './ReadThroughMode'
 import { countFlags } from '../../../lib/views/readThrough'
@@ -97,11 +101,33 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   const [globalFonts, setGlobalFonts] = useState(getDefaultFonts)
   useEffect(() => onDefaultFontsChanged(() => setGlobalFonts(getDefaultFonts())), [])
 
+  // ── Preview width ────────────────────────────────────────────────────────
+  // The grid's own width, not the window's: an open side pane narrows it too,
+  // and the preview gives way (hides) before the form gets unusably narrow.
+  const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
+  const [gridWidth, setGridWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!gridEl) return
+    // 0 means not laid out (a hidden tab, jsdom): no evidence of a narrow
+    // screen, so it must not hide the preview.
+    const measure = () => setGridWidth(gridEl.clientWidth || null)
+    measure()
+    // The window listener too: an emulated or zoomed viewport change does not
+    // always reach the observer, and a missed one would leave the preview hidden.
+    window.addEventListener('resize', measure)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    ro?.observe(gridEl)
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [gridEl])
+  const [previewWidth, setPreviewWidth] = useState(() => getPaneWidth('preview'))
+  const split = gridWidth == null ? null : previewSplit(gridWidth, previewWidth)
+
   // ── Live preview, pop-out and page counts (see useViewPreview) ────────────
   const {
     html: previewHtml, iframeRef, pageCount, exactPages,
-    showPreview, setShowPreview, poppedOut, popOut, popIn, jumpAfterRebuild, showSection,
-  } = useViewPreview(data, view, exportLocale, globalFonts)
+    showPreview, wantPreview, setShowPreview, poppedOut, popOut, popIn, jumpAfterRebuild, showSection,
+  } = useViewPreview(data, view, exportLocale, globalFonts, split?.fits ?? true)
+  const outOfRoom = wantPreview && !showPreview
 
   // Only the EXACT count may say you're over. The estimate is a different
   // render engine's height and runs ~30% high on a real CV — driving the
@@ -165,8 +191,17 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   // localStorage only when the overlay opens/closes, not per keystroke.
   const [reading, setReading] = useState(false)
   // Mounted on first open and kept, only hidden when closed: the pasted posting
-  // and what was set aside survive closing the panel to edit something.
-  const [keywords, setKeywords] = useState<'never' | 'open' | 'closed'>('never')
+  // and what was set aside survive closing the panel to edit something. It
+  // lives in the side dock, which belongs to the shell, so leaving the view
+  // editor closes it rather than leaving the dock open and empty.
+  const keywordsOpen = useSidePane((s) => s.active === 'keywords')
+  const toggleSidePane = useSidePane((s) => s.toggle)
+  const closeSidePane = useSidePane((s) => s.close)
+  const [keywordsMounted, setKeywordsMounted] = useState(false)
+  useEffect(() => { if (keywordsOpen) setKeywordsMounted(true) }, [keywordsOpen])
+  useEffect(() => () => closeSidePane('keywords'), [closeSidePane])
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => { setDockSlot(document.getElementById(SIDE_DOCK_SLOT_ID)) }, [])
   const flagCount = useMemo(
     () => countFlags(data.resume?.id ?? '', view.id),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `reading` is the refresh trigger: flags change only inside the overlay
@@ -242,8 +277,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           </button>
           <button
             className="rv-prev-ctrl"
-            onClick={() => setKeywords((k) => (k === 'open' ? 'closed' : 'open'))}
-            aria-expanded={keywords === 'open'}
+            onClick={() => toggleSidePane('keywords')}
+            aria-expanded={keywordsOpen}
             title="Check this view's export against a job posting"
           >
             <ScanSearch size={15} />
@@ -252,10 +287,13 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           <button
             className="rv-prev-ctrl"
             onClick={() => setShowPreview((v) => !v)}
-            title={showPreview ? 'Hide preview' : 'Show preview'}
+            aria-pressed={wantPreview}
+            title={outOfRoom
+              ? 'Not enough room for the preview beside the settings: close the side panel, widen the window, or pop the preview out'
+              : wantPreview ? 'Hide preview' : 'Show preview'}
           >
-            {showPreview ? <PanelRightClose size={15} /> : <PanelRight size={15} />}
-            {showPreview ? 'Hide preview' : 'Show preview'}
+            {wantPreview ? <PanelRightClose size={15} /> : <PanelRight size={15} />}
+            {outOfRoom ? 'Preview: no room' : wantPreview ? 'Hide preview' : 'Show preview'}
           </button>
           <button
             className="rv-prev-ctrl"
@@ -301,7 +339,11 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         </div>
       )}
 
-      <div className={`rv-editor-grid${showPreview ? '' : ' rv-grid-solo'}`}>
+      <div
+        ref={setGridEl}
+        className={`rv-editor-grid${showPreview ? '' : ' rv-grid-solo'}`}
+        style={showPreview && split ? { gridTemplateColumns: `minmax(0, 1fr) ${split.width}px` } : undefined}
+      >
         <div className="rv-editor-controls">
 
       {/* The blocks below follow the document from the top: the heading (name,
@@ -607,6 +649,17 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
 
         {showPreview && (
         <aside className="rv-preview-pane">
+          {split && (
+            <ResizeHandle
+              className="rv-preview-handle"
+              label="Preview width"
+              width={split.width}
+              min={PREVIEW_MIN}
+              max={split.max}
+              onResize={setPreviewWidth}
+              onResizeEnd={(w) => setPaneWidth('preview', w)}
+            />
+          )}
           <div className="rv-preview-header">
             <span className="rv-preview-label">Preview</span>
             {pageCount != null && (
@@ -653,12 +706,18 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         )}
       </div>
 
-      {keywords !== 'never' && (
-        <KeywordDrawer open={keywords === 'open'} onClose={() => setKeywords('closed')}>
+      {keywordsMounted && dockSlot && createPortal(
+        <SidePane
+          id="keywords"
+          titleId="rv-kw-title"
+          title={<><ScanSearch size={16} /> Keyword check</>}
+          closeLabel="Close keyword check"
+        >
           <Suspense fallback={null}>
             <AtsAuditPanel view={view} onUpdate={onUpdate} />
           </Suspense>
-        </KeywordDrawer>
+        </SidePane>,
+        dockSlot,
       )}
       {reading && (
         <ReadThroughMode view={view} locale={exportLocale} onClose={() => setReading(false)} />
@@ -669,46 +728,3 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
   )
 }
 
-/**
- * The keyword check's side panel. Not a modal: the point of having it open is
- * to edit the view and the CV beside it, so nothing behind it is blocked. Esc
- * closes it while focus is inside, and opening it moves focus to it.
- */
-function KeywordDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null)
-  useEffect(() => { if (open) ref.current?.focus() }, [open])
-  return (
-    <aside
-      ref={ref}
-      className="rv-kw-drawer"
-      hidden={!open}
-      tabIndex={-1}
-      aria-labelledby="rv-kw-title"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
-    >
-      <div className="rv-kw-head">
-        <h2 id="rv-kw-title"><ScanSearch size={16} /> Keyword check</h2>
-        <button type="button" className="rv-kw-close" onClick={onClose} aria-label="Close keyword check"><X size={16} /></button>
-      </div>
-      {children}
-      <style>{`
-        .rv-kw-drawer {
-          position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
-          width: min(460px, 100vw); overflow-y: auto; overscroll-behavior: contain;
-          padding: 16px 18px 24px; background: var(--paper);
-          border-left: 1px solid var(--line); box-shadow: var(--shadow-lg);
-          display: flex; flex-direction: column; gap: 10px;
-        }
-        .rv-kw-drawer[hidden] { display: none; }
-        .rv-kw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .rv-kw-head h2 {
-          display: flex; align-items: center; gap: 7px; margin: 0;
-          font-family: var(--serif); font-weight: 400; font-size: 20px; color: var(--ink);
-        }
-        .rv-kw-head h2 svg { color: var(--secondary-ink); }
-        .rv-kw-close { color: var(--ink-faint); padding: 4px; border-radius: var(--r-sm); background: none; border: none; cursor: pointer; transition: color .12s, background .12s; }
-        .rv-kw-close:hover { background: var(--paper-sunken); color: var(--ink); }
-      `}</style>
-    </aside>
-  )
-}

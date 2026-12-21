@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthGate } from './components/AuthGate'
 import { AppHeader } from './components/AppHeader'
 import { Sidebar } from './components/layout/Sidebar'
+import { SideDock } from './components/layout/SideDock'
 import { AdvisorToast } from './components/ui/AdvisorToast'
 import { SECTIONS, canonicalSectionKey, editorPageTitle } from './lib/core/sections'
 import { setPageNotice, unknownResumeNotice } from './lib/core/pageNotice'
@@ -497,6 +498,7 @@ function EditorRoute({ resumeId, urlId, routeSection, routeViewId, onUnauthorize
           <EditorContent activeSection={activeSection} urlId={urlId} />
         </div>
       </main>
+      <SideDock />
 
       <style>{`
         .app-shell { display: flex; min-height: 100vh; position: relative; z-index: 1; }
