@@ -8,6 +8,55 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.7 — 2026-12-21
+
+### Added
+
+- **Part groups for a full item.** In a view's Full mode an item's parts sit
+  in four groups, Heading, Details, More details and Content, which you can
+  drag into any order. Each group has its own eye, text size and (for the
+  line groups) separator, and More details starts hidden. Any part can start
+  a new line of its group, so a heading can run over two lines and still be
+  one heading. This replaces the single fold line and the "Details line above
+  the heading" switch; a view you arranged before prints as it did.
+- **A text size for each group and for a summary's two lines**, in steps up
+  or down from the view's body size, so the body size setting still scales
+  everything together.
+- **Short descriptions show in full while you edit.** The field grows to fit
+  the text, and a counter under each language shows how much of one printed
+  line it uses at the default font and size, turning amber when it would wrap.
+- **The further-reading link can have a lead-in** ("Read more:", "More
+  information:", in the export's language, or your own words) and can be bold
+  or italic.
+- **The section note on Promoted Projects** can be bold or upright, aligned
+  left, centre or right, and given more or less space.
+- **AI advisors in their own side pane**, opened from the header and kept open
+  while you move between sections. Findings become a checklist, and each
+  review finding offers a suggested fix you review before it is applied.
+- **A side dock** for the keyword check and the advisors, which narrows the
+  editor instead of covering it, and a draggable width for the view preview.
+
+### Changed
+
+- **PDF and Word print the content of an item one step smaller than its
+  heading, and the details line two steps smaller**, in Summary and Full mode
+  alike, as the live preview always has. Before, both printed everything at
+  the body size. Each group's size can be changed in the view.
+- **The further-reading link and the section note are spaced by the
+  section's density** instead of a fixed small gap.
+- **The custom heading and section note fields** in a view's section settings
+  are the same compact size as the other settings.
+- **The app's first download is smaller**, about 300 kB compressed: the view
+  preview, the export wording, bulk add and the AI inbox now load when they
+  are first needed instead of with the app.
+
+### Fixed
+
+- **Turning an item on or off in a view** moves the preview to that item, or
+  to its neighbour once it is gone, instead of the top of the section; a
+  setting changed on a section you can already see no longer moves the
+  preview at all.
+
 ## 1.3.6 — 2026-12-21
 
 ### Fixed
