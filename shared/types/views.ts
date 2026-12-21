@@ -187,6 +187,10 @@ export interface ViewStyle {
 
 /** Where a section's note sits — see `SectionStyle.note_position`. */
 export type SectionNotePosition = 'below' | 'beside' | 'after'
+/** A section note's alignment on a line of its own. */
+export type SectionNoteAlign = 'left' | 'center' | 'right'
+/** The space around a section note, relative to the section's density. */
+export type SectionNoteSpace = 'tight' | 'normal' | 'loose'
 
 /**
  * Per-section style overrides. All optional — anything left undefined falls
@@ -216,6 +220,24 @@ export interface SectionStyle {
    * 'beside' note draws below. Normalised by `viewStyle.normalizeNotePosition`.
    */
   note_position?: SectionNotePosition
+  /** The note in bold. Absent → not bold. */
+  note_bold?: boolean
+  /** The note in italics. Absent → italic (the note's long-standing look); only `false` turns it off. */
+  note_italic?: boolean
+  /** The note's alignment when on a line of its own. Absent → left. Normalised by `viewStyle.normalizeNoteAlign`. */
+  note_align?: SectionNoteAlign
+  /** The space around the note, as a share of the section's density gap. Absent → 'normal'. */
+  note_space?: SectionNoteSpace
+  /**
+   * The words before an item's link line ("Read more:"): a preset token,
+   * localized per export locale, or the user's own text. Absent → none.
+   * Untrusted-import surface — normalised by `viewStyle.normalizeLinkLead`.
+   */
+  link_lead?: string
+  /** The link line (lead-in and link) in bold. */
+  link_bold?: boolean
+  /** The link line (lead-in and link) in italics. */
+  link_italic?: boolean
   /**
    * The old "Hide dates" switch. A section with a part list only reads it to
    * DERIVE that list when the view never arranged one (the date part starts

@@ -486,7 +486,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
               query={itemQuery[vs.key] ?? ''}
               onQuery={(q) => setItemQuery((cur) => ({ ...cur, [vs.key]: q }))}
               onUpdate={onUpdate}
-              onEdited={(now) => jumpAfterRebuild(vs.key, now)}
+              onEdited={(now, items) => jumpAfterRebuild(vs.key, now, items)}
               onShowInPreview={() => showSection(vs.key)}
             />
           ))}

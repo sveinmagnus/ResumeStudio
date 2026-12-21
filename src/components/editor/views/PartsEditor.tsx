@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical } from 'lucide-react'
+import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical, Italic } from 'lucide-react'
 import type { SectionStyle, ViewStyle, DateFormat, TagStyle } from '../../../../shared/types'
 import {
   sectionParts, offered, offeredRoles, normalizeRoles, defaultRoles,
@@ -24,7 +24,7 @@ interface ListItem {
   /** A summary's short description may sit on line one, trailing it. */
   lead?: boolean
   boldable: boolean
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
 }
 interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean; tab?: boolean }
 /** The style fields a row's option reads and writes. */
@@ -32,6 +32,7 @@ interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
   team_format?: string; ongoing_label?: string; duration?: string
   country_display?: 'always' | 'foreign'
+  link_lead?: string; link_bold?: boolean; link_italic?: boolean
 }
 
 /**
@@ -179,15 +180,6 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
         }
         .rv-part-sep { width: 4.5rem; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: var(--r-sm); }
         .rv-part-wording { width: 8rem; }
-        .rv-part-btn {
-          display: grid; place-items: center; width: 24px; height: 22px; padding: 0;
-          border: 1px solid transparent; border-radius: var(--r-sm); background: none;
-          color: var(--ink-faint); cursor: pointer;
-          transition: color .12s, background .12s, border-color .12s;
-        }
-        .rv-part-btn:hover { color: var(--accent); }
-        .rv-part-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-wash); border-color: var(--accent); }
-        .rv-part-btn.is-spacer { visibility: hidden; }
         .rv-fold {
           display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 3px 0;
           font-size: 11px; color: var(--secondary-ink-text);
@@ -415,6 +407,9 @@ const ROLE_SEPS: Array<[string, string]> = [
 const TEAM_OPTIONS: Array<[string, string]> = [
   ['{team_of}', 'Team of 5'], ['{team_size}', 'Team size: 5'], ['{people}', '5 people'],
 ]
+const LINK_LEAD_OPTIONS: Array<[string, string]> = [
+  ['{read_more}', 'Read more: / Les mer:'], ['{more_info}', 'More information: / Mer informasjon:'],
+]
 const DURATION_OPTIONS: Array<[string, string]> = [
   ['off', 'No duration'], ['compact', '(3y 2m)'], ['mid', '(3 yrs 2 mths)'], ['full', '(3 years 2 months)'],
 ]
@@ -524,6 +519,13 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
                 )}
               </>
             )}
+            {item.option === 'link_lead' && (
+              <WordingOption
+                label="Lead-in" name={`${name} lead-in`} title="Words printed before the link, e.g. “Read more:” — the presets follow the export language"
+                value={opts.link_lead} presets={LINK_LEAD_OPTIONS} customSeed="Case study:" defaultLabel="None" maxLength={40}
+                onChange={(v) => onOption({ link_lead: v })}
+              />
+            )}
             {item.option === 'tag_style' && (
               <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}
                 options={[['', defaultLabel], ['chips', 'Chips'], ['inline', 'Inline list']]}
@@ -538,7 +540,22 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onOpti
           onClick={() => onShow(!part.show)}>
           {part.show ? <Eye size={13} /> : <EyeOff size={13} />}
         </button>
-        {item.boldable
+        {item.option === 'link_lead'
+          ? (
+            <>
+              <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_bold}
+                aria-label={`Bold ${name}`} title={opts.link_bold ? `${name} in bold` : `${name} not bold`}
+                onClick={() => onOption({ link_bold: opts.link_bold ? undefined : true })}>
+                <Bold size={13} />
+              </button>
+              <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_italic}
+                aria-label={`Italic ${name}`} title={opts.link_italic ? `${name} in italics` : `${name} not italic`}
+                onClick={() => onOption({ link_italic: opts.link_italic ? undefined : true })}>
+                <Italic size={13} />
+              </button>
+            </>
+          )
+          : item.boldable
           ? (
             <button type="button" className="rv-part-btn" aria-pressed={part.bold}
               aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}

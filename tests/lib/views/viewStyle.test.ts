@@ -679,7 +679,9 @@ describe('sectionNote', () => {
   it('is null without text, and below the heading by default', () => {
     expect(note(undefined)).toBeNull()
     expect(note({ note_text: { en: '   ' } })).toBeNull()
-    expect(note({ note_text: { en: 'See Projects' } })).toEqual({ text: 'See Projects', position: 'below' })
+    expect(note({ note_text: { en: 'See Projects' } })).toEqual({
+      text: 'See Projects', position: 'below', bold: false, italic: true, align: 'left', gapScale: 1,
+    })
   })
 
   it('resolves the locale with a fallback and keeps the note to one line', () => {
@@ -697,5 +699,24 @@ describe('sectionNote', () => {
     expect(normalizeNotePosition('after')).toBe('after')
     expect(normalizeNotePosition('toString')).toBe('below')
     expect(normalizeNotePosition(42)).toBe('below')
+  })
+})
+
+describe('section note and link line styling', () => {
+  it('normalises untrusted note and link settings', async () => {
+    const { resolveSectionStyle, withDefaults, sectionNote } = await import('../../../src/lib/views/viewStyle')
+    const r = resolveSectionStyle(withDefaults({}), {
+      note_text: { en: 'N' }, note_bold: 'yes' as never, note_italic: false,
+      note_align: 'toString' as never, note_space: 'loose', link_lead: 'Les\u0000 mer:', link_bold: 1 as never,
+    }, 'projects')
+    expect(r).toMatchObject({ note_bold: false, note_italic: false, note_align: 'left', note_space: 'loose', link_lead: 'Les mer:', link_bold: false, link_italic: false })
+    expect(sectionNote(r, 'en')).toMatchObject({ bold: false, italic: false, align: 'left', gapScale: 1.75 })
+  })
+
+  it('keeps the note italic and the link plain by default', async () => {
+    const { resolveSectionStyle, withDefaults, sectionNote } = await import('../../../src/lib/views/viewStyle')
+    const r = resolveSectionStyle(withDefaults({}), { note_text: { en: 'N' } }, 'projects')
+    expect(sectionNote(r, 'en')).toMatchObject({ bold: false, italic: true, align: 'left', gapScale: 1 })
+    expect(r.link_lead).toBeUndefined()
   })
 })

@@ -21,7 +21,7 @@ import type { ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewHtml } from '../../../lib/export/viewHtml'
 import { NO_FIT, sameFit, wantsExactPages, type SpillFit } from '../../../lib/views/pageBreaks'
 import type { GlobalFonts } from '../../../lib/views/fonts'
-import { prefersSmoothScroll, scrollPreviewToSection } from '../../../lib/views/previewJump'
+import { prefersSmoothScroll, scrollPreviewToItem, scrollPreviewToSection, sectionShowing, type JumpTarget } from '../../../lib/views/previewJump'
 
 /** A4 height at 96 dpi — rough; web fonts shift things slightly. */
 const A4_PX = 1123
@@ -60,10 +60,12 @@ export interface ViewPreview {
   /**
    * After a change to a section's config: show that section once the rebuilt
    * preview loads (and, with `now`, at once in the document showing, for a
-   * change whose rebuild may already have landed). Ignored while no preview is
-   * on screen.
+   * change whose rebuild may already have landed), unless it is on screen
+   * already. With `items` (an item turned on or off, then its neighbours,
+   * nearest first) show the first of those still printed instead. Ignored
+   * while no preview is on screen.
    */
-  jumpAfterRebuild: (sectionKey: string, now?: boolean) => void
+  jumpAfterRebuild: (sectionKey: string, now?: boolean, items?: readonly string[]) => void
   /** Show a section now, bringing the inline preview back if it was hidden. */
   showSection: (sectionKey: string) => void
 }
@@ -75,17 +77,18 @@ interface JumpRefs {
 
 /** Jump one preview window; a jump in the inline frame becomes its kept position. */
 function jumpIn(
-  { iframeRef, scrollRef }: JumpRefs, win: Window | null | undefined, key: string,
+  { iframeRef, scrollRef }: JumpRefs, win: Window | null | undefined, target: JumpTarget,
   smooth = prefersSmoothScroll(window),
 ): boolean {
   if (!win) return false
-  const top = scrollPreviewToSection(win, key, smooth)
+  const top = (target.items?.length ? scrollPreviewToItem(win, target.items, smooth) : null)
+    ?? scrollPreviewToSection(win, target.key, smooth)
   if (top === null) return false
   if (win === iframeRef.current?.contentWindow) scrollRef.current = top
   return true
 }
 
-interface PendingJump { key: string; at: number }
+interface PendingJump extends JumpTarget { at: number }
 
 /** The jump still waiting to be shown, if it is not stale; clears it when `take`. */
 function freshJump(ref: RefObject<PendingJump | null>, take: boolean): PendingJump | null {
@@ -146,8 +149,8 @@ export function useViewPreview(
       // is done on the document already showing.
       const jump = next === htmlRef.current ? freshJump(pendingJumpRef, true) : null
       if (jump) {
-        jumpIn({ iframeRef, scrollRef }, iframeRef.current?.contentWindow, jump.key)
-        jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), jump.key)
+        jumpIn({ iframeRef, scrollRef }, iframeRef.current?.contentWindow, jump)
+        jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), jump)
       }
       setHtml(next)
     }, REBUILD_MS)
@@ -163,7 +166,7 @@ export function useViewPreview(
       win.document.close()
       // The inline frame, if shown, consumes the jump when it loads.
       const jump = freshJump(pendingJumpRef, !iframeRef.current)
-      if (jump) jumpIn({ iframeRef, scrollRef }, win, jump.key)
+      if (jump) jumpIn({ iframeRef, scrollRef }, win, jump)
     }
   }, [html])
 
@@ -213,7 +216,7 @@ export function useViewPreview(
         // yet re-pinned carries over to a document that replaced its own (a
         // second rebuild right behind the first), within the same time limit.
         const jump = freshJump(pendingJumpRef, true) ?? freshJump(jumpedRef, true)
-        if (jump && jumpIn({ iframeRef, scrollRef }, win, jump.key)) jumpedRef.current = jump
+        if (jump && jumpIn({ iframeRef, scrollRef }, win, jump)) jumpedRef.current = jump
       }
       measure()
       // Web fonts settle after load and shift the layout; re-measure and re-pin
@@ -221,7 +224,7 @@ export function useViewPreview(
       if (refine !== undefined) window.clearTimeout(refine)
       refine = window.setTimeout(() => {
         measure()
-        const jumped = jumpedRef.current?.key ?? null
+        const jumped = jumpedRef.current
         jumpedRef.current = null
         if (jumped === null) { restoreScroll(); return }
         // Re-pinned instantly, after the fonts: a fresh frame's font load
@@ -302,16 +305,25 @@ export function useViewPreview(
     setShowPreview(true)
   }
 
-  const jumpAfterRebuild = (sectionKey: string, now = false) => {
-    if (!showPreview && !popoutWindow(popoutRef)) return
-    pendingJumpRef.current = { key: sectionKey, at: Date.now() }
+  const jumpAfterRebuild = (sectionKey: string, now = false, items?: readonly string[]) => {
+    const inline = showPreview ? iframeRef.current?.contentWindow : null
+    const popout = popoutWindow(popoutRef)
+    if (!inline && !popout) return
+    // A setting changed on a section already in view: the reader is looking at
+    // it, so the preview stays where it is (the rebuild keeps the offset).
+    if (!items?.length && (sectionShowing(inline, sectionKey) || sectionShowing(popout, sectionKey))) {
+      pendingJumpRef.current = null
+      return
+    }
+    const target: JumpTarget = { key: sectionKey, ...(items?.length ? { items } : {}) }
+    pendingJumpRef.current = { ...target, at: Date.now() }
     if (!now) return
-    jumpIn({ iframeRef, scrollRef }, iframeRef.current?.contentWindow, sectionKey)
-    jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), sectionKey)
+    jumpIn({ iframeRef, scrollRef }, inline, target)
+    jumpIn({ iframeRef, scrollRef }, popout, target)
   }
 
   const showSection = (sectionKey: string) => {
-    jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), sectionKey)
+    jumpIn({ iframeRef, scrollRef }, popoutWindow(popoutRef), { key: sectionKey })
     if (!showPreview) {
       pendingJumpRef.current = { key: sectionKey, at: Date.now() }
       setShowPreview(true)
@@ -323,7 +335,7 @@ export function useViewPreview(
     // an explicit request. Instantly and only
     // when needed: a smooth page scroll would cancel the frame's own.
     if (!inViewport(iframe)) iframe.scrollIntoView?.({ block: 'nearest' })
-    jumpIn({ iframeRef, scrollRef }, iframe.contentWindow, sectionKey)
+    jumpIn({ iframeRef, scrollRef }, iframe.contentWindow, { key: sectionKey })
   }
 
   return {

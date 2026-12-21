@@ -142,7 +142,9 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
         break
       case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
       case 'lines': for (const l of v.extraLines) if (l) lines.push(l); break
-      case 'links': for (const l of v.links) lines.push(linkText(l, fmt)); break
+      case 'links':
+        for (const l of v.links) lines.push([v.linkLine?.lead ?? '', linkText(l, fmt)].filter(Boolean).join(' '))
+        break
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
         const txt = segs.map((m) => strong(m, fmt)).join(' · ')
@@ -244,7 +246,8 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     }
     // Text has no heading line to share, so a 'beside' note reads as 'below'.
     const note = sectionNote(resolved, locale)
-    const noteLine = note ? (md ? `*${note.text}*` : note.text) : ''
+    const mark = note && md ? `${note.bold ? '**' : ''}${note.italic ? '*' : ''}` : ''
+    const noteLine = note ? `${mark}${note.text}${[...mark].reverse().join('')}` : ''
     if (note && note.position !== 'after') out.push(noteLine, '')
     out.push(...body)
     if (note?.position === 'after') out.push('', noteLine)

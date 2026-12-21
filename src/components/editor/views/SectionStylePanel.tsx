@@ -1,5 +1,6 @@
-import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle, SectionNotePosition } from '../../../../shared/types'
-import { Sliders, RotateCcw } from 'lucide-react'
+import type { SectionStyle, SectionDetail, Density, DividerStyle, BulletStyle, LocalizedString, SortMode, ViewStyle, SectionNotePosition, SectionNoteAlign, SectionNoteSpace } from '../../../../shared/types'
+import { Sliders, RotateCcw, Bold, Italic, AlignLeft, AlignCenter, AlignRight } from 'lucide-react'
+import { OptionMenu } from './OptionMenu'
 import { availableSortModes, SORT_LABELS } from '../../../lib/editor/sectionSort'
 import { supportsViewOrder, VIEW_ORDER } from '../../../lib/views/viewOrder'
 import { renderKeyFor } from '../../../lib/views/viewSectionPlan'
@@ -15,6 +16,55 @@ import { BULLET_STYLE_OPTIONS } from './styleOptions'
 export { SUMMARY_LAYOUT_OPTIONS, FULL_LAYOUT_OPTIONS, DATE_FORMAT_OPTIONS, BULLET_STYLE_OPTIONS } from './styleOptions'
 
 const anyLocale = (v: LocalizedString): boolean => Object.values(v).some((x) => (x ?? '').trim() !== '')
+
+// ─── Section note toolbar ───────────────────────────────────────────────────
+
+const NOTE_ALIGNS: Array<[SectionNoteAlign, string, typeof AlignLeft]> = [
+  ['left', 'Align left', AlignLeft], ['center', 'Centre', AlignCenter], ['right', 'Align right', AlignRight],
+]
+
+/**
+ * The note's look as one row of the part rows' small controls: bold, italic and
+ * alignment as toggles, placement and spacing as compact menus — no full-width
+ * selects. Alignment is left out beside the heading, where the note follows it.
+ */
+function NoteTools({ style: s, onChange }: { style: SectionStyle; onChange: (patch: Partial<SectionStyle>) => void }) {
+  const italic = s.note_italic !== false
+  const align = s.note_align ?? 'left'
+  return (
+    <div className="rv-note-tools" role="group" aria-label="Section note style">
+      <button type="button" className="rv-part-btn" aria-pressed={!!s.note_bold} aria-label="Bold note"
+        title={s.note_bold ? 'Note in bold' : 'Note not bold'}
+        onClick={() => onChange({ note_bold: s.note_bold ? undefined : true })}>
+        <Bold size={13} />
+      </button>
+      <button type="button" className="rv-part-btn" aria-pressed={italic} aria-label="Italic note"
+        title={italic ? 'Note in italics' : 'Note not italic'}
+        onClick={() => onChange({ note_italic: italic ? false : undefined })}>
+        <Italic size={13} />
+      </button>
+      {s.note_position !== 'beside' && (
+        <>
+          <span className="rv-note-sep" aria-hidden="true" />
+          {NOTE_ALIGNS.map(([v, label, Icon]) => (
+            <button key={v} type="button" className="rv-part-btn" aria-pressed={align === v} aria-label={`${label} note`}
+              title={label} onClick={() => onChange({ note_align: v === 'left' ? undefined : v })}>
+              <Icon size={13} />
+            </button>
+          ))}
+        </>
+      )}
+      <span className="rv-note-sep" aria-hidden="true" />
+      <OptionMenu label="Placement" name="Section note placement" value={s.note_position ?? 'below'}
+        options={[['below', 'Under the heading'], ['beside', 'Next to the heading'], ['after', 'Under the project list']]}
+        onChange={(v) => onChange({ note_position: v === 'below' ? undefined : v as SectionNotePosition })} />
+      <OptionMenu label="Space" name="Section note spacing" title="Space between the note and the items, scaled with the section's density"
+        value={s.note_space ?? 'normal'}
+        options={[['normal', 'Normal'], ['tight', 'Tight'], ['loose', 'Roomy']]}
+        onChange={(v) => onChange({ note_space: v === 'normal' ? undefined : v as SectionNoteSpace })} />
+    </div>
+  )
+}
 
 // ─── Detail toggle ──────────────────────────────────────────────────────────
 
@@ -210,18 +260,7 @@ export function SectionStylePanel({
               onChange={(v) => onChange({ note_text: anyLocale(v) ? v : undefined })}
               placeholder="e.g. Full descriptions follow under Projects. Leave blank for no note."
             />
-            <div className="rv-sel">
-              <span>Note placement</span>
-              <select
-                aria-label="Section note placement"
-                value={s.note_position ?? 'below'}
-                onChange={(e) => onChange({ note_position: e.target.value === 'below' ? undefined : e.target.value as SectionNotePosition })}
-              >
-                <option value="below">Under the heading</option>
-                <option value="beside">Next to the heading</option>
-                <option value="after">Under the project list</option>
-              </select>
-            </div>
+            <NoteTools style={s} onChange={onChange} />
           </div>
         )}
       </div>

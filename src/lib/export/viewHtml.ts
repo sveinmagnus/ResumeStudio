@@ -9,7 +9,7 @@
 import type { ResumeStore, ResumeView, LocalizedString } from '../../../shared/types'
 import { localizedSectionHeading } from '../core/sections'
 import { resolve, bcp47 } from '../core/locales'
-import { type ItemView, type SummaryView, type ItemLink, type TextRun, summaryRuns } from '../views/sectionCatalog'
+import { type ItemView, type SummaryView, type ItemLink, type LinkLine, type TextRun, summaryRuns } from '../views/sectionCatalog'
 import {
   headingSep,
   tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
@@ -19,7 +19,7 @@ import {
 import { matrixCells, matrixRowStyle } from '../views/skillMatrix'
 import { renderRichHtml, renderRichInlineHtml } from '../core/richText'
 import { NO_FIT, type SpillFit } from '../views/pageBreaks'
-import { deriveTokens, sectionHeadingText, sectionNote, type SectionNote, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from '../views/viewStyle'
+import { deriveTokens, sectionHeadingText, sectionNote, type SectionNote, NOTE_SPACE_SCALE, bulletGlyph, withDefaults, withResolvedFonts, resolveFontCss, dividerSpec, type ResolvedSectionStyle, type StyleTokens, type DividerSpec } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { SECTION_ICON_INNER } from '../../generated/sectionIcons'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
@@ -28,7 +28,7 @@ import { planSectionBody, unhandledBody } from '../views/sectionBody'
 import { quoteRich } from '../views/itemParts'
 import { lookup } from '../../../shared/lookup'
 import { escapeHtml } from '../../../shared/plainText'
-import { SECTION_ANCHOR_ATTR } from '../views/previewJump'
+import { SECTION_ANCHOR_ATTR, ITEM_ANCHOR_ATTR } from '../views/previewJump'
 import { applyView, viewTitle, viewIntroParagraphs } from '../views/viewFilter'
 
 /**
@@ -46,15 +46,34 @@ function sectionHeadingHtml(
     ? `<svg class="ve-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
     : ''
   const aside = note?.position === 'beside'
-    ? `<span class="ve-sec-note ve-sec-note-beside">${escapeHtml(note.text)}</span>`
+    ? `<span class="${noteClass(note)} ve-sec-note-beside">${escapeHtml(note.text)}</span>`
     : ''
   return `<h2>${icon}${text}${aside}</h2>`
+}
+
+/** The note's classes: its emphasis and, on a line of its own, its alignment. */
+function noteClass(note: SectionNote): string {
+  return ['ve-sec-note', note.bold ? 've-b' : '', note.italic ? '' : 've-upright',
+    note.position !== 'beside' && note.align !== 'left' ? `ve-al-${note.align}` : ''].filter(Boolean).join(' ')
 }
 
 /** A section note placed below the heading or after the items; '' elsewhere. */
 function sectionNoteHtml(note: SectionNote | null, position: 'below' | 'after'): string {
   if (note?.position !== position) return ''
-  return `<p class="ve-sec-note${position === 'after' ? ' ve-sec-note-after' : ''}">${escapeHtml(note.text)}</p>`
+  return `<p class="${noteClass(note)}${position === 'after' ? ' ve-sec-note-after' : ''}">${escapeHtml(note.text)}</p>`
+}
+
+/** Mark an item's outer element with its id, for the editor's preview jump. */
+function withItemAnchor(html: string, id: string | undefined): string {
+  const end = html.startsWith('<div ') ? html.indexOf('>') : -1
+  return id && end > 0 ? `${html.slice(0, end)} ${ITEM_ANCHOR_ATTR}="${escapeHtml(id)}"${html.slice(end)}` : html
+}
+
+/** An item's link line: the view's lead-in, then the link, with the view's emphasis. */
+function linkLineHtml(l: ItemLink, line: LinkLine | undefined): string {
+  const cls = ['ve-extra ve-linkline', line?.bold ? 've-b' : '', line?.italic ? 've-i' : ''].filter(Boolean).join(' ')
+  const lead = line?.lead ? `<span class="ve-link-lead">${escapeHtml(line.lead)}</span> ` : ''
+  return `<div class="${cls}">${lead}${linkHtml(l)}</div>`
 }
 
 // ─── HTML export ─────────────────────────────────────────────────────────────
@@ -220,7 +239,7 @@ function renderTabulatedSummary(summaries: readonly SummaryView[], style: Resolv
           return `<span class="${cls}">${cell}</span>`
         })
         .join('')
-      return `<div class="ve-tab-row">${cells}</div>`
+      return withItemAnchor(`<div class="ve-tab-row">${cells}</div>`, s.itemId)
     })
     .join('')
   return `<div class="ve-tab-grid" style="grid-template-columns:${template}">${rows}</div>`
@@ -291,7 +310,7 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
     points: pointsHtml,
     tags: renderTagsHtml(v.tags, v.tagsLabel, style),
     lines: v.extraLines.filter(Boolean).map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join(''),
-    links: v.links.map((l) => `<div class="ve-extra">${linkHtml(l)}</div>`).join(''),
+    links: v.links.map((l) => linkLineHtml(l, v.linkLine)).join(''),
   }
   // The blocks in the order the view's part list put them.
   const inner = `${head}
@@ -326,7 +345,11 @@ function sectionStyleCss(secKey: string, resolved: ResolvedSectionStyle, baseTok
   // SAME density (row gap + line height) and divider style apply to them too.
   const rowGap = Math.max(2, Math.round(tokens.itemGapPx / 2))
   const rowPad = showDivider ? Math.max(1, Math.round(rowGap / 2)) : 0
+  const noteGap = Math.round(tokens.itemGapPx * lookup(NOTE_SPACE_SCALE, resolved.note_space, 1))
   return `
+    .ve-sec-${secKey} p.ve-sec-note { margin: 0 0 ${noteGap}px; }
+    .ve-sec-${secKey} p.ve-sec-note-after { margin: ${noteGap}px 0 0; }
+    .ve-sec-${secKey} .ve-linkline { margin: ${tokens.paraGapPt}pt 0 ${tokens.paraGapPt / 2}pt; }
     .ve-sec-${secKey} .ve-item {
       margin-bottom: ${tokens.itemGapPx}px;
       padding-bottom: ${showDivider ? tokens.itemGapPx : 0}px;
@@ -425,7 +448,7 @@ export function buildViewHtml(
           // not data.
           const tabCols = sectionTabCols(plan.lines)
           const lineList = (list: readonly SummaryView[]): string => {
-            const lines = list.map((l) => renderSummaryInline(l, bullet, chips)).filter(Boolean).join('\n')
+            const lines = list.map((l) => withItemAnchor(renderSummaryInline(l, bullet, chips), l.itemId)).filter(Boolean).join('\n')
             return tabCols > 1 && lines
               ? `<div class="ve-tabstops" style="grid-template-columns:repeat(${tabCols - 1}, max-content) minmax(0, 1fr)">${lines}</div>`
               : lines
@@ -443,7 +466,7 @@ export function buildViewHtml(
           break
         }
         case 'full':
-          itemsHtml = plan.items.map((v) => renderFullItem(v, resolved)).filter(Boolean).join('\n')
+          itemsHtml = plan.items.map((v) => withItemAnchor(renderFullItem(v, resolved), v.itemId)).filter(Boolean).join('\n')
           break
         default: return unhandledBody(plan)
       }
@@ -647,6 +670,11 @@ export function buildViewHtml(
                    font-style: italic; color: #6B7280; margin: 0 0 ${tokens.itemGapPx}px; }
     .ve-sec-note-after { margin: ${tokens.itemGapPx}px 0 0; }
     h2 .ve-sec-note-beside { margin: 0 0 0 0.75em; }
+    .ve-sec-note.ve-b, .ve-linkline.ve-b { font-weight: 700; }
+    .ve-sec-note.ve-upright { font-style: normal; }
+    .ve-linkline.ve-i { font-style: italic; }
+    .ve-al-center { text-align: center; }
+    .ve-al-right { text-align: right; }
     .ve-item { margin-bottom: ${tokens.itemGapPx}px; padding-bottom: ${tokens.itemGapPx}px; border-bottom: 1px solid ${tokens.accentCss}1A; }
     /* Item bullets (opt-in): the glyph sits in its own column and the content
        column carries everything else, so every wrapped line aligns under the

@@ -66,7 +66,7 @@ export interface PartDef {
   /** The only part `glue` attaches to; next to anything else it stands alone. */
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
   /** Shown by default in a tabulated summary only — a column of its own there,
    *  too long for a plain summary line until the view turns it on. */
   gridOnly?: boolean
@@ -122,7 +122,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       description(),
       { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights' },
       { key: 'skills', label: 'Skills', kind: 'tags', option: 'tag_style' },
-      { key: 'link', label: 'Further-reading link', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Further-reading link', kind: 'links', group: 'links', option: 'link_lead' },
       { key: 'contact', label: 'Primary contact person', kind: 'lines', group: 'contacts' },
       { key: 'other_contacts', label: 'Other contact persons', kind: 'lines', group: 'contacts' },
     ],
@@ -139,7 +139,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       short(),
       description(),
       { key: 'company_size', label: 'Company size', kind: 'lines', group: 'company_size' },
-      { key: 'link', label: 'Company website', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Company website', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     fullAnchor: { chain: ['employer', 'title'], untitled: true },
     summaryAnchor: { chain: ['title', 'employer'], untitled: true },
@@ -177,7 +177,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'expiry', label: 'Expires', kind: 'inline', group: 'expiry', glue: ' ', glueTo: 'date', summary: true },
       short(),
       description(),
-      { key: 'link', label: 'Credential link', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Credential link', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     fullAnchor: { chain: ['name', 'organiser'], untitled: true },
     summaryAnchor: { chain: ['name', 'organiser'], untitled: true },
@@ -200,7 +200,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       dates,
       short(),
       description('Abstract'),
-      { key: 'link', label: 'Talk or slides link', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Talk or slides link', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     fullAnchor: { chain: ['title', 'event'], untitled: true },
     summaryAnchor: { chain: ['title', 'event'], untitled: true },
@@ -225,7 +225,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       date,
       short(),
       description('Abstract'),
-      { key: 'link', label: 'Publication link', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Publication link', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     fullAnchor: { chain: ['title', 'publisher'], untitled: true },
     summaryAnchor: { chain: ['title', 'publisher'], untitled: true },
@@ -240,7 +240,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { key: 'relationship', label: 'Relationship', kind: 'inline', slot: 'role', group: 'contact', summary: true },
       { key: 'email', label: 'Email', kind: 'lines', group: 'contact' },
       { key: 'phone', label: 'Phone', kind: 'lines', group: 'contact' },
-      { key: 'link', label: 'LinkedIn', kind: 'links', group: 'links' },
+      { key: 'link', label: 'LinkedIn', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     fullAnchor: { chain: ['name'], untitled: true },
     summaryAnchor: { chain: ['name'], untitled: true },
@@ -254,7 +254,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       { ...date, label: 'Date received' },
       { key: 'short', label: 'Key extract', kind: 'lead', summary: true, fullOff: true },
       { ...description('Testimonial'), summary: true },
-      { key: 'link', label: 'Link', kind: 'links', group: 'links' },
+      { key: 'link', label: 'Link', kind: 'links', group: 'links', option: 'link_lead' },
     ],
     // No stand-in: a quote without a name prints without an attribution.
     // Full quotes the testimonial, Summary the key extract.

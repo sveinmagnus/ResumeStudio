@@ -768,7 +768,7 @@ describe('buildViewHtml()', () => {
       const html = render('full', {
         listening: 'B2', reading: 'B2', spoken_interaction: 'B2', spoken_production: 'B2', writing: 'B2',
       })
-      expect(html).toContain('<div class="ve-item ve-inline">')
+      expect(html).toMatch(/<div class="ve-item ve-inline"[^>]*>/)
       expect(html).toContain('Fluent · B2')
       // Match the ELEMENT: the class name itself always appears in the <style>.
       expect(html).not.toContain('<div class="ve-inline-extra">')
@@ -2237,7 +2237,7 @@ describe('buildViewHtml — the inline summary joiners', () => {
     s.resume = makeResume({ full_name: 'X' })
     s.spoken_languages = [makeSpokenLanguage({ id: 'l1', name: { en: 'Norwegian' }, level: { en: 'Native' } })]
     const html = summaryHtml(s, 'spoken_languages', { summary_layout: 'date-title-org' })
-    const line = /<div class="ve-item ve-item-line">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
+    const line = /<div class="ve-item ve-item-line"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
     expect(line.trimStart().startsWith('·')).toBe(false)
     expect(line.trimStart().startsWith('—')).toBe(false)
     expect(line).toContain('Norwegian')
@@ -2260,7 +2260,7 @@ describe('buildViewHtml — the inline summary joiners', () => {
     })]
     // The descriptor supplies a fallback title, so the line is not empty — but
     // it must not be a bare joiner either.
-    const line = /<div class="ve-item ve-item-line">([\s\S]*?)<\/div>/.exec(summaryHtml(s, 'work_experiences'))?.[1] ?? ''
+    const line = /<div class="ve-item ve-item-line"[^>]*>([\s\S]*?)<\/div>/.exec(summaryHtml(s, 'work_experiences'))?.[1] ?? ''
     expect(line.trim().startsWith('·')).toBe(false)
   })
 
@@ -2272,7 +2272,7 @@ describe('buildViewHtml — the inline summary joiners', () => {
     const s = emptyStore()
     s.resume = makeResume({ full_name: 'X' })
     s.spoken_languages = [makeSpokenLanguage({ id: 'l1', name: { en: 'Norwegian' }, level: { en: 'Native' } })]
-    const line = /<div class="ve-item ve-item-line">([\s\S]*?)<\/div>/.exec(summaryHtml(s, 'spoken_languages'))?.[1] ?? ''
+    const line = /<div class="ve-item ve-item-line"[^>]*>([\s\S]*?)<\/div>/.exec(summaryHtml(s, 'spoken_languages'))?.[1] ?? ''
     expect(line).toContain('Native')
     expect(line.trimEnd().endsWith('·')).toBe(false)
 
@@ -2653,7 +2653,7 @@ describe('buildViewHtml — the summary line, in detail', () => {
     // Three slots under a title-first layout: "Architect — Acme · 2020 – 2021".
     // Reusing the dash between the second and third slot reads as two separate
     // headings on one line.
-    const line = /<div class="ve-item ve-item-line">([\s\S]*?)<\/div>/
+    const line = /<div class="ve-item ve-item-line"[^>]*>([\s\S]*?)<\/div>/
       .exec(summaryHtml(workStore(), 'work_experiences', { summary_layout: 'title-org-date' }))?.[1] ?? ''
     expect(line.match(/ \u2022 /g)).toHaveLength(1)
     expect(line.match(/ \u00b7 /g)).toHaveLength(1)

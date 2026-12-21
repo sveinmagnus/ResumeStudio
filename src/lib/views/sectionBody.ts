@@ -71,16 +71,18 @@ export function planSectionBody(
   const base = { section, renderKey, resolved }
   const shape = sectionShape(desc, section.detail, opts.grid === false ? false : resolved.tabulate)
 
+  const tag = <V extends object>(v: V | null | undefined, it: AnyItem): V | null =>
+    v ? (typeof it.id === 'string' ? { ...v, itemId: it.id } : v) : null
   if (shape === 'tabulated') {
     const tctx = catalogCtx(resolved, locale, section.detail, true)
-    const summaries = items.map((it) => desc.summary!(it, tctx)).filter((v): v is SummaryView => !!v)
+    const summaries = items.map((it) => tag(desc.summary!(it, tctx), it)).filter((v): v is SummaryView => !!v)
     return summaries.length ? { ...base, kind: 'tabulated', summaries } : null
   }
   if (shape === 'summary') {
-    const lines = items.map((it) => desc.summary!(it, ctx)).filter((v): v is SummaryView => !!v && !isEmptySummary(v))
+    const lines = items.map((it) => tag(desc.summary!(it, ctx), it)).filter((v): v is SummaryView => !!v && !isEmptySummary(v))
     return lines.length ? { ...base, kind: 'summary', lines, columns: resolved.summary_columns } : null
   }
-  const full = items.map((it) => desc.full?.(it, ctx)).filter((v): v is ItemView => !!v && !isEmptyItemView(v))
+  const full = items.map((it) => tag(desc.full?.(it, ctx), it)).filter((v): v is ItemView => !!v && !isEmptyItemView(v))
   return full.length ? { ...base, kind: 'full', items: full } : null
 }
 

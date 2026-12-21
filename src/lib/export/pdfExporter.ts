@@ -50,7 +50,7 @@ import { parseRichBlocks, inlineListMarker } from '../core/richText'
 import {
   deriveTokens, dividerSpec, tagChipHex, sectionHeadingText, sectionNote, bulletGlyph,
   withDefaults, withResolvedFonts, resolveFontPdf,
-  type ResolvedSectionStyle, type StyleTokens, type DividerSpec,
+  type ResolvedSectionStyle, type StyleTokens, type SectionNote, type DividerSpec,
 } from '../views/viewStyle'
 import type { GlobalFonts } from '../views/fonts'
 import { withUnicodeFallback } from './pdfFontFallback'
@@ -149,13 +149,13 @@ function richToPdf(html: string, tokens: StyleTokens, opts: PStyle = {}): PdfNod
 }
 
 function sectionHeading(
-  label: string, tokens: StyleTokens, icon: string | null = null, aside: string | null = null,
+  label: string, tokens: StyleTokens, icon: string | null = null, aside: SectionNote | null = null,
 ): PdfNode {
   const accent = `#${tokens.accentHex}`
   const upper = label.toUpperCase()
   const text: PdfNode = {
     text: aside
-      ? [{ text: upper }, { text: `   ${aside}`, bold: false, italics: true, color: SUBTLE, fontSize: tokens.metaFontSizePt, font: tokens.bodyPdfFont }]
+      ? [{ text: upper }, { text: `   ${aside.text}`, bold: aside.bold, italics: aside.italic, color: SUBTLE, fontSize: tokens.metaFontSizePt, font: tokens.bodyPdfFont }]
       : upper,
     bold: true, color: `#${tokens.headingHex}`, fontSize: tokens.h2Pt, font: tokens.headingPdfFont, border: [false, false, false, true],
   }
@@ -322,9 +322,17 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
       case 'points': out.push(...pointNodes(v, tokens)); break
       case 'tags': out.push(...tagNodes(v, tokens)); break
       case 'lines': for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 })); break
-      case 'links':
-        for (const l of v.links) out.push({ text: [linkNode(l)], fontSize: tokens.bodyFontSizePt, margin: [0, 0, 0, 3] as Margin })
+      case 'links': {
+        const line = v.linkLine
+        for (const l of v.links) {
+          out.push({
+            text: [...(line?.lead ? [{ text: `${line.lead} ` }] : []), linkNode(l)],
+            ...(line?.bold ? { bold: true } : {}), ...(line?.italic ? { italics: true } : {}),
+            fontSize: tokens.bodyFontSizePt, margin: [0, tokens.paraGapPt, 0, tokens.paraGapPt / 2] as Margin,
+          })
+        }
         break
+      }
       case 'facts': {
         const segs = v.factLines?.[factIdx++] ?? []
         if (segs.length) out.push(factsNode(segs))
@@ -539,15 +547,17 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): PdfNod
 /** The section's heading and its note (lib/views/viewStyle → sectionNote) around `body`. */
 function withHeading(label: string, body: PdfNode[], ctx: ExportCtx): PdfNode[] {
   const note = sectionNote(ctx.resolved, ctx.locale)
-  const noteNode = (text: string, top: number, bottom: number): PdfNode => ({
-    text, italics: true, color: SUBTLE, fontSize: ctx.tokens.metaFontSizePt,
+  const gap = twip(ctx.tokens.itemGapTwips)
+  const noteGap = gap * (note?.gapScale ?? 1)
+  const noteNode = (top: number, bottom: number): PdfNode => ({
+    text: note!.text, italics: note!.italic, ...(note!.bold ? { bold: true } : {}),
+    alignment: note!.align, color: SUBTLE, fontSize: ctx.tokens.metaFontSizePt,
     margin: [0, top, 0, bottom] as Margin,
   })
-  const gap = twip(ctx.tokens.itemGapTwips)
   const nodes = [
-    ...(note?.position === 'below' ? [noteNode(note.text, 0, gap)] : []),
+    ...(note?.position === 'below' ? [noteNode(0, noteGap)] : []),
     ...body,
-    ...(note?.position === 'after' ? [noteNode(note.text, gap / 2, 0)] : []),
+    ...(note?.position === 'after' ? [noteNode(noteGap / 2, 0)] : []),
   ]
   if (ctx.resolved.hide_heading) {
     // No heading node to carry the section's top margin — put it on the first
@@ -555,7 +565,7 @@ function withHeading(label: string, body: PdfNode[], ctx: ExportCtx): PdfNode[] 
     // the HTML `.ve-section-noheading` fix). Matches the heading's own top margin.
     return [withTopMargin(nodes[0], gap), ...nodes.slice(1)]
   }
-  const aside = note?.position === 'beside' ? note.text : null
+  const aside = note?.position === 'beside' ? note : null
   return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null, aside), ...nodes]
 }
 

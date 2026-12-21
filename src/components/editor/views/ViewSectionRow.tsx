@@ -21,7 +21,7 @@ import { summaryLayoutLabel } from '../../../lib/views/itemLayout'
 import { selectOnly, isSingleSelectSection, matchesItemQuery } from '../../../lib/views/viewItemSelect'
 import { sectionModes, sectionModeOf, withSectionMode } from '../../../lib/views/sectionMode'
 import { withSectionOrder, withSectionSort, withSectionStyle, toggledExclusion } from '../../../lib/views/viewEdits'
-import { isTextEntry } from '../../../lib/views/previewJump'
+import { isTextEntry, itemJumpCandidates } from '../../../lib/views/previewJump'
 import { lookup } from '../../../../shared/lookup'
 import type { ResumeStore, ResumeView, ViewStyle, SectionStyle, ViewSection, SortMode } from '../../../../shared/types'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
@@ -131,9 +131,11 @@ export interface ViewSectionRowProps {
   onUpdate: (patch: Partial<ResumeView>) => void
   /**
    * A change to this section's config: the preview shows the section once
-   * rebuilt; `now` also shows it at once, for typing committed on blur.
+   * rebuilt, unless it is in view already; `now` also shows it at once, for
+   * typing committed on blur. `items` (an item turned on or off, then its
+   * neighbours) shows that item instead.
    */
-  onEdited: (now?: boolean) => void
+  onEdited: (now?: boolean, items?: readonly string[]) => void
   /** Jump the preview to this section without changing anything. */
   onShowInPreview: () => void
 }
@@ -145,10 +147,10 @@ export function ViewSectionRow({
   // Every edit this row makes shows the section in the preview; typing in one
   // of its text fields does so once, when the field loses focus.
   const typedRef = useRef(false)
-  const onUpdate = (patch: Partial<ResumeView>) => {
+  const onUpdate = (patch: Partial<ResumeView>, items?: readonly string[]) => {
     commit(patch)
     if (isTextEntry(document.activeElement)) typedRef.current = true
-    else onEdited()
+    else onEdited(false, items)
   }
   const onFieldBlur = () => {
     if (!typedRef.current) return
@@ -172,7 +174,10 @@ export function ViewSectionRow({
   const setSectionOrder = (key: string, order: string[] | undefined) => onUpdate({ sections: withSectionOrder(sections, key, order) })
   const moveSection = (key: string, dir: 'up' | 'down') => onUpdate({ sections: reorderViewSections(sections, key, dir) })
   const toggleSection = (_key: string) => onToggle()
-  const toggleItem = (itemId: string) => onUpdate({ excluded_item_ids: toggledExclusion(view.excluded_item_ids, itemId) })
+  const toggleItem = (itemId: string) => onUpdate(
+    { excluded_item_ids: toggledExclusion(view.excluded_item_ids, itemId) },
+    itemJumpCandidates(storeItems.map((it) => it.id), itemId),
+  )
   const modeOf = (s: ViewSection) => sectionModeOf(s, view.style?.tabulate)
   // Radio single-select (Profile): keep exactly `keepId` of this section's ids.
   // Picking another profile carries what this view wrote for itself along.

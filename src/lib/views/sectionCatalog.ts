@@ -23,7 +23,7 @@ import { kqVisibility, type ResolvedSectionStyle } from './viewStyle'
 import { publicationTypeLabel } from '../editor/publicationTypes'
 import { positionTypeLabel } from '../editor/positionTypes'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/locales'
-import { xs, xt, teamText, ongoingText } from '../export/exportStrings'
+import { xs, xt, teamText, ongoingText, linkLeadText } from '../export/exportStrings'
 import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from '../editor/cefr'
 import { isNoCountry, isMultinational } from '../core/countries'
@@ -67,6 +67,8 @@ export interface CatalogCtx {
   teamFormat?: string
   /** Ongoing-end wording (viewStyle.normalizeOngoingLabel). Absent → "Present". */
   ongoing?: string
+  /** The link lines' lead-in and emphasis. Absent → plain, no lead-in. */
+  linkLine?: LinkLine
   /** Duration written after a date range (lib/views/duration). Absent → none. */
   duration?: DurationStyle
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
@@ -98,6 +100,7 @@ export function catalogCtx(
     locale, dateFormat: style.date_format,
     extras: style.extras, roleSep: style.role_separator, headSep: style.heading_separator,
     teamFormat: style.team_format, ongoing: style.ongoing_label, duration: style.duration,
+    linkLine: { lead: linkLeadText(style.link_lead, locale), bold: style.link_bold, italic: style.link_italic },
     ...(tabulated ? { detail: 'tabulated' as const } : {}),
     kq: kqVisibility(style),
     itemMode: tabulated || detail === 'summary' ? 'summary' : 'full',
@@ -128,11 +131,16 @@ export interface ItemPoint { label: string; body: string }
  */
 export interface ItemLink { text: string; href: string }
 
+/** A view's styling of an item's link lines. `lead` is plain text, '' for none. */
+export interface LinkLine { lead: string; bold: boolean; italic: boolean }
+
 /**
  * The full-detail data view of one item. All strings are data (plain unless
  * noted rich); the adapters decide markup, escaping, fonts and spacing.
  */
 export interface ItemView {
+  /** The item it draws, so the editor's preview can find it (lib/views/previewJump). */
+  itemId?: string
   layout: 'default' | 'inline' | 'quote'
   /** Plain title. Empty string = the adapter skips the title block. */
   title: string
@@ -149,6 +157,8 @@ export interface ItemView {
   extraLines: string[]
   /** Links (case study, company site, credential, …), drawn as hyperlinks. */
   links: ItemLink[]
+  /** How the full item's link lines read: a lead-in and emphasis. Absent → plain, no lead-in. */
+  linkLine?: LinkLine
   /** Plain tag names (skills). Suppressed in summary mode by the adapters. */
   tags: string[]
   /** Label prefixed to a tags line written as text ('Skills: ' on projects, '' on tech categories). */
@@ -241,6 +251,8 @@ export function summaryRuns(text: string | undefined, segs: readonly TextRun[] |
  * anchor to what follows with a colon rather than the heading separator.
  */
 export interface SummaryView {
+  /** The item it draws, so the editor's preview can find it (lib/views/previewJump). */
+  itemId?: string
   parts: SummaryPart[]
   sep: '—' | ':'
   trail?: string
@@ -463,7 +475,8 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
       const layout = layoutFor(key, mode, ctx)
       const values = s.values(it, ctx, mode, layout)
       if (s.skip?.(it, values, mode)) return null
-      return buildFull(key, values, layout, { untitled: xs('untitled', ctx.locale), ...s.base?.(ctx) }, ctx.headSep, mode)
+      const view = buildFull(key, values, layout, { untitled: xs('untitled', ctx.locale), ...s.base?.(ctx) }, ctx.headSep, mode)
+      return ctx.linkLine && view.links.length ? { ...view, linkLine: ctx.linkLine } : view
     },
   }
 }

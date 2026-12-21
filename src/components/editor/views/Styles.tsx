@@ -328,8 +328,30 @@ export function Styles() {
         width: 100%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line);
         border-radius: var(--r-sm); background: var(--paper);
       }
+      /* The part rows' small toggle buttons (eye, bold, italic), also used by the
+         section note's toolbar. */
+      .rv-part-btn {
+        display: grid; place-items: center; width: 24px; height: 22px; padding: 0;
+        border: 1px solid transparent; border-radius: var(--r-sm); background: none;
+        color: var(--ink-faint); cursor: pointer;
+        transition: color .12s, background .12s, border-color .12s;
+      }
+      .rv-part-btn:hover { color: var(--accent); }
+      .rv-part-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-wash); border-color: var(--accent); }
+      .rv-part-btn.is-spacer { visibility: hidden; }
       .rv-secstyle-heading { margin-top: 12px; }
-      .rv-secstyle-note .rv-sel { margin-top: 6px; max-width: 16rem; }
+      /* The heading and note texts are settings like the selects around them:
+         the same 12px text and compact box, not an editor-sized field. */
+      .rv-secstyle-heading .df-wrap { margin-bottom: 0; }
+      .rv-secstyle-heading .df-label {
+        font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none;
+        color: var(--ink-soft); margin-bottom: 3px; min-height: 0;
+      }
+      .rv-secstyle-heading .df-input { font-size: 12px; padding: 3px 26px 3px 6px; line-height: 1.4; }
+      .rv-secstyle-heading .df-flag { top: 5px; right: 7px; font-size: 11px; }
+      .rv-secstyle-heading .df-grid { gap: 8px; }
+      .rv-note-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; }
+      .rv-note-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
       /* The whole-section settings: one row on top, set apart from the item settings below. */
       .rv-secstyle-whole { margin-top: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
       .rv-secstyle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 6px; }

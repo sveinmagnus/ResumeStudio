@@ -271,6 +271,37 @@ describe('links are real links in every format that can hold one', () => {
     expect(JSON.stringify(dd.content)).toContain('"link":"https://case.example/acme"')
   })
 
+  it('prints the view\'s lead-in before the link, with its emphasis, in every format', async () => {
+    const base = viewWith(true)
+    const view = { ...base, sections: base.sections.map((sec) => sec.key === 'projects'
+      ? { ...sec, style: { ...sec.style, link_lead: '{read_more}', link_bold: true, link_italic: true } } : sec) }
+    const out = await renderAll(store('https://case.example/acme', 'The case study'), view)
+    for (const [adapter, text] of Object.entries(out)) {
+      expect(text, adapter).toMatch(/Read more:(<\/span>)?\s*(<a[^>]*>|\[)?The case study/)
+    }
+    expect(out['HTML preview']).toContain('<div class="ve-extra ve-linkline ve-b ve-i"><span class="ve-link-lead">Read more:</span> <a')
+    const dd = await buildPdfDocDefinition(store('https://case.example/acme'), view, 'en')
+    expect(JSON.stringify(dd.content)).toMatch(/\{"text":\[\{"text":"Read more: "\},\{[^}]*"link":"https:\/\/case\.example\/acme"[^\]]*\],"bold":true,"italics":true/)
+  })
+
+  it('escapes a crafted lead-in and keeps it to one capped line', () => {
+    const base = viewWith(true)
+    const view = { ...base, sections: base.sections.map((sec) => sec.key === 'projects'
+      ? { ...sec, style: { ...sec.style, link_lead: '</div><img src=x onerror=alert(1)>\n' + 'x'.repeat(80) } } : sec) }
+    const html = buildViewHtml(store('https://case.example/acme'), view, 'en')
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;/div&gt;&lt;img src=x')
+    expect(html).not.toMatch(/x{41}/)
+  })
+
+  it('spaces the link line by the section density', () => {
+    const base = viewWith(true)
+    const css = (density: 'compact' | 'spacious') => buildViewHtml(store('https://case.example/acme'), {
+      ...base, sections: base.sections.map((sec) => sec.key === 'projects' ? { ...sec, style: { ...sec.style, density } } : sec),
+    }, 'en').match(/\.ve-sec-projects \.ve-linkline \{ margin: ([\d.]+)pt/)![1]
+    expect(Number(css('compact'))).toBeLessThan(Number(css('spacious')))
+  })
+
   it('drops a script URL entirely, in every format', async () => {
     const out = await renderAll(store('javascript:alert(1)'), viewWith(true))
     for (const [adapter, text] of Object.entries(out)) {
@@ -440,6 +471,23 @@ describe('export parity — a section note sits where the view places it', () =>
       }],
     }) as ResumeView
     expect(buildViewHtml(noteStore(), hidden, 'en')).toContain(`<p class="ve-sec-note">${NOTE}</p>`)
+  })
+
+  it('draws the note bold, upright and centred when the view asks, in every format that can', async () => {
+    const view = makeView({
+      sections: [{
+        key: 'promoted_projects', detail: 'summary' as const, sort_order: 0,
+        style: { note_text: { en: NOTE }, note_bold: true, note_italic: false, note_align: 'center', note_space: 'loose' },
+      }],
+    }) as ResumeView
+    const html = buildViewHtml(noteStore(), view, 'en')
+    expect(html).toContain(`<p class="ve-sec-note ve-b ve-upright ve-al-center">${NOTE}</p>`)
+    expect(buildViewMarkdown(noteStore(), view, 'en')).toContain(`**${NOTE}**`)
+    const dd = await buildPdfDocDefinition(noteStore(), view, 'en')
+    expect(JSON.stringify(dd.content)).toContain(`{"text":"${NOTE}","italics":false,"bold":true,"alignment":"center"`)
+    const plain = buildViewHtml(noteStore(), noteView('below'), 'en')
+    const gap = (out: string) => Number(out.match(/\.ve-sec-promoted_projects p\.ve-sec-note \{ margin: 0 0 (\d+)px/)![1])
+    expect(gap(html)).toBeGreaterThan(gap(plain))
   })
 
   it('escapes the note and prints nothing for a blank one', () => {

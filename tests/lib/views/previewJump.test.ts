@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  SECTION_ANCHOR_ATTR, sectionAnchorTop, scrollPreviewToSection, prefersSmoothScroll, isTextEntry,
+  SECTION_ANCHOR_ATTR, ITEM_ANCHOR_ATTR, sectionAnchorTop, scrollPreviewToSection, prefersSmoothScroll, isTextEntry,
+  itemJumpCandidates, scrollPreviewToItem, sectionShowing,
 } from '../../../src/lib/views/previewJump'
 import { buildViewHtml } from '../../../src/lib/export/viewHtml'
 import { emptyStore, makeView, makeCourse, makeWork } from '../../fixtures'
@@ -71,6 +72,76 @@ describe('scrollPreviewToSection', () => {
   })
 })
 
+/** A document of items, each `[id, top, bottom]` relative to the viewport. */
+function docWithItems(items: Array<[string, number, number]>): Document {
+  const doc = document.implementation.createHTMLDocument('preview')
+  for (const [id, top, bottom] of items) {
+    const el = doc.createElement('div')
+    el.setAttribute(ITEM_ANCHOR_ATTR, id)
+    el.getBoundingClientRect = () => ({ top, bottom, height: bottom - top } as DOMRect)
+    doc.body.appendChild(el)
+  }
+  return doc
+}
+
+describe('itemJumpCandidates', () => {
+  it('looks for the item, then the items after it, then those before it, nearest first', () => {
+    expect(itemJumpCandidates(['a', 'b', 'c', 'd'], 'b')).toEqual(['b', 'c', 'd', 'a'])
+    expect(itemJumpCandidates(['a', 'b', 'c'], 'c')).toEqual(['c', 'b', 'a'])
+    expect(itemJumpCandidates(['a'], 'x')).toEqual(['x'])
+  })
+})
+
+describe('scrollPreviewToItem', () => {
+  const win = (doc: Document, scrollY = 100) => ({ document: doc, scrollY, innerHeight: 600, scrollTo: vi.fn() })
+
+  it('shows an item below the fold with room above it', () => {
+    const w = win(docWithItems([['i1', 900, 960]]))
+    expect(scrollPreviewToItem(w as unknown as Window, ['i1'], false)).toBe(952)
+    expect(w.scrollTo).toHaveBeenCalledWith({ top: 952, behavior: 'auto' })
+  })
+
+  it('leaves the preview alone when the item is already fully in view', () => {
+    const w = win(docWithItems([['i1', 200, 260]]))
+    expect(scrollPreviewToItem(w as unknown as Window, ['i1'], true)).toBe(100)
+    expect(w.scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('goes to the nearest neighbour still printed when the item itself has gone', () => {
+    const w = win(docWithItems([['a', -400, -340], ['c', 1200, 1260]]))
+    scrollPreviewToItem(w as unknown as Window, ['b', 'c', 'a'], false)
+    expect(w.scrollTo).toHaveBeenCalledWith({ top: 1252, behavior: 'auto' })
+  })
+
+  it('is null when none prints, and never builds a selector from an odd id', () => {
+    const doc = docWithItems([['a', 0, 10]])
+    const spy = vi.spyOn(doc, 'querySelector')
+    expect(scrollPreviewToItem(win(doc) as unknown as Window, ['x"],body,[y="'], true)).toBeNull()
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('sectionShowing', () => {
+  const section = (top: number, bottom: number) => {
+    const doc = docWithSection('courses', top)
+    const el = doc.querySelector(`[${SECTION_ANCHOR_ATTR}="courses"]`)!
+    el.getBoundingClientRect = () => ({ top, bottom, height: bottom - top } as DOMRect)
+    return { document: doc, innerHeight: 600 } as unknown as Window
+  }
+
+  it('is true while a readable part of the section is on screen', () => {
+    expect(sectionShowing(section(-500, 200), 'courses')).toBe(true)
+    expect(sectionShowing(section(500, 900), 'courses')).toBe(true)
+  })
+
+  it('is false for a section above or below the window, or not printed', () => {
+    expect(sectionShowing(section(-500, 20), 'courses')).toBe(false)
+    expect(sectionShowing(section(580, 900), 'courses')).toBe(false)
+    expect(sectionShowing(section(0, 100), 'languages')).toBe(false)
+    expect(sectionShowing(null, 'courses')).toBe(false)
+  })
+})
+
 describe('prefersSmoothScroll', () => {
   const withMotion = (reduce: boolean) =>
     ({ matchMedia: (q: string) => ({ matches: reduce && q.includes('reduce') }) }) as unknown as Window
@@ -127,5 +198,23 @@ describe('section anchors in the view HTML', () => {
 
     const off = makeView({ sections: [{ key: 'courses', detail: 'off', sort_order: 0 }] })
     expect(buildViewHtml(store, off, 'en')).not.toContain(`${SECTION_ANCHOR_ATTR}="courses"`)
+  })
+})
+
+describe('item anchors in the view HTML', () => {
+  it('marks every printed item with its id, in full, summary and tabulated sections', () => {
+    const store = emptyStore()
+    store.courses.push(makeCourse({ id: 'c1' }), makeCourse({ id: 'c2' }))
+    store.work_experiences.push(makeWork({ id: 'w1', employer: { en: 'Acme' } }))
+    const ids = (view: ReturnType<typeof makeView>) => {
+      const doc = new DOMParser().parseFromString(buildViewHtml(store, view, 'en'), 'text/html')
+      return [...doc.querySelectorAll(`[${ITEM_ANCHOR_ATTR}]`)].map((e) => e.getAttribute(ITEM_ANCHOR_ATTR))
+    }
+    expect(ids(makeView({ sections: [
+      { key: 'work_experiences', detail: 'full', sort_order: 0 },
+      { key: 'courses', detail: 'summary', sort_order: 1 },
+    ] }))).toEqual(['w1', 'c1', 'c2'])
+    expect(ids(makeView({ sections: [{ key: 'courses', detail: 'summary', sort_order: 0, style: { tabulate: true } }] })))
+      .toEqual(expect.arrayContaining(['c1', 'c2']))
   })
 })

@@ -48,6 +48,8 @@ export type ExportStringKey =
   | 'list_and'
   | 'multinational'
   | 'untitled'
+  | 'link_read_more'
+  | 'link_more_info'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -215,6 +217,19 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     nl: 'Zonder titel', pt: 'Sem título', pl: 'Bez tytułu',
     fi: 'Nimetön', is: 'Án titils', ru: 'Без названия', uk: 'Без назви',
   },
+  /** The lead-in a view may print before an item's link line. */
+  link_read_more: {
+    en: 'Read more:', no: 'Les mer:', se: 'Läs mer:', dk: 'Læs mere:',
+    de: 'Mehr dazu:', fr: 'En savoir plus :', es: 'Más información:', it: 'Per saperne di più:',
+    nl: 'Lees meer:', pt: 'Saber mais:', pl: 'Więcej:',
+    fi: 'Lue lisää:', is: 'Nánar:', ru: 'Подробнее:', uk: 'Детальніше:',
+  },
+  link_more_info: {
+    en: 'More information:', no: 'Mer informasjon:', se: 'Mer information:', dk: 'Mere information:',
+    de: 'Weitere Informationen:', fr: "Plus d'informations :", es: 'Más detalles:', it: 'Ulteriori informazioni:',
+    nl: 'Meer informatie:', pt: 'Mais informações:', pl: 'Więcej informacji:',
+    fi: 'Lisätietoja:', is: 'Frekari upplýsingar:', ru: 'Дополнительная информация:', uk: 'Додаткова інформація:',
+  },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {
     en: '{n}% allocation', no: '{n} % allokering', se: '{n} % allokering', dk: '{n} % allokering',
@@ -315,6 +330,19 @@ export function ongoingText(setting: string | undefined, locale: string): string
     case '{today}': return xs('present_today', locale)
     case '{ongoing}': return xs('ongoing', locale)
     case '{open}': return ''
+    default: return setting
+  }
+}
+
+/** Link lead-in presets. Anything else stored is the user's own text. */
+export const LINK_LEAD_PRESETS = ['{read_more}', '{more_info}'] as const
+
+/** The words before an item's link line, worded the way the view asked ('' = none). */
+export function linkLeadText(setting: string | undefined, locale: string): string {
+  switch (setting) {
+    case undefined: case '': return ''
+    case '{read_more}': return xs('link_read_more', locale)
+    case '{more_info}': return xs('link_more_info', locale)
     default: return setting
   }
 }

@@ -1,11 +1,29 @@
 /**
- * Jumping the view editor's live preview to one section. The preview document
- * marks every printed section with `data-section="<key>"` (lib/export/viewHtml);
- * the editor scrolls the preview's window to it from outside, because the
- * sandboxed preview runs no script of its own.
+ * Jumping the view editor's live preview to one section, or one item in it.
+ * The preview document marks every printed section with `data-section="<key>"`
+ * and every printed item with `data-item="<id>"` (lib/export/viewHtml); the
+ * editor scrolls the preview's window from outside, because the sandboxed
+ * preview runs no script of its own.
+ *
+ * A change to a section's settings shows the section only when it is not
+ * already on screen; turning an item on or off shows that item, or the
+ * nearest one still printed when it has gone.
  */
 
 export const SECTION_ANCHOR_ATTR = 'data-section'
+export const ITEM_ANCHOR_ATTR = 'data-item'
+
+/** A place to show: a section, and optionally the items to look for in it, nearest first. */
+export interface JumpTarget { key: string; items?: readonly string[] }
+
+/** Item ids are data: only the id shapes the app writes are looked up, never a crafted selector. */
+const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/
+
+/** Room left above a shown item, so the end of the one before it gives context. */
+const ITEM_MARGIN_PX = 48
+
+/** At least this much of a section on screen counts as already showing it. */
+const SHOWING_MIN_PX = 48
 
 /** Space left above the section so its heading is not flush with the frame's edge. */
 const JUMP_MARGIN_PX = 12
@@ -20,11 +38,64 @@ const TYPED_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'number',
  * selector needs no escaping; anything else is refused rather than queried.
  */
 export function sectionAnchorTop(doc: Document, key: string): number | null {
-  if (!/^[a-z_]+$/.test(key)) return null
-  const el = doc.querySelector(`[${SECTION_ANCHOR_ATTR}="${key}"]`)
+  const el = sectionEl(doc, key)
   if (!el) return null
   const scrollY = doc.defaultView?.scrollY ?? 0
   return Math.max(0, Math.round(el.getBoundingClientRect().top + scrollY - JUMP_MARGIN_PX))
+}
+
+function sectionEl(doc: Document, key: string): Element | null {
+  return /^[a-z_]+$/.test(key) ? doc.querySelector(`[${SECTION_ANCHOR_ATTR}="${key}"]`) : null
+}
+
+/**
+ * The ids to look for after `id` was turned on or off in a list shown in
+ * `order`: the item itself, then the ones after it, then the ones before it,
+ * nearest first. An item turned off is gone from the preview; its neighbour
+ * marks the place.
+ */
+export function itemJumpCandidates(order: readonly string[], id: string): string[] {
+  const i = order.indexOf(id)
+  if (i < 0) return [id]
+  return [id, ...order.slice(i + 1), ...order.slice(0, i).reverse()]
+}
+
+/** Whether a readable part of the section shows in the preview window now. */
+export function sectionShowing(win: Window | null | undefined, key: string): boolean {
+  try {
+    const el = win?.document ? sectionEl(win.document, key) : null
+    if (!win || !el) return false
+    const r = el.getBoundingClientRect()
+    const shown = Math.min(r.bottom, win.innerHeight) - Math.max(r.top, 0)
+    return shown >= Math.min(r.height, SHOWING_MIN_PX)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Scroll a preview window to the first of `ids` it prints, unless that item
+ * is already fully in view. Returns the offset it is at, or null when none of
+ * the items prints.
+ */
+export function scrollPreviewToItem(win: Window | null | undefined, ids: readonly string[], smooth: boolean): number | null {
+  try {
+    const doc = win?.document
+    if (!win || !doc) return null
+    for (const id of ids) {
+      if (!ITEM_ID.test(id)) continue
+      const el = doc.querySelector(`[${ITEM_ANCHOR_ATTR}="${id}"]`)
+      if (!el) continue
+      const r = el.getBoundingClientRect()
+      if (r.top >= 0 && r.bottom <= win.innerHeight) return Math.round(win.scrollY)
+      const top = Math.max(0, Math.round(r.top + win.scrollY - ITEM_MARGIN_PX))
+      win.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
+      return top
+    }
+    return null
+  } catch {
+    return null
+  }
 }
 
 /**

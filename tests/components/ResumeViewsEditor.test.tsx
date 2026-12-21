@@ -550,8 +550,16 @@ describe('<ResumeViewsEditor>', { timeout: FILE_TIMEOUT_MS }, () => {
     expect(promoted().style?.note_text?.en).toBe('See Projects')
     expect(promoted().style?.note_position).toBeUndefined()
 
-    await userEvent.selectOptions(screen.getByLabelText('Section note placement'), 'after')
+    await userEvent.click(screen.getByRole('button', { name: /^Section note placement/ }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Under the project list' }))
     expect(promoted().style?.note_position).toBe('after')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bold note' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Italic note' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Centre note' }))
+    expect(promoted().style).toMatchObject({ note_bold: true, note_italic: false, note_align: 'center' })
+    await userEvent.click(screen.getByRole('button', { name: 'Align left note' }))
+    expect(promoted().style?.note_align).toBeUndefined()
     // Only Promoted Projects offers a note.
     expect(screen.getAllByRole('textbox', { name: /^Section note/ })).toHaveLength(1)
   })
