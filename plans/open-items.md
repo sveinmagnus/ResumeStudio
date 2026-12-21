@@ -4,7 +4,7 @@
 > section. It is built (December 2026) and awaits the owner's review; once the
 > design settles, that file is deleted like every shipped plan. Its follow-up,
 > `plans/full-part-groups.md` (draggable part groups with line breaks for the
-> full item, replacing the single fold), is proposed and awaits the owner's
+> full item, replacing the single fold, plus a text size per group), is decided and awaits the owner's
 > go-ahead. Nothing else is in flight.
 
 > **Closed: do not re-propose** (reasons in section 3 below):

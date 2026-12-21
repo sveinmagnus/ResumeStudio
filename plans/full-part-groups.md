@@ -1,8 +1,9 @@
 # Part groups for the full item
 
-Status: **proposed** (21 December 2026), waiting for the owner's go-ahead on the
-decisions at the end. Builds on `plans/item-parts.md`; when it ships, both
-files are deleted.
+Status: **decided** (21 December 2026); the owner's answers are in the last
+section, and the group sizes below were added with them. Waiting for the
+go-ahead to build. Builds on `plans/item-parts.md`; when it ships, both files
+are deleted.
 
 ## What the owner asked for
 
@@ -39,8 +40,10 @@ always present:
 | **More details** | inline parts | a second meta line, same styling as Details | own setting; default `' · '` |
 | **Content** | blocks, and inline parts | the blocks in order; a fact (or several in a row) between blocks gets a line of its own, as today | — |
 
-A group with no shown part that has a value draws nothing, so an empty
-**More details** costs nothing. Blocks may only sit in Content, just as a block
+Each group has a **show/hide** eye like a part's. A hidden group draws none of
+its parts. **More details starts hidden**; dropping a part into a hidden, empty
+group turns it on, so a dragged part never silently vanishes. A group with no
+shown part that has a value draws nothing either. Blocks may only sit in Content, just as a block
 may not go above the fold today. The list refuses the drop.
 
 ### Line breaks
@@ -59,11 +62,14 @@ group means nothing and is ignored.
 ```ts
 // SectionStyle (shared/types/views.ts)
 full_parts?: Array<{ key; show; bold?; head?; group?: FullGroupId; br?: boolean }>
-full_groups?: Array<{ id: FullGroupId; sep?: string }>   // order + per-group separator
+full_groups?: Array<{ id: FullGroupId; show?: boolean; sep?: string; size?: SizeStep }>  // order, eye, separator, size
 type FullGroupId = 'heading' | 'details' | 'details2' | 'content'
 // ViewStyle: the same for the view-wide role default
 default_full_parts?: Array<{ role; show; bold?; head?; group?; br? }>
-default_full_groups?: Array<{ id: FullGroupId; sep?: string }>
+default_full_groups?: Array<{ id: FullGroupId; show?: boolean; sep?: string; size?: SizeStep }>
+// Summary mode's two lines take a size too
+summary_line_sizes?: { line1?: SizeStep; line2?: SizeStep }      // section; view-wide default alike
+type SizeStep = -2 | -1 | 0 | 1 | 2
 ```
 
 Nothing stored is rewritten. **A part without `group` is read from the old
@@ -94,6 +100,58 @@ single fold. Their "heading" is an attribution or a one-line entry, not a
 heading row, and groups would mean nothing there. Summary and tabulated modes
 are unchanged, including the summary's line one and line two.
 
+## Text sizes per group
+
+### What the exports do today (body size Normal, 11 pt)
+
+| | Preview | PDF | Word |
+|---|---|---|---|
+| Summary line one | 10 | 10 | 10 |
+| Summary line two (short description) | 9 | **11** | **11** |
+| Full heading | 11 | 11 | 11 |
+| Full details line | 9 | **11** | **11** |
+| Full content (lead-in, description, highlights) | 10 | **11** | **11** |
+
+The preview already has the intended order: the heading is largest, the
+content one step smaller, and the details smaller still. PDF and Word print
+everything below a summary line, and everything in a full item, at body size.
+That is why the content reads larger than its heading in summary mode and the
+same size in full mode.
+
+### The model: a step from the view's body size
+
+Each group (and each of the summary's two lines) gets a **Size** setting of
+**−2 to +2 steps** from the view's body size, one point per step and never
+below 7 pt. A step is chosen rather than a free point size because:
+
+- **The view's Body size keeps working.** Small, Normal and Large still scale
+  every section together; a free per-group point size would pin a group and
+  break that.
+- **The hierarchy survives a global change.** A heading set one step above its
+  content stays one step above it at any body size.
+- **It is no harder to build.** Every adapter reads a group's size from the
+  same helper either way; only the stored value differs. A five-value step is
+  also trivial to validate at the render boundary, where an import can carry
+  anything.
+
+The menu shows the resulting size ("10 pt, one smaller"), so it reads like an
+absolute choice. The defaults are the preview's current sizes:
+
+| Group | Default step | Normal (11) | Small (9) | Large (12) |
+|---|---|---|---|---|
+| Heading | 0 | 11 | 10 | 12 |
+| Details, More details | −2 | 9 | 7 | 10 |
+| Content | −1 | 10 | 8 | 11 |
+| Summary line one | −1 | 10 | 8 | 11 |
+| Summary line two | −2 | 9 | 7 | 10 |
+
+Step 0 for the heading is the item-heading size the view already has (`h3Pt`), which is one point above the body at Small; the other groups step from the body size.
+
+**This changes the default PDF and Word output**, as asked: the content and
+details now print smaller than the heading in both modes, matching the
+preview. The preview's own sizes do not move. The capability test table gains
+one row per size setting.
+
 ## Rendering
 
 `buildFull` (`lib/views/itemParts.ts`) gains one output, `ItemView.rows`: the
@@ -101,10 +159,10 @@ item as an ordered list of rows, decided once for every adapter.
 
 ```ts
 type ItemRow =
-  | { kind: 'heading'; lines: TextRun[][] }        // runs already joined with the group's separator
-  | { kind: 'details'; lines: TextRun[][] }        // Details and More details alike
-  | { kind: 'block'; block: BlockKind }            // drawn from the existing ItemView fields
-  | { kind: 'facts'; segs: TextRun[] }             // a fact line between blocks, as today
+  | { kind: 'heading'; lines: TextRun[][]; sizePt: number }  // runs already joined with the group's separator
+  | { kind: 'details'; lines: TextRun[][]; sizePt: number }  // Details and More details alike
+  | { kind: 'block'; block: BlockKind; sizePt: number }      // drawn from the existing ItemView fields
+  | { kind: 'facts'; segs: TextRun[]; sizePt: number }       // a fact line between blocks, as today
 ```
 
 The four adapters (`viewHtml`, `pdfExporter`, `exporter`, `viewText`) draw the
@@ -118,6 +176,9 @@ The `date` special case (a date at either end of the details line, carried
 separately) has no distinct look in any adapter today (`fullItemLayout` only
 re-joins it), so a date becomes an ordinary run in its group.
 
+Each row carries its resolved size in points (`sizePt`), so no adapter works
+out a size of its own. That ends the drift shown above.
+
 Spacing: each row keeps the gap its kind has today (heading, then meta
 `2px 0 5px`, then blocks). A **More details** row takes the Details gap. A
 heading that is not first gets the details gap above it rather than none.
@@ -127,8 +188,9 @@ heading that is not first gets the details gap above it rather than none.
 `PartsEditor` in full mode, for default-shape sections:
 
 - **Group headers replace the fold row.** Each is a sortable row with a grip,
-  the group's name, its **Separator** menu (Heading and the two Details
-  groups), and a quiet "empty: drop parts here" line when it has no parts.
+  the group's name, its eye, a **Size** menu, its **Separator** menu (Heading
+  and the two Details groups), and a quiet "empty: drop parts here" line when
+  it has no parts. The summary list's two line headers get the Size menu too.
   Dragging a header moves the header and the parts under it as one unit.
   dnd-kit: the header is the drag item, and on drop the list is rebuilt
   group by group.
@@ -155,9 +217,11 @@ dnd-kit's keyboard sensor already moves a header, and so the whole group.
    the old fields. Unit tests check that every legacy shape (head flags,
    `details_first`, the role defaults, both separators) resolves to the groups
    that draw today's layout, and add breakout tests for the separators.
-2. **Rendering.** `buildFull` emits `rows`, and the four adapters draw them. The
-   existing parity, capability and `viewFilter` suites must pass **unchanged**;
-   any edit to an expected string there is a regression to explain, not a fix.
+2. **Rendering and sizes.** `buildFull` emits `rows` with their sizes, and the
+   four adapters draw them; summary lines take their two sizes. Apart from the
+   PDF and Word font sizes that this plan deliberately changes, the existing
+   parity, capability and `viewFilter` suites must pass **unchanged**; any other
+   edit to an expected string there is a regression to explain, not a fix.
    New parity cases cover a split heading, More details, and Details above the
    heading reached by group order. PDF page-break fit checks a two-line heading.
 3. **Editor.** Group headers, cross-group drag, the break toggle and per-group
@@ -173,18 +237,14 @@ Estimate: phase 1 is small; phase 2 is the bulk (four adapters, but each loses
 code); phase 3 is medium (the dnd-kit group drag is the fiddly part). It is the
 size of the original item-parts work, roughly two thirds of it.
 
-## Decisions for the owner
+## Decisions (owner, 21 December 2026)
 
-1. **The second details group: always listed, or added on demand?**
-   Recommended: always listed and empty by default. It draws nothing until a
-   part goes in, and an "Add group" button would be a second way to reach the
-   same state.
-2. **May inline facts sit in Content?** Recommended: yes, as today (a fact
-   between blocks gets a line of its own). Blocks stay out of Heading and
-   Details.
-3. **A split heading's second line: the same weight, or plain?** Recommended:
-   the same styling, as asked. Un-bolding the parts on that line (the existing
-   B toggle) gives a lighter second line without a new setting.
-4. **Should More details have its own look** (for example not italic in
-   PDF/Word)? Recommended: not now; it uses the Details styling. A per-group
-   style can come later if a real CV needs it.
+1. **More details is always listed.** Every group has a show/hide eye like the
+   parts; More details is hidden by default.
+2. **Inline facts may sit in Content**, as today. Blocks stay in Content.
+3. **A split heading's second line keeps the heading styling.** The B toggle on
+   its parts gives a lighter line.
+4. **More details uses the Details styling** by default.
+5. **Group text sizes** (owner's question, answered in "Text sizes per group"):
+   content is smaller than its heading by default in both modes, and each group
+   takes a step up or down from the view's body size.

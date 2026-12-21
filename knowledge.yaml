@@ -406,7 +406,7 @@ units:
 
   - id: plan-full-part-groups
     path: plans/full-part-groups.md
-    intent: "How should a full item's parts be grouped? The proposed part groups (Heading, Details, More details, Content) that replace the single fold and the 'details line above the heading' switch: draggable groups, per-part line breaks, a separator per group, the additive stored shape read from the old fields, the ItemView rows contract every adapter draws, the editor changes, the phases and the decisions left to the owner. Proposed December 2026."
+    intent: "How should a full item's parts be grouped, and how large is each? The decided part groups (Heading, Details, More details, Content) that replace the single fold and the 'details line above the heading' switch: draggable groups, per-part line breaks, a separator per group, the additive stored shape read from the old fields, the ItemView rows contract every adapter draws, a size step per group from the body size (with the current per-export sizes it fixes), the editor changes, the phases and the owner's decisions. Decided December 2026; not built."
     scope: global
     audience: [human, developer, agent]
     update_frequency: as-needed
