@@ -8,6 +8,19 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+## 1.3.6 — 2026-12-21
+
+### Fixed
+
+- **The AI inbox safeguards are back.** 1.3.5 removed them by mistake while
+  opening every editor field to agents. An agent again has to give a reason
+  to propose removing anything, and has to quote the value it read before
+  proposing to replace it. It can send no new proposals while 50 wait for
+  review, and at most 50 changes per batch and 500 a day. A change to a
+  project's industries, roles or skills always waits for you, and reordering
+  a section needs the order the agent read. The new field access from 1.3.5
+  stays.
+
 ## 1.3.5 — 2026-12-21
 
 ### Added
