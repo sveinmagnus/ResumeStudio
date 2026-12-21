@@ -48,6 +48,7 @@ export function ShortDescriptionField<K extends 'work_experiences' | 'educations
       summarizeFrom={from}
       summarizeItem={{ section, item }}
       summarizeMode={extract ? 'extract' : 'summary'}
+      lineFit
       placeholder={extract
         ? 'The core point, in the recommender\'s own words'
         : 'One concise line shown in summary mode'}

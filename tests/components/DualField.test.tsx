@@ -242,3 +242,44 @@ describe('<DualField compact> — a list row keeps its assist', () => {
     expect(onChange).toHaveBeenLastCalledWith({ en: 'Cut costs', no: 'Cut costs' })
   })
 })
+
+describe('<DualField lineFit>', () => {
+  beforeEach(() => {
+    resetStore()
+    resetTranslationAvailability()
+    useStore.setState({ primaryLocale: 'en', secondaryLocale: 'no' })
+  })
+
+  function Controlled({ initial = {} }: { initial?: Record<string, string> }) {
+    const [v, setV] = useState<Record<string, string>>(initial)
+    return <DualField label="Short description" value={v} onChange={setV} lineFit />
+  }
+
+  it('edits in a growing text area with a line-budget counter per column', () => {
+    render(<Controlled initial={{ en: 'Led the platform team' }} />)
+    const primary = screen.getByRole('textbox', { name: 'Short description (English)' })
+    expect(primary.tagName).toBe('TEXTAREA')
+    const counter = document.getElementById(primary.getAttribute('aria-describedby')!)!
+    expect(counter.textContent).toMatch(/^21 \/ ~\d+/)
+    expect(screen.getAllByText(/characters, suggested for one export line/)).toHaveLength(2)
+  })
+
+  it('refuses a line break, typed or pasted', async () => {
+    render(<Controlled />)
+    const primary = screen.getByRole('textbox', { name: 'Short description (English)' })
+    await userEvent.type(primary, 'one{Enter}two')
+    expect(primary).toHaveValue('onetwo')
+    await userEvent.clear(primary)
+    await userEvent.click(primary)
+    await userEvent.paste('first\r\nsecond')
+    expect(primary).toHaveValue('first second')
+  })
+
+  it('warns once the text runs past one line', () => {
+    render(<Controlled initial={{ en: 'word '.repeat(60) }} />)
+    const primary = screen.getByRole('textbox', { name: 'Short description (English)' })
+    const counter = document.getElementById(primary.getAttribute('aria-describedby')!)!
+    expect(counter.className).toContain('lf-over')
+    expect(counter.textContent).toMatch(/about \d+ lines/)
+  })
+})

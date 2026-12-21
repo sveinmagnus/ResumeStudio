@@ -8,6 +8,7 @@ import { useTranslationAssist } from './useTranslationAssist'
 import { CopyDraftButtons, UpdateTranslationButton, AssistNotes } from './AssistControls'
 import { canDraftBetween } from '../../lib/ai/translateClient'
 import { useTranslationAvailable, useSummarizeAvailable } from '../../store/useTranslation'
+import { LineFitCounter } from './LineFitCounter'
 
 /**
  * Resize a textarea to fit its content. Called on mount (so editing an
@@ -23,7 +24,7 @@ function autoSize(el: HTMLTextAreaElement | null) {
 }
 
 function AutoTextarea({
-  id, value, rows, placeholder, className, lang, ariaLabel, onChange,
+  id, value, rows, placeholder, className, lang, ariaLabel, ariaDescribedBy, onChange, onKeyDown,
 }: {
   id?: string
   value: string
@@ -32,7 +33,9 @@ function AutoTextarea({
   className: string
   lang?: string
   ariaLabel?: string
+  ariaDescribedBy?: string
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void
+  onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   // useLayoutEffect so the resize happens before the browser paints — no
@@ -48,7 +51,9 @@ function AutoTextarea({
       className={className}
       lang={lang}
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       onChange={(e) => { onChange(e); autoSize(e.currentTarget) }}
+      onKeyDown={onKeyDown}
       style={{ overflow: 'hidden', resize: 'none' }}
     />
   )
@@ -86,6 +91,12 @@ interface DualFieldProps {
    * per-column assist buttons stay — they are why a list row is a DualField.
    */
   compact?: boolean
+  /**
+   * A one-line field whose text should fill, but not pass, one printed line
+   * (a short description): it wraps and grows like a text area so the whole
+   * line is visible, refuses line breaks, and counts against the line budget.
+   */
+  lineFit?: boolean
 }
 
 /**
@@ -102,7 +113,7 @@ interface DualFieldProps {
  */
 export function DualField({
   label, value, onChange, multiline, rows = 3, placeholder, summarizeFrom, summarizeItem, compact,
-  summarizeMode = 'summary',
+  summarizeMode = 'summary', lineFit,
 }: DualFieldProps) {
   const primary = useStore((s) => s.primaryLocale)
   const secondary = useStore((s) => s.secondaryLocale)
@@ -163,6 +174,29 @@ export function DualField({
       ? <span className={`df-flag df-flag-${variant}`} aria-hidden="true">{flag}</span>
       : null
 
+    if (lineFit) {
+      const countId = `${inputId}-count`
+      return (
+        <>
+          <div className="df-input-wrap">
+            <AutoTextarea
+              id={inputId}
+              value={v}
+              rows={1}
+              placeholder={ph}
+              className={`${cls} df-has-flag`}
+              lang={bcp47(locale)}
+              ariaLabel={ariaLabel}
+              ariaDescribedBy={countId}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
+              onChange={(e) => handleChange(locale, e.target.value.replace(/[\r\n]+/g, ' '))}
+            />
+            {flagEl}
+          </div>
+          <LineFitCounter id={countId} text={v} />
+        </>
+      )
+    }
     if (multiline) {
       return (
         <div className="df-input-wrap">
