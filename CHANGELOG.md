@@ -6,6 +6,16 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Fixed
+
+- **A view section no longer shows a "Details first" label it cannot
+  change.** The label came from the switch part groups replaced. A section
+  whose groups you have arranged now says "Arranged groups"; one that has
+  never been arranged and still starts with the details says "Details group
+  first", and dragging the groups changes it.
+
 ## 1.3.8 — 2026-12-21
 
 ### Added

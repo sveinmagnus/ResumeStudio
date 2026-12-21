@@ -46,7 +46,7 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
  * row so the whole section list reads as an overview. Only non-default choices
  * appear; an untouched section shows nothing (caller renders "Default styling").
  */
-function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): string[] {
+export function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): string[] {
   const s = vs.style ?? {}
   const chips: string[] = []
   if (vs.detail === 'summary') {
@@ -59,7 +59,10 @@ function sectionConfigChips(vs: ViewSection, viewStyle: ViewStyle): string[] {
       const fl = normalizeFullLayout(s.date_position)
       chips.push(FULL_LAYOUT_LABEL.get(fl) ?? fl)
     }
-    if (s.details_first) chips.push('Details first')
+    // details_first only seeds the group order; once groups are stored it is
+    // never read again, and the editor no longer offers it as a switch.
+    if (s.full_groups) chips.push('Arranged groups')
+    else if (s.details_first) chips.push('Details group first')
   }
   if (s.page_break_before) chips.push('New page')
   if (s.hide_heading) chips.push('No heading')
