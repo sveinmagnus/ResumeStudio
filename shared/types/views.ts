@@ -137,9 +137,9 @@ export interface ViewStyle {
    * arranged itself. See lib/views/itemParts → partsFromRoles. Untrusted-import
    * surface, normalised at the render boundary (normalizeRoles).
    */
-  default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
+  default_full_parts?: Array<{ role: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
   /** As `default_full_parts`, for summary lines. */
-  default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; head?: boolean }>
+  default_summary_parts?: Array<{ role: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean }>
   /** View-wide default for "details line above the heading". Read only while no group order is stored. */
   default_details_first?: boolean
   /** The view-wide default order, visibility, separator and size of a full item's groups. */
@@ -263,6 +263,10 @@ export interface SectionStyle {
   link_bold?: boolean
   /** The link line (lead-in and link) in italics. */
   link_italic?: boolean
+  /** The lead-in alone in bold, whatever the link does. */
+  link_lead_bold?: boolean
+  /** The lead-in alone in italics, whatever the link does. */
+  link_lead_italic?: boolean
   /**
    * The old "Hide dates" switch. A section with a part list only reads it to
    * DERIVE that list when the view never arranged one (the date part starts
@@ -377,7 +381,7 @@ export interface SectionStyle {
    * existed renders unchanged. See lib/views/itemParts. Untrusted-import surface,
    * normalised against the section's parts at the render boundary.
    */
-  full_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
+  full_parts?: Array<{ key: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }>
   /**
    * The full item's groups as this view arranges them: order, show/hide,
    * separator and text size. Absent: read from `details_first` and the
@@ -388,7 +392,7 @@ export interface SectionStyle {
   /** The text size of this section's summary line one and line two. */
   summary_sizes?: SummarySizes
   /** As `full_parts`, for summary and tabulated mode (`head` = line one). */
-  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; head?: boolean; tab?: boolean }>
+  summary_parts?: Array<{ key: string; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; tab?: boolean }>
   /** Full mode: draw the details line above the heading row. */
   details_first?: boolean
   /**

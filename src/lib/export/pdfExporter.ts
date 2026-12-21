@@ -106,10 +106,14 @@ function para(text: string, tokens: StyleTokens, opts: PStyle = {}): PdfNode {
   }
 }
 
+/** A run's emphasis as pdfmake flags, only those that are on. */
+const em = (r: { bold?: boolean; italic?: boolean } | null | undefined) =>
+  ({ ...(r?.bold ? { bold: true } : {}), ...(r?.italic ? { italics: true } : {}) })
+
 /** A summary's line two: `para` with each run keeping its own bold. */
 function runsPara(runs: readonly SummaryRun[], tokens: StyleTokens, size = tokens.bodyFontSizePt): PdfNode {
   return {
-    text: runs.map((r) => ({ text: r.text, ...(r.bold ? { bold: true } : {}) })),
+    text: runs.map((r) => ({ text: r.text, ...em(r) })),
     color: SUBTLE,
     fontSize: size,
     margin: [0, 0, 0, 3] as Margin,
@@ -208,17 +212,17 @@ function summaryLine(
   const runsOf = (segs: readonly SummarySegment[]): PdfNode[] => segs.flatMap((g): PdfNode[] => [
     ...(g.joiner ? [{ text: g.joiner }] : []),
     ...(chips && g.list ? chipRuns(g.list, tokens)
-      : [{ text: g.text, ...(g.bold ? { bold: true } : {}), ...(g.anchor ? {} : { color: SUBTLE }) }]),
+      : [{ text: g.text, ...em(g), ...(g.anchor ? {} : { color: SUBTLE }) }]),
   ])
   // One run for a plain trail, as it always was; split only to draw a bold part.
   const withTrail = (runs: PdfNode[]): PdfNode[] => {
     if (!trail.length) return runs
     const lead = runs.length ? sep : ''
-    if (!trail.some((r) => r.bold)) return [...runs, { text: `${lead}${trail.map((r) => r.text).join('')}`, color: SUBTLE }]
+    if (!trail.some((r) => r.bold || r.italic)) return [...runs, { text: `${lead}${trail.map((r) => r.text).join('')}`, color: SUBTLE }]
     return [
       ...runs,
       ...(lead ? [{ text: lead, color: SUBTLE }] : []),
-      ...trail.map((r) => ({ text: r.text, color: SUBTLE, ...(r.bold ? { bold: true } : {}) })),
+      ...trail.map((r) => ({ text: r.text, color: SUBTLE, ...em(r) })),
     ]
   }
   const fs = tokens.smallFontSizePt
@@ -267,7 +271,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
     const hasAttrib = name.length > 0 || v.links.length > 0
     const attrib = (bottom: number): PdfNode => ({
       text: [
-        ...(name.length ? mergeRuns([{ text: dash, bold: false }, ...name]).map((r) => ({ text: r.text, ...(r.bold ? { bold: true } : {}) })) : []),
+        ...(name.length ? mergeRuns([{ text: dash, bold: false }, ...name]).map((r) => ({ text: r.text, ...em(r) })) : []),
         ...v.links.flatMap((l, i) => [{ text: name.length || i ? ' · ' : dash }, linkNode(l)]),
       ],
       color: SUBTLE, fontSize: fs, margin: [0, 0, 0, bottom] as Margin,
@@ -294,7 +298,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
       text: v.titleSegs
         ? v.titleSegs.flatMap((t, i) => [
           ...(i ? [{ text: headingSep(v), bold: true, fontSize: titleSize }] : []),
-          { text: t.text, bold: t.bold, fontSize: titleSize },
+          { text: t.text, bold: t.bold, ...(t.italic ? { italics: true } : {}), fontSize: titleSize },
         ])
         : [{ text: v.title, bold: true, fontSize: titleSize }],
       color: INK,
@@ -303,7 +307,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
   }
   // A line of facts, each part with its own weight: the details line, and
   // any run of facts placed between blocks.
-  const factsNode = (segs: ReadonlyArray<{ text: string; bold: boolean }>): PdfNode => ({
+  const factsNode = (segs: ReadonlyArray<{ text: string; bold: boolean; italic?: boolean }>): PdfNode => ({
     text: segs.flatMap((m, i) => [
       ...(i ? [{ text: ' · ' }] : []),
       { text: m.text, ...(m.bold ? { bold: true } : {}) },
@@ -343,22 +347,26 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
  */
 function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): PdfNode[] {
   const out: PdfNode[] = []
-  const lineRuns = (lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, sepBold: boolean): PdfNode[] =>
+  // A line of facts whose parts are ALL italic is set italic as a whole,
+  // joiners included, as it always printed; otherwise each run carries its own.
+  const allItalic = (lines: ReadonlyArray<readonly SummaryRun[]>) => lines.every((l) => l.every((t) => t.italic))
+  const lineRuns = (lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, sepBold: boolean, whole = false): PdfNode[] =>
     lines.flatMap((line, li) => [
       ...(li ? [{ text: '\n' }] : []),
       ...line.flatMap((t, i) => [
         ...(i ? [{ text: sep, ...(sepBold ? { bold: true } : {}) }] : []),
-        { text: t.text, ...(t.bold ? { bold: true } : {}) },
+        { text: t.text, ...em({ bold: t.bold, italic: t.italic && !whole }) },
       ]),
     ])
-  const factsNode = (segs: readonly SummaryRun[], sep: string, size: number): PdfNode => ({
-    text: lineRuns([segs], sep, false), italics: true, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin,
-  })
+  const factsNode = (segs: readonly SummaryRun[], sep: string, size: number): PdfNode => {
+    const whole = allItalic([segs])
+    return { text: lineRuns([segs], sep, false, whole), italics: whole, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin }
+  }
   for (const r of rows) {
     switch (r.kind) {
       case 'heading': {
         const size = stepPt(tokens, r.size, true) + (v.titleStyle === 'large' ? 1 : 0)
-        const plain = r.lines.length === 1 && r.lines[0].every((t) => t.bold)
+        const plain = r.lines.length === 1 && r.lines[0].every((t) => t.bold && !t.italic)
         out.push({
           text: (plain ? [{ text: r.lines[0].map((t) => t.text).join(r.sep), bold: true }] : lineRuns(r.lines, r.sep, true)).map((n) => ({ ...(n as Record<string, unknown>), fontSize: size })),
           fontSize: size, color: INK,
@@ -368,10 +376,11 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
       }
       case 'details': {
         const size = stepPt(tokens, r.size)
-        const plain = r.lines.every((l) => l.every((t) => !t.bold))
+        const whole = allItalic(r.lines)
+        const plain = whole && r.lines.every((l) => l.every((t) => !t.bold))
         out.push(plain
           ? para(r.lines.map((l) => l.map((t) => t.text).join(r.sep)).join('\n'), tokens, { italics: true, color: SUBTLE, bottom: 5, size })
-          : { text: lineRuns(r.lines, r.sep, false), italics: true, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin })
+          : { text: lineRuns(r.lines, r.sep, false, whole), italics: whole, color: SUBTLE, fontSize: size, margin: [0, 0, 0, 5] as Margin })
         break
       }
       case 'facts': out.push(factsNode(r.segs, r.sep, stepPt(tokens, r.size - 1))); break
@@ -379,11 +388,13 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
         const size = stepPt(tokens, r.size)
         const at: StyleTokens = { ...tokens, bodyFontSizePt: size }
         switch (r.block) {
-          case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { bottom: 5 })); break
+          case 'lead': if (v.plainBody) out.push({ ...(para(v.plainBody, at, { bottom: 5 }) as Record<string, unknown>), ...em(v.blockLook?.lead) }); break
           case 'body': if (v.body) out.push(...richToPdf(v.body, at, { bottom: 6 })); break
-          case 'points': out.push(...pointNodes(v, at)); break
-          case 'tags': out.push(...tagNodes(v, tokens)); break
-          case 'lines': for (const line of v.extraLines) out.push(para(line, at, { color: SUBTLE, bottom: 3, size: stepPt(tokens, r.size - 1) })); break
+          case 'points': out.push(...pointNodes(v, at, v.blockLook?.points)); break
+          case 'tags': out.push(...tagNodes(v, tokens).map((n) => ({ ...(n as Record<string, unknown>), ...em(v.blockLook?.tags) }))); break
+          case 'lines':
+            v.extraLines.forEach((line, i) => out.push({ ...(para(line, at, { color: SUBTLE, bottom: 3, size: stepPt(tokens, r.size - 1) }) as Record<string, unknown>), ...em(v.lineLooks?.[i]) }))
+            break
           case 'links': out.push(...linkNodes(v, stepPt(tokens, r.size - 1), tokens)); break
         }
         break
@@ -397,14 +408,16 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
 function linkNodes(v: ItemView, size: number, tokens: StyleTokens): PdfNode[] {
   const line = v.linkLine
   return v.links.map((l) => ({
-    text: [...(line?.lead ? [{ text: `${line.lead} ` }] : []), linkNode(l)],
-    ...(line?.bold ? { bold: true } : {}), ...(line?.italic ? { italics: true } : {}),
+    text: [
+      ...(line?.lead ? [{ text: `${line.lead} `, bold: !!line.leadBold, italics: !!line.leadItalic }] : []),
+      { ...(linkNode(l) as Record<string, unknown>), ...em(line) },
+    ],
     fontSize: size, margin: [0, tokens.paraGapPt, 0, tokens.paraGapPt / 2] as Margin,
   }))
 }
 
 /** A full item's points, one bullet line each. */
-function pointNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
+function pointNodes(v: ItemView, tokens: StyleTokens, look?: { bold: boolean; italic?: boolean }): PdfNode[] {
   const fs = tokens.bodyFontSizePt
   const out: PdfNode[] = []
   for (const p of v.points) {
@@ -412,9 +425,9 @@ function pointNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [
       ...(i ? [{ text: ' ' }] : []),
       ...(inlineListMarker(b) ? [{ text: inlineListMarker(b) }] : []),
-      ...b.runs.map((r) => ({ text: r.text, bold: r.bold, italics: r.italic, decoration: r.underline ? 'underline' : undefined })),
+      ...b.runs.map((r) => ({ text: r.text, bold: r.bold || look?.bold, italics: r.italic || look?.italic, decoration: r.underline ? 'underline' : undefined })),
     ])
-    const line: PdfNode[] = [{ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label }]
+    const line: PdfNode[] = [{ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label || !!look?.bold, ...(look?.italic ? { italics: true } : {}) }]
     if (p.label && runs.length) line.push({ text: POINT_LABEL_SEP })
     line.push(...runs)
     out.push({ text: line, fontSize: fs, color: INK, margin: [0, 0, 0, 4] as Margin })
@@ -507,6 +520,7 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
   const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
+  const italic = new Set(gridCols.filter((c) => c.italic).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
   const body = summaries.map((sum) => {
     const map = new Map(sum.parts.map((pt) => [pt.key, pt.value]))
@@ -521,6 +535,7 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
       return {
         text, fontSize: tokens.smallFontSizePt,
         ...(bold.has(c) ? { bold: true } : {}),
+        ...(italic.has(c) ? { italics: true } : {}),
         ...(c === 'title' ? {} : { color: SUBTLE }),
       }
     })
@@ -577,7 +592,7 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): PdfNod
         // Every run of line two, as the preview and Word draw it — only the
         // first used to print when none was bold.
         const below = summaryRuns(s.below, s.belowSegs)
-        if (below.length === 1 && !below[0].bold) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3, size: size2 }))
+        if (below.length === 1 && !below[0].bold && !below[0].italic) line.push(para(below[0].text, ctx.tokens, { color: SUBTLE, bottom: 3, size: size2 }))
         else if (below.length) line.push(runsPara(below, ctx.tokens, size2))
         return withBullet(line, bullet, ctx.tokens, fs * 0.9, fs, 3)
       })

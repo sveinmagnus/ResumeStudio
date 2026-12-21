@@ -116,6 +116,36 @@ describe('<PartsEditor>', () => {
     expect(last().full_parts!.find((p) => p.key === 'roles')).toMatchObject({ br: true, group: 'details' })
   })
 
+  it('offers B and I on every part but the description, the facts italic by default', async () => {
+    const { onChange } = setup('projects', 'full')
+    expect(screen.queryByRole('button', { name: 'Italic Description' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bold Description' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Italic Customer' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Italic Project name' })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(screen.getByRole('button', { name: 'Bold Highlights' }))
+    expect((onChange.mock.lastCall![0] as SectionStyle).full_parts!.find((p) => p.key === 'highlights')!.bold).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Italic Customer' }))
+    expect((onChange.mock.lastCall![0] as SectionStyle).full_parts!.find((p) => p.key === 'customer')!.italic).toBe(false)
+  })
+
+  it('offers I on a summary line\u2019s parts and its short description', async () => {
+    const { onChange } = setup('projects', 'summary')
+    await userEvent.click(screen.getByRole('button', { name: 'Italic Short description' }))
+    expect((onChange.mock.lastCall![0] as SectionStyle).summary_parts!.find((p) => p.key === 'short')!.italic).toBe(true)
+  })
+
+  it('offers no lead-in style until there is a lead-in', () => {
+    setup('projects', 'full')
+    expect(screen.queryByRole('button', { name: 'Bold lead-in' })).toBeNull()
+  })
+
+  it('styles the link\u2019s lead-in apart from the link', async () => {
+    const { onChange } = setup('projects', 'full', { link_lead: '{read_more}', link_lead_bold: true })
+    expect(screen.getByRole('button', { name: 'Bold lead-in' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Italic lead-in' }))
+    expect(onChange).toHaveBeenLastCalledWith({ link_lead_italic: true })
+  })
+
   it('keeps the fold, and no groups, where a full item is not a heading row', () => {
     setup('recommendations', 'full')
     expect(screen.queryByRole('button', { name: /group$/ })).toBeNull()

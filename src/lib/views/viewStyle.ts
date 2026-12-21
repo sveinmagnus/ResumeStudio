@@ -271,6 +271,8 @@ export interface ResolvedSectionStyle extends ViewStyle {
   link_lead?: string
   link_bold: boolean
   link_italic: boolean
+  link_lead_bold: boolean
+  link_lead_italic: boolean
   /** A summary's two lines, in size steps from the body size (section → view → -1 / -2). */
   summary_sizes: { line1: SizeStep; line2: SizeStep }
   /** Summary-line slot order (resolved: section → view → 'date-title-org'). */
@@ -675,6 +677,8 @@ export function resolveSectionStyle(
     link_lead: normalizeLinkLead(section?.link_lead),
     link_bold: section?.link_bold === true,
     link_italic: section?.link_italic === true,
+    link_lead_bold: section?.link_lead_bold === true,
+    link_lead_italic: section?.link_lead_italic === true,
     summary_sizes: {
       line1: normalizeSizeStep(section?.summary_sizes?.line1) ?? normalizeSizeStep(view.default_summary_sizes?.line1) ?? -1,
       line2: normalizeSizeStep(section?.summary_sizes?.line2) ?? normalizeSizeStep(view.default_summary_sizes?.line2) ?? -2,

@@ -70,7 +70,11 @@ function richToLines(html: string, fmt: Format): string[] {
 // ─── Item rendering ───────────────────────────────────────────────────────────
 
 /** A run of text, in Markdown bold when it is bold. */
-const strong = (r: { text: string; bold?: boolean }, fmt: Format): string => (fmt === 'markdown' && r.bold ? `**${r.text}**` : r.text)
+const strong = (r: { text: string; bold?: boolean; italic?: boolean }, fmt: Format): string => {
+  if (fmt !== 'markdown') return r.text
+  const mark = `${r.bold ? '**' : ''}${r.italic ? '*' : ''}`
+  return mark ? `${mark}${r.text}${[...mark].reverse().join('')}` : r.text
+}
 
 function summaryLine(segments: SummarySegment[], trail: string, sep: string, fmt: Format, bullet: string | null = null): string {
   const body = segments
@@ -122,13 +126,16 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
     return lines
   }
 
-  const factLine = (segs: ReadonlyArray<{ text: string; bold: boolean }>, sep = ' · ') => {
-    const txt = segs.map((m) => strong(m, fmt)).join(sep)
-    if (txt) lines.push(md ? `*${txt}*` : txt)
+  // A line of facts reads italic in Markdown as it prints: as a whole when
+  // every part is (the default), else part by part.
+  const factLine = (segs: ReadonlyArray<{ text: string; bold: boolean; italic?: boolean }>, sep = ' · ', legacy = false) => {
+    const whole = legacy || (segs.length > 0 && segs.every((m) => m.italic))
+    const txt = segs.map((m) => strong(whole ? { text: m.text, bold: m.bold } : m, fmt)).join(sep)
+    if (txt) lines.push(md && whole ? `*${txt}*` : txt)
   }
   const drawBlock = (block: Exclude<DrawBlock, 'facts'>) => {
     switch (block) {
-      case 'lead': if (v.plainBody) lines.push(v.plainBody); break
+      case 'lead': if (v.plainBody) lines.push(strong({ text: v.plainBody, ...v.blockLook?.lead }, fmt)); break
       case 'body': lines.push(...richToLines(v.body, fmt)); break
       case 'points':
         for (const p of v.points) {
@@ -140,7 +147,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
         }
         break
       case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
-      case 'lines': for (const l of v.extraLines) if (l) lines.push(l); break
+      case 'lines': v.extraLines.forEach((l, i) => { if (l) lines.push(strong({ text: l, ...v.lineLooks?.[i] }, fmt)) }); break
       case 'links':
         for (const l of v.links) lines.push([v.linkLine?.lead ?? '', linkText(l, fmt)].filter(Boolean).join(' '))
         break
@@ -171,7 +178,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
     // The blocks, in the order the view's part list put them.
     let factIdx = 0
     for (const block of blockOrderOf(v)) {
-      if (block === 'facts') factLine(v.factLines?.[factIdx++] ?? [])
+      if (block === 'facts') factLine(v.factLines?.[factIdx++] ?? [], ' · ', true)
       else drawBlock(block)
     }
   }

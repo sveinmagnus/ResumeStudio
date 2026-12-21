@@ -9,7 +9,7 @@ import type { FullGroupId } from '../../../shared/types'
 import { FULL_GROUP_IDS, PART_ROLES, type ResolvedGroup, type ResolvedRole } from './itemParts'
 
 /** A grouped list entry the editor moves: a part (or role) with its group. */
-export interface GroupedEntry { key: string; group?: FullGroupId; head: boolean; bold: boolean }
+export interface GroupedEntry { key: string; group?: FullGroupId; head: boolean; bold: boolean; italic?: boolean }
 
 /** The id a group's header row carries in the editor's flat list. */
 export const groupRowId = (id: FullGroupId): string => `group:${id}`
@@ -58,8 +58,15 @@ export function moveInGroups<E extends GroupedEntry>(
     const p = byKey.get(k)!
     const group = groupAt(order, order.indexOf(k))
     if (group === p.group) return p
+    // Into the heading a part takes the heading's look (bold, upright); out of
+    // it, a fact's (plain, italic). Between the other groups it keeps its own.
     const head = group === 'heading'
-    return { ...p, group, head, bold: head ? true : p.group === 'heading' ? false : p.bold }
+    const fromHeading = p.group === 'heading'
+    return {
+      ...p, group, head,
+      bold: head ? true : fromHeading ? false : p.bold,
+      italic: head ? false : fromHeading ? !isBlock(k) : p.italic,
+    }
   })
   if (next.some((p) => isBlock(p.key) && p.group !== 'content')) return null
   const landed = next.find((p) => p.key === activeId)?.group
@@ -82,6 +89,7 @@ export function assignRoleGroups(roles: readonly ResolvedRole[]): ResolvedRole[]
       : blockSeen ? 'content' : 'details'
     if (isBlock && r.show) blockSeen = true
     const { br, ...rest } = r
-    return { ...rest, group, head: group === 'heading', ...(br && !isBlock ? { br: true } : {}) }
+    const italic = r.italic ?? (!isBlock && group !== 'heading')
+    return { ...rest, group, head: group === 'heading', italic, ...(br && !isBlock ? { br: true } : {}) }
   })
 }

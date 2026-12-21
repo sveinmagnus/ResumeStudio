@@ -281,8 +281,16 @@ describe('links are real links in every format that can hold one', () => {
       expect(text, adapter).toMatch(/Read more:(<\/span>)?\s*(<a[^>]*>|\[)?The case study/)
     }
     expect(out['HTML preview']).toContain('<div class="ve-extra ve-linkline ve-b ve-i"><span class="ve-link-lead">Read more:</span> <a')
+    // The lead-in takes its own look, whatever the link's.
+    const leadView = { ...view, sections: view.sections.map((sec) => (sec.key === 'projects'
+      ? { ...sec, style: { ...sec.style, link_bold: false, link_italic: false, link_lead_bold: true } } : sec)) }
+    expect(buildViewHtml(store('https://case.example/acme', 'The case study'), leadView, 'en'))
+      .toContain('<div class="ve-extra ve-linkline"><span class="ve-link-lead ve-b">Read more:</span> <a')
+    const leadPdf = await buildPdfDocDefinition(store('https://case.example/acme'), leadView, 'en')
+    expect(JSON.stringify(leadPdf.content)).toContain('{"text":"Read more: ","bold":true,"italics":false}')
+    // The link takes the link's emphasis; the lead-in keeps its own (plain here).
     const dd = await buildPdfDocDefinition(store('https://case.example/acme'), view, 'en')
-    expect(JSON.stringify(dd.content)).toMatch(/\{"text":\[\{"text":"Read more: "\},\{[^}]*"link":"https:\/\/case\.example\/acme"[^\]]*\],"bold":true,"italics":true/)
+    expect(JSON.stringify(dd.content)).toMatch(/\{"text":\[\{"text":"Read more: ","bold":false,"italics":false\},\{[^}]*"link":"https:\/\/case\.example\/acme"[^}]*"bold":true,"italics":true\}\]/)
   })
 
   it('escapes a crafted lead-in and keeps it to one capped line', () => {
@@ -546,7 +554,7 @@ describe('export parity — part groups and their sizes', () => {
 
   it('splits a heading over two lines in every format, and keeps it one heading', async () => {
     const view = withProjects({
-      full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, group: 'heading' as const, head: true, bold: true, br: true } : p)),
+      full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, group: 'heading' as const, head: true, bold: true, italic: false, br: true } : p)),
     })
     const out = await renderAll(populatedStore(), view)
     expect(out['HTML preview']).toContain('<h3>Payments platform<br>Acme</h3>')
@@ -567,6 +575,41 @@ describe('export parity — part groups and their sizes', () => {
     const html = buildViewHtml(populatedStore(), view, 'en')
     expect(html).not.toContain('<img src=x')
     expect(html).toContain('Payments platform&lt;/h3&gt;&lt;img s')
+  })
+
+  it('sets a part the view made upright upright in every format, its neighbours still italic', async () => {
+    const view = withProjects({ full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, italic: false } : p)) })
+    expect(buildViewHtml(populatedStore(), view, 'en')).toMatch(/<div class="ve-meta">Acme · <em>[^<]+<\/em>/)
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    const row = pdfNodesWith(dd.content, 'Acme').find((n) => Array.isArray(n.text))!
+    expect(row.italics).toBe(false)
+    const runs = row.text as Array<{ text: string; italics?: boolean }>
+    expect(runs.find((r) => r.text === 'Acme')!.italics).toBeUndefined()
+    expect(runs.filter((r) => r.text !== 'Acme' && r.text !== ' · ').every((r) => r.italics)).toBe(true)
+    expect(await docxXml(view)).toMatch(/<w:r><w:rPr>(?:(?!<w:i\/>)(?!<\/w:rPr>).)*<\/w:rPr><w:t[^>]*>Acme<\/w:t>/)
+  })
+
+  it('sets a block part bold and italic in every format', async () => {
+    const s = populatedStore()
+    s.projects[0].short_description = { en: 'Rebuilt settlement' }
+    const view = withProjects({ full_parts: projectParts().map((p) => (p.key === 'short' ? { ...p, show: true, bold: true, italic: true } : p)) })
+    expect(buildViewHtml(s, view, 'en')).toContain('<div class="ve-lead ve-b ve-i">Rebuilt settlement</div>')
+    expect(buildViewMarkdown(s, view, 'en')).toContain('***Rebuilt settlement***')
+    const dd = await buildPdfDocDefinition(s, view, 'en')
+    expect(pdfNodesWith(dd.content, 'Rebuilt settlement')[0]).toMatchObject({ bold: true, italics: true })
+    lastBlob = null
+    await exportDocx(s, view, 'en')
+    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    expect(xml).toMatch(/<w:b\/>(?:(?!<\/w:r>).)*<w:i\/>(?:(?!<\/w:r>).)*Rebuilt settlement/)
+  })
+
+  it('sets a summary part italic in every format', async () => {
+    const view = withProjects({ summary_parts: [{ key: 'name', show: true, head: true, bold: true, italic: true }, { key: 'customer', show: true, head: true }] }, 'summary')
+    expect(buildViewHtml(populatedStore(), view, 'en')).toContain('<em>Payments platform</em>')
+    expect(buildViewMarkdown(populatedStore(), view, 'en')).toContain('***Payments platform***')
+    const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+    expect(JSON.stringify(dd.content)).toMatch(/\{"text":"Payments platform","bold":true,"italics":true\}/)
+    expect(await docxXml(view)).toMatch(/<w:b\/>(?:(?!<\/w:r>).)*<w:i\/>(?:(?!<\/w:r>).)*Payments platform/)
   })
 
   it('draws the groups in the view\u2019s order in every format', async () => {

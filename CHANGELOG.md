@@ -8,6 +8,22 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Added
+
+- **Bold and italic on every item part** in a view's part list, the long
+  description excepted: the parts of a summary line or a heading, the details,
+  and the blocks (short description, highlights, skills, detail lines, links).
+  A fact off the heading starts italic, as PDF and Word have always printed it.
+- **The further-reading lead-in has its own bold and italic**, apart from the
+  link's.
+
+### Changed
+
+- **Dragging a group in the part list carries the whole group**: its header
+  and parts follow the pointer, and they dim where they were.
+- **The preview prints the details line in italics**, as the PDF and Word file
+  do.
+
 ## 1.3.7 — 2026-12-21
 
 ### Added

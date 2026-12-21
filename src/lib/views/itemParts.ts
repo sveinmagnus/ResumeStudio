@@ -315,6 +315,8 @@ export interface PartSetting {
   key: string
   show: boolean
   bold?: boolean
+  /** Italic. In a full item's details groups and fact lines it is on unless the view turned it off. */
+  italic?: boolean
   head?: boolean
   tab?: boolean
   /** Full mode, default shape: the group the part is drawn in. */
@@ -324,7 +326,7 @@ export interface PartSetting {
 }
 
 /** A part as a resolved list holds it: every flag decided except the optional ones. */
-export type ResolvedPart = Required<Omit<PartSetting, 'tab' | 'group' | 'br'>> & { tab?: boolean; group?: FullGroupId; br?: boolean }
+export type ResolvedPart = Required<Omit<PartSetting, 'tab' | 'group' | 'br' | 'italic'>> & { tab?: boolean; group?: FullGroupId; br?: boolean; italic?: boolean }
 
 /** A full item's group as resolved: everything decided but a separator left to its default. */
 export interface ResolvedGroup { id: FullGroupId; show: boolean; sep?: string; size: SizeStep }
@@ -405,7 +407,7 @@ export function normalizeGroups(raw: unknown): ResolvedGroup[] | null {
 }
 
 /**
- * Every part's group: the stored one where it is valid, else read from the
+ * Every part's group and italic: the stored ones where valid, else read from the
  * fold as it stood — heading parts in Heading, the facts before the first
  * shown block in Details, the rest in Content. A block is only ever in
  * Content; a heading part keeps `head` in step so older readers agree.
@@ -422,7 +424,10 @@ export function assignGroups(renderKey: string, parts: readonly ResolvedPart[]):
       : blockSeen ? 'content' : 'details'
     if (block && p.show) blockSeen = true
     const { br, ...rest } = p
-    return { ...rest, group, head: group === 'heading', ...(br && !block ? { br: true } : {}) }
+    // A fact off the heading has always printed italic (the details line and
+    // a fact line between blocks); the view may turn that off per part.
+    const italic = p.italic ?? (!block && group !== 'heading')
+    return { ...rest, group, head: group === 'heading', ...(italic ? { italic: true } : { italic: false }), ...(br && !block ? { br: true } : {}) }
   })
 }
 
@@ -466,6 +471,7 @@ export function normalizeParts(raw: unknown, renderKey: string, mode: 'full' | '
       // plain, so there bold is only what the view set.
       bold: head && mode === 'full' && sp.shape !== 'quote' ? o.bold !== false : o.bold === true,
       head,
+      ...(typeof o.italic === 'boolean' && d?.kind !== 'body' ? { italic: o.italic } : {}),
       ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
       ...(mode === 'full' && typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
       ...(mode === 'full' && o.br === true && !isBlock(d) ? { br: true } : {}),
@@ -708,6 +714,7 @@ function resolvePartList(
     return {
       parts: stored.map((p) => ({
         key: p.key, show: p.show, bold: !!p.bold, head: !!p.head,
+        ...(p.italic !== undefined ? { italic: p.italic } : {}),
         ...(p.tab ? { tab: true } : {}), ...(p.group ? { group: p.group } : {}), ...(p.br ? { br: true } : {}),
       })),
       detailsFirst: mode === 'full' && style?.details_first === true,
@@ -773,7 +780,7 @@ export function roleOf(d: PartDef): PartRole {
 }
 
 /** One role's place in a view's default list. */
-export interface RoleSetting { role: PartRole; show: boolean; bold?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }
+export interface RoleSetting { role: PartRole; show: boolean; bold?: boolean; italic?: boolean; head?: boolean; group?: FullGroupId; br?: boolean }
 
 /** The roles a mode offers. */
 export function offeredRoles(mode: 'full' | 'summary'): RoleDef[] {
@@ -786,7 +793,7 @@ export function offeredRoles(mode: 'full' | 'summary'): RoleDef[] {
  * adds should appear, since roles hold the facts every section already shows).
  * Null when nothing usable was stored.
  */
-export type ResolvedRole = Required<Omit<RoleSetting, 'group' | 'br'>> & { group?: FullGroupId; br?: boolean }
+export type ResolvedRole = Required<Omit<RoleSetting, 'group' | 'br' | 'italic'>> & { group?: FullGroupId; br?: boolean; italic?: boolean }
 
 export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): ResolvedRole[] | null {
   if (!Array.isArray(raw)) return null
@@ -805,6 +812,7 @@ export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Resolved
       show: o.show !== false,
       bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
       head,
+      ...(typeof o.italic === 'boolean' && role !== 'body' ? { italic: o.italic } : {}),
       ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
       ...(mode === 'full' && typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
       ...(mode === 'full' && o.br === true && !defs.get(role)!.block ? { br: true } : {}),
@@ -867,6 +875,7 @@ export function partsFromRoles(
         : r.head && (d.kind === 'inline' || (mode === 'summary' && d.kind === 'lead'))
       parts.push({
         key: d.key, show: r.show && (baseShow.get(d.key) ?? false), bold: r.bold, head,
+        ...(r.italic !== undefined && d.kind !== 'body' ? { italic: r.italic } : {}),
         ...(mode === 'full' && r.group ? { group: r.group } : {}), ...(mode === 'full' && r.br ? { br: true } : {}),
       })
     }
@@ -929,7 +938,10 @@ function anchored(
   return { order, values, anchorKey: first.key }
 }
 
-interface InlineOut { key: string; text: string; bold: boolean; value: PartValue | undefined }
+interface InlineOut { key: string; text: string; bold: boolean; italic: boolean; value: PartValue | undefined }
+
+/** A run's emphasis, italic only when on, so a plain run keeps its old shape. */
+const emph = (x: { bold: boolean; italic?: boolean }) => ({ bold: x.bold, ...(x.italic ? { italic: true } : {}) })
 
 /** Shown inline parts with a value, glue applied (merged into the part before). */
 function inlineRun(
@@ -949,7 +961,7 @@ function inlineRun(
       prev.text = `${prev.text}${glue}${text}`
       continue
     }
-    out.push({ key: p.key, text, bold: p.bold, value: v })
+    out.push({ key: p.key, text, bold: p.bold, italic: !!p.italic, value: v })
   }
   return out
 }
@@ -1068,8 +1080,9 @@ export function buildFull(
     view.quoteFirst = quoteFirst
     view.attribution = head.map((h) => h.text).join(', ')
     view.attributionMeta = below.map((b) => b.text)
-    view.attributionSegs = head.map((h) => ({ text: h.text, bold: h.bold }))
+    view.attributionSegs = head.map((h) => ({ text: h.text, ...emph(h) }))
     view.attributionMetaBold = below.map((b) => b.bold)
+    if (below.some((b) => b.italic)) view.attributionMetaItalic = below.map((b) => b.italic)
     return view
   }
 
@@ -1082,18 +1095,30 @@ export function buildFull(
     if (!d || !drawn(p)) continue
     const v = a.values[p.key]
     run += 1
+    // A block part's own bold and italic (the description has none).
+    const look = p.bold || p.italic ? emph(p) : null
+    if (look && (d.kind === 'lead' || d.kind === 'points' || d.kind === 'tags')) {
+      view.blockLook = { ...view.blockLook, [d.kind]: look }
+    }
     switch (d.kind) {
       case 'lead': view.plainBody = textOf(v); break
       case 'body': view.body = textOf(v); break
       case 'points': view.points = v as ItemPoint[]; break
       case 'tags': view.tags = v as string[]; break
       case 'links': view.links = [...view.links, ...(v as ItemLink[])]; break
-      case 'lines': view.extraLines = [...view.extraLines, ...(Array.isArray(v) ? v as string[] : [textOf(v)])]; break
+      case 'lines': {
+        const lines = Array.isArray(v) ? v as string[] : [textOf(v)]
+        if (look || view.lineLooks) {
+          view.lineLooks = [...(view.lineLooks ?? view.extraLines.map(() => null)), ...lines.map(() => look)]
+        }
+        view.extraLines = [...view.extraLines, ...lines]
+        break
+      }
     }
     if (d.kind !== 'inline' && !order.includes(d.kind)) order.push(d.kind)
     const facts = shape === 'default' ? inlineRun(sp, runs[run], a.values, 'full') : []
     if (facts.length) {
-      factLines.push(facts.map((x) => ({ text: x.text, bold: x.bold })))
+      factLines.push(facts.map((x) => ({ text: x.text, ...emph(x) })))
       order.push('facts')
     }
   }
@@ -1116,7 +1141,7 @@ export function buildFull(
   }
   // The heading's own per-part weight — carried only when some part of it is
   // NOT bold, so an ordinary heading stays one plain string for the adapters.
-  if (head.some((h) => !h.bold)) view.titleSegs = head.map((h) => ({ text: h.text, bold: h.bold }))
+  if (head.some((h) => !h.bold || h.italic)) view.titleSegs = head.map((h) => ({ text: h.text, ...emph(h) }))
 
   const isDate = (x: InlineOut) => lookupDef(sp, x.key)?.slot === 'date'
   const di = onLine.findIndex(isDate)
@@ -1146,7 +1171,7 @@ export function buildFull(
 function groupRows(
   sp: SectionParts, order: readonly ResolvedPart[], values: PartValues, groups: readonly ResolvedGroup[], headSep: string,
 ): ItemRow[] {
-  const seg = (x: InlineOut): TextRun => ({ text: x.text, bold: x.bold })
+  const seg = (x: InlineOut): TextRun => ({ text: x.text, ...emph(x) })
   const rows: ItemRow[] = []
   for (const g of groups) {
     if (!g.show) continue
@@ -1226,16 +1251,16 @@ export function buildSummary(
     if (d?.slot === 'date') {
       const v = x.value
       if (isRange(v)) {
-        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, bold: x.bold, ...inCol })
-        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, bold: x.bold, ...inCol })
-        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, bold: x.bold, ...inCol })
+        if (v.start) parts.push({ key: 'start', value: v.start, part: x.key, ...emph(x), ...inCol })
+        if (v.end) parts.push({ key: 'end', value: v.end, part: x.key, ...emph(x), ...inCol })
+        if (!v.start && !v.end && v.range) parts.push({ key: 'date', value: v.range, part: x.key, ...emph(x), ...inCol })
       } else {
-        parts.push({ key: 'date', value: x.text, part: x.key, bold: x.bold, ...inCol })
+        parts.push({ key: 'date', value: x.text, part: x.key, ...emph(x), ...inCol })
       }
       return
     }
     parts.push({
-      key: slotKey ?? x.key, value: x.text, part: x.key, bold: x.bold,
+      key: slotKey ?? x.key, value: x.text, part: x.key, ...emph(x),
       anchor: x.key === a.anchorKey,
       // A tag list keeps its members, so a target can draw them as chips.
       ...(d?.kind === 'tags' && Array.isArray(x.value) ? { list: x.value as string[] } : {}),
@@ -1270,17 +1295,17 @@ export function buildSummary(
   const leadColumns = (ps: Array<ResolvedPart>) => {
     for (const p of leadParts(ps)) {
       const value = textOf(a.values[p.key])
-      if (value) parts.push({ key: p.key, value, part: p.key, bold: p.bold })
+      if (value) parts.push({ key: p.key, value, part: p.key, ...emph(p) })
     }
   }
   // Line one's trailing short description and line two are strings for the
   // adapters, plus runs that keep each part's bold when any part is bold.
   const leadRuns = (ps: Array<ResolvedPart>): TextRun[] => leadParts(ps)
-    .map((p) => ({ text: textOf(a.values[p.key]), bold: p.bold }))
+    .map((p) => ({ text: textOf(a.values[p.key]), ...emph(p) }))
     .filter((r) => r.text)
   const joinRuns = (rs: TextRun[], joiner: string): { text: string; segs?: TextRun[] } => {
     const text = rs.map((r) => r.text).join(joiner)
-    if (!rs.some((r) => r.bold)) return { text }
+    if (!rs.some((r) => r.bold || r.italic)) return { text }
     return { text, segs: rs.flatMap((r, i) => (i ? [{ text: joiner, bold: false }, r] : [r])) }
   }
   let trailSegs: TextRun[] | undefined
@@ -1293,7 +1318,7 @@ export function buildSummary(
     leadColumns(belowParts)
     for (const x of belowInline) emit(x)
   } else {
-    const runs = [...leadRuns(belowParts), ...belowInline.map((x) => ({ text: x.text, bold: x.bold }))].filter((r) => r.text)
+    const runs = [...leadRuns(belowParts), ...belowInline.map((x) => ({ text: x.text, ...emph(x) }))].filter((r) => r.text)
     ;({ text: below, segs: belowSegs } = joinRuns(runs, ' · '))
   }
   return {

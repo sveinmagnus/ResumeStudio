@@ -386,7 +386,10 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   three line groups, a separator. A part can move into any group (a block
   stays in Content) and can **start a new line** of its group, so a heading
   splits over two lines and stays one heading. A summary's two lines take a
-  Size too. Defaults are the preview's long-standing sizes, so the PDF and
+  Size too. Every part but the long description takes **B and I** (summary
+  lines, headings, details, and the blocks: short description, highlights,
+  skills, detail lines, links); facts off the heading start italic. The link's
+  lead-in has its own B and I. Defaults are the preview's long-standing sizes, so the PDF and
   Word now print content one step under the heading in both modes. One
   `ItemView.rows` list from `buildFull` is what the preview, PDF, Word and
   text draw. Quotes and language lines keep the single fold.

@@ -69,11 +69,12 @@ function withItemAnchor(html: string, id: string | undefined): string {
   return id && end > 0 ? `${html.slice(0, end)} ${ITEM_ANCHOR_ATTR}="${escapeHtml(id)}"${html.slice(end)}` : html
 }
 
-/** An item's link line: the view's lead-in, then the link, with the view's emphasis. */
+/** An item's link line: the view's lead-in, then the link, each with its own emphasis. */
 function linkLineHtml(l: ItemLink, line: LinkLine | undefined): string {
-  const cls = ['ve-extra ve-linkline', line?.bold ? 've-b' : '', line?.italic ? 've-i' : ''].filter(Boolean).join(' ')
-  const lead = line?.lead ? `<span class="ve-link-lead">${escapeHtml(line.lead)}</span> ` : ''
-  return `<div class="${cls}">${lead}${linkHtml(l)}</div>`
+  const lead = line?.lead
+    ? `<span class="ve-link-lead${lookCls({ bold: !!line.leadBold, italic: line.leadItalic })}">${escapeHtml(line.lead)}</span> `
+    : ''
+  return `<div class="ve-extra ve-linkline${lookCls(line)}">${lead}${linkHtml(l)}</div>`
 }
 
 // ─── HTML export ─────────────────────────────────────────────────────────────
@@ -113,12 +114,12 @@ export function isDataImage(src: string | null | undefined): src is string {
  * form left the preview showing "Go, Kubernetes" while the same view's PDF
  * said "Skills: Go, Kubernetes".
  */
-function renderTagsHtml(names: string[], label: string, style: ResolvedSectionStyle): string {
+function renderTagsHtml(names: string[], label: string, style: ResolvedSectionStyle, look = ''): string {
   if (!names.length) return ''
   if (style.tag_style === 'inline') {
-    return `<div class="ve-tags-inline">${escapeHtml(label)}${escapeHtml(names.join(', '))}</div>`
+    return `<div class="ve-tags-inline${look}">${escapeHtml(label)}${escapeHtml(names.join(', '))}</div>`
   }
-  return `<div class="ve-tags">${names.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</div>`
+  return `<div class="ve-tags${look}">${names.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</div>`
 }
 
 // ─── Summary item layout (ordering + tabulation) ───────────────────────
@@ -137,10 +138,27 @@ function linksInlineHtml(links: readonly ItemLink[]): string {
   return links.map(linkHtml).join(' · ')
 }
 
-/** A run of text, escaped, in bold when it is one. */
+/** A run of text, escaped, in bold and/or italics when it is. */
 function runHtml(r: TextRun): string {
-  return r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text)
+  const t = r.italic ? `<em>${escapeHtml(r.text)}</em>` : escapeHtml(r.text)
+  return r.bold ? `<strong>${t}</strong>` : t
 }
+
+/**
+ * Runs joined with `sep`. When every run is italic the whole line is, joiners
+ * included, as the paged exports set a line of facts; otherwise each run
+ * carries its own.
+ */
+function lineHtml(line: readonly TextRun[], sep: string): string {
+  if (line.length && line.every((r) => r.italic)) {
+    return `<em>${line.map((r) => runHtml({ text: r.text, bold: r.bold })).join(escapeHtml(sep))}</em>`
+  }
+  return line.map(runHtml).join(escapeHtml(sep))
+}
+
+/** The view's emphasis on a block, as classes (' ve-b ve-i'), or ''. */
+const lookCls = (look: { bold: boolean; italic?: boolean } | null | undefined): string =>
+  `${look?.bold ? ' ve-b' : ''}${look?.italic ? ' ve-i' : ''}`
 
 /** A tag list as chips — the full item's `.ve-tag` look, inline in a line or a cell. */
 function chipsHtml(list: readonly string[]): string {
@@ -161,7 +179,8 @@ function renderSummaryInline(s: SummaryView, bullet: string | null = null, chips
       if (chips && g.list) return `${escapeHtml(g.joiner)}${chipsHtml(g.list)}`
       const cls = g.anchor ? '' : ' class="ve-meta-inline"'
       const tag = g.bold ? 'strong' : 'span'
-      return `${escapeHtml(g.joiner)}<${tag}${cls}>${escapeHtml(g.text)}</${tag}>`
+      const text = g.italic ? `<em>${escapeHtml(g.text)}</em>` : escapeHtml(g.text)
+      return `${escapeHtml(g.joiner)}<${tag}${cls}>${text}</${tag}>`
     })
     .join('')
   const runsHtml = (runs: readonly TextRun[]) => runs.map(runHtml).join('')
@@ -214,6 +233,7 @@ function renderTabulatedSummary(summaries: readonly SummaryView[], style: Resolv
   const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return ''
   const boldCol = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
+  const italicCol = new Set(gridCols.filter((c) => c.italic).map((c) => c.key))
   const cols = tabulatedColumns(gridCols.map((c) => c.key))
   // Text columns flex and wrap so no row runs past the page edge; the short
   // date columns hug their content. Computed from column KINDS only — never
@@ -231,7 +251,7 @@ function renderTabulatedSummary(summaries: readonly SummaryView[], style: Resolv
             return `<span class="ve-tab-sep">${both ? '·' : ''}</span>`
           }
           const base = c === 'title' ? 've-tab-title' : flexes(c) ? 've-tab-text' : 've-tab-date'
-          const cls = boldCol.has(c) ? `${base} ve-tab-bold` : base
+          const cls = `${base}${boldCol.has(c) ? ' ve-tab-bold' : ''}${italicCol.has(c) ? ' ve-i' : ''}`
           // A part may carry '\n' line breaks (Languages' Europass column).
           // Escape each line, THEN join with our own <br> — never the reverse.
           const list = style.tag_style === 'chips' ? lists.get(c) : undefined
@@ -283,14 +303,14 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
   const { metaSegs, metaFirst } = fullItemLayout(v)
   const metaHtml = metaSegs.map(runHtml).join(' · ')
   const pointsHtml = v.points.length
-    ? `<ul class="ve-points">${v.points
+    ? `<ul class="ve-points${lookCls(v.blockLook?.points)}">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
         .join('')}</ul>`
     : ''
   // A heading part the view un-bolded drops to the body weight in place.
   const titleHtml = !v.title ? ''
     : v.titleSegs
-      ? `<h3>${v.titleSegs.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(escapeHtml(headingSep(v)))}</h3>`
+      ? `<h3>${v.titleSegs.map(headingRunHtml).join(escapeHtml(headingSep(v)))}</h3>`
       : `<h3>${escapeHtml(v.title)}</h3>`
   const metaLine = metaHtml ? `<div class="ve-meta">${metaHtml}</div>` : ''
   // `lead-*` puts the details line above the title.
@@ -301,15 +321,15 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
   const factHtml = (): string => {
     const segs = v.factLines?.[factIdx++] ?? []
     return segs.length
-      ? `<div class="ve-meta">${segs.map(runHtml).join(' · ')}</div>`
+      ? `<div class="ve-meta">${lineHtml(segs, ' · ')}</div>`
       : ''
   }
   const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
-    lead: v.plainBody ? `<div class="ve-lead">${escapeHtml(v.plainBody)}</div>` : '',
+    lead: v.plainBody ? `<div class="ve-lead${lookCls(v.blockLook?.lead)}">${escapeHtml(v.plainBody)}</div>` : '',
     body: v.body ? `<div class="ve-desc">${renderRichHtml(v.body, escapeHtml)}</div>` : '',
     points: pointsHtml,
-    tags: renderTagsHtml(v.tags, v.tagsLabel, style),
-    lines: v.extraLines.filter(Boolean).map((l) => `<div class="ve-extra">${escapeHtml(l)}</div>`).join(''),
+    tags: renderTagsHtml(v.tags, v.tagsLabel, style, lookCls(v.blockLook?.tags)),
+    lines: v.extraLines.map((l, i) => (l ? `<div class="ve-extra${lookCls(v.lineLooks?.[i])}">${escapeHtml(l)}</div>` : '')).join(''),
     links: v.links.map((l) => linkLineHtml(l, v.linkLine)).join(''),
   }
   // Grouped items draw their rows; the others keep the heading / details /
@@ -330,6 +350,12 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
       </div>`
 }
 
+/** A heading part: the heading's own weight, lighter when un-bolded, italic when set. */
+function headingRunHtml(t: TextRun): string {
+  const text = t.italic ? `<em>${escapeHtml(t.text)}</em>` : escapeHtml(t.text)
+  return t.bold ? text : `<span class="ve-light">${text}</span>`
+}
+
 /**
  * A grouped full item's rows (lib/views/itemParts → buildFull). Heading and
  * details rows run straight on, as the heading and details line always did;
@@ -338,11 +364,11 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
  * stays one heading. Sizes other than the defaults come from the section's CSS.
  */
 function rowsHtml(rows: readonly ItemRow[], blockHtml: Record<Exclude<DrawBlock, 'facts'>, string>): string {
-  const runs = (line: readonly TextRun[], sep: string) => line.map(runHtml).join(escapeHtml(sep))
+  const runs = lineHtml
   // A heading part the view un-bolded drops to the body weight in place.
-  const headingLine = (line: readonly TextRun[], sep: string) => line.every((t) => t.bold)
+  const headingLine = (line: readonly TextRun[], sep: string) => line.every((t) => t.bold && !t.italic)
     ? escapeHtml(line.map((t) => t.text).join(sep))
-    : line.map((t) => (t.bold ? escapeHtml(t.text) : `<span class="ve-light">${escapeHtml(t.text)}</span>`)).join(escapeHtml(sep))
+    : line.map(headingRunHtml).join(escapeHtml(sep))
   let out = ''
   for (const r of rows) {
     switch (r.kind) {
@@ -722,9 +748,13 @@ export function buildViewHtml(
                    font-style: italic; color: #6B7280; margin: 0 0 ${tokens.itemGapPx}px; }
     .ve-sec-note-after { margin: ${tokens.itemGapPx}px 0 0; }
     h2 .ve-sec-note-beside { margin: 0 0 0 0.75em; }
-    .ve-sec-note.ve-b, .ve-linkline.ve-b { font-weight: 700; }
+    .ve-b { font-weight: 700; }
     .ve-sec-note.ve-upright { font-style: normal; }
-    .ve-linkline.ve-i { font-style: italic; }
+    .ve-i { font-style: italic; }
+    /* A lead-in keeps its own look inside a line the link set bold or italic. */
+    .ve-linkline .ve-link-lead { font-weight: 400; font-style: normal; }
+    .ve-linkline .ve-link-lead.ve-b { font-weight: 700; }
+    .ve-linkline .ve-link-lead.ve-i { font-style: italic; }
     .ve-al-center { text-align: center; }
     .ve-al-right { text-align: right; }
     .ve-item { margin-bottom: ${tokens.itemGapPx}px; padding-bottom: ${tokens.itemGapPx}px; border-bottom: 1px solid ${tokens.accentCss}1A; }

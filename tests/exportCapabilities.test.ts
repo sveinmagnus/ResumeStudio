@@ -181,6 +181,8 @@ const SECTION_STYLE: Table<SectionStyle> = {
   link_lead: { covered: 'tests/exportParity.test.ts (needs a project link; lead-in reaches every target)' },
   link_bold: { covered: 'tests/exportParity.test.ts (needs a project link)' },
   link_italic: { covered: 'tests/exportParity.test.ts (needs a project link)' },
+  link_lead_bold: { covered: 'tests/exportParity.test.ts (needs a project link with a lead-in)' },
+  link_lead_italic: { covered: 'tests/exportParity.test.ts (needs a project link with a lead-in)' },
   page_break_before: { from: {}, to: { page_break_before: true, spill_fit: false }, moves: PAGED },
   spill_fit: { covered: 'tests/pdfPageBreaks.test.ts (needs a real pdfmake layout that spills)' },
   hide_dates: { covered: 'tests/lib/views/hideDatesRetired.test.ts (a derivation input since E6)' },

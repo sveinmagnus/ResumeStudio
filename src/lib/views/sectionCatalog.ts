@@ -99,7 +99,10 @@ export function catalogCtx(
     locale, dateFormat: style.date_format,
     extras: style.extras, roleSep: style.role_separator, headSep: style.heading_separator,
     teamFormat: style.team_format, ongoing: style.ongoing_label, duration: style.duration,
-    linkLine: { lead: linkLeadText(style.link_lead, locale), bold: style.link_bold, italic: style.link_italic },
+    linkLine: {
+      lead: linkLeadText(style.link_lead, locale), bold: style.link_bold, italic: style.link_italic,
+      ...(style.link_lead_bold ? { leadBold: true } : {}), ...(style.link_lead_italic ? { leadItalic: true } : {}),
+    },
     ...(tabulated ? { detail: 'tabulated' as const } : {}),
     kq: kqVisibility(style),
     itemMode: tabulated || detail === 'summary' ? 'summary' : 'full',
@@ -130,8 +133,19 @@ export interface ItemPoint { label: string; body: string }
  */
 export interface ItemLink { text: string; href: string }
 
+/** A block's emphasis as the view set it. */
+export interface BlockLook { bold: boolean; italic?: boolean }
+
 /** A view's styling of an item's link lines. `lead` is plain text, '' for none. */
-export interface LinkLine { lead: string; bold: boolean; italic: boolean }
+export interface LinkLine {
+  lead: string
+  /** The link's emphasis. */
+  bold: boolean
+  italic: boolean
+  /** The lead-in's own emphasis. */
+  leadBold?: boolean
+  leadItalic?: boolean
+}
 
 /**
  * The full-detail data view of one item. All strings are data (plain unless
@@ -158,6 +172,10 @@ export interface ItemView {
   links: ItemLink[]
   /** How the full item's link lines read: a lead-in and emphasis. Absent → plain, no lead-in. */
   linkLine?: LinkLine
+  /** The view's bold / italic on a short description, highlights or skills block; absent → plain. */
+  blockLook?: Partial<Record<'lead' | 'points' | 'tags', BlockLook>>
+  /** Per line of `extraLines`, its part's bold / italic (null = plain); absent → all plain. */
+  lineLooks?: Array<BlockLook | null>
   /** Plain tag names (skills). Suppressed in summary mode by the adapters. */
   tags: string[]
   /** Label prefixed to a tags line written as text ('Skills: ' on projects, '' on tech categories). */
@@ -171,6 +189,8 @@ export interface ItemView {
   attributionSegs?: TextRun[]
   /** quote layout: each trailing segment's weight, index-aligned with attributionMeta. */
   attributionMetaBold?: boolean[]
+  /** Italic flags for `attributionMeta`, index for index; absent = none. */
+  attributionMetaItalic?: boolean[]
   /**
    * quote layout: the quote comes before the attribution. Set where the
    * quoted text sits above the fold in the view's part list, so the order the
@@ -196,9 +216,9 @@ export interface ItemView {
    */
   blockOrder?: Array<BlockKind | 'facts'>
   /** Lines of inline facts placed BETWEEN blocks, each a run of parts with its bold. */
-  factLines?: Array<Array<{ text: string; bold: boolean }>>
+  factLines?: Array<Array<{ text: string; bold: boolean; italic?: boolean }>>
   /** The heading's parts with their weight, present only when one is NOT bold. */
-  titleSegs?: Array<{ text: string; bold: boolean }>
+  titleSegs?: Array<{ text: string; bold: boolean; italic?: boolean }>
   /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
   headSep?: string
   /**
@@ -246,6 +266,7 @@ export interface SummaryPart {
   /** The item part this came from (lib/views/itemParts); dates split into start/end share one. */
   part?: string
   bold?: boolean
+  italic?: boolean
   /** The line's anchor: a following segment is introduced with the title separator. */
   anchor?: boolean
   /** Which tab column of line one this part sits in (0 when absent). */
@@ -254,7 +275,7 @@ export interface SummaryPart {
   list?: string[]
 }
 /** A run of text with its own weight. */
-export interface TextRun { text: string; bold: boolean }
+export interface TextRun { text: string; bold: boolean; italic?: boolean }
 
 /** A summary's `trail` or `below` as runs: its bold runs, else the one plain run. */
 export function summaryRuns(text: string | undefined, segs: readonly TextRun[] | undefined): TextRun[] {

@@ -84,7 +84,12 @@ the body size, turned into points only by `viewStyle.stepPt`** (a heading from
 content -1, details -2, summary lines -1 / -2) are the preview's, and the preview
 only adds per-section CSS for a size that differs from them. A break inside a
 heading is a line break within the one heading node in every target, never a
-second heading. The editor's drag decision is `moveInGroups` (pure).
+second heading. **Italic is per part, like bold** (`PartSetting.italic`): in a
+grouped item a part off the heading is italic unless stored `false`, so a
+details line reads as it always printed, and a line whose parts are ALL italic
+is set italic as a whole (joiners included) in every target. A block part's
+emphasis travels as `ItemView.blockLook` / `lineLooks`; the long description
+has none (rich text carries its own). The editor's drag decision is `moveInGroups` (pure).
 **A quote is the one shape whose text crosses the fold.** Recommendations
 render as a quote in BOTH details (`summaryAsFull` on the descriptor: summary
 detail goes through `full()` with the SUMMARY part list, and `ctx.itemMode`

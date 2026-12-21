@@ -1,5 +1,5 @@
-import { useId } from 'react'
-import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
+import { useId, useState } from 'react'
+import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowRightToLine, Bold, Eye, EyeOff, GripVertical, Italic, WrapText } from 'lucide-react'
@@ -28,7 +28,7 @@ interface ListItem {
   boldable: boolean
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
 }
-interface ListSetting { key: string; show: boolean; bold: boolean; head: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }
+interface ListSetting { key: string; show: boolean; bold: boolean; italic?: boolean; head: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }
 
 /** A size step's point size, for the Size menus (heading: from the item-heading size). */
 type PtOf = (step: number, heading?: boolean) => number
@@ -58,7 +58,7 @@ interface OptionValues {
   date_format?: DateFormat; role_separator?: string; tag_style?: TagStyle
   team_format?: string; ongoing_label?: string; duration?: string
   country_display?: 'always' | 'foreign'
-  link_lead?: string; link_bold?: boolean; link_italic?: boolean
+  link_lead?: string; link_bold?: boolean; link_italic?: boolean; link_lead_bold?: boolean; link_lead_italic?: boolean
 }
 
 /**
@@ -102,6 +102,8 @@ const PARTS_CSS = `
         }
         .rv-part-sep { width: 4.5rem; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: var(--r-sm); }
         .rv-part-wording { width: 8rem; }
+        /* The lead-in's own B and I, beside its wording menu. */
+        .rv-part-look { display: inline-flex; gap: 2px; }
         .rv-fold {
           display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 3px 0;
           font-size: 11px; color: var(--secondary-ink-text);
@@ -212,6 +214,7 @@ function PartList({ title, items, settings, mode, tabulated, opts, onWrite, onOp
                   defaultLabel={defaultLabel}
                   onShow={(show) => update(id, { show })}
                   onBold={(bold) => update(id, { bold })}
+                  onItalic={(italic) => update(id, { italic })}
                   onTab={tabStops && !tabulated && rows.find((p) => p.key === id)?.head && byKey.get(id)!.boldable
                     ? (tab) => update(id, { tab })
                     : undefined}
@@ -266,7 +269,13 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
   const partsOf = (g: FullGroupId) => rows.filter((p) => p.group === g)
   const ids = groupedIds(rows, groups)
 
+  // A dragged group carries its parts: they dim in place while a copy of the
+  // whole group (header and parts) follows the pointer.
+  const [dragging, setDragging] = useState<FullGroupId | null>(null)
+  const onDragStart = ({ active }: DragStartEvent) =>
+    setDragging(groups.find((g) => groupRowId(g.id) === String(active.id))?.id ?? null)
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(null)
     if (!over) return
     const moved = moveInGroups(rows, groups, String(active.id), String(over.id), (k) => !!byKey.get(k)?.block)
     if (moved) onWrite(moved.entries, moved.groups)
@@ -280,7 +289,8 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
   return (
     <div className="rv-parts">
       <span className="rv-parts-head" id={headId}>{title}</span>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter}
+        onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="rv-parts-list" aria-labelledby={headId}>
             {groups.map((g) => {
@@ -311,10 +321,12 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
                       key={p.key}
                       item={item}
                       part={p}
+                      carried={dragging === g.id}
                       opts={opts}
                       defaultLabel={defaultLabel}
                       onShow={(show) => update(p.key, { show })}
                       onBold={(bold) => update(p.key, { bold })}
+                      onItalic={(italic) => update(p.key, { italic })}
                       onBreak={item.block ? undefined : i > 0 ? (br) => update(p.key, { br }) : null}
                       onOption={onOption}
                     />
@@ -324,6 +336,22 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
             })}
           </ul>
         </SortableContext>
+        <DragOverlay dropAnimation={null}>
+          {dragging && (
+            <div className="rv-group-carry" aria-hidden="true">
+              <div className="rv-group">
+                <GripVertical size={13} />
+                <span className="rv-group-name">{FULL_GROUP_LABELS[dragging]}</span>
+              </div>
+              {partsOf(dragging).map((p) => (
+                <div key={p.key} className={`rv-part${p.show ? '' : ' is-hidden'}`}>
+                  <span className="rv-part-grip"><GripVertical size={13} /></span>
+                  <span className="rv-part-name">{byKey.get(p.key)!.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </DragOverlay>
       </DndContext>
       <style>{PARTS_CSS}</style>
       <style>{`
@@ -337,6 +365,16 @@ function GroupedPartList({ title, items, settings, groups, opts, onWrite, onOpti
         .rv-group-empty { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-faint); }
         .rv-group.is-hidden .rv-group-name { color: var(--ink-faint); text-decoration: line-through; }
         .rv-group-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+        /* The group being moved: its rows dim where they were; the copy under
+           the pointer is the whole group, so it reads as one block in transit. */
+        .rv-part.is-carried, .rv-group.is-dragging { opacity: .35; }
+        .rv-group.is-dragging { box-shadow: none; }
+        .rv-group-carry {
+          display: flex; flex-direction: column; gap: 3px; padding: 4px;
+          background: var(--paper); border: 1px solid var(--accent); border-radius: var(--r-md);
+          box-shadow: var(--shadow-lg); cursor: grabbing;
+        }
+        .rv-group-carry .rv-group { margin-top: 0; }
       `}</style>
     </div>
   )
@@ -401,15 +439,14 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   // recommendation) edits its summary list as a full item: a heading, then
   // blocks — never a summary line with tab stops.
   const drawnFull = mode === 'full' || !!sp.summaryFromFull
-  // B is offered only where it changes the export: every inline part of a
-  // summary line (and the skills a showcase line lists), and every inline part
-  // of a full item — heading parts included, so a less important part of the
-  // heading can drop to plain weight; in a quote, each part of the name line.
-  // A language line has no bold.
+  // B and I are offered wherever they change the export: every part of a
+  // summary line or a full item, its blocks included, but never the long
+  // description (rich text carries its own emphasis); in a quote, each part of
+  // the name line. A language line has no emphasis.
   const shape = sp.shape ?? 'default'
   const canBold = (d: PartDef): boolean => drawnFull
-    ? shape !== 'inline' && d.kind === 'inline'
-    : d.kind === 'inline' || d.kind === 'tags'
+    ? shape !== 'inline' && d.kind !== 'body' && (d.kind === 'inline' || shape === 'default')
+    : d.kind === 'inline' || d.kind === 'tags' || d.kind === 'lead'
   const tokens = deriveTokens(resolved)
   const ptOf: PtOf = (step, heading = false) => stepPt(tokens, step, heading)
 
@@ -434,6 +471,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
     [field]: next.map((p) => ({
       key: p.key, show: p.show,
       bold: mode === 'full' && p.head && shape !== 'quote' ? p.bold : (p.bold || undefined),
+      italic: p.italic || undefined,
       head: p.head || undefined,
       tab: (mode === 'summary' && p.head && p.tab) || undefined,
     })),
@@ -457,6 +495,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
       full_parts: parts.map((p) => ({
         key: p.key, show: p.show,
         bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
+        italic: !!p.italic,
         head: p.group === 'heading' || undefined,
         group: p.group,
         br: p.br || undefined,
@@ -545,7 +584,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
   const ptOf: PtOf = (step, heading = false) => stepPt(tokens, step, heading)
   const items: ListItem[] = offeredRoles(mode).map((r) => ({
     key: r.role, label: r.label, block: r.block, lead: r.role === 'short',
-    boldable: !r.block,
+    boldable: r.role !== 'body',
     option: ROLE_OPTION[r.role],
   }))
   const field = mode === 'full' ? 'default_full_parts' : 'default_summary_parts'
@@ -553,6 +592,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
     [field]: next.map((p) => ({
       role: p.key, show: p.show,
       bold: mode === 'full' && p.head ? p.bold : (p.bold || undefined),
+      italic: p.italic || undefined,
       head: p.head || undefined,
     })),
   })
@@ -564,7 +604,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
       <GroupedPartList
         title="Sections set to Full"
         items={items}
-        settings={grouped.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head, group: r.group, br: r.br }))}
+        settings={grouped.map((r) => ({ key: r.role, show: r.show, bold: r.bold, italic: r.italic, head: r.head, group: r.group, br: r.br }))}
         groups={groups}
         opts={style}
         defaultLabel="App default"
@@ -572,6 +612,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
           default_full_parts: parts.map((p) => ({
             role: p.key, show: p.show,
             bold: p.group === 'heading' ? p.bold : (p.bold || undefined),
+            italic: !!p.italic,
             head: p.group === 'heading' || undefined,
             group: p.group,
             br: p.br || undefined,
@@ -593,7 +634,7 @@ export function DefaultPartsEditor({ mode, style, onChange }: {
       // view editor's per-section toggle names them.
       title="Sections set to Summary or Tabulated"
       items={items}
-      settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, head: r.head }))}
+      settings={roles.map((r) => ({ key: r.role, show: r.show, bold: r.bold, italic: r.italic, head: r.head }))}
       mode={mode}
       tabulated={false}
       opts={style}
@@ -680,13 +721,16 @@ function WordingOption({ label, name, title, value, presets, customSeed, default
   )
 }
 
-function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onBreak, onOption }: {
+function PartRow({ item, part, carried, opts, defaultLabel, onShow, onBold, onItalic, onTab, onBreak, onOption }: {
   item: ListItem
   part: ListSetting
+  /** Its group is being dragged: the row dims while the group's copy moves. */
+  carried?: boolean
   opts: OptionValues
   defaultLabel: string
   onShow: (show: boolean) => void
   onBold: (bold: boolean) => void
+  onItalic: (italic: boolean) => void
   /** Present where a tab stop after this part means something. */
   onTab?: (tab: boolean) => void
   /** A grouped list's "start a new line" toggle; null keeps its place empty (a group's first part). */
@@ -701,7 +745,7 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onBrea
   return (
     <li
       ref={setNodeRef}
-      className={`rv-part${isDragging ? ' is-dragging' : ''}${part.show ? '' : ' is-hidden'}${item.block ? ' is-block' : ''}`}
+      className={`rv-part${isDragging ? ' is-dragging' : ''}${carried ? ' is-carried' : ''}${part.show ? '' : ' is-hidden'}${item.block ? ' is-block' : ''}`}
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
       <button type="button" className="rv-part-grip" aria-label={`Move ${name}`} {...attributes} {...listeners}>
@@ -757,6 +801,20 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onBrea
                 onChange={(v) => onOption({ link_lead: v })}
               />
             )}
+            {item.option === 'link_lead' && opts.link_lead !== undefined && (
+              <span className="rv-part-look" role="group" aria-label="Lead-in style">
+                <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_lead_bold}
+                  aria-label="Bold lead-in" title={opts.link_lead_bold ? 'Lead-in in bold' : 'Lead-in not bold'}
+                  onClick={() => onOption({ link_lead_bold: opts.link_lead_bold ? undefined : true })}>
+                  <Bold size={12} />
+                </button>
+                <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_lead_italic}
+                  aria-label="Italic lead-in" title={opts.link_lead_italic ? 'Lead-in in italics' : 'Lead-in not italic'}
+                  onClick={() => onOption({ link_lead_italic: opts.link_lead_italic ? undefined : true })}>
+                  <Italic size={12} />
+                </button>
+              </span>
+            )}
             {item.option === 'tag_style' && (
               <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}
                 options={[['', defaultLabel], ['chips', 'Chips'], ['inline', 'Inline list']]}
@@ -788,13 +846,25 @@ function PartRow({ item, part, opts, defaultLabel, onShow, onBold, onTab, onBrea
           )
           : item.boldable
           ? (
-            <button type="button" className="rv-part-btn" aria-pressed={part.bold}
-              aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}
-              onClick={() => onBold(!part.bold)}>
-              <Bold size={13} />
-            </button>
+            <>
+              <button type="button" className="rv-part-btn" aria-pressed={part.bold}
+                aria-label={`Bold ${name}`} title={part.bold ? `${name} in bold` : `${name} not bold`}
+                onClick={() => onBold(!part.bold)}>
+                <Bold size={13} />
+              </button>
+              <button type="button" className="rv-part-btn" aria-pressed={!!part.italic}
+                aria-label={`Italic ${name}`} title={part.italic ? `${name} in italics` : `${name} not italic`}
+                onClick={() => onItalic(!part.italic)}>
+                <Italic size={13} />
+              </button>
+            </>
           )
-          : <span className="rv-part-btn is-spacer" aria-hidden="true" />}
+          : (
+            <>
+              <span className="rv-part-btn is-spacer" aria-hidden="true" />
+              <span className="rv-part-btn is-spacer" aria-hidden="true" />
+            </>
+          )}
         {onBreak === null && <span className="rv-part-btn is-spacer" aria-hidden="true" />}
         {onBreak && (
           <button type="button" className="rv-part-btn" aria-pressed={!!part.br}

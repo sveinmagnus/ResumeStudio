@@ -249,3 +249,40 @@ describe('defaultGroups', () => {
     expect(defaultGroups(true).map((g) => g.id)).toEqual(['details', 'heading', 'details2', 'content'])
   })
 })
+
+describe('italic on a full item\u2019s parts', () => {
+  it('sets the facts off the heading italic by default, the heading upright, a block plain', () => {
+    const l = resolve()
+    const look = (k: string) => l.parts.find((p) => p.key === k)!.italic
+    expect(look('name')).toBe(false)
+    expect(look('customer')).toBe(true)
+    expect(look('dates')).toBe(true)
+    expect(look('description')).toBe(false)
+  })
+
+  it('keeps a details part the view set upright', () => {
+    const style: SectionStyle = { full_parts: resolve().parts.map((p) => (p.key === 'customer' ? { ...p, italic: false } : p)) }
+    const details = rows(style).find((r) => r.kind === 'details')!
+    if (details.kind !== 'details') throw new Error('details')
+    expect(details.lines[0].find((t) => t.text === 'Acme')!.italic).toBeUndefined()
+    expect(details.lines[0].find((t) => t.text === 'Architect')!.italic).toBe(true)
+  })
+
+  it('carries a block part\u2019s bold and italic, never the description\u2019s', () => {
+    const style: SectionStyle = {
+      full_parts: resolve().parts.map((p) => (p.key === 'skills' ? { ...p, bold: true, italic: true }
+        : p.key === 'description' ? { ...p, italic: true } : p)),
+    }
+    const v = buildFull('projects', projectValues as never, resolve(style))
+    expect(v.blockLook?.tags).toEqual({ bold: true, italic: true })
+    expect(resolve(style).parts.find((p) => p.key === 'description')!.italic).toBe(false)
+  })
+
+  it('takes the heading\u2019s upright look into the heading and the facts\u2019 italic out of it', () => {
+    const l = resolve()
+    const into = moveInGroups(l.parts, l.groups!, 'customer', 'name', () => false)!.entries.find((p) => p.key === 'customer')!
+    expect(into.italic).toBe(false)
+    const out = moveInGroups(l.parts, l.groups!, 'name', 'customer', () => false)!.entries.find((p) => p.key === 'name')!
+    expect(out.italic).toBe(true)
+  })
+})

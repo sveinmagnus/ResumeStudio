@@ -2358,7 +2358,7 @@ describe('buildViewHtml — full-item layouts', () => {
 
   it('puts the date first in the meta line for the *-date-org layouts', () => {
     for (const layout of ['title-date-org', 'lead-date-org']) {
-      const meta = /<div class="ve-meta">([^<]*)<\/div>/.exec(render({ date_position: layout }))?.[1] ?? ''
+      const meta = /<div class="ve-meta">(?:<em>)?([^<]*)(?:<\/em>)?<\/div>/.exec(render({ date_position: layout }))?.[1] ?? ''
       // In FULL detail the EMPLOYER is the heading and the role sits in the
       // meta line — the reverse of the summary path, where the role is the
       // title slot.
@@ -2369,7 +2369,7 @@ describe('buildViewHtml — full-item layouts', () => {
 
   it('puts the date last for the *-org-date layouts', () => {
     for (const layout of ['title-org-date', 'lead-org-date']) {
-      const meta = /<div class="ve-meta">([^<]*)<\/div>/.exec(render({ date_position: layout }))?.[1] ?? ''
+      const meta = /<div class="ve-meta">(?:<em>)?([^<]*)(?:<\/em>)?<\/div>/.exec(render({ date_position: layout }))?.[1] ?? ''
       expect(meta, layout).toMatch(/2021\s*$/)
       expect(meta, layout).toMatch(/^\s*Architect/)
     }
@@ -2380,7 +2380,7 @@ describe('buildViewHtml — full-item layouts', () => {
     const html = render({ date_position: 'lead-date-org' })
     const body = item(html)
     expect(body.indexOf('ve-meta')).toBeLessThan(body.indexOf('<h3>'))
-    expect(/<div class="ve-meta">([^<]*)<\/div>/.exec(html)![1]).toMatch(/^\s*Jan 2020/)
+    expect(/<div class="ve-meta">(?:<em>)?([^<]*)(?:<\/em>)?<\/div>/.exec(html)![1]).toMatch(/^\s*Jan 2020/)
   })
 
   it('omits the meta line entirely when there is nothing for it', () => {
@@ -2398,7 +2398,7 @@ describe('buildViewHtml — full-item layouts', () => {
 
   it('drops an empty meta part rather than joining around it', () => {
     // A hidden date must not leave "Acme · " behind.
-    const meta = /<div class="ve-meta">([^<]*)<\/div>/.exec(render({ hide_dates: true }))?.[1] ?? ''
+    const meta = /<div class="ve-meta">(?:<em>)?([^<]*)(?:<\/em>)?<\/div>/.exec(render({ hide_dates: true }))?.[1] ?? ''
     expect(meta.trim()).toBe('Architect')
   })
 

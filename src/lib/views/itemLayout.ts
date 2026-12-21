@@ -78,7 +78,7 @@ export function summaryLayoutLabel(layout: SummaryLayout): string {
  * that precedes it. `joiner` is empty on the first segment.
  */
 export interface SummarySegment {
-  slot: Slot | string; text: string; joiner: string; bold?: boolean
+  slot: Slot | string; text: string; joiner: string; bold?: boolean; italic?: boolean
   /** The line's anchor (the title, or whatever stands in for it): drawn in
    *  the ink colour where the other segments are subtle. */
   anchor?: boolean
@@ -152,7 +152,7 @@ export function fullItemLayout(v: {
  * for every target — the preview once joined the trailing parts with a bare
  * space where the paged and text exports used ' · '.
  */
-export function attributionRuns(v: Pick<ItemView, 'attribution' | 'attributionMeta' | 'attributionSegs' | 'attributionMetaBold'>): TextRun[] {
+export function attributionRuns(v: Pick<ItemView, 'attribution' | 'attributionMeta' | 'attributionSegs' | 'attributionMetaBold' | 'attributionMetaItalic'>): TextRun[] {
   const head = v.attributionSegs ?? (v.attribution ? [{ text: v.attribution, bold: false }] : [])
   const out: TextRun[] = []
   for (const r of head) {
@@ -163,7 +163,7 @@ export function attributionRuns(v: Pick<ItemView, 'attribution' | 'attributionMe
   v.attributionMeta.forEach((text, i) => {
     if (!text) return
     if (out.length) out.push({ text: ' · ', bold: false })
-    out.push({ text, bold: !!v.attributionMetaBold?.[i] })
+    out.push({ text, bold: !!v.attributionMetaBold?.[i], ...(v.attributionMetaItalic?.[i] ? { italic: true } : {}) })
   })
   return out
 }
@@ -174,7 +174,7 @@ export function mergeRuns(runs: readonly TextRun[]): TextRun[] {
   for (const r of runs) {
     if (!r.text) continue
     const last = out[out.length - 1]
-    if (last && last.bold === r.bold) out[out.length - 1] = { text: last.text + r.text, bold: r.bold }
+    if (last && last.bold === r.bold && !!last.italic === !!r.italic) out[out.length - 1] = { ...last, text: last.text + r.text }
     else out.push({ ...r })
   }
   return out
@@ -202,13 +202,13 @@ export function isEmptySummary(v: SummaryView): boolean {
 export const POINT_LABEL_SEP = ': '
 
 export function orderedSegments(v: SummaryView): SummarySegment[] {
-  const groups: Array<{ part: string; texts: string[]; bold: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
+  const groups: Array<{ part: string; texts: string[]; bold: boolean; italic: boolean; anchor: boolean; range: boolean; col: number; list?: string[] }> = []
   for (const p of v.parts) {
     const part = p.part ?? p.key
     const last = groups[groups.length - 1]
     if (last && last.part === part) { last.texts.push(p.value); continue }
     groups.push({
-      part, texts: [p.value], bold: !!p.bold, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end',
+      part, texts: [p.value], bold: !!p.bold, italic: !!p.italic, anchor: !!p.anchor, range: p.key === 'start' || p.key === 'end',
       col: p.col ?? 0, ...(p.list?.length ? { list: p.list } : {}),
     })
   }
@@ -219,6 +219,7 @@ export function orderedSegments(v: SummaryView): SummarySegment[] {
     slot: g.part,
     text: g.text,
     bold: g.bold,
+    ...(g.italic ? { italic: true } : {}),
     anchor: g.anchor,
     joiner: i === 0 ? '' : i === 1 && segs[0].anchor ? (v.sep === ':' ? ': ' : headingSep(v)) : ' · ',
     ...(g.col ? { col: g.col } : {}),
@@ -301,8 +302,8 @@ export function tabStopsEm(summaries: readonly SummaryView[]): number[] | null {
  * order the rows carry them (rows share one list, so the first full row
  * decides), with each column's bold.
  */
-export function orderedColumns(summaries: readonly SummaryView[]): Array<{ key: SummaryPartKey; bold: boolean }> {
-  const out: Array<{ key: SummaryPartKey; bold: boolean }> = []
+export function orderedColumns(summaries: readonly SummaryView[]): Array<{ key: SummaryPartKey; bold: boolean; italic?: boolean }> {
+  const out: Array<{ key: SummaryPartKey; bold: boolean; italic?: boolean }> = []
   const seen = new Set<string>()
   for (const s of summaries) {
     let at = -1
@@ -312,7 +313,7 @@ export function orderedColumns(summaries: readonly SummaryView[]): Array<{ key: 
       if (i >= 0) { at = i; continue }
       if (seen.has(p.key)) continue
       seen.add(p.key)
-      out.splice(at + 1, 0, { key: p.key, bold: !!p.bold })
+      out.splice(at + 1, 0, { key: p.key, bold: !!p.bold, ...(p.italic ? { italic: true } : {}) })
       at += 1
     }
   }
