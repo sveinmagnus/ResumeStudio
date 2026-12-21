@@ -69,7 +69,7 @@ ticking Dates back on an older view stored `show: true` and still printed
 nothing. The skill matrix, which has no part list, keeps it as its "last used"
 column switch. Descriptors also no longer know which adapter asks
 (`ctx.target` is gone): the paged layout hints are carried for every target.
-**A full item of the default shape is drawn in GROUPS** (`plans/full-part-groups.md`):
+**A full item of the default shape is drawn in GROUPS**:
 Heading, Details, More details and Content, each with an order, an eye, a size
 step and (line groups) a separator (`SectionStyle.full_groups`, normalised by
 `normalizeGroups`), every part carrying its `group` and an optional `br`
@@ -138,7 +138,6 @@ text is unchanged (`tests/summaryTabStops.test.ts` pins that). The preview
 lays the columns out for real (a CSS subgrid); the PDF and Word need a number
 before layout, so `itemLayout.tabStopsEm` estimates each stop from the widest
 entry, erring wide.
-Design and open questions: `plans/item-parts.md`.
 
 `tests/exportVisualParity.test.ts` holds the line: flip each control and assert
 the EXACT set of targets whose output moved, so a purely visual choice leaking

@@ -119,6 +119,18 @@ blocks a release; a dev-only one is a judgement call.
   the in-app update notice quotes (cut at a heading or paragraph past 2,000
   characters, `server/update/releases.ts → trimNotes`). **With no section the
   release fails in preflight** — write it, commit, then tag.
+- **Bring every document up to the release**, in the same commit as the
+  CHANGELOG section. Walk the release's CHANGELOG entries and check each one
+  against: [README.md](./README.md); the Pages site in `docs/` (`index.md`,
+  `features.md`, `how-to.md`, `download.md`); [DESKTOP.md](./DESKTOP.md),
+  [DEPLOYING.md](./DEPLOYING.md) and [WEBHOSTING.md](./WEBHOSTING.md);
+  [PRIVACY.md](./PRIVACY.md) and [SECURITY.md](./SECURITY.md); `.env.example`
+  for any new variable; and the internal docs `knowledge.yaml` indexes
+  (CLAUDE.md, `.claude/feature-map.md`, the architecture and skill docs). A
+  shipped plan in `plans/` is deleted, with every reference to it. After the
+  release is published, check the repository's description and topics still
+  describe the app. No gate reads prose, so a stale page only shows when a
+  user follows it.
 - If dependencies changed, re-check [THIRD-PARTY-LICENSES.md](./THIRD-PARTY-LICENSES.md)
   (the command to re-read them is at the bottom of that file). The per-package
   licence texts are generated into each bundle's `THIRD-PARTY-NOTICES.txt` at

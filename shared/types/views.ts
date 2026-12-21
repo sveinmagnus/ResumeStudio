@@ -190,7 +190,7 @@ export interface ViewStyle {
 }
 
 /**
- * The groups a full item is drawn in (plans/full-part-groups.md): the heading,
+ * The groups a full item is drawn in (.claude/architecture/views-and-exports.md): the heading,
  * two details lines and the content. Their order is the view's to choose.
  */
 export type FullGroupId = 'heading' | 'details' | 'details2' | 'content'

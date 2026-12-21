@@ -222,7 +222,7 @@ export interface ItemView {
   /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
   headSep?: string
   /**
-   * A full item drawn in groups (plans/full-part-groups.md): what every
+   * A full item drawn in groups (.claude/architecture/views-and-exports.md): what every
    * adapter draws, in order, in place of title / meta / factLines / blockOrder.
    * Present for the default shape in full mode; absent elsewhere.
    */

@@ -386,7 +386,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   `data-section` / `data-item` anchors). All catalog-driven
   render paths share the
   **section-descriptor catalog** (`lib/views/sectionCatalog.ts`).
-- **Part groups for a full item** (`plans/full-part-groups.md`) — a full item
+- **Part groups for a full item** — a full item
   of the default shape is laid out in four groups, Heading, Details, More
   details and Content, in an order the view chooses (drag a group's header to
   move it with its parts). Each group has an eye (More details starts hidden),

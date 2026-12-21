@@ -383,35 +383,13 @@ units:
   # ── Open work (finished plans are deleted; they live in git history) ──────
   - id: plan-open-items
     path: plans/open-items.md
-    intent: "What is NOT built, and what has been decided against? Unbuilt features with design notes and cost (B3 interview brief, F1 staffing fit, C2 native multi-language authoring, F2 registry harmonisation, B2 per-view rewrites, E1 fit-by-tightening), deferred infrastructure with the trigger condition for each (image asset table, the rest of the PWA offline-load beyond the shell service worker, Electron, cross-tab lock, TypeScript 7), the plan in flight, and CLOSED decisions that must not be re-proposed (native SQLite driver, English-only UI, no application log). Also carries the 'deliberately not a defect' list salvaged from the code-quality review."
+    intent: "What is NOT built, and what has been decided against? Unbuilt features with design notes and cost (B3 interview brief, F1 staffing fit, C2 native multi-language authoring, F2 registry harmonisation, B2 per-view rewrites, E1 fit-by-tightening), deferred infrastructure with the trigger condition for each (image asset table, the rest of the PWA offline-load beyond the shell service worker, Electron, cross-tab lock, TypeScript 7), anything in flight, and CLOSED decisions that must not be re-proposed (native SQLite driver, English-only UI, no application log). Also carries the 'deliberately not a defect' list salvaged from the code-quality review."
     scope: global
     audience: [human, developer, agent]
     update_frequency: as-needed
     depends_on: [claude-instructions, feature-map]
     triggers: [what-to-build-next, unbuilt, deferred, roadmap, do-not-propose, out-of-scope, priorities]
     not_for: ["current shipped behavior", "how a feature works"]
-    hints:
-      priority: reference
-
-  - id: plan-item-parts
-    path: plans/item-parts.md
-    intent: "How is an item laid out in a view? The item-parts design: every section's parts, the per-mode ordered list with show/hide, bold and a fold (summary: line one vs line two; quotes and language lines; a full item uses the part groups of plan-full-part-groups instead), how un-arranged views derive their list from the older settings, the regrouped section panel, and the questions left open for the owner. Built December 2026; in review."
-    scope: global
-    audience: [human, developer, agent]
-    update_frequency: as-needed
-    depends_on: [claude-instructions]
-    triggers: [item-layout, parts, view-settings, bold, fold, summary-line, heading]
-    hints:
-      priority: reference
-
-  - id: plan-full-part-groups
-    path: plans/full-part-groups.md
-    intent: "How is a full item's parts list grouped, and how large is each group? The part groups (Heading, Details, More details, Content) that replace the single fold and the 'details line above the heading' switch: draggable groups, per-part line breaks, a separator per group, the additive stored shape read from the old fields, the ItemView rows contract every adapter draws, a size step per group from the body size (with the current per-export sizes it fixes), the editor changes, the phases and the owner's decisions. Built December 2026; in review."
-    scope: global
-    audience: [human, developer, agent]
-    update_frequency: as-needed
-    depends_on: [claude-instructions, plan-item-parts]
-    triggers: [item-layout, parts, part-groups, fold, line-break, heading, details-line, separator]
     hints:
       priority: reference
 

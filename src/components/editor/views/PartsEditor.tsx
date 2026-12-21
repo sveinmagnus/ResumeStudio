@@ -239,7 +239,7 @@ function storedGroups(groups: readonly ResolvedGroup[]) {
 }
 
 /**
- * A full item's parts in their groups (plans/full-part-groups.md): each group a
+ * A full item's parts in their groups (.claude/architecture/views-and-exports.md): each group a
  * header with a grip that moves the group and its parts together, its eye, its
  * size and (heading and details) its separator; the parts below it in order,
  * draggable within the group and into another. A block stays in Content; a

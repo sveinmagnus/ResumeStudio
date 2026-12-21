@@ -6,7 +6,7 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
-## Unreleased
+## 1.3.8 — 2026-12-21
 
 ### Added
 
@@ -23,6 +23,16 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   and parts follow the pointer, and they dim where they were.
 - **The preview prints the details line in italics**, as the PDF and Word file
   do.
+
+### Documentation
+
+- **The README, the documentation site and the desktop, server and web-host
+  guides describe everything since 1.3.4**: part groups and text sizes, the AI
+  advisors pane and side dock, the preview that follows your edits, agent
+  access and the inbox limits, setup mode on a new server, the merge on save,
+  history and Copy diagnostics.
+- **PRIVACY.md now says sign-ins end after 30 days without use**, as they have
+  since 1.3.4; it said they never expired.
 
 ## 1.3.7 — 2026-12-21
 

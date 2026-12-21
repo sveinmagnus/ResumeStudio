@@ -1,5 +1,5 @@
 /**
- * PURE: the parts editor's grouped list (plans/full-part-groups.md) — the flat
+ * PURE: the parts editor's grouped list (.claude/architecture/views-and-exports.md) — the flat
  * order it shows, what a drag in it does, and the view-wide role list's groups.
  * Editor-only, so it stays out of the first load with the editor that uses it;
  * what a group means for an export lives in `itemParts`.
