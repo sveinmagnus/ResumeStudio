@@ -644,7 +644,9 @@ your local network.
   usually a corrupted or truncated download (a proxy, a flaky connection). It
   was discarded and nothing was installed; try again. If it keeps happening,
   download the release manually from GitHub rather than forcing the update.
-- **The update says "download manually" instead of offering Install.** Either
-  there's no build for your platform in that release, or it publishes no
-  checksum for it (older releases predate the check) — so the app won't install
-  it unverified. Grab it from the release page.
+- **The update has "no build for this computer yet".** A release goes out with
+  the platforms that are ready, and yours was not. The app offers it once it is
+  added, and offers an older version in between if there is one.
+- **The update says "download manually" instead of offering Install.** The
+  release publishes no checksum or signature for your platform's build, so the
+  app won't install it unverified. Grab it from the release page.

@@ -1,22 +1,28 @@
 /**
- * The release's asset set, checked before anything is made public.
+ * Which platforms of a release are ready to publish, and whether each is whole.
  *
- *   node scripts/check-release-assets.mjs --dir <folder>   every file present, every
- *                                                         checksum and signature valid
- *   node scripts/check-release-assets.mjs --names <file>   a list of names (one per line,
- *                                                         e.g. from `gh release view`)
- *                                                         holds every expected asset
- *   node scripts/check-release-assets.mjs --print          the expected names
+ *   node scripts/check-release-assets.mjs --dir <folder>
+ *       verify every platform the folder holds: all its files there, checksum and
+ *       signature valid. A platform with no file at all has not been built, which
+ *       is reported and allowed; one with only some of its files fails.
+ *   ... --upload <folder> <attached-names-file>
+ *       the files to attach to a release that already holds those names: every
+ *       file of each platform it does not hold whole. Signatures come last.
+ *   ... --names <attached-names-file> <folder>
+ *       every platform in the folder is attached whole
+ *   ... --missing-note <attached-names-file>
+ *       Markdown naming the platforms the release lacks; nothing when none
+ *   ... --print
+ *       every name a full release holds
  *
- * Run by .github/workflows/release.yml twice: on the downloaded build outputs
- * before they are uploaded, and on the draft release's own asset list before it
- * is published. A release missing one updater archive is worse than no
- * release: the installs on that platform are told to update and cannot, which
- * is what 1.3.3 did to every Intel Mac.
+ * A release ships the platforms that built and takes the rest when a re-run
+ * finishes them (release.yml). The unit is the PLATFORM: an archive without its
+ * signed checksum is what told every Intel Mac to install an update it could not
+ * (1.3.3), while a platform missing altogether is simply not offered the update.
  *
  * The updater archive names are a copy of server/update/releases.ts →
  * assetNameFor (a build script cannot import TypeScript);
- * tests/server/releaseAssets.test.ts fails if the two drift.
+ * tests/server/releaseScripts.test.ts fails if the two drift.
  */
 
 import fs from 'fs'
@@ -27,28 +33,25 @@ import { createHash, createPublicKey, verify } from 'crypto'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (msg) => { console.error(`[check-release-assets] ERROR: ${msg}`); process.exit(1) }
 
-/** The human downloads: docs/download.md links these names, so they never change. */
-export const DOWNLOADS = [
-  'ResumeStudio-windows-x64.zip',
-  'ResumeStudio-macos.zip',
-  'ResumeStudio-macos-x64.zip',
-  'ResumeStudio-linux-x64.tar.gz',
+/**
+ * One entry per platform the release builds: the human download (docs/download.md
+ * links these names, so they never change) and what an installed copy asks for.
+ */
+export const PLATFORMS = [
+  { label: 'Windows', download: 'ResumeStudio-windows-x64.zip', archive: 'resume-studio-windows-x64.tar.gz' },
+  { label: 'macOS (Apple Silicon)', download: 'ResumeStudio-macos.zip', archive: 'resume-studio-macos-arm64.tar.gz' },
+  { label: 'macOS (Intel)', download: 'ResumeStudio-macos-x64.zip', archive: 'resume-studio-macos-x64.tar.gz' },
+  { label: 'Linux', download: 'ResumeStudio-linux-x64.tar.gz', archive: 'resume-studio-linux-x64.tar.gz' },
+  { label: 'the web-host package', download: null, archive: 'resume-studio-webhost.zip' },
 ]
 
-/** What an installed copy asks the updater for, one per platform the release builds. */
-export const UPDATER_ARCHIVES = [
-  'resume-studio-windows-x64.tar.gz',
-  'resume-studio-macos-arm64.tar.gz',
-  'resume-studio-macos-x64.tar.gz',
-  'resume-studio-linux-x64.tar.gz',
-  'resume-studio-webhost.zip',
-]
+/** A platform's files, the signature last: the updater needs it, so an upload cut short is never installable. */
+export function filesOf(p) {
+  return [...(p.download ? [p.download] : []), p.archive, `${p.archive}.sha256`, `${p.archive}.sha256.sig`]
+}
 
 export function expectedAssets() {
-  return [
-    ...DOWNLOADS,
-    ...UPDATER_ARCHIVES.flatMap((a) => [a, `${a}.sha256`, `${a}.sha256.sig`]),
-  ]
+  return PLATFORMS.flatMap(filesOf)
 }
 
 function trustedKeys() {
@@ -60,17 +63,28 @@ function trustedKeys() {
   return keys
 }
 
-function missingFrom(names) {
-  const have = new Set(names)
-  return expectedAssets().filter((n) => !have.has(n))
+const isWhole = (p, names) => filesOf(p).every((n) => names.has(n))
+
+function readNames(file) {
+  return new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean))
+}
+
+/** The platforms a folder holds; fails on one that is only partly there, or on none. */
+function builtIn(dir) {
+  const names = new Set(fs.readdirSync(dir))
+  const built = PLATFORMS.filter((p) => filesOf(p).some((n) => names.has(n)))
+  for (const p of built) {
+    const missing = filesOf(p).filter((n) => !names.has(n))
+    if (missing.length) fail(`${p.label} is incomplete, missing from ${dir}: ${missing.join(', ')}`)
+  }
+  if (!built.length) fail(`no platform was built: ${dir} holds no release asset.`)
+  return built
 }
 
 function checkDir(dir) {
-  const names = fs.readdirSync(dir)
-  const missing = missingFrom(names)
-  if (missing.length) fail(`missing from ${dir}: ${missing.join(', ')}`)
+  const built = builtIn(dir)
   const keys = trustedKeys()
-  for (const archive of UPDATER_ARCHIVES) {
+  for (const { archive } of built) {
     const sidecar = fs.readFileSync(path.join(dir, `${archive}.sha256`))
     const [digest, name] = sidecar.toString('utf8').trim().split(/\s+/)
     if (name !== archive) fail(`${archive}.sha256 names "${name}", not ${archive}.`)
@@ -81,21 +95,41 @@ function checkDir(dir) {
       fail(`${archive}.sha256.sig is not a valid signature by a key built into the app.`)
     }
   }
-  console.log(`[check-release-assets] OK — ${expectedAssets().length} assets, checksums and signatures valid`)
+  console.log(`[check-release-assets] OK: ${built.map((p) => p.label).join(', ')}; checksums and signatures valid`)
+  const absent = PLATFORMS.filter((p) => !built.includes(p))
+  // GitHub shows a ::warning:: line on the run's summary page.
+  if (absent.length) console.log(`::warning::Not built, so not in this release yet: ${absent.map((p) => p.label).join(', ')}. Use "Re-run failed jobs" to add them.`)
 }
 
-function checkNames(file) {
-  const names = fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  const missing = missingFrom(names)
+/** A platform attached whole is never sent again: installs may be downloading it. */
+function printUpload(dir, namesFile) {
+  const attached = readNames(namesFile)
+  const files = builtIn(dir).filter((p) => !isWhole(p, attached)).flatMap(filesOf)
+  const signature = (n) => n.endsWith('.sig')
+  for (const n of [...files.filter((n) => !signature(n)), ...files.filter(signature)]) console.log(n)
+}
+
+function checkNames(namesFile, dir) {
+  const attached = readNames(namesFile)
+  const missing = builtIn(dir).flatMap(filesOf).filter((n) => !attached.has(n))
   if (missing.length) fail(`the release is missing: ${missing.join(', ')}`)
-  console.log(`[check-release-assets] OK — all ${expectedAssets().length} expected assets are attached`)
+  console.log('[check-release-assets] OK: every built platform is attached whole')
+}
+
+function printMissingNote(namesFile) {
+  const attached = readNames(namesFile)
+  const absent = PLATFORMS.filter((p) => !isWhole(p, attached))
+  if (!absent.length) return
+  console.log(`\n### Not available yet\n\nStill to come for this version: ${absent.map((p) => p.label).join(', ')}. The files are added here when their build finishes; until then, use the previous release.`)
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isMain) {
-  const [flag, arg] = process.argv.slice(2)
+  const [flag, one, two] = process.argv.slice(2)
   if (flag === '--print') console.log(expectedAssets().join('\n'))
-  else if (flag === '--dir' && arg) checkDir(arg)
-  else if (flag === '--names' && arg) checkNames(arg)
-  else fail('usage: check-release-assets.mjs --dir <folder> | --names <file> | --print')
+  else if (flag === '--dir' && one) checkDir(one)
+  else if (flag === '--upload' && one && two) printUpload(one, two)
+  else if (flag === '--names' && one && two) checkNames(one, two)
+  else if (flag === '--missing-note' && one) printMissingNote(one)
+  else fail('usage: --dir <folder> | --upload <folder> <names> | --names <names> <folder> | --missing-note <names> | --print')
 }

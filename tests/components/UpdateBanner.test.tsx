@@ -14,7 +14,7 @@ const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   versionLabel: 'v0.1.0',
   latestVersion: '0.2.0',
   updateAvailable: true,
-  downloadable: true,
+  downloadable: true, buildMissing: false,
   installVersion: '0.2.0',
   progress: 0,
   lastCheckedAt: null,
@@ -59,12 +59,12 @@ describe('<UpdateBanner>', () => {
   })
 
   it('offers an older release in one click when the latest has no build here yet', async () => {
-    vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ latestVersion: '0.3.0', installVersion: '0.2.0' }))
+    vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ latestVersion: '0.3.0', installVersion: '0.2.0', buildMissing: true }))
     const installSpy = vi.spyOn(api, 'installUpdate').mockResolvedValue(undefined)
     render(<UpdateBanner onUnauthorized={() => {}} />)
     expect(await screen.findByText(/v0\.3\.0 is available/i)).toBeInTheDocument()
     expect(screen.getByText(/no build for this computer yet/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Download v0.3.0' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /install v0\.2\.0/i }))
     await waitFor(() => expect(installSpy).toHaveBeenCalled())
   })
@@ -78,7 +78,15 @@ describe('<UpdateBanner>', () => {
     await waitFor(() => expect(installSpy).toHaveBeenCalled())
   })
 
-  it('offers a GitHub download (no Install) when the update has no asset for this platform', async () => {
+  it('points at no download when there is no build for this computer yet', async () => {
+    vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ downloadable: false, buildMissing: true, installVersion: null }))
+    render(<UpdateBanner onUnauthorized={() => {}} />)
+    expect(await screen.findByText(/no build for this computer yet/i)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /install/i })).not.toBeInTheDocument()
+  })
+
+  it('offers a GitHub download (no Install) when the update cannot be verified', async () => {
     vi.spyOn(api, 'updateStatus').mockResolvedValue(status({ downloadable: false }))
     render(<UpdateBanner onUnauthorized={() => {}} />)
     expect(await screen.findByText(/v0\.2\.0 is available/i)).toBeInTheDocument()

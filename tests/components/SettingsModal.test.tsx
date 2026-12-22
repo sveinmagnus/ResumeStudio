@@ -86,7 +86,7 @@ describe('<SettingsModal>', () => {
     vi.spyOn(api, 'getSettings').mockResolvedValue(managedStatus())
     vi.spyOn(api, 'updateStatus').mockResolvedValue({
       supported: true, state: 'idle', currentVersion: '1.2.3', versionLabel: 'v1.2.3', latestVersion: null,
-      updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
+      updateAvailable: false, downloadable: false, buildMissing: false, installVersion: null, progress: 0, lastCheckedAt: null,
       notes: '', htmlUrl: null, error: null,
     })
     render(<SettingsModal initialTab="version" onClose={() => {}} onChanged={() => {}} onUnauthorized={() => {}} />)
@@ -423,7 +423,7 @@ describe('<SettingsModal>', () => {
     /** What `/api/update/status` reports anywhere but the desktop launcher. */
     const hosted = () => ({
       supported: false, state: 'idle' as const, currentVersion: '1.0.2', versionLabel: 'v1.0.2',
-      latestVersion: null, updateAvailable: false, downloadable: false, installVersion: null, progress: 0,
+      latestVersion: null, updateAvailable: false, downloadable: false, buildMissing: false, installVersion: null, progress: 0,
       lastCheckedAt: null, notes: '', htmlUrl: null, error: null,
     })
 
@@ -490,7 +490,7 @@ describe('<SettingsModal>', () => {
   describe('a web-host package that updates itself', () => {
     const selfUpdating = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
       supported: true, state: 'uptodate', currentVersion: '1.3.0', versionLabel: 'v1.3.0',
-      latestVersion: '1.3.0', updateAvailable: false, downloadable: false, installVersion: null, progress: 0,
+      latestVersion: '1.3.0', updateAvailable: false, downloadable: false, buildMissing: false, installVersion: null, progress: 0,
       lastCheckedAt: null, notes: '', htmlUrl: null, error: null,
       unavailableReason: null, autoInstall: { enabled: false }, rollbackVersion: '1.2.15', ...over,
     })
@@ -606,7 +606,7 @@ describe('<SettingsModal> — following an install', () => {
 
   const upd = (over: Partial<UpdateStatus>): UpdateStatus => ({
     supported: true, state: 'available', currentVersion: '1.2.3', versionLabel: 'v1.2.3', latestVersion: '1.2.4',
-    updateAvailable: true, downloadable: true, installVersion: '1.2.4', progress: 0, lastCheckedAt: null,
+    updateAvailable: true, downloadable: true, buildMissing: false, installVersion: '1.2.4', progress: 0, lastCheckedAt: null,
     notes: '', htmlUrl: null, error: null, ...over,
   })
 

@@ -11,7 +11,7 @@ function status(over: Partial<UpdateStatus> = {}): UpdateProbe {
     kind: 'status',
     status: {
       supported: true, state: 'idle', currentVersion: '1.2.14', versionLabel: 'v1.2.14',
-      latestVersion: null, updateAvailable: false, downloadable: false, installVersion: null,
+      latestVersion: null, updateAvailable: false, downloadable: false, buildMissing: false, installVersion: null,
       progress: 0, lastCheckedAt: null, notes: '', htmlUrl: null, error: null,
       ...over,
     },

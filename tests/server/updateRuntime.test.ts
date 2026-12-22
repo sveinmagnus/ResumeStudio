@@ -293,7 +293,30 @@ describe('runCheck → Install/Cancel offer when an update is found', () => {
     await runCheck(true)
     expect(confirm).not.toHaveBeenCalled()
     expect(notify.mock.calls[0][1]).toMatch(/no published checksum/i)
-    expect(getUpdateStatus().downloadable).toBe(false)
+    expect(getUpdateStatus()).toMatchObject({ downloadable: false, buildMissing: false })
+  })
+})
+
+describe('a release with no build for this computer yet', () => {
+  afterEach(() => { __resetUpdateRuntimeForTests(); vi.unstubAllGlobals() })
+
+  it('says so to someone who asked, stays quiet on the daily check, and offers nothing', async () => {
+    const notify = vi.fn()
+    const confirm = vi.fn(async () => true)
+    initUpdateRuntime({
+      appVersion: '0.0.1', log: () => {}, notify, confirmInstall: confirm,
+      installer: createDesktopInstaller({ installDir: '/tmp/rs', requestShutdown: () => {}, log: () => {} }),
+    })
+    vi.stubGlobal('fetch', (async (url: string) => new Response(JSON.stringify(
+      String(url).includes('/releases/latest') ? { tag_name: 'v9.9.9', assets: [] } : [],
+    ), { status: 200 })) as unknown as typeof fetch)
+    await runCheck(false)
+    expect(notify).not.toHaveBeenCalled()
+    await runCheck(true)
+    expect(notify.mock.calls[0][1]).toMatch(/no build for this computer yet/)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(getUpdateStatus()).toMatchObject({ updateAvailable: true, downloadable: false, buildMissing: true })
+    expect(trayView()).toMatchObject({ installEnabled: false, installTitle: expect.stringMatching(/no build for this computer yet/) as string })
   })
 })
 

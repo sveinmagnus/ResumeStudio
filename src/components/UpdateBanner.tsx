@@ -84,9 +84,8 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
   // Show only when an update is available (or an install is mid-flight).
   if (!status.updateAvailable && !busy) return null
   if (dismissed && !busy) return null
-  // The latest release can lack this platform's build (it is published before
-  // every build finishes); an older release in between then installs in one
-  // click while the latest stays a manual download.
+  // The latest release can lack this platform's build (a release ships the
+  // platforms that built); an older release in between then installs in one click.
   const installVersion = status.installVersion ?? status.latestVersion
   const interim = status.downloadable && installVersion !== status.latestVersion
 
@@ -110,9 +109,15 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
           <>
             <strong>Resume Studio v{status.latestVersion} is available.</strong>{' '}
             <span className="ub-cur">You have {status.versionLabel || `v${status.currentVersion}`}.</span>
-            {interim && (
+            {status.buildMissing && (
               <div className="ub-interim">
-                It has no build for this computer yet — download it from GitHub, or install
+                It has no build for this computer yet, and is offered here once it does.
+                {interim && <> You can install v{installVersion} now.</>}
+              </div>
+            )}
+            {interim && !status.buildMissing && (
+              <div className="ub-interim">
+                It cannot be installed from here: download it from GitHub, or install
                 v{installVersion} now.
               </div>
             )}
@@ -128,7 +133,8 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
         <div className="ub-actions">
           {status.htmlUrl && (
             <a className="ub-link" href={status.htmlUrl} target="_blank" rel="noopener noreferrer">
-              {!status.downloadable ? 'Download from GitHub'
+              {status.buildMissing ? 'Release notes'
+                : !status.downloadable ? 'Download from GitHub'
                 : interim ? `Download v${status.latestVersion}` : 'Release notes'}
             </a>
           )}

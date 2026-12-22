@@ -7,15 +7,16 @@
 #              ├─> webhost ───────┼─> sign ─┐
 #              └─> image ─────────┴─────────┴─> publish
 #
-#   - Nothing is public until `publish`, which needs every other job. The release
-#     is created there as a DRAFT, its asset list is checked against the full set,
-#     and only then is it published. Before this, the release was created public
-#     before anything was built: for the length of the build `releases/latest`
-#     pointed at a release with no assets, and a failed OS job left it public and
-#     incomplete (1.3.2 and 1.3.3 both shipped that way; 1.3.3 had no Intel Mac
-#     updater archive, so every Intel install was told to update and could not).
-#     Recovery from a failed job is "Re-run failed jobs" on this run — never a
-#     re-tag (RELEASING.md).
+#   - Nothing is public until `publish`, which waits for every build to FINISH, not
+#     to succeed: the platforms that built are released, and one that failed (or
+#     never got a runner: 1.3.9 waited on Apple Silicon capacity) is left out and
+#     named in the notes. "Re-run failed jobs" on this run builds it, and `publish`
+#     runs again and ADDS it to the published release. Never re-tag (RELEASING.md).
+#   - A platform is released whole or not at all (check-release-assets.mjs), and an
+#     attached one is never replaced. 1.3.3 shipped an Intel Mac download without
+#     its updater archive; an install whose platform is missing altogether is
+#     offered the newest version that has it (releases.ts → findFallback).
+#   - preflight and ci still gate everything: code that fails its tests ships nowhere.
 #   - The suite runs ONCE, as the CI workflow itself (`ci`, a reusable call), so a
 #     release is gated by exactly what gates main: lint, typecheck, tests with the
 #     coverage ratchet, build, bundle budget, Playwright on three engines, and the
@@ -273,7 +274,9 @@ jobs:
   # be scoped there and the job can be made to wait for an approval.
   sign:
     name: Sign
-    needs: [build, webhost]
+    needs: [preflight, ci, build, webhost]
+    # Whatever built is signed: a failed build job must not hold back the others.
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.ci.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -308,8 +311,8 @@ jobs:
         run: |
           shopt -s nullglob
           sidecars=(assets/*.sha256)
-          if [ "${#sidecars[@]}" -ne 5 ]; then
-            echo "::error::expected 5 checksum sidecars (4 desktop + web-host), found ${#sidecars[@]}: ${sidecars[*]}"
+          if [ "${#sidecars[@]}" -eq 0 ]; then
+            echo "::error::no build finished, so there is nothing to sign"
             exit 1
           fi
           node scripts/sign-release.mjs "${sidecars[@]}"
@@ -322,6 +325,8 @@ jobs:
           name: signatures
           path: sigs/
           if-no-files-found: error
+          # A re-run signs again, now with the platform that was missing.
+          overwrite: true
           retention-days: 7
 
   # The container image: built, STARTED and health-checked, then pushed as
@@ -367,12 +372,12 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$VERSION"
 
-  # The one job that makes anything public. It runs only when every build, the
-  # signing and the image succeeded, and publishes only a release whose attached
-  # assets are the complete, verified set.
+  # The one job that makes anything public. It releases every platform that built,
+  # each verified whole; on a re-run it adds the ones that were missing.
   publish:
     name: Publish
     needs: [build, webhost, sign, image]
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -398,7 +403,7 @@ jobs:
         with:
           path: dl
 
-      - name: Gather and verify the full asset set
+      - name: Gather and verify what was built
         shell: bash
         run: |
           mkdir -p assets
@@ -406,11 +411,10 @@ jobs:
           ls -l assets
           node scripts/check-release-assets.mjs --dir assets
 
-      # Idempotent, so "Re-run failed jobs" can always finish a release: a draft
-      # left by an earlier attempt is reused and its assets replaced. A release
-      # that is already PUBLISHED is never touched — that would change files
-      # under installs that may be downloading them.
-      - name: Create or reuse the draft release
+      # A draft from an earlier attempt is refilled. A PUBLISHED release only gains
+      # platforms it does not hold whole: replacing a file would change it under
+      # installs that may be downloading it.
+      - name: Attach the platforms the release does not have
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -418,27 +422,42 @@ jobs:
         run: |
           TAG="$GITHUB_REF_NAME"
           if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
-            if [ "$draft" != "true" ]; then
-              echo "::error::Release $TAG is already published. Nothing was changed."
-              exit 1
-            fi
-            gh release edit "$TAG" --notes-file dl/release-notes/release-notes.md
+            echo "Release $TAG exists (draft: $draft)"
           else
+            draft=true
             gh release create "$TAG" --draft --verify-tag --title "$TAG" \
               --notes-file dl/release-notes/release-notes.md
           fi
-          gh release upload "$TAG" assets/* --clobber
+          echo "DRAFT=$draft" >> "$GITHUB_ENV"
+          if [ "$draft" = "true" ]; then
+            : > attached.txt
+          else
+            gh release view "$TAG" --json assets --jq '.assets[].name' > attached.txt
+          fi
+          node scripts/check-release-assets.mjs --upload assets attached.txt > upload.txt
+          cat upload.txt
+          # One at a time and in order, so a signature is attached after the
+          # archive and checksum it vouches for.
+          while read -r name; do
+            gh release upload "$TAG" "assets/$name" --clobber < /dev/null
+          done < upload.txt
 
-      - name: Check the draft holds every asset
+      - name: Check the attached files, and name what is missing in the notes
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > attached.txt
-          node scripts/check-release-assets.mjs --names attached.txt
+          node scripts/check-release-assets.mjs --names attached.txt assets
+          cp dl/release-notes/release-notes.md notes.md
+          node scripts/check-release-assets.mjs --missing-note attached.txt >> notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
 
+      # Only a draft: finishing an older release must not take "latest" back
+      # from a newer one.
       - name: Publish the release
+        if: env.DRAFT == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -448,10 +467,16 @@ jobs:
       # After the release, so a failed publish leaves :latest on the previous
       # version along with everything else.
       - name: Move the image's :latest tag
+        if: needs.image.result == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          if [ "$(gh release view --json tagName --jq .tagName)" != "$GITHUB_REF_NAME" ]; then
+            echo "A newer release is latest; :latest stays with it."
+            exit 0
+          fi
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:${GITHUB_REF_NAME#v}"

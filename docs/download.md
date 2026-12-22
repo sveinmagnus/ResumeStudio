@@ -30,6 +30,8 @@ also start it quietly in the tray when you sign in.
 Every download is a self-contained folder containing the bundled Node runtime,
 the built app, and the launcher. There is nothing to install into your system.
 
+A link that answers "not found" means that platform's build of the newest
+version is still on its way; use the previous release meanwhile.
 Browse all releases at **[{{ site.repo_url }}/releases]({{ site.repo_url }}/releases)**.
 
 ## What you get

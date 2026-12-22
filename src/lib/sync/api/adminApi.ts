@@ -7,7 +7,7 @@ import type { BackupStatus, DesktopIntegration, DockerActionResult, FolderListin
 
 const UPDATE_UNSUPPORTED: UpdateStatus = {
   supported: false, state: 'idle', currentVersion: '0.0.0', versionLabel: '', latestVersion: null,
-  updateAvailable: false, downloadable: false, installVersion: null, progress: 0, lastCheckedAt: null,
+  updateAvailable: false, downloadable: false, buildMissing: false, installVersion: null, progress: 0, lastCheckedAt: null,
   notes: '', htmlUrl: null, error: null, unavailableReason: null, autoInstall: null, rollbackVersion: null,
 }
 

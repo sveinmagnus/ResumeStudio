@@ -26,7 +26,8 @@ git push origin main --tags
 ```
 
 The tag triggers `.github/workflows/release.yml`. Nothing becomes public until
-every part of it has succeeded:
+the checks (1 and 2) pass and every build has finished; then **each platform that
+built is released**, and one that did not is added later:
 
 1. **preflight** — the tag matches `package.json` and `package-lock.json`, and
    CHANGELOG.md has a section for the version. Fails in the first minute.
@@ -42,17 +43,25 @@ every part of it has succeeded:
    (`scripts/smoke-image.sh`), push `:<version>` only.
 5. **sign** — the one job that reads `RESUME_RELEASE_SIGNING_KEY`. No `npm ci`;
    it runs in the `release` environment.
-6. **publish** — gathers everything, verifies all 19 assets with their checksums
-   and signatures (`scripts/check-release-assets.mjs`), creates the release as a
-   **draft**, uploads, checks the draft's asset list again, then publishes it
-   and moves the image's `:latest`.
+6. **publish** — gathers what was built, verifies each platform whole, checksums
+   and signatures included (`scripts/check-release-assets.mjs`; a full release is
+   19 files), creates the release as a **draft**, uploads, checks the asset list
+   again, names any platform still missing in the notes, then publishes it and
+   moves the image's `:latest`.
 
 **When a job fails, use "Re-run failed jobs" on that run. Never delete and
-re-push the tag.** Nothing was published, so there is nothing to clean up: the
-re-run picks up the finished jobs' artifacts (kept seven days) and `publish`
-reuses a draft an earlier attempt left. Re-tagging is what produced two
-releases for v0.8.0. A release that is already published is never touched by a
-re-run — `publish` refuses it.
+re-push the tag.** The run is red but the other platforms are out. The re-run
+builds the missing one, picks up the finished jobs' artifacts (kept seven days,
+so re-run within the week) and adds it to the published release, updating the
+notes. It never replaces a platform that is already attached, and never takes
+"latest" back from a newer release. Re-tagging is what produced two releases for
+v0.8.0.
+
+**While a platform is missing**, its installed copies are offered the newest
+version that has their build, or told there is none yet; the direct download link
+for it (`releases/latest/download/…`) answers 404. So do re-run it. A job GitHub
+has no machine for is given up after about 15 minutes, which is how long the
+other platforms wait for it.
 
 **The version number is your call.** Default to a patch bump unless you decide
 otherwise.
@@ -203,7 +212,8 @@ relaunch that once opened a text editor instead of the app.
 
 - The asset set is checked by the workflow before it publishes — four human
   archives, four updater `.tar.gz` and the web-host zip, each with its `.sha256`
-  and `.sha256.sig` — so a published release is complete by construction. The
+  and `.sha256.sig`. Every platform in a release is whole; one that is missing is
+  named at the end of the notes and in a warning on the run: re-run its job. The
   list lives in `scripts/check-release-assets.mjs`; when macOS Intel runners
   disappear (Fall 2027), drop both Intel names there with the job.
 - The first time an image is published GitHub may make the package private; set
@@ -268,7 +278,11 @@ Kept because each one looked impossible until it happened.
   1.3.2 failed on the Intel Mac job after three archives and the image were
   public, and 1.3.3 shipped with no Intel Mac updater archive after that job
   timed out in the test suite. Fixed by running the suite once, building without
-  it, and publishing a draft only after the full asset set is verified.
+  it, and publishing a draft only after its assets are verified.
+- **One platform holding back the rest.** The rule after that was "complete or not
+  at all", and 1.3.9 stayed unpublished because GitHub had no Apple Silicon
+  runner, twice, with every other build finished. The unit is now the platform:
+  whole or absent, and added later.
 - **A stale version baked into artifacts.** `package.json` was not bumped with
   the tag, so builds self-reported an old version and every client sat in a
   perpetual "update available" loop. Fixed by deriving the version from the tag

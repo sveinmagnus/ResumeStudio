@@ -104,7 +104,7 @@ export function VersionTab() {
                 Install v{upd.installVersion ?? upd.latestVersion}
               </button>
             )}
-            {upd.updateAvailable && upd.htmlUrl
+            {upd.updateAvailable && upd.htmlUrl && !upd.buildMissing
               && (!upd.downloadable || (upd.installVersion ?? upd.latestVersion) !== upd.latestVersion) && (
               <a className="sm-btn" href={upd.htmlUrl} target="_blank" rel="noopener noreferrer">
                 <Download size={13} /> Download v{upd.latestVersion} from GitHub
@@ -117,7 +117,9 @@ export function VersionTab() {
           {upd.updateAvailable && !['downloading', 'applying'].includes(upd.state) && (
             <div className="sm-inline sm-warn">
               <AlertCircle size={13} /> Version v{upd.latestVersion} is available
-              {!upd.downloadable ? ' (manual download for this platform).'
+              {upd.buildMissing
+                ? `, but has no build for this computer yet${upd.downloadable ? `; v${upd.installVersion} installs now` : ''}.`
+                : !upd.downloadable ? ' (manual download for this platform).'
                 : (upd.installVersion ?? upd.latestVersion) !== upd.latestVersion
                   ? ` (manual download for this platform; v${upd.installVersion} installs now).`
                   : '.'}

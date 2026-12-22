@@ -321,8 +321,8 @@ Read **`.claude/architecture/desktop-and-sync.md`** before touching `server/desk
   environment, read at call time (`runtimeConfig.ts`).
 - **Every update is signed**; a staged build must be the advertised version and newer, and
   nothing run elevated is read without a hash check. Never branch the runtime per build.
-- **A release is published only when complete**; a failed job is re-run, never re-tagged
-  (`RELEASING.md`). **A published version is the git tag**; only CI may set
+- **A release ships the platforms that built, each whole or absent**; a failed job is re-run,
+  which adds its platform, never re-tagged (`RELEASING.md`). **A published version is the git tag**; only CI may set
   `RESUME_BUILD_CHANNEL=release`.
 - Shutdown order: `tray.kill()` → `flushBackup()` → `closeDefaultDb()` → `server.close()`.
 

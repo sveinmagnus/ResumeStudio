@@ -17,7 +17,9 @@ install and no Node required. Get the newest build for your OS:
 
 **➜ [Download the latest release](https://github.com/sveinmagnus/resumestudio/releases/latest)**
 
-Direct downloads (these URLs always point at the most recent release):
+Direct downloads (these URLs always point at the most recent release; if one
+answers "not found", that build is still on its way, so take it from the
+[previous release](https://github.com/sveinmagnus/resumestudio/releases)):
 
 | OS | Download |
 |----|----------|

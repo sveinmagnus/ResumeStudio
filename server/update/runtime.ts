@@ -196,7 +196,9 @@ export function trayView(): UpdateTrayView {
       } else if (info) {
         // Newer version exists but we can't install it (no asset for this
         // platform, or nothing to verify it against) — offer a manual download.
-        view.installTitle = `Update v${info.latestVersion} (download manually)`
+        view.installTitle = info.assetUrl
+          ? `Update v${info.latestVersion} (download manually)`
+          : `Update v${info.latestVersion} (no build for this computer yet)`
         view.installEnabled = false
       }
       break
@@ -228,6 +230,7 @@ export function getUpdateStatus(): UpdateStatusView {
     // "Can we install it for you?" — an asset we couldn't verify is not
     // downloadable as far as the UI is concerned (runInstall would refuse it).
     downloadable: !!info && !!installTarget(info),
+    buildMissing: !!info && info.updateAvailable && !info.assetUrl,
     installVersion: (info && installTarget(info)?.latestVersion) ?? null,
     progress,
     lastCheckedAt,
@@ -344,6 +347,11 @@ async function offerInstall(manual: boolean): Promise<void> {
   if (!cfg || !info) return
   const blocked = installBlocker(info)
   const target = installTarget(info)
+  if (!target && !info.assetUrl) {
+    // Nothing to do about it, so only someone who asked is told.
+    if (manual) cfg.notify?.(POPUP_TITLE, `Version ${info.latestVersion} is out, but has no build for this computer yet. It is offered here once it does.`)
+    return
+  }
   if (!target) {
     // Newer version exists but we won't auto-install it — say why, and point at
     // the release page rather than leaving a dead Install button.

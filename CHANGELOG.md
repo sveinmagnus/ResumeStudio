@@ -6,6 +6,16 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Changed
+
+- **A release no longer waits for every platform.** The builds that are ready
+  are published, and a late one is added to the same release. Until then, the
+  app on that platform says there is no build for it yet, instead of pointing
+  at a download that is not there, and still offers any older version it can
+  install.
+
 ## 1.3.9 — 2026-12-22
 
 ### Added

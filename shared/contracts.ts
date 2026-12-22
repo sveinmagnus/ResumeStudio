@@ -567,6 +567,8 @@ export interface UpdateStatus {
    *  can be available but not downloadable (no matching asset) — then the UI
    *  links to the release page instead of offering Install. */
   downloadable: boolean
+  /** The latest release holds nothing for this computer (yet): a manual download has nothing to fetch either. */
+  buildMissing: boolean
   /** The version Install puts in place: `latestVersion`, or an older release
    *  that has a build here when the latest does not have one yet. */
   installVersion: string | null

@@ -486,7 +486,7 @@ Router factories taking the db.
 - `buildInfo` — the version/channel/commit both builds bake in; only CI declares `release`
 - `smoke-webhost` — starts that package as a host would, incl. the rollback path
 - `sign-release` — signs each .sha256 in CI's sign job; fails without the key or with one the app does not trust
-- `check-release-assets` — the 19-asset set, checksums and signatures, checked before publishing
+- `check-release-assets` — which platforms of a release are whole (files, checksums, signatures), what to upload, what is missing
 - `release-notes` — the tag's CHANGELOG section; fails without one
 - `smoke-desktop` — starts release/ with its own Node: serves, opens the DB, logs, shuts down
 - `smokeServer` — what both smoke scripts share: a port free on every interface, requests that

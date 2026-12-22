@@ -106,12 +106,14 @@ ci ────────┼─> build (×4 OS) ─┐
            └─> image ─────────┴─────────┴─> publish
 ```
 
-- **Nothing is public until `publish`**, which needs every other job. It
-  verifies the full asset set (`scripts/check-release-assets.mjs --dir`: 19
-  files, every checksum, every signature against the built-in keys), creates the
-  release as a **draft** (or reuses one a previous attempt left), uploads,
-  checks the draft's list (`--names`), then publishes it with `--latest` and
-  moves the image's `:latest`. Drafts are invisible to `releases/latest` and to
+- **Nothing is public until `publish`**, which needs `preflight`, `ci` and `sign`
+  to succeed and every build to have FINISHED. **The platforms that built are
+  released; a failed one is added by "Re-run failed jobs"** (the owner's decision,
+  December 2026). `scripts/check-release-assets.mjs` verifies each platform whole
+  (`--dir`), lists what the release does not hold whole (`--upload`), checks the
+  result (`--names`) and names what is missing in the notes (`--missing-note`).
+  A new release goes through a **draft**, then `--latest` and the image's
+  `:latest`; a published one only gains files, and neither `latest` moves back. Drafts are invisible to `releases/latest` and to
   the updater's fallback search (`findFallback` skips `draft`), so an
   installed copy cannot see a half-built release.
 - **The suite runs once**, as `ci` (a `workflow_call` of `ci.yml`). The OS
@@ -159,12 +161,12 @@ ci ────────┼─> build (×4 OS) ─┐
 - **preflight: "CHANGELOG.md has no section"** → same: write it, commit, re-tag.
 - **A build or smoke job red** → re-run failed jobs if it is a flake (the Intel
   Mac runner is the usual one); otherwise fix on main and cut the next patch.
-  The release is still a draft-in-waiting, so nothing is half-public.
-- **publish: "missing from assets"** → a build job's artifact lacked a file;
+  The other platforms are already released; the re-run adds this one.
+- **"The job was not acquired by Runner"** → GitHub had no machine (Apple Silicon,
+  1.3.9). Not our fault: re-run later, within the seven days artifacts are kept.
+- **publish: "is incomplete, missing from assets"** → a build job's artifact lacked a file;
   `check-release-assets.mjs` names it. Never bypass the check: a release
   without an updater archive strands every install on that platform.
-- **publish: "already published"** → a re-run after success. Nothing changed;
-  leave it.
 - **sign: "RESUME_RELEASE_SIGNING_KEY is not set" / "does not match any public
   key"** → the `release` environment's secret is missing or wrong. Never "fix" it
   by removing the signing step: every installed copy would refuse the release.

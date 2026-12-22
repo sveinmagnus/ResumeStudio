@@ -34,15 +34,58 @@ describe('check-release-assets.mjs', () => {
     expect(expected).toHaveLength(19)
   })
 
-  it('fails a release missing one updater archive, and names it', () => {
+  const isArm = (n: string) => n === 'ResumeStudio-macos.zip' || n.startsWith('resume-studio-macos-arm64')
+  function folder(names: string[]): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-assets-'))
-    const list = path.join(dir, 'names.txt')
-    fs.writeFileSync(list, expected.filter((n) => n !== 'resume-studio-macos-x64.tar.gz').join('\n'))
-    const res = run('check-release-assets.mjs', ['--names', list])
+    for (const n of names) fs.writeFileSync(path.join(dir, n), 'x')
+    return dir
+  }
+  function list(names: string[]): string {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rs-names-')), 'names.txt')
+    fs.writeFileSync(file, names.join('\n'))
+    return file
+  }
+  const lines = (r: { stdout: string }) => r.stdout.trim().split(/\r?\n/).filter(Boolean)
+
+  it('fails a release that holds a built platform without its updater archive, and names it', () => {
+    const dir = folder(expected)
+    const res = run('check-release-assets.mjs', ['--names', list(expected.filter((n) => n !== 'resume-studio-macos-x64.tar.gz')), dir])
     expect(res.status).not.toBe(0)
     expect(res.stderr).toContain('resume-studio-macos-x64.tar.gz')
-    fs.writeFileSync(list, expected.join('\n'))
-    expect(run('check-release-assets.mjs', ['--names', list]).status).toBe(0)
+    expect(run('check-release-assets.mjs', ['--names', list(expected), dir]).status).toBe(0)
+  })
+
+  it('fails a platform that is only partly built, and a folder with none', () => {
+    const partly = run('check-release-assets.mjs', ['--dir', folder(expected.filter((n) => n !== 'resume-studio-macos-arm64.tar.gz.sha256.sig'))])
+    expect(partly.status).not.toBe(0)
+    expect(partly.stderr).toMatch(/Apple Silicon.*incomplete.*arm64/)
+    expect(run('check-release-assets.mjs', ['--dir', folder([])]).status).not.toBe(0)
+  })
+
+  it('releases the platforms that built, then adds only the late one', () => {
+    const built = expected.filter((n) => !isArm(n))
+    const first = lines(run('check-release-assets.mjs', ['--upload', folder(built), list([])]))
+    expect([...first].sort()).toEqual([...built].sort())
+    expect(first.slice(-4).every((n) => n.endsWith('.sig'))).toBe(true)
+    expect(run('check-release-assets.mjs', ['--names', list(built), folder(built)]).status).toBe(0)
+
+    const second = lines(run('check-release-assets.mjs', ['--upload', folder(expected), list(built)]))
+    expect([...second].sort()).toEqual(expected.filter(isArm).sort())
+    expect(lines(run('check-release-assets.mjs', ['--upload', folder(expected), list(expected)]))).toEqual([])
+  })
+
+  it('sends a platform again whole when an upload was cut short', () => {
+    const cut = expected.filter((n) => n !== 'resume-studio-windows-x64.tar.gz.sha256.sig')
+    const again = lines(run('check-release-assets.mjs', ['--upload', folder(expected), list(cut)]))
+    expect(again).toHaveLength(4)
+    expect(again).toContain('ResumeStudio-windows-x64.zip')
+  })
+
+  it('names what is missing in the release notes, and says nothing when nothing is', () => {
+    const note = run('check-release-assets.mjs', ['--missing-note', list(expected.filter((n) => !isArm(n)))]).stdout
+    expect(note).toContain('macOS (Apple Silicon)')
+    expect(note).not.toContain('Windows')
+    expect(run('check-release-assets.mjs', ['--missing-note', list(expected)]).stdout).toBe('')
   })
 
   it('fails a folder whose archive no longer matches its checksum', () => {
