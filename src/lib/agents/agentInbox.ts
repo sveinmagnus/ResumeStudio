@@ -16,8 +16,8 @@
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { Changeset, ChangesetEntry } from './agentApi'
-import { applyEntries, invertEntry, sameValue, type Patch } from '../../../shared/agentPatches'
-import { isPending } from './agentAttention'
+import { applyEntries, invertEntry, sameValue, touchedId, type Patch } from '../../../shared/agentPatches'
+import { isLive, isPending } from './agentAttention'
 import { applyView } from '../views/viewFilter'
 import { richToPlain } from '../core/richText'
 import { resolve } from '../core/locales'
@@ -32,7 +32,7 @@ import { courseCategoryLabel } from '../editor/courseCategories'
 
 type Rec = Record<string, unknown>
 
-export { isPending, isUnreviewed, attentionCount, unreviewedIds } from './agentAttention'
+export { isLive, isPending, isUnreviewed, attentionCount, unreviewedIds } from './agentAttention'
 
 /** Items of an unreviewed agent addition that this view would export. */
 export function unreviewedInView(store: ResumeStore, view: ResumeView, ids: ReadonlySet<string>): number {
@@ -408,33 +408,74 @@ const LINK_VERBS: Partial<Record<EntryAction, string>> = {
   adds: 'Add', removes: 'Remove', changes: 'Change', reorders: 'Reorder',
 }
 
+/** What an entry brings into the resume that a later entry can refer to by id. */
+function creations(e: ChangesetEntry): Array<{ section: string; id: string }> {
+  return e.patches.flatMap((p) => {
+    if (p.kind === 'insert_item') return [{ section: p.section, id: String(p.item.id) }]
+    if (p.kind === 'insert_view') return [{ section: 'views', id: String(p.view.id) }]
+    if (p.kind === 'add_link' && p.registry) return [{ section: p.registry.section, id: String(p.registry.entry.id) }]
+    return []
+  })
+}
+
+function holds(data: Rec, section: string, id: string): boolean {
+  const list = data[section]
+  return Array.isArray(list) && list.some((x) => (x as Rec | null)?.id === id)
+}
+
 /**
  * Apply the accepted entries of a pending changeset. Entry indexes in `accepted`
  * refer to `cs.entries`; the result reports applied/stale in the same terms.
+ *
+ * Later ops of a call build on earlier ones, so an entry accepted by itself can
+ * need one nobody has decided: the item it edits, the skill it links to, the
+ * text it rewrites a second time. It is then `waiting`, not stale: it stays in
+ * the inbox until the earlier one is decided. If that one was rejected it is
+ * stale, and never applied as a link to an entry that does not exist.
  */
 export function acceptEntries(
   data: ResumeStore,
   cs: Changeset,
   accepted: readonly number[],
-): { data: ResumeStore; applied: number[]; stale: number[] } {
+  rejected: readonly number[] = [],
+): { data: ResumeStore; applied: number[]; stale: number[]; waiting: number[] } {
   const order = [...accepted].sort((a, b) => a - b)
-  const r = applyEntries(data as unknown as Rec, order.map((i) => cs.entries[i].patches))
-  return {
-    data: r.data as unknown as ResumeStore,
-    applied: r.applied.map((k) => order[k]),
-    stale: r.stale.map((k) => order[k]),
+  const undecided = (i: number) => cs.entries[i].state === 'pending' && !order.includes(i) && !rejected.includes(i)
+  let next = data as unknown as Rec
+  const applied: number[] = []
+  const stale: number[] = []
+  const waiting: number[] = []
+  for (const i of order) {
+    const { patches } = cs.entries[i]
+    const text = JSON.stringify(patches)
+    const touched = new Set(patches.map(touchedId))
+    const earlier = cs.entries.slice(0, i).map((e, j) => ({ e, j }))
+    const missing = earlier.filter(({ e }) => creations(e).some((c) => text.includes(JSON.stringify(c.id)) && !holds(next, c.section, c.id)))
+    const r = missing.length ? null : applyEntries(next, [patches])
+    if (r?.applied.length) {
+      next = r.data
+      applied.push(i)
+      continue
+    }
+    const open = missing.length
+      ? missing.some(({ j }) => undecided(j) || waiting.includes(j))
+      : earlier.some(({ e, j }) => (undecided(j) || waiting.includes(j)) && e.patches.some((p) => touched.has(touchedId(p))))
+    ;(open ? waiting : stale).push(i)
   }
+  return { data: next as unknown as ResumeStore, applied, stale, waiting }
 }
 
 /**
  * Undo an applied changeset: its applied entries, newest first. An entry whose
- * result a person has edited since is left alone and reported stale.
+ * result a person has edited since is left alone and reported stale. `only`
+ * names single entries; by default every one nobody has checked yet.
  */
 export function revertEntries(
   data: ResumeStore,
   cs: Changeset,
+  only?: readonly number[],
 ): { data: ResumeStore; reverted: number[]; stale: number[] } {
-  const order = cs.entries.map((e, i) => ({ e, i })).filter((x) => x.e.state === 'applied').map((x) => x.i).reverse()
+  const order = cs.entries.map((e, i) => ({ e, i })).filter((x) => isLive(x.e) && (!only || only.includes(x.i))).map((x) => x.i).reverse()
   const r = applyEntries(data as unknown as Rec, order.map((i) => invertEntry(cs.entries[i].patches)))
   return {
     data: r.data as unknown as ResumeStore,
@@ -597,6 +638,8 @@ export interface Decision {
   accepted: number[]
   rejected: number[]
   stale: number[]
+  /** Accepted, but built on an earlier change still undecided: left in the inbox. */
+  waiting: number[]
 }
 
 /**
@@ -621,10 +664,10 @@ export function decideAcross(
   let next = data
   const decisions: Decision[] = []
   for (const d of byCs.values()) {
-    const r = d.accept.length ? acceptEntries(next, d.cs, d.accept) : { data: next, applied: [], stale: [] }
+    const r = d.accept.length ? acceptEntries(next, d.cs, d.accept, d.reject) : { data: next, applied: [], stale: [], waiting: [] }
     next = r.data
     const asc = (xs: readonly number[]) => [...xs].sort((a, b) => a - b)
-    decisions.push({ cs: d.cs, accepted: asc(r.applied), rejected: asc(d.reject), stale: asc(r.stale) })
+    decisions.push({ cs: d.cs, accepted: asc(r.applied), rejected: asc(d.reject), stale: asc(r.stale), waiting: asc(r.waiting) })
   }
   return { data: next, decisions }
 }

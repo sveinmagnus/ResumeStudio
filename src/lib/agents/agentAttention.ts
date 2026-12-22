@@ -5,21 +5,33 @@
  * (lib/agents/agentInbox, which re-exports these) loads with its panel.
  */
 
-import type { Changeset } from './agentApi'
+import type { Changeset, ChangesetEntry } from './agentApi'
 import { touchedId } from '../../../shared/agentPatchIds'
 
 export function isPending(c: Changeset): boolean {
   return c.status === 'pending'
 }
 
-export function isUnreviewed(c: Changeset): boolean {
-  return (c.status === 'applied' || c.status === 'partial') && c.reviewed_at === null
-    && c.entries.some((e) => e.state === 'applied')
+/** Applied by the agent and not yet checked by a person. */
+export function isLive(e: ChangesetEntry): boolean {
+  return e.state === 'applied' && !e.reviewed
 }
 
-/** What the header badge counts: decisions waiting plus live, unchecked additions. */
+export function isUnreviewed(c: Changeset): boolean {
+  return (c.status === 'applied' || c.status === 'partial') && c.reviewed_at === null
+    && c.entries.some(isLive)
+}
+
+/**
+ * What the header badge counts: single changes waiting for a decision plus
+ * live, unchecked additions. Changes, as the inbox itself counts them, not
+ * changesets: an agent sends a whole session's work as one, which read as "1".
+ */
 export function attentionCount(list: readonly Changeset[]): number {
-  return list.filter((c) => isPending(c) || isUnreviewed(c)).length
+  return list.reduce((n, c) => {
+    if (isPending(c)) return n + c.entries.filter((e) => e.state === 'pending').length
+    return isUnreviewed(c) ? n + c.entries.filter(isLive).length : n
+  }, 0)
 }
 
 /**
@@ -34,7 +46,7 @@ export function unreviewedIds(list: readonly Changeset[]): Set<string> {
   for (const c of list) {
     if (!isUnreviewed(c)) continue
     for (const e of c.entries) {
-      if (e.state !== 'applied') continue
+      if (!isLive(e)) continue
       for (const p of e.patches) {
         out.add(touchedId(p))
         if (p.kind === 'add_link' && p.registry) out.add(String(p.registry.entry.id))

@@ -74,7 +74,9 @@ export const agentApi = {
     send<unknown>('PUT', `/api/agents/resumes/${encodeURIComponent(resumeId)}/access`, { agents }),
   resolve: (id: string, body: { accepted: number[]; rejected: number[]; stale: number[] }) =>
     send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/resolve`, body),
-  review: (id: string) => send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/review`),
+  /** "Looks right": the whole changeset, or only the entries named. */
+  review: (id: string, entries?: number[]) =>
+    send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/review`, entries ? { entries } : undefined),
   revert: (id: string, body: { reverted: number[]; stale: number[] }) =>
     send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/revert`, body),
   consentInfo: (q: { client_id: string; redirect_uri: string; scope: string }) =>

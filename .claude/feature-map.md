@@ -658,8 +658,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   delete), highlights and adding a language. Writes are typed, compare-and-swap ops; **an agent
   may only add** — every rewrite, identity/date change, star, reorder and
   removal waits in the **Agent inbox**
-  (header robot button) for the person, who applies ticked entries as one undo
-  step. Opening every field kept the inbox safeguards: a removal states why, a
+  (header robot button) for the person, who decides each change, an item or
+  everything, as one undo step; the header count is single changes. Opening every field kept the inbox safeguards: a removal states why, a
   replacement carries the rev the agent read, and the inbox and daily op caps hold. Apply-tier additions land at once and stay flagged (item card marker,
   view-editor export warning) until reviewed or reverted. Per-resume opt-out,
   view-scoped read grants, budgets, a read-inclusive audit log, agent

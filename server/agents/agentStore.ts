@@ -176,7 +176,7 @@ export function createAgentStore(db: SqliteDatabase): AgentStore {
         let values: AgentValues = {}
         try { values = r.agent_values ? JSON.parse(r.agent_values) as AgentValues : {} } catch { /* unreadable: inserts fall back to their item */ }
         for (const e of entries) {
-          if (e.state !== 'applied') continue
+          if (e.state !== 'applied' || e.reviewed) continue
           for (const p of e.patches) {
             const created = p.kind === 'insert_item' ? p.item : p.kind === 'insert_view' ? p.view : null
             const id = created ? String(created.id) : touched(p)

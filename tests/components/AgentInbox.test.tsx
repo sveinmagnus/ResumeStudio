@@ -104,6 +104,40 @@ describe('<AgentInbox>', () => {
     await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [], rejected: [3], stale: [] }))
   })
 
+  it('accepts or rejects ONE change of an item, leaving the rest waiting', async () => {
+    seed([pending()])
+    const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})
+    const { unmount } = render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Accept: Rewrite Description/ }))
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('cs1', { accepted: [1], rejected: [], stale: [] }))
+    expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built the whole thing.</p>' })
+    unmount()
+    seed([pending()])
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Reject: Remove projects/ }))
+    await waitFor(() => expect(resolve).toHaveBeenLastCalledWith('cs1', { accepted: [], rejected: [2], stale: [] }))
+  })
+
+  it('checks or reverts ONE of several additions, and nothing else', async () => {
+    const e = pending().entries[0]
+    const beta = { ...e, label: 'Fill Description (no) — Beta', patches: [{ ...e.patches[0], itemId: 'p2' }] } as typeof e
+    seed([{ ...pending(), status: 'applied', entries: [{ ...e, state: 'applied' }, { ...beta, state: 'applied' }] }])
+    const text = { en: '<p>Built it.</p>', no: '<p>Bygde det.</p>' }
+    useStore.setState({ data: { ...useStore.getState().data, projects: ['p1', 'p2'].map((id) => makeProject({ id, long_description: text })) } })
+    const review = vi.spyOn(agentApi, 'review').mockResolvedValue({})
+    const revert = vi.spyOn(agentApi, 'revert').mockResolvedValue({})
+    const { unmount } = render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Revert: .*Beta/ }))
+    await resolveConfirm('confirm')
+    await waitFor(() => expect(revert).toHaveBeenCalledWith('cs1', { reverted: [1], stale: [] }))
+    expect(useStore.getState().data.projects.map((p) => p.long_description?.no)).toEqual(['<p>Bygde det.</p>', undefined])
+    unmount()
+    seed([{ ...pending(), status: 'applied', entries: [{ ...e, state: 'applied' }, { ...beta, state: 'applied' }] }])
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Looks right: .*Acme/ }))
+    await waitFor(() => expect(review).toHaveBeenCalledWith('cs1', [0]))
+  })
+
   it('asks before accepting everything when that rewrites the person\u2019s text', async () => {
     seed([pending()])
     const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})

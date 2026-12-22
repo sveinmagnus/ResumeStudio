@@ -8,6 +8,13 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Added
+
+- **Accept or reject every change in the Agent inbox on its own.** Each change
+  has its own buttons, next to the ones for the whole item. Additions an agent
+  already made can be approved or reverted one by one too; the rest stay
+  flagged until you have looked at them.
+
 ### Changed
 
 - **A release no longer waits for every platform.** The builds that are ready
@@ -15,6 +22,14 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   app on that platform says there is no build for it yet, instead of pointing
   at a download that is not there, and still offers any older version it can
   install.
+
+### Fixed
+
+- **The Agent inbox marker shows how many changes are waiting.** It counted the
+  batches an agent sent, so a batch of twenty changes showed as 1.
+- **A change that builds on another one in the same submission waits for it.**
+  Accepted by itself it was marked as out of date, or could link to a skill or
+  role that was never added. It now stays in the inbox and says why.
 
 ## 1.3.9 — 2026-12-22
 

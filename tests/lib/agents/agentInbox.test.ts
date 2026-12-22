@@ -80,8 +80,11 @@ describe('reverting', () => {
 describe('unreviewed additions', () => {
   const applied = cs([{ ...addCourse, state: 'applied' }], { status: 'applied' })
 
-  it('counts pending and unreviewed-applied changesets for the badge', () => {
+  it('counts pending and unreviewed-applied changes for the badge', () => {
     expect(attentionCount([cs([fillNo]), applied, cs([], { status: 'rejected' })])).toBe(2)
+    // Every change in one batch counts, except those already decided.
+    expect(attentionCount([cs([fillNo, fillNo, fillNo])])).toBe(3)
+    expect(attentionCount([cs([fillNo, { ...fillNo, state: 'rejected' }])])).toBe(1)
     expect(isUnreviewed({ ...applied, reviewed_at: '2026-01-02T00:00:00Z' })).toBe(false)
   })
 
@@ -267,11 +270,11 @@ describe('what needs a person', () => {
     for (const status of ['applied', 'partial', 'rejected', 'reverted', 'withdrawn'] as const) expect(isPending(cs([], { status }))).toBe(false)
   })
 
-  it('the badge counts each changeset once, and neither a reviewed nor a decided one', () => {
+  it('the badge counts each change, and none in a reviewed or decided changeset', () => {
     expect(attentionCount([
-      cs([]), cs([applied], { id: 'b', status: 'applied' }),
-      cs([applied], { id: 'c', status: 'applied', reviewed_at: 'x' }), cs([], { id: 'd', status: 'rejected' }),
-    ])).toBe(2)
+      cs([entry({ state: 'pending' })]), cs([applied, applied], { id: 'b', status: 'applied' }),
+      cs([applied], { id: 'c', status: 'applied', reviewed_at: 'x' }), cs([entry({ state: 'rejected' })], { id: 'd', status: 'rejected' }),
+    ])).toBe(3)
   })
 
   it('collects created ids from applied entries only', () => {
@@ -466,5 +469,47 @@ describe('what a change does, in words that do not claim text is being rewritten
     expect(acceptWarning([ids(['r1'], ['r2'])])).not.toMatch(/text/)
     expect(acceptWarning([text('<p>Old</p>'), text('<p>Old</p>'), ids(['r1'], []), ids(['r1'], ['r2']), ids([], ['r3'])]))
       .toBe('Of these, 2 rewrite text you wrote, 1 removes something that is there now and 1 changes a value or link that is set now. You can undo the whole batch with Ctrl+Z.')
+  })
+})
+
+describe('one change accepted by itself, out of a call whose changes build on each other', () => {
+  const skill = { id: 's9', name: { en: 'Rust' } }
+  const creates = entry({ state: 'pending', patches: [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l1', skill_id: 's9' }, registry: { section: 'skills', entry: skill } }] })
+  const uses = entry({ state: 'pending', patches: [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l2', skill_id: 's9' } }] })
+  const linked = (d: ResumeStore) => d.projects[0].skills.map((l) => l.id)
+  const start = () => ({ ...store(), projects: [makeProject({ id: 'p1' })] })
+
+  it('waits for the change that creates what it links to, instead of leaving a broken link', () => {
+    const c = cs([creates, uses])
+    const alone = acceptEntries(start(), c, [1])
+    expect(alone).toMatchObject({ applied: [], stale: [], waiting: [1] })
+    expect(linked(alone.data)).toEqual([])
+    expect(linked(acceptEntries(start(), c, [0, 1]).data)).toEqual(['l1', 'l2'])
+    const first = acceptEntries(start(), c, [0]).data
+    expect(acceptEntries(first, cs([{ ...creates, state: 'applied' }, uses]), [1]).applied).toEqual([1])
+  })
+
+  it('is stale, not waiting, once that change was rejected', () => {
+    expect(acceptEntries(start(), cs([{ ...creates, state: 'rejected' }, uses]), [1])).toMatchObject({ stale: [1], waiting: [] })
+    expect(acceptEntries(start(), cs([creates, uses]), [1], [0])).toMatchObject({ stale: [1], waiting: [] })
+  })
+
+  it('a second rewrite waits for the first, and a really stale one does not', () => {
+    const rewrite = (before: string, after: string) => entry({ state: 'pending', patches: [{ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'description', locale: 'en', before, after }] })
+    const s = { ...store(), projects: [makeProject({ id: 'p1', description: { en: 'A' } })] }
+    const c = cs([rewrite('A', 'B'), rewrite('B', 'C')])
+    expect(decideAcross(s, [{ cs: c, index: 1, entry: c.entries[1] }], []).decisions[0]).toMatchObject({ accepted: [], stale: [], waiting: [1] })
+    expect(acceptEntries(s, cs([rewrite('X', 'Y')]), [0])).toMatchObject({ stale: [0], waiting: [] })
+  })
+
+  it('an addition checked on its own stops counting and is left out of a revert', () => {
+    const done = entry({ state: 'applied', reviewed: true, patches: creates.patches })
+    const live = entry({ state: 'applied', patches: [{ kind: 'set_starred', section: 'projects', itemId: 'p2', before: false, after: true }] })
+    const c = cs([done, live], { status: 'applied' })
+    expect(attentionCount([c])).toBe(1)
+    expect(unreviewedIds([c])).toEqual(new Set(['p2']))
+    const s = { ...store(), projects: [makeProject({ id: 'p2', starred: true })] }
+    expect(revertEntries(s, c).reverted).toEqual([1])
+    expect(isUnreviewed(cs([done], { status: 'applied' }))).toBe(false)
   })
 })

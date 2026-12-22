@@ -217,11 +217,12 @@ restyle them, letterhead and footer included.
   adding a project from your notes, a highlight, a skill, or a tailored view
   are additions. Rewriting your text, changing a customer, employer or date,
   starring, and removing anything always wait in the **Agent inbox** (the robot
-  button at the top of the editor), where you tick what to keep — applied as one
-  undo step.
+  button at the top of the editor), where you accept or reject each change on its
+  own, a whole item, or everything — applied as one undo step.
 - **Proposals only, unless you choose otherwise.** A token can also be
   read-only, or allowed to make additions directly; those are flagged on the
-  item and in the view editor until you have looked at them, so nothing an
+  item and in the view editor until you have approved or reverted them, one by
+  one or together, so nothing an
   agent invented reaches an exported CV without you being told.
 - **You choose the reach.** All your résumés, a few of them, or only what one
   view exports (anonymization included) — the right grant for letting someone

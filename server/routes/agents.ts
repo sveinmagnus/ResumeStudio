@@ -175,6 +175,11 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     return v as number[]
   }
 
+  /** Whether an applied addition is still waiting for a person to look at it. */
+  function anyUnchecked(entries: readonly { state: EntryState; reviewed?: boolean }[]): boolean {
+    return entries.some((e) => e.state === 'applied' && !e.reviewed)
+  }
+
   /** GET /api/agents/resumes/:id/changesets — the inbox and the applied history for one resume. */
   router.get('/resumes/:id/changesets', (req: Request<{ id: string }>, res: Response): void => {
     const v = viewerOf(res)
@@ -248,18 +253,28 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     res.json({ ok: true, status })
   })
 
-  /** POST /api/agents/changesets/:id/review — "looks right" on an applied changeset. */
+  /**
+   * POST /api/agents/changesets/:id/review — "looks right" on an applied changeset.
+   * Body: { entries?: number[] } names single entries; without it, all of them.
+   * The changeset counts as reviewed once no applied entry is left unchecked.
+   */
   router.post('/changesets/:id/review', (req: Request<{ id: string }>, res: Response): void => {
     const cs = changesetFor(res, req.params.id, 'write')
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
-    getDb().agents.updateChangeset(cs.id, { reviewed_at: new Date().toISOString() })
+    const named = bodyOf(req).entries
+    const only = indexList(named, cs.entries.length)
+    if (!only) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
+    const set = named === undefined ? null : new Set(only)
+    const entries = cs.entries.map((e, i) => (e.state === 'applied' && (!set || set.has(i)) ? { ...e, reviewed: true } : e))
+    getDb().agents.updateChangeset(cs.id, { entries, ...(anyUnchecked(entries) ? {} : { reviewed_at: new Date().toISOString() }) })
     res.json({ ok: true })
   })
 
   /**
    * POST /api/agents/changesets/:id/revert — record a revert the browser performed.
-   * Body: { reverted: number[], stale: number[] } — stale = edited since, left alone.
+   * Body: { reverted: number[], stale: number[] } — stale = edited since, left
+   * alone and counted as checked. Entries named in neither stay unreviewed.
    */
   router.post('/changesets/:id/revert', (req: Request<{ id: string }>, res: Response): void => {
     const cs = changesetFor(res, req.params.id, 'write')
@@ -267,14 +282,18 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
     const body = bodyOf(req)
     const reverted = indexList(body.reverted, cs.entries.length)
-    if (!reverted) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
-    const set = new Set(reverted)
-    const entries = cs.entries.map((e, i) => (set.has(i) && e.state === 'applied' ? { ...e, state: 'reverted' as const } : e))
+    const stale = indexList(body.stale, cs.entries.length)
+    if (!reverted || !stale) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
+    const entries = cs.entries.map((e, i) => {
+      if (e.state !== 'applied') return e
+      if (reverted.includes(i)) return { ...e, state: 'reverted' as const }
+      return stale.includes(i) ? { ...e, reviewed: true } : e
+    })
     const now = new Date().toISOString()
     getDb().agents.updateChangeset(cs.id, {
       entries,
       status: entries.some((e) => e.state === 'applied') ? cs.status : 'reverted',
-      reviewed_at: now,
+      ...(anyUnchecked(entries) ? {} : { reviewed_at: now }),
       resolved_by: viewerOf(res).name ?? 'you',
       resolved_at: now,
     })

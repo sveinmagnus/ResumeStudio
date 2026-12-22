@@ -6,7 +6,7 @@ import { useStore } from '../../store/useStore'
 import { useAgentInbox } from '../../store/useAgentInbox'
 import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agents/agentApi'
 import {
-  revertEntries, entryPreview, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
+  revertEntries, entryPreview, isLive, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
   entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef, type PreviewContext,
   entryAction, acceptWarning, type EntryPreview,
 } from '../../lib/agents/agentInbox'
@@ -21,7 +21,8 @@ import { fmtRelativeTime } from '../../lib/core/locales'
  * accepted. They are grouped by the ITEM they touch, across every changeset the
  * agent sent, with each field's languages side by side in reading order — a
  * person decides per item, not per agent call. Each item accepts or rejects as a
- * whole, everything does at once, and ticks pick single changes. Replacements
+ * whole, everything does at once, and each change has its own Accept and Reject
+ * (ticks pick several). Replacements
  * and removals are never pre-ticked — a person reads each one — while additions
  * are, since adding is the thing the agent was asked to do. Applying goes
  * through `replaceData`, so one decision is one undo step and saves like any
@@ -97,13 +98,16 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     const r = decideAcross(data, accept, reject)
     if (r.decisions.some((d) => d.accepted.length)) replaceData(r.data)
     for (const d of r.decisions) {
+      if (!d.accepted.length && !d.rejected.length && !d.stale.length) continue
       await agentApi.resolve(d.cs.id, { accepted: d.accepted, rejected: d.rejected, stale: d.stale })
     }
     const applied = r.decisions.reduce((n, d) => n + d.accepted.length, 0)
     const stale = r.decisions.reduce((n, d) => n + d.stale.length, 0)
+    const waiting = r.decisions.reduce((n, d) => n + d.waiting.length, 0)
     const parts: string[] = []
     if (accept.length) parts.push(`Applied ${applied} of ${accept.length}.`)
     if (stale) parts.push(`${stale} skipped — it changed since the agent read it.`)
+    if (waiting) parts.push(`${waiting} still waiting: it builds on an earlier change in the same submission, so decide that one first.`)
     if (reject.length) parts.push(`Rejected ${reject.length}; the agent will see that.`)
     return parts.join(' ')
   })
@@ -136,6 +140,26 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     return r.stale.length
       ? `Reverted ${r.reverted.length}; ${r.stale.length} left alone because they were edited since.`
       : `Reverted ${r.reverted.length}.`
+  })
+
+  const revertOne = (cs: Changeset, i: number) => run(`${cs.id}#${i}`, async () => {
+    const ok = await confirmDialog({
+      title: 'Revert this agent change?',
+      message: `${cs.entries[i].label}. The rest of what the agent added stays. You can undo the revert.`,
+      confirmLabel: 'Revert',
+    })
+    if (!ok) return 'Nothing changed.'
+    const { data, replaceData } = useStore.getState()
+    const r = revertEntries(data, cs, [i])
+    if (!r.reverted.length) return 'Left alone: it was edited since, or something added later builds on it.'
+    replaceData(r.data)
+    await agentApi.revert(cs.id, { reverted: r.reverted, stale: [] })
+    return 'Reverted 1.'
+  })
+
+  const reviewedOne = (cs: Changeset, i: number) => run(`${cs.id}#${i}`, async () => {
+    await agentApi.review(cs.id, [i])
+    return 'Marked as reviewed.'
   })
 
   const reviewed = (cs: Changeset) => run(cs.id, async () => {
@@ -208,28 +232,38 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
         {groups.map((g) => (
           <ItemCard key={g.key} g={g} canAct={canAct} busy={busy} ticked={ticked} onToggle={toggle}
             onAccept={() => void decide(g.key, groupRefs(g), [])}
-            onReject={() => void decide(g.key, [], groupRefs(g))} />
+            onReject={() => void decide(g.key, [], groupRefs(g))}
+            onAcceptOne={(r) => void decide(refKey(r), [r], [])}
+            onRejectOne={(r) => void decide(refKey(r), [], [r])} />
         ))}
 
         {unreviewed.length > 0 && <h3 className="ai-h">Added by agents — not yet reviewed</h3>}
-        {unreviewed.map((cs) => (
+        {unreviewed.map((cs) => {
+          const live = cs.entries.map((e, i) => ({ e, i })).filter((x) => isLive(x.e))
+          return (
           <section key={cs.id} className="ai-card is-applied">
             <CardHead cs={cs} />
             <ul className="ai-entries">
-              {cs.entries.filter((e) => e.state === 'applied').map((e, i) => <EntryRow key={i} e={e} />)}
+              {live.map(({ e, i }) => (
+                <EntryRow key={i} e={e} actions={canAct && live.length > 1 && (
+                  <OneActions label={e.label} yes="Looks right" no="Revert" busy={busy} busyKey={`${cs.id}#${i}`}
+                    onYes={() => void reviewedOne(cs, i)} onNo={() => void revertOne(cs, i)} />
+                )} />
+              ))}
             </ul>
             {canAct && (
               <div className="ai-actions">
                 <button className="ai-btn" onClick={() => void reviewed(cs)} disabled={busy !== null}>
-                  <Check size={13} /> Looks right
+                  <Check size={13} /> {live.length > 1 ? 'All look right' : 'Looks right'}
                 </button>
                 <button className="ai-btn ai-btn-quiet" onClick={() => void revert(cs)} disabled={busy !== null}>
-                  {busy === cs.id ? <Loader2 size={13} className="ai-spin" /> : <RotateCcw size={13} />} Revert
+                  {busy === cs.id ? <Loader2 size={13} className="ai-spin" /> : <RotateCcw size={13} />} {live.length > 1 ? 'Revert all' : 'Revert'}
                 </button>
               </div>
             )}
           </section>
-        ))}
+          )
+        })}
 
         {history.length > 0 && (
           <details className="ai-history">
@@ -311,6 +345,8 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
         .ai-btn:disabled { background: var(--line-strong); color: var(--ink-soft); cursor: default; }
         .ai-btn-quiet { background: var(--paper-raised); color: var(--ink); border: 1px solid var(--line-strong); }
         .ai-btn-quiet:hover:not(:disabled) { background: var(--paper-sunken); }
+        .ai-one { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+        .ai-one .ai-btn { padding: 3px 9px; font-size: 12px; }
         .ai-history summary { cursor: pointer; font-size: 13px; color: var(--ink-soft); }
         .ai-history ul { list-style: none; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
         .ai-pill { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 1px 6px; border-radius: 8px; background: var(--paper-sunken); color: var(--ink-soft); }
@@ -339,11 +375,30 @@ function usePreviewContext(): PreviewContext {
   return useMemo(() => ({ data, locale }), [data, locale])
 }
 
-function EntryRow({ e, control }: { e: ChangesetEntry; control?: React.ReactNode }) {
+/** The two answers to ONE change, beside a card whose own buttons answer them all. */
+function OneActions({ label, yes, no, busy, busyKey, onYes, onNo }: {
+  label: string
+  yes: string
+  no: string
+  busy: string | null
+  busyKey: string
+  onYes: () => void
+  onNo: () => void
+}) {
+  return (
+    <div className="ai-one">
+      <button className="ai-btn ai-btn-quiet" onClick={onYes} disabled={busy !== null} aria-label={`${yes}: ${label}`}>
+        {busy === busyKey ? <Loader2 size={12} className="ai-spin" /> : <Check size={12} />} {yes}
+      </button>
+      <button className="ai-btn ai-btn-quiet" onClick={onNo} disabled={busy !== null} aria-label={`${no}: ${label}`}>{no}</button>
+    </div>
+  )
+}
+
+function EntryRow({ e, actions }: { e: ChangesetEntry; actions?: React.ReactNode }) {
   const p = entryPreview(e, usePreviewContext())
   return (
     <li className={`ai-entry ${isRemoval(e) ? 'is-removal' : ''}`}>
-      {control}
       <div className="ai-entry-body">
         <span className="ai-entry-label">
           {isRemoval(e) && <TriangleAlert size={13} aria-hidden="true" />} {e.label}
@@ -356,6 +411,7 @@ function EntryRow({ e, control }: { e: ChangesetEntry; control?: React.ReactNode
             {p.after && <><span className="ai-diff-k">{boxKeys(p, false).after}</span><span className="ai-diff-after">{p.after}</span></>}
           </div>
         )}
+        {actions}
       </div>
     </li>
   )
@@ -380,11 +436,12 @@ function sectionLabel(key: string | null): string {
 }
 
 /** One waiting change to an item, in one language or none. */
-function LangChange({ r, canAct, checked, onToggle }: {
+function LangChange({ r, canAct, checked, onToggle, actions }: {
   r: PendingRef
   canAct: boolean
   checked: boolean
   onToggle: () => void
+  actions?: React.ReactNode
 }) {
   const e = r.entry
   const locale = entryLocale(e)
@@ -408,13 +465,14 @@ function LangChange({ r, canAct, checked, onToggle }: {
         {p.after && (
           <div className="ai-box is-new"><span className="ai-box-k">{boxKeys(p, removal).after}</span>{p.after}</div>
         )}
+        {actions}
       </div>
     </div>
   )
 }
 
 /** Every waiting change to one item: accept or reject it whole, or tick single changes. */
-function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject }: {
+function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject, onAcceptOne, onRejectOne }: {
   g: ItemGroup
   canAct: boolean
   busy: string | null
@@ -422,6 +480,8 @@ function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject }: {
   onToggle: (r: PendingRef) => void
   onAccept: () => void
   onReject: () => void
+  onAcceptOne: (r: PendingRef) => void
+  onRejectOne: (r: PendingRef) => void
 }) {
   const n = groupRefs(g).length
   return (
@@ -435,7 +495,7 @@ function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject }: {
               {busy === g.key ? <Loader2 size={13} className="ai-spin" /> : <Check size={13} />}
               {n === 1 ? 'Accept' : `Accept ${n}`}
             </button>
-            <button className="ai-btn ai-btn-quiet" onClick={onReject} disabled={busy !== null}>Reject</button>
+            <button className="ai-btn ai-btn-quiet" onClick={onReject} disabled={busy !== null}>{n === 1 ? 'Reject' : `Reject ${n}`}</button>
           </div>
         )}
       </div>
@@ -447,7 +507,11 @@ function ItemCard({ g, canAct, busy, ticked, onToggle, onAccept, onReject }: {
           </div>
           <div className="ai-langs">
             {f.refs.map((r) => (
-              <LangChange key={refKey(r)} r={r} canAct={canAct} checked={ticked.has(refKey(r))} onToggle={() => onToggle(r)} />
+              <LangChange key={refKey(r)} r={r} canAct={canAct} checked={ticked.has(refKey(r))} onToggle={() => onToggle(r)}
+                actions={canAct && n > 1 && (
+                  <OneActions label={r.entry.label} yes="Accept" no="Reject" busy={busy} busyKey={refKey(r)}
+                    onYes={() => onAcceptOne(r)} onNo={() => onRejectOne(r)} />
+                )} />
             ))}
           </div>
         </div>

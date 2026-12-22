@@ -263,6 +263,8 @@ export interface ChangesetEntry {
   cls: 'add' | 'replace'
   patches: Patch[]
   state: EntryState
+  /** An applied addition a person has checked on its own, before the rest of its changeset. */
+  reviewed?: boolean
 }
 
 /** One agent call's worth of resolved ops: an inbox item, or the record of an applied change. */

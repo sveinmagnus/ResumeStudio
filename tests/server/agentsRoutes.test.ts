@@ -400,6 +400,18 @@ describe('POST /api/agents/changesets/:id/review', () => {
     }
   })
 
+  it('marks single entries, and the changeset once none is left unchecked', async () => {
+    const id = changeset(karis, ['applied', 'applied'], 'applied')
+    const review = (entries: unknown) => post(kari, `/api/agents/changesets/${id}/review`, { entries })
+    await review([1])
+    expect(db.agents.getChangeset(id)!.reviewed_at).toBeNull()
+    expect(db.agents.getChangeset(id)!.entries.map((e) => !!e.reviewed)).toEqual([false, true])
+    expect((await review([5])).status).toBe(400)
+    expect((await review('all')).status).toBe(400)
+    await review([0])
+    expect(db.agents.getChangeset(id)!.reviewed_at).not.toBeNull()
+  })
+
   it('refuses one that applied nothing, and answers 404 to a stranger', async () => {
     const pending = changeset(karis, ['pending'])
     expect((await post(kari, `/api/agents/changesets/${pending}/review`)).status).toBe(409)
@@ -419,6 +431,15 @@ describe('POST /api/agents/changesets/:id/revert', () => {
     expect(cs.entries.map((e) => e.state)).toEqual(['reverted', 'applied'])
     expect(cs.status).toBe('applied')
     expect(cs.resolved_by).toBe('Kari')
+    // Nobody has looked at the one that stays, so it keeps its warning.
+    expect(cs.reviewed_at).toBeNull()
+  })
+
+  it('counts what a whole revert had to leave alone as looked at', async () => {
+    const id = changeset(karis, ['applied', 'applied'], 'applied')
+    await revert(id, { reverted: [0], stale: [1] })
+    expect(db.agents.getChangeset(id)!.reviewed_at).not.toBeNull()
+    expect((await revert(id, { reverted: [], stale: [7] })).status).toBe(400)
   })
 
   it('closes it as reverted once nothing applied is left', async () => {

@@ -193,6 +193,14 @@ pins the exact tool list: adding a tool is a deliberate test change.
   waits in the inbox. Keyed by id alone, an agent could overwrite a person's
   hand correction to a project it had added.
 
+- **Every change can be decided by itself.** `resolve` always took single entries;
+  `review` and `revert` do too, and an applied entry checked alone carries
+  `reviewed`, so the changeset closes (`reviewed_at`) only when none is left
+  unchecked. A later op of a call can need an earlier one (the skill it links to,
+  the text it rewrites again): accepted alone it is `waiting` in
+  `agentInbox.acceptEntries`, left pending rather than marked stale, and never
+  applied as a link to an entry that does not exist.
+
 ### Authentication: agent tokens and nothing else
 
 `/mcp` authenticates a Bearer **agent token** (`rsa_…`, `agentTokens.ts`) and

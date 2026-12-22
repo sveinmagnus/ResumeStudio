@@ -253,7 +253,8 @@ everything else you do in the editor: take an industry or role off a project,
 merge duplicates, reorder, delete or restyle a view. Anything that **rewrites or removes** waits in the
 **Agent inbox** (the robot button at the top of the editor): open it, compare
 the current and proposed text side by side, and accept or reject per change,
-per item, or all at once. Each token's calls are listed under its Activity, and
+per item, or all at once. The number on the button is how many changes wait
+for you. Each token's calls are listed under its Activity, and
 you can revoke it at any time.
 
 What the agent reads is sent to the AI service that tool uses, under that
