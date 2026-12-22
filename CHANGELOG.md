@@ -6,7 +6,9 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
-## Unreleased
+## 1.3.10 — 2026-12-22
+
+1.3.9 was never published; its changes are included here.
 
 ### Added
 
@@ -14,27 +16,6 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   has its own buttons, next to the ones for the whole item. Additions an agent
   already made can be approved or reverted one by one too; the rest stay
   flagged until you have looked at them.
-
-### Changed
-
-- **A release no longer waits for every platform.** The builds that are ready
-  are published, and a late one is added to the same release. Until then, the
-  app on that platform says there is no build for it yet, instead of pointing
-  at a download that is not there, and still offers any older version it can
-  install.
-
-### Fixed
-
-- **The Agent inbox marker shows how many changes are waiting.** It counted the
-  batches an agent sent, so a batch of twenty changes showed as 1.
-- **A change that builds on another one in the same submission waits for it.**
-  Accepted by itself it was marked as out of date, or could link to a skill or
-  role that was never added. It now stays in the inbox and says why.
-
-## 1.3.9 — 2026-12-22
-
-### Added
-
 - **Part groups in Summary mode.** A section set to Summary now has the same
   groups as Full, without More details: Heading (the summary line), Details and
   Content. Drag a group or a part anywhere, hide a group, set its text size and
@@ -61,11 +42,21 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ### Changed
 
+- **A release no longer waits for every platform.** The builds that are ready
+  are published, and a late one is added to the same release. Until then, the
+  app on that platform says there is no build for it yet, instead of pointing
+  at a download that is not there, and still offers any older version it can
+  install.
 - **The profile's text in Summary mode prints one step smaller in PDF and
   Word**, the size the preview and Full mode already used.
 
 ### Fixed
 
+- **The Agent inbox marker shows how many changes are waiting.** It counted the
+  batches an agent sent, so a batch of twenty changes showed as 1.
+- **A change that builds on another one in the same submission waits for it.**
+  Accepted by itself it was marked as out of date, or could link to a skill or
+  role that was never added. It now stays in the inbox and says why.
 - **AI agents can see every operation.** Claude Code reads only the first 2,048
   characters of a tool's description, so taking an industry or role off a
   project, removing, merging and creating views looked unsupported although they
