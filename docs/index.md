@@ -56,7 +56,8 @@ with personal accounts and private-by-default CVs.
   your choice too; the app always tells you which one you're on before it
   sends anything.
 - **Your own AI agent, on a short leash.** Connect Claude Code, Claude Desktop
-  or another MCP client and it can read your CVs and propose changes directly.
+  or another MCP client and it can read your CVs and propose changes directly,
+  from a rewritten sentence to a restyled view.
   It may add on its own; anything that rewrites or removes waits for you in the
   Agent inbox.
 

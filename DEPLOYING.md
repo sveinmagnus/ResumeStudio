@@ -572,8 +572,8 @@ What a server operator needs to know:
   disable.
 - **An agent may add; only a person may replace or remove.** Rewrites, identity
   and date changes, stars and removals wait in the owner's Agent inbox. There is
-  no tool to delete a résumé, change ownership or settings, or restore a
-  snapshot, whatever token is used.
+  no tool to delete a résumé, change ownership or settings, remove a language,
+  or restore a snapshot, whatever token is used.
 - **Set `RESUME_APP_BASE_URL`.** Clients that connect by URL use OAuth, and the
   discovery documents advertise that base; without it they fall back to the
   request's own host and scheme, which behind a proxy is the proxy's view

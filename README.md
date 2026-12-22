@@ -164,7 +164,8 @@ The full feature tour lives on the
   client contact persons on projects for bid references.
 - **AI agents over MCP.** Turn it on in Settings and an AI tool you already use
   (Claude Code, Claude Desktop, any MCP client) can read your résumés and
-  propose changes to any field the editor shows. An agent may **add** on its
+  propose changes to any field the editor shows, take a role or industry off an
+  item, and create, restyle, reorder or delete views. An agent may **add** on its
   own; anything that rewrites or removes waits in the in-app **Agent inbox** for
   you to accept per change, and a change that no longer matches the resume is
   skipped, never forced.
