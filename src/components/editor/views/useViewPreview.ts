@@ -81,7 +81,7 @@ function jumpIn(
   smooth = prefersSmoothScroll(window),
 ): boolean {
   if (!win) return false
-  const top = (target.items?.length ? scrollPreviewToItem(win, target.items, smooth) : null)
+  const top = (target.items?.length ? scrollPreviewToItem(win, target.key, target.items, smooth) : null)
     ?? scrollPreviewToSection(win, target.key, smooth)
   if (top === null) return false
   if (win === iframeRef.current?.contentWindow) scrollRef.current = top

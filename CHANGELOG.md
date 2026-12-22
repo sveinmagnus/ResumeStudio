@@ -33,6 +33,9 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   edited, and under a view-wide default part list, which used to drop them. The
   same default no longer drops the profile's text in Summary mode.
 - **Read-through mode follows a view's groups**, their order included.
+- **Turning a project on or off scrolls the preview to the section you are in.**
+  With Promoted Projects on, a change in Projects jumped to the promoted copy of
+  the project further up.
 - **A view section no longer shows a "Details first" label it cannot
   change.** The label came from the switch part groups replaced. A section
   whose groups you have arranged now says "Arranged groups"; one that has

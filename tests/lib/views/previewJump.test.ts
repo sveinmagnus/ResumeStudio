@@ -72,14 +72,18 @@ describe('scrollPreviewToSection', () => {
   })
 })
 
-/** A document of items, each `[id, top, bottom]` relative to the viewport. */
-function docWithItems(items: Array<[string, number, number]>): Document {
-  const doc = document.implementation.createHTMLDocument('preview')
+/** A document of items in one section, each `[id, top, bottom]` relative to the viewport. */
+function docWithItems(
+  items: Array<[string, number, number]>, key = 'courses', doc = document.implementation.createHTMLDocument('preview'),
+): Document {
+  const section = doc.createElement('section')
+  section.setAttribute(SECTION_ANCHOR_ATTR, key)
+  doc.body.appendChild(section)
   for (const [id, top, bottom] of items) {
     const el = doc.createElement('div')
     el.setAttribute(ITEM_ANCHOR_ATTR, id)
     el.getBoundingClientRect = () => ({ top, bottom, height: bottom - top } as DOMRect)
-    doc.body.appendChild(el)
+    section.appendChild(el)
   }
   return doc
 }
@@ -97,27 +101,38 @@ describe('scrollPreviewToItem', () => {
 
   it('shows an item below the fold with room above it', () => {
     const w = win(docWithItems([['i1', 900, 960]]))
-    expect(scrollPreviewToItem(w as unknown as Window, ['i1'], false)).toBe(952)
+    expect(scrollPreviewToItem(w as unknown as Window, 'courses', ['i1'], false)).toBe(952)
     expect(w.scrollTo).toHaveBeenCalledWith({ top: 952, behavior: 'auto' })
   })
 
   it('leaves the preview alone when the item is already fully in view', () => {
     const w = win(docWithItems([['i1', 200, 260]]))
-    expect(scrollPreviewToItem(w as unknown as Window, ['i1'], true)).toBe(100)
+    expect(scrollPreviewToItem(w as unknown as Window, 'courses', ['i1'], true)).toBe(100)
     expect(w.scrollTo).not.toHaveBeenCalled()
   })
 
   it('goes to the nearest neighbour still printed when the item itself has gone', () => {
     const w = win(docWithItems([['a', -400, -340], ['c', 1200, 1260]]))
-    scrollPreviewToItem(w as unknown as Window, ['b', 'c', 'a'], false)
+    scrollPreviewToItem(w as unknown as Window, 'courses', ['b', 'c', 'a'], false)
     expect(w.scrollTo).toHaveBeenCalledWith({ top: 1252, behavior: 'auto' })
   })
 
   it('is null when none prints, and never builds a selector from an odd id', () => {
     const doc = docWithItems([['a', 0, 10]])
-    const spy = vi.spyOn(doc, 'querySelector')
-    expect(scrollPreviewToItem(win(doc) as unknown as Window, ['x"],body,[y="'], true)).toBeNull()
+    const spy = vi.spyOn(doc.querySelector('section')!, 'querySelector')
+    expect(scrollPreviewToItem(win(doc) as unknown as Window, 'courses', ['x"],body,[y="'], true)).toBeNull()
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('finds a promoted project in the section it was changed in, whichever prints first', () => {
+    const doc = docWithItems([['p1', -900, -840]], 'promoted_projects')
+    docWithItems([['p1', 1200, 1260], ['p2', 1300, 1360]], 'projects', doc)
+    const at = (key: string, ids: string[]) => scrollPreviewToItem(win(doc, 1000) as unknown as Window, key, ids, false)
+    expect(at('projects', ['p1'])).toBe(2152)
+    expect(at('promoted_projects', ['p1'])).toBe(52)
+    // Gone from this section: its neighbour here, never its copy in the other one.
+    expect(at('promoted_projects', ['p2', 'p1'])).toBe(52)
+    expect(at('skill_matrix', ['p1'])).toBeNull()
   })
 })
 

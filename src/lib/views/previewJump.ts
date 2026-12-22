@@ -74,17 +74,20 @@ export function sectionShowing(win: Window | null | undefined, key: string): boo
 }
 
 /**
- * Scroll a preview window to the first of `ids` it prints, unless that item
- * is already fully in view. Returns the offset it is at, or null when none of
- * the items prints.
+ * Scroll a preview window to the first of `ids` that section `key` prints,
+ * unless that item is already fully in view. Only that section is searched: a
+ * promoted project prints under Projects too, with the same id. Returns the
+ * offset it is at, or null when the section prints none of the items.
  */
-export function scrollPreviewToItem(win: Window | null | undefined, ids: readonly string[], smooth: boolean): number | null {
+export function scrollPreviewToItem(
+  win: Window | null | undefined, key: string, ids: readonly string[], smooth: boolean,
+): number | null {
   try {
-    const doc = win?.document
-    if (!win || !doc) return null
+    const section = win?.document ? sectionEl(win.document, key) : null
+    if (!win || !section) return null
     for (const id of ids) {
       if (!ITEM_ID.test(id)) continue
-      const el = doc.querySelector(`[${ITEM_ANCHOR_ATTR}="${id}"]`)
+      const el = section.querySelector(`[${ITEM_ANCHOR_ATTR}="${id}"]`)
       if (!el) continue
       const r = el.getBoundingClientRect()
       if (r.top >= 0 && r.bottom <= win.innerHeight) return Math.round(win.scrollY)

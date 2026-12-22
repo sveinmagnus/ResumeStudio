@@ -381,7 +381,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   preview, measured on the editor's own width (`lib/editor/paneLayout.ts`). A change to a
   section's config scrolls the preview to that section once rebuilt, unless it
   is on screen already (typing jumps once, on blur); turning an item on or off
-  shows that item, or its nearest neighbour once it has gone; and each section
+  shows that item in that section (a promoted project prints in two), or its
+  nearest neighbour once it has gone; and each section
   row has a **Show in preview** button (`lib/views/previewJump.ts`,
   `data-section` / `data-item` anchors). All catalog-driven
   render paths share the
