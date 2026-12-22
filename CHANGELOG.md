@@ -17,8 +17,15 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   Recommendations, which has no groups in Full either, and in the view-wide
   default. Views you have already arranged print as before.
 - **A project's highlights can have a lead-in**, like the further-reading link:
-  "Highlights:", "Results:" (in the export language) or your own words, on a line
+  "Highlights:", "Results:", "Key achievements:", "Key deliverables:",
+  "Responsibilities:" (in the export language) or your own words, on a line
   above the list, with its own bold and italic. Set it on the Highlights part.
+- **Link lead-ins that fit the section.** Besides "Read more:" and "More
+  information:", a project offers "Case study:", an employer "Website:", a
+  credential "Verify:", a talk "Slides:" and "Recording:", a publication "Read
+  online:", and a reference or recommendation "LinkedIn:", all in the export
+  language.
+- **Two more date formats:** the month in full (March 2021) and 03.2021.
 
 ### Changed
 
@@ -27,6 +34,8 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ### Fixed
 
+- **"Ongoing" in Russian and Ukrainian exports** used a word for "now"; it now
+  says the work continues.
 - **A part dragged out of Content stays where you drop it.** The description,
   short description, highlights, skills, links and detail lines jumped back to
   Content when moved to Details or More details. They now stay, and print there

@@ -118,10 +118,19 @@ describe('fmtDate()', () => {
     expect(fmtDate({ year: 2021, month: null }, 'year-month')).toBe('2021')
   })
 
+  it('spells the month out in the export language', () => {
+    const ym = { year: 2021, month: 3 }
+    expect(fmtDate(ym, 'month-year-full')).toBe('March 2021')
+    expect(fmtDate(ym, 'month-year-full', 'no')).toBe('mars 2021')
+    expect(fmtDate(ym, 'month-year-full', 'toString')).toBe('March 2021')
+    expect(fmtDate({ year: 2021, month: null }, 'month-year-full')).toBe('2021')
+  })
+
   it('formats numeric months zero-padded, year leading or trailing', () => {
     const ym = { year: 2021, month: 3 }
     expect(fmtDate(ym, 'month-year-num')).toBe('03/2021')
     expect(fmtDate(ym, 'year-month-num')).toBe('2021/03')
+    expect(fmtDate(ym, 'month-year-dot')).toBe('03.2021')
     expect(fmtDate({ year: 2021, month: 12 }, 'month-year-num')).toBe('12/2021')
     // A month-less date is still just the year in numeric formats.
     expect(fmtDate({ year: 2021, month: null }, 'month-year-num')).toBe('2021')

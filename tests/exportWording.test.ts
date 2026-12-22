@@ -3,7 +3,7 @@
  * presets, the user's own text, and that the choice reaches every export.
  */
 import { describe, it, expect } from 'vitest'
-import { highlightsLeadText, HIGHLIGHTS_LEAD_PRESETS, teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/export/exportStrings'
+import { linkLeadText, LINK_LEAD_PRESETS, highlightsLeadText, HIGHLIGHTS_LEAD_PRESETS, teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/export/exportStrings'
 import { normalizeTeamFormat, normalizeOngoingLabel, resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { fmtRange, LOCALE_LABELS } from '../src/lib/core/locales'
 import { buildViewHtml } from '../src/lib/export/viewHtml'
@@ -102,6 +102,18 @@ describe('the wording reaches the exports', () => {
     expect(buildViewText(store(), v, 'no')).toContain('– <b>nå</b>')
     expect(buildViewHtml(store(), v, 'no')).toContain('&lt;b&gt;nå&lt;/b&gt;')
     expect(buildViewHtml(store(), view({ ongoing_label: '{today}' }), 'no')).toContain('d.d.')
+  })
+})
+
+describe('the words before a link', () => {
+  it('has wording in the export language for every preset', () => {
+    expect(linkLeadText('{website}', 'no')).toBe('Nettsted:')
+    expect(linkLeadText('{linkedin}', 'fr')).toBe('LinkedIn :')
+    expect(linkLeadText('Se også:', 'en')).toBe('Se også:')
+    for (const p of LINK_LEAD_PRESETS) {
+      expect(linkLeadText(p, 'en'), p).not.toBe(p)
+      if (p !== '{linkedin}') expect(linkLeadText(p, 'fi'), p).not.toBe(linkLeadText(p, 'en'))
+    }
   })
 })
 

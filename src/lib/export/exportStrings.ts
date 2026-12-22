@@ -50,8 +50,18 @@ export type ExportStringKey =
   | 'untitled'
   | 'link_read_more'
   | 'link_more_info'
+  | 'link_case_study'
+  | 'link_website'
+  | 'link_verify'
+  | 'link_slides'
+  | 'link_recording'
+  | 'link_read_online'
+  | 'link_linkedin'
   | 'lead_highlights'
   | 'lead_results'
+  | 'lead_achievements'
+  | 'lead_deliverables'
+  | 'lead_responsibilities'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -97,7 +107,7 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     en: 'Ongoing', no: 'Pågående', se: 'Pågående', dk: 'Igangværende',
     de: 'Laufend', fr: 'En cours', es: 'En curso', it: 'In corso',
     nl: 'Lopend', pt: 'Em curso', pl: 'W trakcie',
-    fi: 'Käynnissä', is: 'Í gangi', ru: 'Сейчас', uk: 'Зараз',
+    fi: 'Käynnissä', is: 'Í gangi', ru: 'Продолжается', uk: 'Триває',
   },
   /** Bare noun — callers compose the separator (e.g. `${xs('skills', l)}: `). */
   skills: {
@@ -232,6 +242,48 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     nl: 'Meer informatie:', pt: 'Mais informações:', pl: 'Więcej informacji:',
     fi: 'Lisätietoja:', is: 'Frekari upplýsingar:', ru: 'Дополнительная информация:', uk: 'Додаткова інформація:',
   },
+  link_case_study: {
+    en: 'Case study:', no: 'Kundecase:', se: 'Kundcase:', dk: 'Kundecase:',
+    de: 'Fallstudie:', fr: 'Étude de cas :', es: 'Caso de éxito:', it: 'Caso di studio:',
+    nl: 'Casestudy:', pt: 'Caso de estudo:', pl: 'Studium przypadku:',
+    fi: 'Asiakastarina:', is: 'Verkefnisdæmi:', ru: 'Пример проекта:', uk: 'Приклад проєкту:',
+  },
+  link_website: {
+    en: 'Website:', no: 'Nettsted:', se: 'Webbplats:', dk: 'Hjemmeside:',
+    de: 'Website:', fr: 'Site web :', es: 'Sitio web:', it: 'Sito web:',
+    nl: 'Website:', pt: 'Site:', pl: 'Strona internetowa:',
+    fi: 'Verkkosivusto:', is: 'Vefsíða:', ru: 'Сайт:', uk: 'Сайт:',
+  },
+  link_verify: {
+    en: 'Verify:', no: 'Verifiser:', se: 'Verifiera:', dk: 'Bekræft:',
+    de: 'Nachweis:', fr: 'Vérifier :', es: 'Verificar:', it: 'Verifica:',
+    nl: 'Verifiëren:', pt: 'Verificar:', pl: 'Weryfikacja:',
+    fi: 'Tarkista:', is: 'Staðfesting:', ru: 'Проверить:', uk: 'Перевірити:',
+  },
+  link_slides: {
+    en: 'Slides:', no: 'Lysbilder:', se: 'Presentationsbilder:', dk: 'Slides:',
+    de: 'Folien:', fr: 'Diapositives :', es: 'Diapositivas:', it: 'Slide:',
+    nl: 'Slides:', pt: 'Slides:', pl: 'Slajdy:',
+    fi: 'Diat:', is: 'Glærur:', ru: 'Слайды:', uk: 'Слайди:',
+  },
+  link_recording: {
+    en: 'Recording:', no: 'Opptak:', se: 'Inspelning:', dk: 'Optagelse:',
+    de: 'Aufzeichnung:', fr: 'Enregistrement :', es: 'Grabación:', it: 'Registrazione:',
+    nl: 'Opname:', pt: 'Gravação:', pl: 'Nagranie:',
+    fi: 'Tallenne:', is: 'Upptaka:', ru: 'Запись:', uk: 'Запис:',
+  },
+  link_read_online: {
+    en: 'Read online:', no: 'Les på nett:', se: 'Läs online:', dk: 'Læs online:',
+    de: 'Online lesen:', fr: 'Lire en ligne :', es: 'Leer en línea:', it: 'Leggi online:',
+    nl: 'Online lezen:', pt: 'Ler online:', pl: 'Czytaj online:',
+    fi: 'Lue verkossa:', is: 'Lesa á netinu:', ru: 'Читать онлайн:', uk: 'Читати онлайн:',
+  },
+  link_linkedin: {
+    en: 'LinkedIn:', no: 'LinkedIn:', se: 'LinkedIn:', dk: 'LinkedIn:',
+    de: 'LinkedIn:', fr: 'LinkedIn :', es: 'LinkedIn:', it: 'LinkedIn:',
+    nl: 'LinkedIn:', pt: 'LinkedIn:', pl: 'LinkedIn:',
+    fi: 'LinkedIn:', is: 'LinkedIn:', ru: 'LinkedIn:', uk: 'LinkedIn:',
+  },
   lead_highlights: {
     en: 'Highlights:', no: 'Høydepunkter:', se: 'Höjdpunkter:', dk: 'Højdepunkter:',
     de: 'Highlights:', fr: 'Points forts :', es: 'Aspectos destacados:', it: 'Punti salienti:',
@@ -243,6 +295,24 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'Ergebnisse:', fr: 'Résultats :', es: 'Resultados:', it: 'Risultati:',
     nl: 'Resultaten:', pt: 'Resultados:', pl: 'Rezultaty:',
     fi: 'Tulokset:', is: 'Árangur:', ru: 'Результаты:', uk: 'Результати:',
+  },
+  lead_achievements: {
+    en: 'Key achievements:', no: 'Viktigste resultater:', se: 'Viktigaste resultat:', dk: 'Vigtigste resultater:',
+    de: 'Wichtigste Erfolge:', fr: 'Principales réalisations :', es: 'Logros principales:', it: 'Risultati principali:',
+    nl: 'Belangrijkste prestaties:', pt: 'Principais conquistas:', pl: 'Najważniejsze osiągnięcia:',
+    fi: 'Keskeiset saavutukset:', is: 'Helstu afrek:', ru: 'Ключевые достижения:', uk: 'Ключові досягнення:',
+  },
+  lead_deliverables: {
+    en: 'Key deliverables:', no: 'Viktigste leveranser:', se: 'Viktigaste leveranser:', dk: 'Vigtigste leverancer:',
+    de: 'Wichtigste Arbeitsergebnisse:', fr: 'Principaux livrables :', es: 'Entregables principales:', it: 'Principali deliverable:',
+    nl: 'Belangrijkste opleveringen:', pt: 'Principais entregas:', pl: 'Najważniejsze produkty projektu:',
+    fi: 'Keskeiset tuotokset:', is: 'Helstu afurðir:', ru: 'Что сделано:', uk: 'Що зроблено:',
+  },
+  lead_responsibilities: {
+    en: 'Responsibilities:', no: 'Ansvarsområder:', se: 'Ansvarsområden:', dk: 'Ansvarsområder:',
+    de: 'Aufgaben:', fr: 'Responsabilités :', es: 'Responsabilidades:', it: 'Responsabilità:',
+    nl: 'Verantwoordelijkheden:', pt: 'Responsabilidades:', pl: 'Zakres obowiązków:',
+    fi: 'Vastuualueet:', is: 'Ábyrgðarsvið:', ru: 'Обязанности:', uk: 'Обов’язки:',
   },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {
@@ -349,7 +419,11 @@ export function ongoingText(setting: string | undefined, locale: string): string
 }
 
 /** Link lead-in presets. Anything else stored is the user's own text. */
-export const LINK_LEAD_PRESETS = ['{read_more}', '{more_info}'] as const
+export const LINK_LEAD_PRESETS = [
+  '{read_more}', '{more_info}', '{case_study}', '{website}', '{verify}',
+  '{slides}', '{recording}', '{read_online}', '{linkedin}',
+] as const
+export type LinkLeadPreset = typeof LINK_LEAD_PRESETS[number]
 
 /** The words before an item's link line, worded the way the view asked ('' = none). */
 export function linkLeadText(setting: string | undefined, locale: string): string {
@@ -357,12 +431,21 @@ export function linkLeadText(setting: string | undefined, locale: string): strin
     case undefined: case '': return ''
     case '{read_more}': return xs('link_read_more', locale)
     case '{more_info}': return xs('link_more_info', locale)
+    case '{case_study}': return xs('link_case_study', locale)
+    case '{website}': return xs('link_website', locale)
+    case '{verify}': return xs('link_verify', locale)
+    case '{slides}': return xs('link_slides', locale)
+    case '{recording}': return xs('link_recording', locale)
+    case '{read_online}': return xs('link_read_online', locale)
+    case '{linkedin}': return xs('link_linkedin', locale)
     default: return setting
   }
 }
 
 /** Presets for the line above an item's highlights. Anything else stored is the user's own text. */
-export const HIGHLIGHTS_LEAD_PRESETS = ['{highlights}', '{results}'] as const
+export const HIGHLIGHTS_LEAD_PRESETS = [
+  '{highlights}', '{results}', '{achievements}', '{deliverables}', '{responsibilities}',
+] as const
 
 /** The line above an item's highlights, worded the way the view asked ('' = none). */
 export function highlightsLeadText(setting: string | undefined, locale: string): string {
@@ -370,6 +453,9 @@ export function highlightsLeadText(setting: string | undefined, locale: string):
     case undefined: case '': return ''
     case '{highlights}': return xs('lead_highlights', locale)
     case '{results}': return xs('lead_results', locale)
+    case '{achievements}': return xs('lead_achievements', locale)
+    case '{deliverables}': return xs('lead_deliverables', locale)
+    case '{responsibilities}': return xs('lead_responsibilities', locale)
     default: return setting
   }
 }

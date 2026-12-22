@@ -68,14 +68,16 @@ export type FullLayout =
  * How a month-precision date renders in an exported view. The month is either a
  * word ("Mar") or a zero-padded number ("03"); the year can lead or trail:
  *  - 'month-year'     — "Mar 2021" (the default)
+ *  - 'month-year-full' — "March 2021"
  *  - 'year-month'     — "2021 Mar"
  *  - 'month-year-num' — "03/2021"
+ *  - 'month-year-dot' — "03.2021"
  *  - 'year-month-num' — "2021/03"
  *  - 'year-only'      — "2021" (month suppressed even when known)
  */
 export type DateFormat =
-  | 'month-year' | 'year-month'
-  | 'month-year-num' | 'year-month-num'
+  | 'month-year' | 'month-year-full' | 'year-month'
+  | 'month-year-num' | 'month-year-dot' | 'year-month-num'
   | 'year-only'
 
 /**

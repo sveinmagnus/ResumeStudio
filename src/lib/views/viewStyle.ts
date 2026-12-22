@@ -15,7 +15,7 @@
  */
 
 import { resolveDuration, type DurationStyle } from './duration'
-import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS, HIGHLIGHTS_LEAD_PRESETS } from '../export/exportStrings'
+import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS, HIGHLIGHTS_LEAD_PRESETS, type LinkLeadPreset } from '../export/exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
@@ -352,6 +352,27 @@ export const NOTE_SPACE_SCALE: Record<SectionNoteSpace, number> = { tight: 0.5, 
 /** A stored link lead-in made safe, as `normalizeTeamFormat`. */
 export function normalizeLinkLead(v: unknown): string | undefined {
   return normalizeWording(v, LINK_LEAD_PRESETS, 40)
+}
+
+export type { LinkLeadPreset }
+const GENERAL_LINK_LEADS: readonly LinkLeadPreset[] = ['{read_more}', '{more_info}']
+const SECTION_LINK_LEADS: Record<string, readonly LinkLeadPreset[]> = {
+  projects: ['{case_study}'], work_experiences: ['{website}'], certifications: ['{verify}'],
+  presentations: ['{slides}', '{recording}'], publications: ['{read_online}'],
+  references: ['{linkedin}'], recommendations: ['{linkedin}'],
+}
+
+/**
+ * The link lead-ins a section offers: its own, then the general two. A stored
+ * preset that belongs to another section (an import) is offered too, so it
+ * never shows as custom text reading "{verify}".
+ */
+export function linkLeadChoices(renderKey: string, stored: string | undefined): LinkLeadPreset[] {
+  const own = lookup(SECTION_LINK_LEADS, renderKey, [])
+  return [
+    ...LINK_LEAD_PRESETS.filter((p) => !GENERAL_LINK_LEADS.includes(p) && (own.includes(p) || p === stored)),
+    ...GENERAL_LINK_LEADS,
+  ]
 }
 
 /** A stored highlights lead-in made safe, as `normalizeTeamFormat`. */

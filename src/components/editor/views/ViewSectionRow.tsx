@@ -23,7 +23,7 @@ import { sectionModes, sectionModeOf, withSectionMode } from '../../../lib/views
 import { withSectionOrder, withSectionSort, withSectionStyle, toggledExclusion } from '../../../lib/views/viewEdits'
 import { isTextEntry, itemJumpCandidates } from '../../../lib/views/previewJump'
 import { lookup } from '../../../../shared/lookup'
-import type { ResumeStore, ResumeView, ViewStyle, SectionStyle, ViewSection, SortMode } from '../../../../shared/types'
+import type { ResumeStore, ResumeView, ViewStyle, SectionStyle, ViewSection, SortMode, DateFormat } from '../../../../shared/types'
 import { ViewOrderList, ViewOrderRow } from './ViewOrderList'
 import { ItemSelectTools } from './ItemSelectTools'
 import {
@@ -34,9 +34,9 @@ import {
 // Compact labels for the collapsed-section overview chips.
 const LAYOUT_LABEL = new Map<string, string>(SUMMARY_LAYOUT_OPTIONS)
 const FULL_LAYOUT_LABEL = new Map<string, string>(FULL_LAYOUT_OPTIONS)
-const DATE_FORMAT_LABEL: Record<string, string> = {
-  'month-year': 'Mar 2021', 'year-month': '2021 Mar',
-  'month-year-num': '03/2021', 'year-month-num': '2021/03', 'year-only': '2021',
+const DATE_FORMAT_LABEL: Record<DateFormat, string> = {
+  'month-year': 'Mar 2021', 'month-year-full': 'March 2021', 'year-month': '2021 Mar',
+  'month-year-num': '03/2021', 'month-year-dot': '03.2021', 'year-month-num': '2021/03', 'year-only': '2021',
 }
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 

@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { LOCALE_LABELS, LOCALE_CODES, MONTH_ABBR, PRESENT, fmtRange } from '../src/lib/core/locales'
+import { LOCALE_LABELS, LOCALE_CODES, MONTH_ABBR, MONTH_FULL, PRESENT, fmtRange } from '../src/lib/core/locales'
 import { SECTION_HEADINGS } from '../src/lib/core/sections'
 import { EXPORT_STRINGS, xs, xt, fmtYears } from '../src/lib/export/exportStrings'
 import { CEFR_CATEGORIES, CEFR_GROUPS } from '../src/lib/editor/cefr'
@@ -62,6 +62,14 @@ describe('locale coverage — dates', () => {
       for (const [i, m] of months.entries()) {
         expect(m?.trim(), `${code} month ${i + 1}`).toBeTruthy()
       }
+    }
+  })
+
+  it('has 12 full month names for every offered locale, all different', () => {
+    for (const code of CODES) {
+      const months = MONTH_FULL[code]
+      expect(months, `${code} has no full month names`).toBeDefined()
+      expect(new Set(months.map((m) => m.trim()).filter(Boolean)).size, code).toBe(12)
     }
   })
 

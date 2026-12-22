@@ -112,6 +112,26 @@ export const MONTH_ABBR: Record<string, string[]> = {
   uk: ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'],
 }
 
+// Full month names, in the standalone form a date without a day takes.
+// Exported for the coverage test, as MONTH_ABBR.
+export const MONTH_FULL: Record<string, string[]> = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  no: ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'],
+  se: ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'],
+  dk: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'],
+  de: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+  fr: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+  es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'],
+  nl: ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'],
+  pt: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  pl: ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'],
+  fi: ['tammikuu', 'helmikuu', 'maaliskuu', 'huhtikuu', 'toukokuu', 'kesäkuu', 'heinäkuu', 'elokuu', 'syyskuu', 'lokakuu', 'marraskuu', 'joulukuu'],
+  is: ['janúar', 'febrúar', 'mars', 'apríl', 'maí', 'júní', 'júlí', 'ágúst', 'september', 'október', 'nóvember', 'desember'],
+  ru: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
+  uk: ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'],
+}
+
 // The word for an ongoing end date, as it reads in a CV date range
 // ("2021 – Present"). One entry per LOCALE_LABELS code. Exported for the
 // coverage test for the same reason as MONTH_ABBR; render code calls
@@ -126,8 +146,8 @@ const monthAbbr = (locale: string): string[] => lookup(MONTH_ABBR, locale, MONTH
 export const presentLabel = (locale = 'en'): string => lookup(PRESENT, locale, PRESENT.en)
 
 /**
- * Format a YearMonth per the chosen format — e.g. "Mar 2021" / "2021 Mar" /
- * "03/2021" / "2021/03" / "2021". A month-less date always renders as the bare
+ * Format a YearMonth per the chosen format — e.g. "Mar 2021" / "March 2021" /
+ * "2021 Mar" / "03/2021" / "03.2021" / "2021/03" / "2021". A month-less date always renders as the bare
  * year regardless of format. `locale` localizes the month abbreviation
  * (defaults to English for callers that don't care, e.g. the editor chrome).
  */
@@ -140,6 +160,8 @@ export function fmtDate(
   if (format === 'year-only' || !ym.month) return `${ym.year}`
   switch (format) {
     case 'month-year-num': return `${String(ym.month).padStart(2, '0')}/${ym.year}`
+    case 'month-year-dot': return `${String(ym.month).padStart(2, '0')}.${ym.year}`
+    case 'month-year-full': return `${lookup(MONTH_FULL, locale, MONTH_FULL.en)[ym.month - 1]} ${ym.year}`
     case 'year-month-num': return `${ym.year}/${String(ym.month).padStart(2, '0')}`
     default: {
       const mon = monthAbbr(locale)[ym.month - 1]

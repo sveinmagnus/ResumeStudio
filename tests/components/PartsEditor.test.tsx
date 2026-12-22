@@ -147,6 +147,21 @@ describe('<PartsEditor>', () => {
     expect(onChange).toHaveBeenLastCalledWith({ link_lead_italic: true })
   })
 
+  it('offers each section the link lead-ins that suit it, beside the general two', async () => {
+    const { onChange } = setup('certifications', 'full')
+    await pick('Credential link lead-in', '{verify}')
+    expect(onChange).toHaveBeenLastCalledWith({ link_lead: '{verify}' })
+    await userEvent.click(menu('Credential link lead-in'))
+    expect(screen.queryByText(/^Case study:/)).toBeNull()
+    expect(screen.getByText(/^Read more:/)).toBeInTheDocument()
+  })
+
+  it('names a preset from another section instead of showing its token as text', () => {
+    setup('projects', 'full', { link_lead: '{verify}' })
+    expect(menu('Further-reading link lead-in')).toHaveAccessibleName(/Verify:/)
+    expect(screen.queryByLabelText('Further-reading link lead-in custom text')).toBeNull()
+  })
+
   it('gives the highlights a lead-in with its own bold and italic', async () => {
     const { onChange } = setup('projects', 'full', { highlights_lead: '{results}', highlights_lead_italic: true })
     await pick('Highlights lead-in', '{highlights}')

@@ -11,7 +11,7 @@ import {
   quoteParts, quoteChoice, withQuoteChoice, type QuoteText,
 } from '../../../lib/views/itemParts'
 import { assignRoleGroups, groupedIds, groupRowId, moveInGroups } from '../../../lib/views/partGroupsEdit'
-import { resolveSectionStyle, deriveTokens, stepPt, withDefaults, ROLE_SEPARATOR_AND } from '../../../lib/views/viewStyle'
+import { resolveSectionStyle, deriveTokens, stepPt, withDefaults, linkLeadChoices, ROLE_SEPARATOR_AND, type LinkLeadPreset } from '../../../lib/views/viewStyle'
 import { DATE_FORMAT_OPTIONS } from './styleOptions'
 import { OptionMenu } from './OptionMenu'
 
@@ -25,6 +25,8 @@ interface ListItem {
   block: boolean
   boldable: boolean
   option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead' | 'highlights_lead'
+  /** The lead-in presets a link's row offers (viewStyle `linkLeadChoices`). */
+  linkLeads?: readonly LinkLeadPreset[]
 }
 interface ListSetting { key: string; show: boolean; bold: boolean; italic?: boolean; head: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }
 
@@ -448,6 +450,7 @@ export function PartsEditor({ renderKey, mode, tabulated, style, viewStyle, onCh
   const items: ListItem[] = offered(sp, mode).filter((d) => !quotes || !quoteBlock(sp, d)).map((d) => ({
     key: d.key, label: d.label, block: kind !== 'line' && d.kind !== 'inline',
     boldable: canBold(d), option: d.option,
+    linkLeads: d.option === 'link_lead' ? linkLeadChoices(renderKey, style?.link_lead) : undefined,
   }))
   const field = mode === 'full' ? 'full_parts' : 'summary_parts'
   const groupsField = mode === 'full' ? 'full_groups' : 'summary_groups'
@@ -633,11 +636,18 @@ const ROLE_SEPS: Array<[string, string]> = [
 const TEAM_OPTIONS: Array<[string, string]> = [
   ['{team_of}', 'Team of 5'], ['{team_size}', 'Team size: 5'], ['{people}', '5 people'],
 ]
-const LINK_LEAD_OPTIONS: Array<[string, string]> = [
-  ['{read_more}', 'Read more: / Les mer:'], ['{more_info}', 'More information: / Mer informasjon:'],
-]
+const LINK_LEAD_LABELS: Record<LinkLeadPreset, string> = {
+  '{read_more}': 'Read more: / Les mer:', '{more_info}': 'More information: / Mer informasjon:',
+  '{case_study}': 'Case study: / Kundecase:', '{website}': 'Website: / Nettsted:',
+  '{verify}': 'Verify: / Verifiser:', '{slides}': 'Slides: / Lysbilder:',
+  '{recording}': 'Recording: / Opptak:', '{read_online}': 'Read online: / Les på nett:',
+  '{linkedin}': 'LinkedIn:',
+}
 const HIGHLIGHTS_LEAD_OPTIONS: Array<[string, string]> = [
   ['{highlights}', 'Highlights: / Høydepunkter:'], ['{results}', 'Results: / Resultater:'],
+  ['{achievements}', 'Key achievements: / Viktigste resultater:'],
+  ['{deliverables}', 'Key deliverables: / Viktigste leveranser:'],
+  ['{responsibilities}', 'Responsibilities: / Ansvarsområder:'],
 ]
 const DURATION_OPTIONS: Array<[string, string]> = [
   ['off', 'No duration'], ['compact', '(3y 2m)'], ['mid', '(3 yrs 2 mths)'], ['full', '(3 years 2 months)'],
@@ -791,7 +801,7 @@ function PartRow({ item, part, carried, opts, defaultLabel, onShow, onBold, onIt
             {item.option === 'link_lead' && (
               <LeadInOption
                 name={name} title="Words printed before the link, e.g. “Read more:” — the presets follow the export language"
-                presets={LINK_LEAD_OPTIONS} customSeed="Case study:"
+                presets={(item.linkLeads ?? []).map((p): [string, string] => [p, LINK_LEAD_LABELS[p]])} customSeed="See also:"
                 value={opts.link_lead} bold={opts.link_lead_bold} italic={opts.link_lead_italic}
                 onText={(v) => onOption({ link_lead: v })}
                 onBold={(v) => onOption({ link_lead_bold: v })} onItalic={(v) => onOption({ link_lead_italic: v })}
@@ -800,7 +810,7 @@ function PartRow({ item, part, carried, opts, defaultLabel, onShow, onBold, onIt
             {item.option === 'highlights_lead' && (
               <LeadInOption
                 name={name} title="A line printed above the list, e.g. “Results:” — the presets follow the export language"
-                presets={HIGHLIGHTS_LEAD_OPTIONS} customSeed="Key deliverables:"
+                presets={HIGHLIGHTS_LEAD_OPTIONS} customSeed="My contribution:"
                 value={opts.highlights_lead} bold={opts.highlights_lead_bold} italic={opts.highlights_lead_italic}
                 onText={(v) => onOption({ highlights_lead: v })}
                 onBold={(v) => onOption({ highlights_lead_bold: v })} onItalic={(v) => onOption({ highlights_lead_italic: v })}

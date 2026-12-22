@@ -401,7 +401,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   lines, headings, details, and the blocks: short description, highlights,
   skills, detail lines, links); facts off the heading start italic. The link's
   lead-in and the highlights' (`highlights_lead`, a line above the list) have
-  their own B and I. Defaults are the preview's long-standing sizes, so the PDF and
+  their own B and I; the link's presets depend on the section
+  (`viewStyle.linkLeadChoices`). Defaults are the preview's long-standing sizes, so the PDF and
   Word now print content one step under the heading in both modes. One
   `ItemView.rows` list from `buildFull` is what the preview, PDF, Word and
   text draw; `SummaryView.rows` from `buildSummary` is the same for a summary.
