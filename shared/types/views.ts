@@ -270,6 +270,16 @@ export interface SectionStyle {
   /** The lead-in alone in italics, whatever the link does. */
   link_lead_italic?: boolean
   /**
+   * The line above an item's highlights ("Results:"): a preset token, localized
+   * per export locale, or the user's own text. Absent → none. Untrusted-import
+   * surface — normalised by `viewStyle.normalizeHighlightsLead`.
+   */
+  highlights_lead?: string
+  /** That line in bold, whatever the highlights are. */
+  highlights_lead_bold?: boolean
+  /** That line in italics, whatever the highlights are. */
+  highlights_lead_italic?: boolean
+  /**
    * The old "Hide dates" switch. A section with a part list only reads it to
    * DERIVE that list when the view never arranged one (the date part starts
    * hidden); once arranged, the Dates part alone decides. The skill matrix,

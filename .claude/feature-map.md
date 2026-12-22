@@ -400,7 +400,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   Content the lines around it. A tabulated grid has columns, so no groups. Every part but the long description takes **B and I** (summary
   lines, headings, details, and the blocks: short description, highlights,
   skills, detail lines, links); facts off the heading start italic. The link's
-  lead-in has its own B and I. Defaults are the preview's long-standing sizes, so the PDF and
+  lead-in and the highlights' (`highlights_lead`, a line above the list) have
+  their own B and I. Defaults are the preview's long-standing sizes, so the PDF and
   Word now print content one step under the heading in both modes. One
   `ItemView.rows` list from `buildFull` is what the preview, PDF, Word and
   text draw; `SummaryView.rows` from `buildSummary` is the same for a summary.

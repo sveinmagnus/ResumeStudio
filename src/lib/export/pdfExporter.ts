@@ -420,7 +420,9 @@ function linkNodes(v: ItemView, size: number, tokens: StyleTokens): PdfNode[] {
 /** A full item's points, one bullet line each. */
 function pointNodes(v: ItemView, tokens: StyleTokens, look?: { bold: boolean; italic?: boolean }): PdfNode[] {
   const fs = tokens.bodyFontSizePt
-  const out: PdfNode[] = []
+  const out: PdfNode[] = v.pointsLead
+    ? [{ text: v.pointsLead.text, ...em(v.pointsLead), fontSize: fs, color: INK, margin: [0, 0, 0, 3] as Margin }]
+    : []
   for (const p of v.points) {
     // A point is one bullet line — flatten every paragraph of its body into it.
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [

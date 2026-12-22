@@ -140,6 +140,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
       case 'lead': if (v.plainBody) lines.push(strong({ text: v.plainBody, ...v.blockLook?.lead }, fmt)); break
       case 'body': lines.push(...richToLines(v.body, fmt)); break
       case 'points':
+        if (v.pointsLead) lines.push(strong(v.pointsLead, fmt))
         for (const p of v.points) {
           // A point is one bullet line: the blank separators between paragraphs
           // collapse away when the body is folded into it.

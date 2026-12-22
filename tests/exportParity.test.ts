@@ -552,6 +552,37 @@ describe('export parity — part groups and their sizes', () => {
     return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
   }
 
+  it('prints the highlights\u2019 lead-in on a line above the list, with its own look, in every format', async () => {
+    const lead = { highlights_lead: '{results}', highlights_lead_bold: true, highlights_lead_italic: true }
+    const s = populatedStore()
+    s.projects[0].highlights = [{ en: 'Halved the lead time' }]
+    const shown = projectParts().map((p) => (p.key === 'highlights' ? { ...p, show: true } : p))
+    const view = withProjects({ ...lead, full_parts: shown })
+    const out = await renderAll(s, view)
+    for (const [target, text] of Object.entries(out)) {
+      const body = text.slice(Math.max(0, text.indexOf('<body')))
+      expect(body.indexOf('Results:'), target).toBeGreaterThan(-1)
+      expect(body.indexOf('Results:'), target).toBeLessThan(body.indexOf('Halved the lead time'))
+    }
+    expect(out['HTML preview']).toContain('<div class="ve-points-lead ve-b ve-i">Results:</div><ul class="ve-points">')
+    expect(out['ATS text']).toContain('Results:\n- Halved the lead time')
+    expect(out.Markdown).toContain('***Results:***\n')
+    const dd = await buildPdfDocDefinition(s, view, 'en')
+    const [node] = pdfNodesWith(dd.content, 'Results:')
+    expect(node).toMatchObject({ bold: true, italics: true, fontSize: pdfNodesWith(dd.content, 'Halved the lead time')[0].fontSize })
+    lastBlob = null
+    await exportDocx(s, view, 'en')
+    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    expect(xml).toMatch(/<w:keepNext\/>(?:(?!<\/w:p>).)*<w:b\/>(?:(?!<\/w:p>).)*<w:i\/>(?:(?!<\/w:p>).)*Results:/)
+
+    // No highlights, or highlights hidden: no line over nothing.
+    s.projects[0].highlights = []
+    for (const text of Object.values(await renderAll(s, view))) expect(text).not.toContain('Results:')
+    const crafted = withProjects({ highlights_lead: '</div><img src=x>', full_parts: shown })
+    s.projects[0].highlights = [{ en: 'One' }]
+    expect(buildViewHtml(s, crafted, 'en')).not.toContain('<img src=x')
+  })
+
   it('splits a heading over two lines in every format, and keeps it one heading', async () => {
     const view = withProjects({
       full_parts: projectParts().map((p) => (p.key === 'customer' ? { ...p, group: 'heading' as const, head: true, bold: true, italic: false, br: true } : p)),
@@ -696,7 +727,7 @@ describe('export parity — part groups and their sizes', () => {
     const xml = await docxXml(view)
     expect(xml).toMatch(new RegExp(`<w:sz w:val="${(t.bodyFontSizePt + 1) * 2}"/>(?:(?!</w:r>).)*Rebuilt the settlement engine`))
     const html = buildViewHtml(populatedStore(), view, 'en')
-    expect(html).toContain(`.ve-sec-projects .ve-lead, .ve-sec-projects .ve-desc, .ve-sec-projects .ve-points { font-size: ${t.bodyFontSizePt + 1}pt; }`)
+    expect(html).toContain(`.ve-sec-projects .ve-lead, .ve-sec-projects .ve-desc, .ve-sec-projects .ve-points, .ve-sec-projects .ve-points-lead { font-size: ${t.bodyFontSizePt + 1}pt; }`)
     expect(html).toContain(`.ve-sec-projects .ve-meta:not(.ve-meta2):not(.ve-facts) { font-size: ${t.bodyFontSizePt - 1}pt; }`)
   })
 

@@ -296,7 +296,7 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
   const { metaSegs, metaFirst } = fullItemLayout(v)
   const metaHtml = metaSegs.map(runHtml).join(' · ')
   const pointsHtml = v.points.length
-    ? `<ul class="ve-points${lookCls(v.blockLook?.points)}">${v.points
+    ? `${v.pointsLead ? `<div class="ve-points-lead${lookCls(v.pointsLead)}">${escapeHtml(v.pointsLead.text)}</div>` : ''}<ul class="ve-points${lookCls(v.blockLook?.points)}">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
         .join('')}</ul>`
     : ''
@@ -401,14 +401,14 @@ function sectionSizeCss(secKey: string, layout: PartLayout | null, asLine: boole
     }
     if ((g.id === 'details' || g.id === 'details2') && layout?.parts.some((p) => p.show && p.group === g.id)) {
       const at = `${sec} .ve-in-${g.id}`
-      rule(['.ve-lead', '.ve-desc', '.ve-points', '.ve-extra', '.ve-tag', '.ve-tags-inline'].map((c) => `${at} ${c}`).join(', '), stepPt(tokens, g.size))
+      rule(['.ve-lead', '.ve-desc', '.ve-points', '.ve-points-lead', '.ve-extra', '.ve-tag', '.ve-tags-inline'].map((c) => `${at} ${c}`).join(', '), stepPt(tokens, g.size))
     }
     if (g.size === DEFAULT_GROUP_SIZE[g.id]) continue
     if (g.id === 'heading') rule(`${sec} .ve-item h3`, stepPt(tokens, g.size, true))
     else if (g.id === 'details') rule(`${sec} .ve-meta:not(.ve-meta2):not(.ve-facts)`, stepPt(tokens, g.size))
     else if (g.id === 'details2') rule(`${sec} .ve-meta2`, stepPt(tokens, g.size))
     else {
-      rule(`${sec} .ve-lead, ${sec} .ve-desc, ${sec} .ve-points`, stepPt(tokens, g.size))
+      rule(`${sec} .ve-lead, ${sec} .ve-desc, ${sec} .ve-points, ${sec} .ve-points-lead`, stepPt(tokens, g.size))
       rule(`${sec} .ve-extra, ${sec} .ve-tag, ${sec} .ve-facts`, stepPt(tokens, g.size - 1))
     }
   }
@@ -837,6 +837,8 @@ export function buildViewHtml(
     .ve-rec-quote p:last-child, .ve-points li p:last-child { margin-bottom: 0; }
     .ve-points { margin: 8px 0 0 18px; font-size: ${tokens.smallFontSizePt}pt; color: #374151; }
     .ve-points li { margin-bottom: 3px; }
+    .ve-points-lead { margin: 8px 0 0; font-size: ${tokens.smallFontSizePt}pt; color: #374151; break-after: avoid; }
+    .ve-points-lead + .ve-points { margin-top: 3px; }
     .ve-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
     .ve-tags.ve-tags-run { display: inline-flex; margin-top: 0; vertical-align: baseline; }
     .ve-tag { background: ${tokens.accentCss}14; color: ${tokens.accentCss}; font-size: ${tokens.metaFontSizePt}pt;

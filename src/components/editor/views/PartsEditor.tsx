@@ -24,7 +24,7 @@ interface ListItem {
   /** Takes lines of its own: never in the heading. A summary line has none. */
   block: boolean
   boldable: boolean
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead' | 'highlights_lead'
 }
 interface ListSetting { key: string; show: boolean; bold: boolean; italic?: boolean; head: boolean; tab?: boolean; group?: FullGroupId; br?: boolean }
 
@@ -57,6 +57,7 @@ interface OptionValues {
   team_format?: string; ongoing_label?: string; duration?: string
   country_display?: 'always' | 'foreign'
   link_lead?: string; link_bold?: boolean; link_italic?: boolean; link_lead_bold?: boolean; link_lead_italic?: boolean
+  highlights_lead?: string; highlights_lead_bold?: boolean; highlights_lead_italic?: boolean
 }
 
 /** The part rows' look, shared by the plain and the grouped list. */
@@ -635,6 +636,9 @@ const TEAM_OPTIONS: Array<[string, string]> = [
 const LINK_LEAD_OPTIONS: Array<[string, string]> = [
   ['{read_more}', 'Read more: / Les mer:'], ['{more_info}', 'More information: / Mer informasjon:'],
 ]
+const HIGHLIGHTS_LEAD_OPTIONS: Array<[string, string]> = [
+  ['{highlights}', 'Highlights: / Høydepunkter:'], ['{results}', 'Results: / Resultater:'],
+]
 const DURATION_OPTIONS: Array<[string, string]> = [
   ['off', 'No duration'], ['compact', '(3y 2m)'], ['mid', '(3 yrs 2 mths)'], ['full', '(3 years 2 months)'],
 ]
@@ -671,6 +675,41 @@ function WordingOption({ label, name, title, value, presets, customSeed, default
       {preset === 'custom' && (
         <input type="text" disabled={disabled} className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
           maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </>
+  )
+}
+
+/** A lead-in's wording and, once there is one, its own bold and italic. */
+function LeadInOption({ name, title, presets, customSeed, value, bold, italic, onText, onBold, onItalic }: {
+  name: string
+  title: string
+  presets: Array<[string, string]>
+  customSeed: string
+  value?: string
+  bold?: boolean
+  italic?: boolean
+  onText: (v: string | undefined) => void
+  onBold: (v: true | undefined) => void
+  onItalic: (v: true | undefined) => void
+}) {
+  return (
+    <>
+      <WordingOption label="Lead-in" name={`${name} lead-in`} title={title} value={value} presets={presets}
+        customSeed={customSeed} defaultLabel="None" maxLength={40} onChange={onText} />
+      {value !== undefined && (
+        <span className="rv-part-look" role="group" aria-label={`${name} lead-in style`}>
+          <button type="button" className="rv-part-btn" aria-pressed={!!bold}
+            aria-label={`Bold ${name} lead-in`} title={bold ? 'Lead-in in bold' : 'Lead-in not bold'}
+            onClick={() => onBold(bold ? undefined : true)}>
+            <Bold size={12} />
+          </button>
+          <button type="button" className="rv-part-btn" aria-pressed={!!italic}
+            aria-label={`Italic ${name} lead-in`} title={italic ? 'Lead-in in italics' : 'Lead-in not italic'}
+            onClick={() => onItalic(italic ? undefined : true)}>
+            <Italic size={12} />
+          </button>
+        </span>
       )}
     </>
   )
@@ -750,25 +789,22 @@ function PartRow({ item, part, carried, opts, defaultLabel, onShow, onBold, onIt
               </>
             )}
             {item.option === 'link_lead' && (
-              <WordingOption
-                label="Lead-in" name={`${name} lead-in`} title="Words printed before the link, e.g. “Read more:” — the presets follow the export language"
-                value={opts.link_lead} presets={LINK_LEAD_OPTIONS} customSeed="Case study:" defaultLabel="None" maxLength={40}
-                onChange={(v) => onOption({ link_lead: v })}
+              <LeadInOption
+                name={name} title="Words printed before the link, e.g. “Read more:” — the presets follow the export language"
+                presets={LINK_LEAD_OPTIONS} customSeed="Case study:"
+                value={opts.link_lead} bold={opts.link_lead_bold} italic={opts.link_lead_italic}
+                onText={(v) => onOption({ link_lead: v })}
+                onBold={(v) => onOption({ link_lead_bold: v })} onItalic={(v) => onOption({ link_lead_italic: v })}
               />
             )}
-            {item.option === 'link_lead' && opts.link_lead !== undefined && (
-              <span className="rv-part-look" role="group" aria-label="Lead-in style">
-                <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_lead_bold}
-                  aria-label="Bold lead-in" title={opts.link_lead_bold ? 'Lead-in in bold' : 'Lead-in not bold'}
-                  onClick={() => onOption({ link_lead_bold: opts.link_lead_bold ? undefined : true })}>
-                  <Bold size={12} />
-                </button>
-                <button type="button" className="rv-part-btn" aria-pressed={!!opts.link_lead_italic}
-                  aria-label="Italic lead-in" title={opts.link_lead_italic ? 'Lead-in in italics' : 'Lead-in not italic'}
-                  onClick={() => onOption({ link_lead_italic: opts.link_lead_italic ? undefined : true })}>
-                  <Italic size={12} />
-                </button>
-              </span>
+            {item.option === 'highlights_lead' && (
+              <LeadInOption
+                name={name} title="A line printed above the list, e.g. “Results:” — the presets follow the export language"
+                presets={HIGHLIGHTS_LEAD_OPTIONS} customSeed="Key deliverables:"
+                value={opts.highlights_lead} bold={opts.highlights_lead_bold} italic={opts.highlights_lead_italic}
+                onText={(v) => onOption({ highlights_lead: v })}
+                onBold={(v) => onOption({ highlights_lead_bold: v })} onItalic={(v) => onOption({ highlights_lead_italic: v })}
+              />
             )}
             {item.option === 'tag_style' && (
               <OptionMenu label="Style" name={`${name} style`} value={opts.tag_style ?? ''}

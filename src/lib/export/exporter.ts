@@ -1070,7 +1070,11 @@ const lookOpts = (look: BlockLook | null | undefined): PStyle =>
 function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined, look?: BlockLook): Paragraph[] {
   const sz = ctx.tokens.bodyFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
-  const out: Paragraph[] = []
+  const lead = v.pointsLead
+  const out: Paragraph[] = lead ? [new Paragraph({
+    keepNext: true, spacing: { after: 40 }, indent: bodyIndent,
+    children: [new TextRun({ text: lead.text, bold: lead.bold || undefined, italics: lead.italic || undefined, font, size: sz })],
+  })] : []
   for (const p of v.points) {
     // A point is one bullet line: flatten every paragraph of its body into it
     // rather than dropping all but the first.

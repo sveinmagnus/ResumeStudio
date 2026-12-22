@@ -15,7 +15,7 @@
  */
 
 import { resolveDuration, type DurationStyle } from './duration'
-import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS } from '../export/exportStrings'
+import { TEAM_FORMAT_PRESETS, ONGOING_PRESETS, LINK_LEAD_PRESETS, HIGHLIGHTS_LEAD_PRESETS } from '../export/exportStrings'
 import type {
   ViewStyle, SectionStyle, Density, TagStyle, DividerStyle,
   SummaryLayout, SummarySlot, FullLayout, DateFormat, LocalizedString, BulletStyle,
@@ -273,6 +273,10 @@ export interface ResolvedSectionStyle extends ViewStyle {
   link_italic: boolean
   link_lead_bold: boolean
   link_lead_italic: boolean
+  /** The line above an item's highlights (normalised; undefined = none). Read through `highlightsLeadText`. */
+  highlights_lead?: string
+  highlights_lead_bold: boolean
+  highlights_lead_italic: boolean
   /** Summary-line slot order (resolved: section → view → 'date-title-org'). */
   summary_layout: SummaryLayout
   /** Full-item title/meta layout (resolved + legacy-normalised: section → view → 'title-org-date'). */
@@ -348,6 +352,11 @@ export const NOTE_SPACE_SCALE: Record<SectionNoteSpace, number> = { tight: 0.5, 
 /** A stored link lead-in made safe, as `normalizeTeamFormat`. */
 export function normalizeLinkLead(v: unknown): string | undefined {
   return normalizeWording(v, LINK_LEAD_PRESETS, 40)
+}
+
+/** A stored highlights lead-in made safe, as `normalizeTeamFormat`. */
+export function normalizeHighlightsLead(v: unknown): string | undefined {
+  return normalizeWording(v, HIGHLIGHTS_LEAD_PRESETS, 40)
 }
 
 export function normalizeShortDescLine(v: unknown): 'inline' | 'below' | 'off' {
@@ -677,6 +686,9 @@ export function resolveSectionStyle(
     link_italic: section?.link_italic === true,
     link_lead_bold: section?.link_lead_bold === true,
     link_lead_italic: section?.link_lead_italic === true,
+    highlights_lead: normalizeHighlightsLead(section?.highlights_lead),
+    highlights_lead_bold: section?.highlights_lead_bold === true,
+    highlights_lead_italic: section?.highlights_lead_italic === true,
     // Item-layout controls resolve section override → view-wide default → base.
     summary_layout: section?.summary_layout ?? view.summary_layout ?? DEFAULT_SUMMARY_LAYOUT,
     date_position: normalizeFullLayout(section?.date_position ?? view.date_position),

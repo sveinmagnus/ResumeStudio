@@ -66,7 +66,7 @@ export interface PartDef {
   /** The only part `glue` attaches to; next to anything else it stands alone. */
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
-  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead'
+  option?: 'date_format' | 'role_separator' | 'tag_style' | 'team_format' | 'country_display' | 'link_lead' | 'highlights_lead'
   /** Shown by default in a tabulated summary only — a column of its own there,
    *  too long for a plain summary line until the view turns it on. */
   gridOnly?: boolean
@@ -120,7 +120,7 @@ export const SECTION_PARTS: Record<string, SectionParts> = {
       dates,
       { key: 'short', label: 'Short description', kind: 'lead', group: 'lead', summary: true },
       description(),
-      { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights' },
+      { key: 'highlights', label: 'Highlights', kind: 'points', group: 'highlights', option: 'highlights_lead' },
       { key: 'skills', label: 'Skills', kind: 'tags', option: 'tag_style' },
       { key: 'link', label: 'Further-reading link', kind: 'links', group: 'links', option: 'link_lead' },
       { key: 'contact', label: 'Primary contact person', kind: 'lines', group: 'contacts' },

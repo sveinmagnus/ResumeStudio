@@ -16,6 +16,9 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   separator, and start a new line at any part. It works in every section except
   Recommendations, which has no groups in Full either, and in the view-wide
   default. Views you have already arranged print as before.
+- **A project's highlights can have a lead-in**, like the further-reading link:
+  "Highlights:", "Results:" (in the export language) or your own words, on a line
+  above the list, with its own bold and italic. Set it on the Highlights part.
 
 ### Changed
 

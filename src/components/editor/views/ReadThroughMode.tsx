@@ -392,13 +392,14 @@ function FullItem({ v }: { v: ItemView }) {
   const blocks: Record<Exclude<DrawBlock, 'facts'>, ReactNode> = {
     lead: v.plainBody && <p className="rt-para">{v.plainBody}</p>,
     body: v.body && <RichBody html={v.body} />,
-    points: v.points.length > 0 && (
+    points: v.points.length > 0 && (<>
+      {v.pointsLead && <p className="rt-para"><Runs runs={[v.pointsLead]} /></p>}
       <ul className="rt-points">
         {v.points.map((p, i) => (
           <li key={i}>{p.label && <strong>{p.label}: </strong>}<RichInline html={p.body} /></li>
         ))}
       </ul>
-    ),
+    </>),
     tags: v.tags.length > 0 && <p className="rt-tags">{v.tagsLabel}{v.tags.join(', ')}</p>,
     lines: detailLines(0, v.extraLines.length),
     // Plain text here: the read-through is for reading, and a click on a link

@@ -137,14 +137,24 @@ describe('<PartsEditor>', () => {
 
   it('offers no lead-in style until there is a lead-in', () => {
     setup('projects', 'full')
-    expect(screen.queryByRole('button', { name: 'Bold lead-in' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Bold .* lead-in$/ })).toBeNull()
   })
 
   it('styles the link\u2019s lead-in apart from the link', async () => {
     const { onChange } = setup('projects', 'full', { link_lead: '{read_more}', link_lead_bold: true })
-    expect(screen.getByRole('button', { name: 'Bold lead-in' })).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(screen.getByRole('button', { name: 'Italic lead-in' }))
+    expect(screen.getByRole('button', { name: 'Bold Further-reading link lead-in' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Italic Further-reading link lead-in' }))
     expect(onChange).toHaveBeenLastCalledWith({ link_lead_italic: true })
+  })
+
+  it('gives the highlights a lead-in with its own bold and italic', async () => {
+    const { onChange } = setup('projects', 'full', { highlights_lead: '{results}', highlights_lead_italic: true })
+    await pick('Highlights lead-in', '{highlights}')
+    expect(onChange).toHaveBeenLastCalledWith({ highlights_lead: '{highlights}' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bold Highlights lead-in' }))
+    expect(onChange).toHaveBeenLastCalledWith({ highlights_lead_bold: true })
+    await userEvent.click(screen.getByRole('button', { name: 'Italic Highlights lead-in' }))
+    expect(onChange).toHaveBeenLastCalledWith({ highlights_lead_italic: undefined })
   })
 
   it('keeps the fold, and no groups, where a full item is not a heading row', () => {

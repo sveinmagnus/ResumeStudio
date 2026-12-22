@@ -339,9 +339,9 @@ has been followed.
   It follows what you are configuring: changing a section's settings scrolls to
   that section, turning an item on or off scrolls to that item, and each
   section row has a "Show in preview" button.
-- **Further reading and section notes.** A project's further-reading link can
-  have a lead-in ("Read more:", in the export's language, or your own words),
-  with bold and italic for the lead-in and the link separately. The note on
+- **Lead-ins and section notes.** A project's further-reading link and its
+  highlights can have a lead-in ("Read more:", "Results:", in the export's
+  language, or your own words), with a bold and italic of its own. The note on
   Promoted Projects can be bold, aligned and spaced as you like.
 - **Export templates.** Named presets (compact technical, formal management,
   minimal one-pager) that seed a view's style, header/footer, and section

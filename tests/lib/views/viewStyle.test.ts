@@ -718,5 +718,15 @@ describe('section note and link line styling', () => {
     const r = resolveSectionStyle(withDefaults({}), { note_text: { en: 'N' } }, 'projects')
     expect(sectionNote(r, 'en')).toMatchObject({ bold: false, italic: true, align: 'left', gapScale: 1 })
     expect(r.link_lead).toBeUndefined()
+    expect(r).toMatchObject({ highlights_lead: undefined, highlights_lead_bold: false, highlights_lead_italic: false })
+  })
+
+  it('normalises an untrusted highlights lead-in', async () => {
+    const { resolveSectionStyle, withDefaults } = await import('../../../src/lib/views/viewStyle')
+    const at = (style: object) => resolveSectionStyle(withDefaults({}), style, 'projects')
+    expect(at({ highlights_lead: 'Key\u0000 results:', highlights_lead_bold: 'yes', highlights_lead_italic: 1 }))
+      .toMatchObject({ highlights_lead: 'Key results:', highlights_lead_bold: false, highlights_lead_italic: false })
+    expect(at({ highlights_lead: { toString: 1 } }).highlights_lead).toBeUndefined()
+    expect(at({ highlights_lead: 'x'.repeat(80) }).highlights_lead).toHaveLength(40)
   })
 })

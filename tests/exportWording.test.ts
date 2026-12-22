@@ -3,7 +3,7 @@
  * presets, the user's own text, and that the choice reaches every export.
  */
 import { describe, it, expect } from 'vitest'
-import { teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/export/exportStrings'
+import { highlightsLeadText, HIGHLIGHTS_LEAD_PRESETS, teamText, ongoingText, TEAM_FORMAT_PRESETS, ONGOING_PRESETS } from '../src/lib/export/exportStrings'
 import { normalizeTeamFormat, normalizeOngoingLabel, resolveSectionStyle, DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import { fmtRange, LOCALE_LABELS } from '../src/lib/core/locales'
 import { buildViewHtml } from '../src/lib/export/viewHtml'
@@ -102,5 +102,15 @@ describe('the wording reaches the exports', () => {
     expect(buildViewText(store(), v, 'no')).toContain('– <b>nå</b>')
     expect(buildViewHtml(store(), v, 'no')).toContain('&lt;b&gt;nå&lt;/b&gt;')
     expect(buildViewHtml(store(), view({ ongoing_label: '{today}' }), 'no')).toContain('d.d.')
+  })
+})
+
+describe('the line above the highlights', () => {
+  it('follows the export language for a preset, and prints the user\u2019s own words as typed', () => {
+    expect(highlightsLeadText('{results}', 'no')).toBe('Resultater:')
+    expect(highlightsLeadText('{highlights}', 'de')).toBe('Highlights:')
+    expect(highlightsLeadText('Leveranser:', 'en')).toBe('Leveranser:')
+    expect(highlightsLeadText(undefined, 'en')).toBe('')
+    for (const p of HIGHLIGHTS_LEAD_PRESETS) expect(highlightsLeadText(p, 'fi')).not.toBe(highlightsLeadText(p, 'en'))
   })
 })

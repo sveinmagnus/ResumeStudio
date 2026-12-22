@@ -21,7 +21,7 @@
 import type { FullGroupId, LocalizedString, SectionDetail } from '../../../shared/types'
 import { kqVisibility, type ResolvedSectionStyle } from './viewStyle'
 import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/locales'
-import { xs, xt, teamText, ongoingText, linkLeadText } from '../export/exportStrings'
+import { xs, xt, teamText, ongoingText, linkLeadText, highlightsLeadText } from '../export/exportStrings'
 import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from '../editor/cefr'
 import { isNoCountry, isMultinational } from '../core/countries'
@@ -68,6 +68,8 @@ export interface CatalogCtx {
   ongoing?: string
   /** The link lines' lead-in and emphasis. Absent → plain, no lead-in. */
   linkLine?: LinkLine
+  /** The line above an item's highlights. Absent → none. */
+  pointsLead?: TextRun
   /** Duration written after a date range (lib/views/duration). Absent → none. */
   duration?: DurationStyle
   /** Professional-summary (key_qualifications) part visibility. Only the KQ
@@ -103,6 +105,9 @@ export function catalogCtx(
       lead: linkLeadText(style.link_lead, locale), bold: style.link_bold, italic: style.link_italic,
       ...(style.link_lead_bold ? { leadBold: true } : {}), ...(style.link_lead_italic ? { leadItalic: true } : {}),
     },
+    ...(style.highlights_lead ? { pointsLead: {
+      text: highlightsLeadText(style.highlights_lead, locale), bold: style.highlights_lead_bold, italic: style.highlights_lead_italic,
+    } } : {}),
     ...(tabulated ? { detail: 'tabulated' as const } : {}),
     kq: kqVisibility(style),
     itemMode: tabulated || detail === 'summary' ? 'summary' : 'full',
@@ -181,6 +186,8 @@ export interface ItemView {
   /** Label prefixed to a tags line written as text ('Skills: ' on projects, '' on tech categories). */
   tagsLabel: string
   points: ItemPoint[]
+  /** A plain line above the points, with its own emphasis. Set only when there are points. */
+  pointsLead?: TextRun
   /** quote layout: plain attribution ("Name, Title, Company"). */
   attribution: string
   /** quote layout: plain trailing segments ("(relationship)", date). */
@@ -503,7 +510,11 @@ function partsDescriptor(key: string, s: PartsSection): SectionDescriptor {
       const values = s.values(it, ctx, mode, layout)
       if (s.skip?.(it, values, mode)) return null
       const view = buildFull(key, values, layout, { untitled: xs('untitled', ctx.locale), ...s.base?.(ctx) }, ctx.headSep, mode)
-      return ctx.linkLine && view.links.length ? { ...view, linkLine: ctx.linkLine } : view
+      return {
+        ...view,
+        ...(ctx.linkLine && view.links.length ? { linkLine: ctx.linkLine } : {}),
+        ...(ctx.pointsLead && view.points.length ? { pointsLead: ctx.pointsLead } : {}),
+      }
     },
   }
 }

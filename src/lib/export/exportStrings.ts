@@ -50,6 +50,8 @@ export type ExportStringKey =
   | 'untitled'
   | 'link_read_more'
   | 'link_more_info'
+  | 'lead_highlights'
+  | 'lead_results'
 
 /**
  * Exported for the locale-coverage test only — a missing locale degrades to
@@ -230,6 +232,18 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     nl: 'Meer informatie:', pt: 'Mais informações:', pl: 'Więcej informacji:',
     fi: 'Lisätietoja:', is: 'Frekari upplýsingar:', ru: 'Дополнительная информация:', uk: 'Додаткова інформація:',
   },
+  lead_highlights: {
+    en: 'Highlights:', no: 'Høydepunkter:', se: 'Höjdpunkter:', dk: 'Højdepunkter:',
+    de: 'Highlights:', fr: 'Points forts :', es: 'Aspectos destacados:', it: 'Punti salienti:',
+    nl: 'Hoogtepunten:', pt: 'Destaques:', pl: 'Najważniejsze punkty:',
+    fi: 'Kohokohdat:', is: 'Helstu atriði:', ru: 'Основные моменты:', uk: 'Основні моменти:',
+  },
+  lead_results: {
+    en: 'Results:', no: 'Resultater:', se: 'Resultat:', dk: 'Resultater:',
+    de: 'Ergebnisse:', fr: 'Résultats :', es: 'Resultados:', it: 'Risultati:',
+    nl: 'Resultaten:', pt: 'Resultados:', pl: 'Rezultaty:',
+    fi: 'Tulokset:', is: 'Árangur:', ru: 'Результаты:', uk: 'Результати:',
+  },
   /** A project's time allocation — `{n}` is the percentage, without its sign. */
   allocation: {
     en: '{n}% allocation', no: '{n} % allokering', se: '{n} % allokering', dk: '{n} % allokering',
@@ -343,6 +357,19 @@ export function linkLeadText(setting: string | undefined, locale: string): strin
     case undefined: case '': return ''
     case '{read_more}': return xs('link_read_more', locale)
     case '{more_info}': return xs('link_more_info', locale)
+    default: return setting
+  }
+}
+
+/** Presets for the line above an item's highlights. Anything else stored is the user's own text. */
+export const HIGHLIGHTS_LEAD_PRESETS = ['{highlights}', '{results}'] as const
+
+/** The line above an item's highlights, worded the way the view asked ('' = none). */
+export function highlightsLeadText(setting: string | undefined, locale: string): string {
+  switch (setting) {
+    case undefined: case '': return ''
+    case '{highlights}': return xs('lead_highlights', locale)
+    case '{results}': return xs('lead_results', locale)
     default: return setting
   }
 }
