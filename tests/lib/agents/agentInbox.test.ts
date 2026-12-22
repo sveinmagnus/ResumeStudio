@@ -300,7 +300,7 @@ describe('every kind of change previews as words', () => {
       { before: 'start: 2020-03, end: —', after: 'start: 2021, end: 2022-11' }],
     [{ kind: 'insert_view', view: { id: 'v', name: 'Bids' } }, { before: '', after: 'Bids' }],
     [{ kind: 'insert_view', view: { id: 'v' } }, { before: '', after: '' }],
-    [{ kind: 'update_view', viewId: 'v', before: { name: 'A', page_limit: null }, after: { name: 'B', page_limit: 2 } }, { before: 'name, page_limit', after: 'name, page_limit' }],
+    [{ kind: 'update_view', viewId: 'v', before: { name: 'A', page_limit: null }, after: { name: 'B', page_limit: 2 } }, { before: 'name: A\npage limit: —', after: 'name: B\npage limit: 2' }],
     [{ kind: 'remove_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id: 'l' } }, { before: '', after: '' }],
   ])('%j', (p, out) => { expect(preview(p)).toEqual(out) })
 

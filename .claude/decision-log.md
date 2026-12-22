@@ -212,3 +212,20 @@ New ops carry the same rules: `reorder` needs the section's `order_rev`, a
 link list is a reviewed plain field. Guard: the restored assertions in
 `tests/server/mcp*.test.ts`, and `tests/server/mcpEveryField.test.ts` for the
 new ops. Ask before relaxing a safeguard that a request does not name.
+
+### A tool description must fit in 2,048 characters
+The owner reported, more than once, that agents had no way to unlink a role or
+an industry. `unlink` had existed since 1.3.2. Measured from `tools/list`,
+December 2026: `propose_changes` had a description of 9,440 characters with
+`unlink` first named at 7,189, `remove_item` at 7,986 and `create_view` at 8,651,
+and Claude Code cuts a description at 2,048 without telling the agent or the
+server. Every op past `set_field` was invisible, and each new op added more text
+behind the cut. The descriptions now list every op in one line each and
+`describe_ops` returns the rest. Guard: the length and op-list test in
+`tests/server/mcp.test.ts`. When an agent "cannot" do something, read what
+`tools/list` sends before adding an op.
+
+The same request asked for every kind of operation, so views (delete, reorder,
+style), highlights (remove, reorder) and adding a language joined the table
+under the existing safeguards. Removing a language stays out: it deletes text
+in every item at once, more than one inbox entry can show.

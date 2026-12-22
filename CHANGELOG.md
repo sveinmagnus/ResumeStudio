@@ -26,6 +26,13 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   online:", and a reference or recommendation "LinkedIn:", all in the export
   language.
 - **Two more date formats:** the month in full (March 2021) and 03.2021.
+- **AI agents can propose the rest of what you do in the editor:** remove or
+  reorder a project's highlights; delete and reorder views; change a view's
+  style, letterhead, footer and each section's settings, sort and item order;
+  give a view its own description and competencies; set its export language and
+  anonymization; and add a language. An agent can also look up which items use
+  a role, industry or skill. Whatever replaces or removes still waits in the
+  Agent inbox, which now shows each view setting before and after.
 
 ### Changed
 
@@ -34,6 +41,13 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ### Fixed
 
+- **AI agents can see every operation.** Claude Code reads only the first 2,048
+  characters of a tool's description, so taking an industry or role off a
+  project, removing, merging and creating views looked unsupported although they
+  existed. Every operation is now listed within that limit, with a new
+  `describe_ops` tool for the details. Reconnect the agent after updating.
+- **An agent changing which sections a view shows no longer resets those
+  sections' styling.**
 - **"Ongoing" in Russian and Ukrainian exports** used a word for "now"; it now
   says the work continues.
 - **A part dragged out of Content stays where you drop it.** The description,

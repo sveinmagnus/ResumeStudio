@@ -21,7 +21,7 @@ resolves every op against the resume as it stands and classes it:
   reorders, removes, edits an existing view.
 
 **Every field the editor shows is offered** (the owner's request, December
-2026: see the decision log), under the same safeguards as before, through one of five doors: localized text through
+2026: see the decision log), under the same safeguards as before, through one of six doors: localized text through
 `set_text` (`fields.ts`: the advisors' `cvFields` plus identity-only extras —
 the anonymized customer, spoken languages, the header, references, cover
 letters, registry names), dates through `set_dates`, stars through
@@ -29,7 +29,8 @@ letters, registry names), dates through `set_dates`, stars through
 categories, numbers, country, id lists, a project's skills/roles/industries,
 co-authors, CEFR, contacts, notes, `disabled`, the header's contact details and
 pictures, a skill's proficiency and category) through `set_field`
-(`scalars.ts`), which `get_items` returns under `values` with a rev each. A
+(`scalars.ts`), and how a view looks through `set_view_style`
+(`viewFormat.ts`). `set_field`'s values are what `get_items` returns under `values` with a rev each. A
 plain field is a FACT in an export, so filling even an empty one waits for a
 person. The header is section `resume`, ONE object: `rec.items` reads it as a
 one-item list and the patch applier (`listOf`/`putList`) writes it back as the
@@ -74,9 +75,46 @@ nothing; `propose` (the DEFAULT) queues everything in the person's inbox;
 `apply` applies additions at once and still queues every replacement. A
 replacement never lands without a person, whatever tool it came through.
 
+### An op an agent cannot read about does not exist
+
+Claude Code passes on 2,048 characters of a tool description (and of the server
+instructions) and drops the rest without a word. So the write tools' descriptions
+carry only `opDocs.OPS_SUMMARY`, one signature per op with `unlink` first, and the
+full reference, plain fields and view settings included, is what the read tool
+`describe_ops` returns. `tests/server/mcp.test.ts` holds every description and the
+instructions under `MAX_DESCRIPTION` and every op in the summary: a new op needs an
+entry in `OP_DOCS` and nothing in `tools.ts`.
+
+### Views, highlights and languages
+
+- `set_view_style` changes a view's style, header, footer, or one section's style,
+  sort and item order, key by key; null clears one. The tables in `viewFormat.ts` are
+  `Record<keyof ViewStyle, …>`, so a new setting fails the typecheck until it is
+  offered or listed as superseded. An arranged part list stores the parts it leaves
+  out as hidden: dropped, the render boundary adds them back with their defaults.
+- `update_view` keeps each listed section's styling, sort and order (it used to drop
+  them), and takes `description`, `competency_ids`, `follow_profile`,
+  `force_anonymized` and `export_locale`. Turning anonymization OFF, and a view's own
+  email, phone or pictures, wait for a person even on the agent's own view.
+- `remove_view` is always a proposal, with a rev and a reason. `reorder` takes
+  `views` (`views_order_rev` in `get_outline`).
+- `remove_highlight` / `reorder_highlights` need `highlights_rev`: an index means
+  nothing without the list it was read from. The removal stores where the entry stood,
+  so undoing it puts it back there.
+- `add_language` appends to `supported_locales`. Removing a language deletes text in
+  every item, so it stays in the app.
+- `get_registry` with `entry_id` lists the items using an entry (`used_in`): what an
+  agent needs before it can unlink it.
+- `get_view` returns these settings, but never through a view-scoped grant (a view's
+  own email and phone are contact details); pictures read as "(image)".
+
+The inbox spells a view change out setting by setting (`agentInbox.viewChanges`): a
+person approving "style" cannot tell a wider margin from a hidden client name.
+
 ### What is absent is the point
 
-There is **no** tool to delete a resume, delete an item outright, change
+There is **no** tool to delete a resume, delete an item outright, remove a
+language, change
 ownership, visibility or the agent opt-out, restore a snapshot, or change
 settings. `remove_item` exists only as a PROPOSAL op that needs a written
 reason and is drawn in red. Registry hygiene goes the same way

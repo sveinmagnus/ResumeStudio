@@ -12,6 +12,9 @@
  *  5. Agent saves never push a person's own snapshots out of History.
  */
 
+import { OP_NAMES } from '../../server/mcp/ops'
+import { MAX_DESCRIPTION, OP_DOCS } from '../../server/mcp/opDocs'
+import { SERVER_INSTRUCTIONS } from '../../server/mcp/prompts'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import type { Express } from 'express'
@@ -193,9 +196,35 @@ describe('the tool list', () => {
 
   it('is exactly this — no delete, ownership, visibility, settings or restore tool exists', async () => {
     expect(await names(mint(kari, { tier: 'apply' }))).toEqual([
-      'apply_changes', 'get_items', 'get_outline', 'get_registry', 'get_view', 'list_changesets',
+      'apply_changes', 'describe_ops', 'get_items', 'get_outline', 'get_registry', 'get_view', 'list_changesets',
       'list_resumes', 'propose_changes', 'search', 'withdraw_changeset',
     ])
+  })
+
+  it('keeps every description short enough for a client that cuts them, with every op named', async () => {
+    // Claude Code passes on 2048 characters of a tool description and drops the
+    // rest silently: an op past that point does not exist for the agent.
+    const list = await rpc(mint(kari, { tier: 'apply' }), 'tools/list')
+    const tools = list.body.result.tools as Array<{ name: string; description: string }>
+    for (const t of tools) expect(t.description.length, t.name).toBeLessThanOrEqual(MAX_DESCRIPTION)
+    for (const name of ['propose_changes', 'apply_changes']) {
+      const text = tools.find((t) => t.name === name)!.description
+      for (const op of OP_NAMES) expect(text, `${name} names ${op}`).toContain(`- ${op} {`)
+    }
+    expect(SERVER_INSTRUCTIONS.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
+    expect(Object.keys(OP_DOCS).sort()).toEqual([...OP_NAMES].sort())
+  })
+
+  it('describes the ops asked for, and refuses one that does not exist', async () => {
+    const t = mint(kari)
+    const [ok, r] = await call(t, 'describe_ops', { ops: ['unlink'] })
+    expect(ok).toBe(true)
+    expect(r.reference).toContain('unlink {')
+    expect(r.reference).not.toContain('merge_registry_entries {')
+    const [, one] = await call(t, 'describe_ops', { ops: ['set_field'], section: 'positions' })
+    expect(one.reference).toContain('  positions: ')
+    expect(one.reference).not.toContain('  projects: ')
+    expect((await call(t, 'describe_ops', { ops: ['toString'] }))[0]).toBe(false)
   })
 
   it('shows no write tools to a read token, and no apply tool to a propose token', async () => {
@@ -415,6 +444,12 @@ describe('proposing', () => {
     const chair = (reg.entries as Rec[]).find((e) => (e.name as Rec).en === 'Chair')!
     expect(chair).toMatchObject({ uses: 2, used_by: { projects: 1, positions: 1 } })
     expect((chair.revs as Rec).en).toBeTruthy()
+    const [, one] = await call(t, 'get_registry', { resume_id: karis, kind: 'role', entry_id: chair.id })
+    expect(one.entries as Rec[]).toHaveLength(1)
+    const usedIn = (one.entries as Rec[])[0].used_in as Rec[]
+    expect(usedIn.map((u) => u.section).sort()).toEqual(['positions', 'projects'])
+    expect(usedIn.find((u) => u.section === 'projects')!.item_id).toBe('p1')
+    expect((await call(t, 'get_registry', { resume_id: karis, kind: 'role', entry_id: 'nope' }))[0]).toBe(false)
     const [named, n] = await call(t, 'apply_changes', {
       resume_id: karis, summary: 'translate', ops: [{ op: 'set_registry_name', kind: 'role', entry_id: chair.id, locale: 'no', name: 'Styreleder' }],
     })

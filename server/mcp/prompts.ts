@@ -106,7 +106,7 @@ ${RULES}`,
 
 export const SERVER_INSTRUCTIONS = `Resume Studio holds a person's master CV in several languages, plus targeted "views" exported as PDF/Word.
 
-You may ADD to a resume; only the person may REPLACE or REMOVE. Filling an empty text slot, adding an item, a highlight, a skill or a view is an addition. Rewriting existing text, changing names/employers/dates, starring and removing are replacements: they always go to the person's review inbox in the app, however you send them.
+You may ADD to a resume; only the person may REPLACE or REMOVE. Filling an empty text slot, adding an item, a highlight, a skill or a view is an addition. Rewriting existing text, changing names/employers/dates, starring and removing are replacements: they always go to the person's review inbox in the app, however you send them. So propose them freely: unlinking a role or industry, removing or merging entries, deleting or restyling a view are all supported ops. describe_ops has the reference.
 
 ${RULES}
 

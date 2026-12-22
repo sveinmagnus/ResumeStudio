@@ -431,6 +431,8 @@ The MCP endpoint (CLAUDE.md §17, `.claude/architecture/mcp-agents.md`).
 - `tools` — the whole tool surface; what is absent is the point
 - `ops` — validate, resolve, classify add/replace
 - `registryOps` — remove/merge a registry entry: proposal-only, every reference rewritten
+- `opDocs` — what each op does: the one-line list in the tool descriptions, the full text for `describe_ops`
+- `viewFormat` — every view style, header and footer setting an agent may propose, and its validation
 - `submit` — the tier table, budgets, apply
 - `fields` — shared/cvFields + agent-only localized fields + the date/starred rules
 - `scalars` — every plain field per section: kinds, vocabularies, validation

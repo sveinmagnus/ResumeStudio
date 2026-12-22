@@ -370,8 +370,10 @@ Read **`.claude/architecture/mcp-agents.md`** before touching `server/mcp/`,
   every op and the token tier decides; an item is the agent's own only while it is as the
   agent left it.
 - **What is absent is the point**: no tool deletes a resume or an item outright, changes
-  ownership, visibility or settings, or restores a snapshot. `tests/server/mcp.test.ts`
+  ownership, visibility or settings, removes a language, or restores a snapshot. `tests/server/mcp.test.ts`
   pins the tool list.
+- **Every tool description stays under 2,048 characters**: Claude Code cuts the rest silently, and
+  an op past the cut does not exist for the agent. A new op is one entry in `server/mcp/opDocs.ts`.
 - No whole-document writes; every patch is compare-and-swap (`shared/agentPatches.ts`);
   plain text in, never markup.
 - `/mcp` takes agent tokens only, off unless `mcp_enabled`; a grant narrows, never widens.

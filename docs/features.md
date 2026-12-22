@@ -208,7 +208,10 @@ Claude Code, Claude Desktop, any MCP client — can read your résumés and prop
 changes directly, instead of you copying prompts back and forth. It can reach
 every field the editor shows: the header, references, cover letters, the
 registries, a project's industries, roles and skills (by name or id), the order
-of a section and whether an item is hidden from exports.
+of a section and whether an item is hidden from exports. It can also take a role
+or industry off one item, merge or remove registry entries, remove or reorder
+highlights, add a language, and work on your views: create, delete, reorder and
+restyle them, letterhead and footer included.
 
 - **It may add; only you may replace or remove.** Filling an empty field,
   adding a project from your notes, a highlight, a skill, or a tailored view
@@ -226,7 +229,8 @@ of a section and whether an item is hidden from exports.
 - **It cannot overwrite what it did not read**, and it cannot overwrite an edit
   you made after it read: changed text is skipped, never forced. To propose a
   removal it must give a reason; to propose a replacement it must quote what it
-  read. A change to a project's industries, roles or skills always waits for
+  read. A change to a view lists each setting before and after. Turning off a
+  view's anonymization always waits for you. A change to a project's industries, roles or skills always waits for
   you.
 - **It cannot flood you.** No new proposals while 50 wait for review, and at
   most 50 changes per batch and 500 a day.

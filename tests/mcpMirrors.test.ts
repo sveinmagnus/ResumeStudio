@@ -26,6 +26,10 @@ import { POSITION_TYPES } from '../src/lib/editor/positionTypes'
 import { EMPLOYMENT_TYPES } from '../src/lib/editor/employmentTypes'
 import { PUBLICATION_TYPES } from '../src/lib/editor/publicationTypes'
 import { VIEW_SECTION_KEYS } from '../server/mcp/ops'
+import { AGENT_LOCALES, FONT_IDS, PART_KEYS, PART_ROLE_KEYS } from '../server/mcp/viewFormat'
+import { LOCALE_CODES } from '../src/lib/core/locales'
+import { fontOptions } from '../src/lib/views/fonts'
+import { PART_ROLES, SECTION_PARTS } from '../src/lib/views/itemParts'
 import * as serverPatches from '../shared/agentPatches'
 const clientPatches = serverPatches
 import { scopeToView } from '../server/mcp/viewScope'
@@ -236,6 +240,15 @@ describe('view-scoped reads match what the view exports', () => {
 
   it('an unknown view grants nothing', () => {
     expect(scopeToView(viewStore() as unknown as Rec, 'nope')).toBeNull()
+  })
+})
+
+describe('view settings (server/mcp/viewFormat.ts ↔ the view editor)', () => {
+  it('knows the editor\'s languages, fonts, parts and roles', () => {
+    expect([...AGENT_LOCALES].sort()).toEqual([...LOCALE_CODES].sort())
+    expect([...FONT_IDS].sort()).toEqual(fontOptions().map((f) => f.id).sort())
+    expect(PART_KEYS).toEqual(Object.fromEntries(Object.entries(SECTION_PARTS).map(([k, v]) => [k, v.parts.map((p) => p.key)])))
+    expect(PART_ROLE_KEYS).toEqual(PART_ROLES.map((r) => r.role))
   })
 })
 

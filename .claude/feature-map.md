@@ -649,12 +649,13 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 - **External agents over MCP** (`server/mcp/`, CLAUDE.md §17) — AI tools
   connect to `/mcp` (Streamable HTTP, hand-rolled stateless JSON-RPC) with a
   scoped, expiring **agent token** issued in Settings → AI agents, or through
-  **OAuth 2.1** (PKCE, a consent page in the app). Ten tools: list/outline/read/
-  search/registry/view reads plus `propose_changes`, `apply_changes` (apply tier
+  **OAuth 2.1** (PKCE, a consent page in the app). Eleven tools: list/outline/read/
+  search/registry/view reads, `describe_ops` (the full op reference), plus `propose_changes`, `apply_changes` (apply tier
   only), `list_changesets`, `withdraw_changeset`, and four prompt templates.
   Every field the editor shows is reachable (header, references, cover letters,
   the registries' own fields, `disabled`, order, a project's skills/roles/
-  industries as one list). Writes are typed, compare-and-swap ops; **an agent
+  industries as one list), and so are views (create, edit, restyle, reorder,
+  delete), highlights and adding a language. Writes are typed, compare-and-swap ops; **an agent
   may only add** — every rewrite, identity/date change, star, reorder and
   removal waits in the **Agent inbox**
   (header robot button) for the person, who applies ticked entries as one undo

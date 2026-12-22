@@ -16,7 +16,7 @@
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import type { Changeset, ChangesetEntry } from './agentApi'
-import { applyEntries, invertEntry, type Patch } from '../../../shared/agentPatches'
+import { applyEntries, invertEntry, sameValue, type Patch } from '../../../shared/agentPatches'
 import { isPending } from './agentAttention'
 import { applyView } from '../views/viewFilter'
 import { richToPlain } from '../core/richText'
@@ -167,6 +167,7 @@ function previewOf(p: Patch, ctx: PreviewContext | undefined, created: readonly 
   switch (p.kind) {
     case 'set_text': return { before: text(p.before), after: text(p.after) }
     case 'add_list_entry': return { before: '', after: Object.values(p.value).map(text).filter(Boolean).join(' / ') }
+    case 'remove_list_entry': return { before: Object.values(p.value).map(text).filter(Boolean).join(' / '), after: '' }
     case 'insert_item': return { before: '', after: firstText(p.item) }
     case 'remove_item': return { before: firstText(p.before), after: '' }
     case 'add_link': return { before: '', after: text(Object.values((p.link.name ?? {}) as Rec)[0]) }
@@ -182,9 +183,83 @@ function previewOf(p: Patch, ctx: PreviewContext | undefined, created: readonly 
     }
     case 'remove_link': return { before: text(Object.values((p.link.name ?? {}) as Rec)[0]), after: '' }
     case 'insert_view': return { before: '', after: String(p.view.name ?? '') }
-    case 'update_view': return { before: Object.keys(p.before).join(', '), after: Object.keys(p.after).join(', ') }
+    case 'remove_view': return { before: String(p.before.name ?? ''), after: '' }
+    case 'update_view': return viewPreview(p.before, p.after, ctx)
     default: return { before: '', after: '' }
   }
+}
+
+/** A view setting's name as a person reads it: "page_margin" → "page margin". */
+const words = (k: string): string => k.replace(/_/g, ' ')
+
+/** An entry of a list inside a view (a section, a header row, a part) by the key it is known by. */
+function entryKey(v: unknown): string | null {
+  if (!v || typeof v !== 'object') return null
+  const r = v as Rec
+  const k = r.key ?? r.id ?? r.role
+  return typeof k === 'string' ? k : null
+}
+
+/**
+ * Every setting that differs between two versions of a view, down to the one
+ * value: a person approving "style" cannot tell a wider margin from a hidden
+ * client name.
+ */
+function viewChanges(path: string, a: unknown, b: unknown, ctx: PreviewContext | undefined, out: Array<{ path: string; before: string; after: string }>): void {
+  if (sameValue(a ?? null, b ?? null)) return
+  const isObj = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
+  const keyed = (v: unknown): v is Rec[] => Array.isArray(v) && v.length > 0 && v.every((x) => entryKey(x) !== null)
+  if (keyed(a) && keyed(b)) {
+    const keys = [...new Set([...a, ...b].map((x) => entryKey(x)!))]
+    const order = (l: Rec[]) => l.map((x) => entryKey(x)!)
+    for (const k of keys) {
+      const strip = (l: Rec[]) => {
+        const hit = l.find((x) => entryKey(x) === k)
+        return hit && Object.fromEntries(Object.entries(hit).filter(([f]) => f !== 'sort_order'))
+      }
+      viewChanges(`${path}: ${words(k)}`, strip(a), strip(b), ctx, out)
+    }
+    if (order(a).join() !== order(b).join()) {
+      out.push({ path: `${path} order`, before: order(a).map(words).join(', '), after: order(b).map(words).join(', ') })
+    }
+    return
+  }
+  if (isObj(a) || isObj(b)) {
+    const x = isObj(a) ? a : {}
+    const y = isObj(b) ? b : {}
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      // Bookkeeping of the profile package, never something the view prints.
+      if (['base', 'copied_at', 'source_id'].includes(k)) continue
+      viewChanges(path ? `${path} ${words(k)}` : words(k), x[k], y[k], ctx, out)
+    }
+    return
+  }
+  const line = (v: unknown): string => {
+    if (Array.isArray(v)) return v.map((x) => (typeof x === 'string' ? nameForId(x, ctx, []) : entryKey(x) ?? valueLine(x))).join(', ')
+    if (typeof v === 'string') return v.startsWith('data:image/') ? 'A picture' : text(v) || v
+    return valueLine(v)
+  }
+  out.push({ path, before: line(a) || '—', after: line(b) || '—' })
+}
+
+function viewPreview(before: Rec, after: Rec, ctx: PreviewContext | undefined): EntryPreview {
+  const changes: Array<{ path: string; before: string; after: string }> = []
+  for (const k of Object.keys(after)) {
+    if (k === 'excluded_item_ids') {
+      const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+      const was = ids(before[k])
+      const now = ids(after[k])
+      const names = (l: string[]) => l.map((x) => nameForId(x, ctx, [])).join(', ')
+      const hidden = now.filter((x) => !was.includes(x))
+      const shown = was.filter((x) => !now.includes(x))
+      if (hidden.length) changes.push({ path: 'left out', before: '—', after: names(hidden) })
+      if (shown.length) changes.push({ path: 'included again', before: '—', after: names(shown) })
+      continue
+    }
+    viewChanges(words(k), before[k], after[k], ctx, changes)
+  }
+  const side = (s: 'before' | 'after') => changes.map((c) => `${c.path}: ${c[s]}`).join('\n')
+  return { before: side('before'), after: side('after') }
 }
 
 /**
@@ -201,7 +276,8 @@ function valueLine(v: unknown): string {
         if (e === null || e === undefined) return ''
         if (typeof e !== 'object') return String(e)
         const r = e as Rec
-        return typeof r.name === 'string' ? r.name : firstText(r)
+        // A highlight is its text per language, with no field around it.
+        return typeof r.name === 'string' ? r.name : firstText(r) || Object.values(r).map(text).find(Boolean) || ''
       })
       .filter(Boolean)
       .join(', ')
@@ -269,7 +345,7 @@ const isEmptyValue = (v: unknown) =>
 
 export function entryAction(e: ChangesetEntry): EntryAction {
   if (e.op === 'merge_registry_entries') return 'merges'
-  if (e.op === 'reorder') return 'reorders'
+  if (e.op === 'reorder' || e.op === 'reorder_highlights') return 'reorders'
   if (e.patches.some((p) => p.kind === 'remove_item' || p.kind === 'remove_view')) return 'removes'
   const p = e.patches[0]
   if (!p) return 'changes'

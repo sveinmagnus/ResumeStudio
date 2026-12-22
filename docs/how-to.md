@@ -248,7 +248,9 @@ propose changes directly.
    Tools that connect by URL instead ask you to approve them in the app.
 
 The agent can reach every field the editor shows. It may **add** on its own —
-fill an empty field, add a project or a highlight, create a view. Anything that **rewrites or removes** waits in the
+fill an empty field, add a project or a highlight, create a view. It can propose
+everything else you do in the editor: take an industry or role off a project,
+merge duplicates, reorder, delete or restyle a view. Anything that **rewrites or removes** waits in the
 **Agent inbox** (the robot button at the top of the editor): open it, compare
 the current and proposed text side by side, and accept or reject per change,
 per item, or all at once. Each token's calls are listed under its Activity, and

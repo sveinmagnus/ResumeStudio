@@ -264,6 +264,7 @@ export function itemView(
   }
   if (Object.keys(values).length) out.values = values
   if (section === 'projects') {
+    out.highlights_rev = rev(item.highlights ?? [])
     out.skills = linkNames(item.skills, opts.primary)
     out.roles = linkNames(item.roles, opts.primary)
     out.industries = linkNames(item.industries, opts.primary)

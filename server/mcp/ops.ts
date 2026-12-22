@@ -24,9 +24,12 @@ import { emptyItemOf, itemSpecOf } from './itemSpecs.js'
 import { parseScalar, scalarFieldOf, scalarFieldsOf, type ScalarCtx, type ScalarField } from './scalars.js'
 import { rev, storedText, itemLabel, itemName } from './digest.js'
 import { mergeRegistryEntries, removeRegistryEntry, REGISTRY_KINDS } from './registryOps.js'
-import { overridePart, resolveViewPackage } from '../../shared/viewProfile.js'
+import { normalizeViewProfile, overridePart, overriddenKeys, resolveViewPackage, type ProfileFieldKey } from '../../shared/viewProfile.js'
 import { newIndustry, newItem, newRole, newSkill, newViewBase, TEMPLATE_SECTIONS, type TemplateSection } from '../../shared/itemTemplates.js'
 import { sameValue, textOrEmpty, valueOrNull, type Patch, type LocalizedString } from '../../shared/agentPatches.js'
+import {
+  AGENT_LOCALES, FOOTER_FIELDS, HEADER_FIELDS, patchFormat, patchHeaderRows, SECTION_STYLE_FIELDS, VIEW_STYLE_FIELDS,
+} from './viewFormat.js'
 import { isRec, str, items, why, SINGLE_SECTIONS, type Rec } from './rec.js'
 
 export type OpClass = 'add' | 'replace'
@@ -421,6 +424,85 @@ function addHighlight(ctx: OpContext, op: Rec): OpResult {
   }
 }
 
+/** The project a highlight op names and its highlights, read as the agent last saw them. */
+function highlightsOf(ctx: OpContext, op: Rec): { project: Rec; list: LocalizedString[] } | { error: string } {
+  const project = findItem(ctx.data, 'projects', op.item_id)
+  if (!project) return { error: `no project with id ${JSON.stringify(op.item_id)}` }
+  const list = Array.isArray(project.highlights) ? (project.highlights as LocalizedString[]) : []
+  // An index means nothing without the list it was read from.
+  const stale = requireRev(op, project.highlights ?? [],
+    `${str(op.op)} needs expect_rev: the project's highlights_rev from get_items`,
+    'stale: the highlights changed since you read them (expect_rev does not match); read them again')
+  return stale ? { error: stale } : { project, list }
+}
+
+function removeHighlight(ctx: OpContext, op: Rec): OpResult {
+  const h = highlightsOf(ctx, op)
+  if ('error' in h) return { ok: false, error: h.error }
+  const at = op.index
+  if (typeof at !== 'number' || !Number.isInteger(at) || at < 0 || at >= h.list.length) {
+    return { ok: false, error: `index must be 0-${h.list.length - 1}` }
+  }
+  const noWhy = needsWhy(op, 'remove_highlight')
+  if (noWhy) return { ok: false, error: noWhy }
+  return {
+    ok: true,
+    resolved: {
+      op: 'remove_highlight',
+      label: `Remove highlight #${at + 1} — ${itemLabel('projects', h.project, ctx.primary)}`,
+      why: why(op),
+      cls: agentOwns(ctx, h.project) ? 'add' : 'replace',
+      patches: [{ kind: 'remove_list_entry', section: 'projects', itemId: String(h.project.id), field: 'highlights', value: h.list[at], at }],
+    },
+  }
+}
+
+function reorderHighlights(ctx: OpContext, op: Rec): OpResult {
+  const h = highlightsOf(ctx, op)
+  if ('error' in h) return { ok: false, error: h.error }
+  const order = Array.isArray(op.order) ? op.order as unknown[] : []
+  if (order.length !== h.list.length || new Set(order).size !== order.length || order.some((i) => typeof i !== 'number' || !(i in h.list))) {
+    return { ok: false, error: `order must list every index 0-${h.list.length - 1} once, in the new order` }
+  }
+  if (order.every((x, i) => x === i)) return { ok: false, error: 'that is already the order' }
+  return {
+    ok: true,
+    resolved: {
+      op: 'reorder_highlights',
+      label: `Reorder highlights — ${itemLabel('projects', h.project, ctx.primary)}`,
+      why: why(op),
+      cls: agentOwns(ctx, h.project) ? 'add' : 'replace',
+      patches: [{
+        kind: 'set_value', section: 'projects', itemId: String(h.project.id), field: 'highlights',
+        before: h.list, after: order.map((i) => h.list[i as number]),
+      }],
+    },
+  }
+}
+
+/** Offer the resume in one more language; its slots start empty. Removing one deletes text everywhere, so that stays in the app. */
+function addLanguage(ctx: OpContext, op: Rec): OpResult {
+  const locale = str(op.locale)
+  if (!AGENT_LOCALES.includes(locale)) return { ok: false, error: `locale must be one of ${AGENT_LOCALES.join(', ')}` }
+  if (ctx.writableLocales && !ctx.writableLocales.includes(locale)) return { ok: false, error: localeError(ctx, locale) }
+  const header = items(ctx.data, 'resume')[0]
+  if (!header) return { ok: false, error: 'this resume has no header' }
+  if (ctx.locales.includes(locale)) return { ok: false, error: `the resume already has ${locale}` }
+  return {
+    ok: true,
+    resolved: {
+      op: 'add_language',
+      label: `Add language ${locale}`,
+      why: why(op),
+      cls: 'replace',
+      patches: [{
+        kind: 'set_value', section: 'resume', itemId: String(header.id), field: 'supported_locales',
+        before: header.supported_locales ?? null, after: [...ctx.locales, locale],
+      }],
+    },
+  }
+}
+
 function addItem(ctx: OpContext, op: Rec): OpResult {
   const section = str(op.section)
   const spec = itemSpecOf(section)
@@ -811,7 +893,7 @@ export function orderRev(data: Rec, section: string): string | null {
  */
 function reorder(ctx: OpContext, op: Rec): OpResult {
   const section = str(op.section)
-  if (!isAgentSection(section) || SINGLE_SECTIONS.includes(section)) return { ok: false, error: `cannot reorder ${JSON.stringify(op.section)}` }
+  if (section !== 'views' && (!isAgentSection(section) || SINGLE_SECTIONS.includes(section))) return { ok: false, error: `cannot reorder ${JSON.stringify(op.section)}` }
   const list = items(ctx.data, section)
   if (!list.some((it) => 'sort_order' in it)) return { ok: false, error: `${section} has no order of its own` }
   const ids = Array.isArray(op.item_ids) ? op.item_ids.map(String) : null
@@ -840,7 +922,7 @@ function reorder(ctx: OpContext, op: Rec): OpResult {
     ok: true,
     resolved: {
       op: 'reorder',
-      label: `Reorder ${section.replace(/_/g, ' ')} — ${ids.map((id) => itemLabel(section, byId.get(id)!, ctx.primary)).join(', ')}`,
+      label: `Reorder ${section.replace(/_/g, ' ')} — ${ids.map((id) => (section === 'views' ? str(byId.get(id)!.name) : itemLabel(section, byId.get(id)!, ctx.primary))).join(', ')}`,
       why: why(op),
       cls: 'replace',
       patches,
@@ -854,10 +936,12 @@ function sectionItemIds(data: Rec, key: string): string[] {
   return items(data, store).map((it) => String(it.id))
 }
 
-function viewSections(input: unknown): { value: Rec[] } | { error: string } {
+/** The view's section list. A listed section keeps the styling, sort and item order `current` has for it. */
+function viewSections(input: unknown, current: unknown = []): { value: Rec[] } | { error: string } {
   if (!Array.isArray(input) || !input.length) return { error: 'sections must be a non-empty list of {key, detail}' }
   const seen = new Set<string>()
   const out: Rec[] = []
+  const kept = (key: string): Rec => (Array.isArray(current) ? current.filter(isRec).find((c) => c.key === key) : undefined) ?? {}
   for (const s of input) {
     const key = isRec(s) ? str(s.key) : str(s)
     const detail = isRec(s) && s.detail !== undefined ? s.detail : 'full'
@@ -865,18 +949,31 @@ function viewSections(input: unknown): { value: Rec[] } | { error: string } {
     if (!(DETAILS as readonly unknown[]).includes(detail)) return { error: `detail must be off, summary or full` }
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ key, detail, sort_order: out.length })
+    out.push({ ...kept(key), key, detail, sort_order: out.length })
   }
   // Sections the agent did not list are OFF, said explicitly: left out, the
   // editor would append them with their default detail and show them.
   for (const key of VIEW_SECTION_KEYS) {
-    if (!seen.has(key)) out.push({ key, detail: 'off', sort_order: out.length })
+    if (!seen.has(key)) out.push({ ...kept(key), key, detail: 'off', sort_order: out.length })
   }
   return { value: out }
 }
 
+/** The profile parts a view can word itself, by the name an op uses for them. */
+const PROFILE_PARTS: Readonly<Record<string, ProfileFieldKey>> = {
+  title: 'tag_line', introduction: 'summary_short', description: 'summary', competency_ids: 'competency_ids',
+}
+
+/** What decides the view's profile package once the op's earlier fields are in. */
+function viewScope(out: Rec, current: Rec | null): { excluded_item_ids: unknown; profile: unknown } {
+  return {
+    excluded_item_ids: out.excluded_item_ids ?? current?.excluded_item_ids ?? [],
+    profile: 'profile' in out ? out.profile : current?.profile,
+  }
+}
+
 /** Shared by create_view/update_view: the editable view fields from an op. */
-function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec } | { error: string } {
+function viewFields(ctx: OpContext, op: Rec, current: Rec | null, base: Rec | null = current): { value: Rec } | { error: string } {
   const out: Rec = {}
   if ('name' in op) {
     const name = str(op.name).replace(/\s+/g, ' ').trim()
@@ -885,13 +982,21 @@ function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec 
   }
   if ('purpose' in op) out.purpose = str(op.purpose).trim().slice(0, 1000)
   if ('sections' in op) {
-    const r = viewSections(op.sections)
+    const r = viewSections(op.sections, base?.sections)
     if ('error' in r) return { error: r.error }
     out.sections = r.value
   }
   if ('starred_only' in op) {
     if (typeof op.starred_only !== 'boolean') return { error: 'starred_only must be true or false' }
     out.starred_only = op.starred_only
+  }
+  if ('force_anonymized' in op) {
+    if (typeof op.force_anonymized !== 'boolean') return { error: 'force_anonymized must be true or false' }
+    out.force_anonymized = op.force_anonymized
+  }
+  if ('export_locale' in op) {
+    if (op.export_locale !== null && !ctx.locales.includes(str(op.export_locale))) return { error: `export_locale must be one of ${ctx.locales.join(', ')} or null` }
+    out.export_locale = op.export_locale
   }
   if ('page_limit' in op) {
     const p = op.page_limit
@@ -935,15 +1040,36 @@ function viewFields(ctx: OpContext, op: Rec, current: Rec | null): { value: Rec 
   // Title and introduction are parts of the view's profile package: written
   // as this view's own, against whichever profile the view presents once the
   // op's own profile_id has been applied.
-  const parts: Array<['tag_line' | 'summary_short', string, boolean]> = [['tag_line', 'title', false], ['summary_short', 'introduction', true]]
+  if ('follow_profile' in op) {
+    const names = Array.isArray(op.follow_profile) ? op.follow_profile.map(str) : []
+    if (!names.length || names.some((n) => !Object.hasOwn(PROFILE_PARTS, n))) {
+      return { error: `follow_profile must list parts to take from the profile again: ${Object.keys(PROFILE_PARTS).join(', ')}` }
+    }
+    const own = normalizeViewProfile(current?.profile)
+    if (own) {
+      const next: Rec = { ...own, base: { ...own.base } }
+      for (const n of names) {
+        delete next[PROFILE_PARTS[n]]
+        delete (next.base as Rec)[PROFILE_PARTS[n]]
+      }
+      // A package that overrides nothing is no package.
+      out.profile = overriddenKeys(next as never).length ? next : null
+    }
+  }
+  if ('competency_ids' in op) {
+    const r = parseScalar({ key: 'competency_ids', label: 'Competencies', kind: 'ids', target: 'key_competencies' }, op.competency_ids ?? [], scalarCtx(ctx))
+    if ('error' in r) return { error: r.error }
+    const scope = viewScope(out, current)
+    out.profile = overridePart(ctx.data, scope, 'competency_ids', r.value as string[], new Date().toISOString())
+  }
+  const parts: Array<['tag_line' | 'summary_short' | 'summary', string, boolean]> = [
+    ['tag_line', 'title', false], ['summary_short', 'introduction', true], ['summary', 'description', true],
+  ]
   for (const [part, name, rich] of parts) {
     if (!(name in op)) continue
     const r = localizedInput(ctx, { key: name, prose: rich, rich }, op[name])
     if ('error' in r) return { error: r.error }
-    const scope = {
-      excluded_item_ids: out.excluded_item_ids ?? current?.excluded_item_ids ?? [],
-      profile: out.profile ?? current?.profile,
-    }
+    const scope = viewScope(out, current)
     const now = resolveViewPackage(ctx.data, scope)[part]
     out.profile = overridePart(ctx.data, scope, part, { ...now, ...r.value }, new Date().toISOString())
   }
@@ -956,7 +1082,7 @@ function createView(ctx: OpContext, op: Rec): OpResult {
   if (!str(op.name).trim()) return { ok: false, error: 'create_view needs a name' }
   const base = 'base_view_id' in op ? views.find((v) => v.id === op.base_view_id) : views[0]
   if ('base_view_id' in op && !base) return { ok: false, error: `no view with id ${JSON.stringify(op.base_view_id)}` }
-  const r = viewFields(ctx, op, null)
+  const r = viewFields(ctx, op, null, base ?? null)
   if ('error' in r) return { ok: false, error: r.error }
   const now = new Date().toISOString()
   const defaults = viewSections(VIEW_SECTION_KEYS.filter((k) => k !== 'promoted_projects' && k !== 'skill_matrix'))
@@ -978,26 +1104,44 @@ function createView(ctx: OpContext, op: Rec): OpResult {
   }
   return {
     ok: true,
-    resolved: { op: 'create_view', label: `Create view "${String(view.name)}"`, why: why(op), cls: 'add', patches: [{ kind: 'insert_view', view }] },
+    resolved: {
+      op: 'create_view',
+      label: `Create view "${String(view.name)}"`,
+      why: why(op),
+      // A copy that drops its base's anonymization would print client names unasked.
+      cls: base?.force_anonymized === true && view.force_anonymized !== true ? 'replace' : 'add',
+      patches: [{ kind: 'insert_view', view }],
+    },
   }
 }
 
-function updateView(ctx: OpContext, op: Rec): OpResult {
+/** The view an op names, read as the agent last saw it. */
+function viewOf(ctx: OpContext, op: Rec): { view: Rec } | { error: string } {
   const view = items(ctx.data, 'views').find((v) => v.id === op.view_id)
-  if (!view) return { ok: false, error: `no view with id ${JSON.stringify(op.view_id)}` }
+  if (!view) return { error: `no view with id ${JSON.stringify(op.view_id)}` }
   // Saved by a build before shape v15: its title and introduction still sit in
   // the old fields, which the app moves on next open. A change written now
   // would be overwritten by that move.
   if ('introduction' in view || (isRec(view.header) && 'title_override' in view.header)) {
-    return { ok: false, error: 'this view was saved by an older version of the app; ask the user to open the resume once, then try again' }
+    return { error: 'this view was saved by an older version of the app; ask the user to open the resume once, then try again' }
   }
-  const stale = requireRev(op, view, 'update_view needs expect_rev (the view rev from get_view)', 'stale: the view changed since you read it')
-  if (stale) return { ok: false, error: stale }
-  const r = viewFields(ctx, op, view)
+  const stale = requireRev(op, view, `${str(op.op)} needs expect_rev (the view rev from get_view)`, 'stale: the view changed since you read it')
+  return stale ? { error: stale } : { view }
+}
+
+function updateView(ctx: OpContext, op: Rec): OpResult {
+  const v = viewOf(ctx, op)
+  if ('error' in v) return { ok: false, error: v.error }
+  const r = viewFields(ctx, op, v.view)
   if ('error' in r) return { ok: false, error: r.error }
+  return viewChange(ctx, op, v.view, r.value, 'Change')
+}
+
+/** The one patch that writes `next`'s keys on a view, keeping only what differs. */
+function viewChange(ctx: OpContext, op: Rec, view: Rec, next: Rec, verb: string): OpResult {
   const before: Rec = {}
   const after: Rec = {}
-  for (const [k, v] of Object.entries(r.value)) {
+  for (const [k, v] of Object.entries(next)) {
     if (sameValue(view[k] ?? null, v)) continue
     before[k] = view[k] ?? null
     after[k] = v
@@ -1006,11 +1150,111 @@ function updateView(ctx: OpContext, op: Rec): OpResult {
   return {
     ok: true,
     resolved: {
-      op: 'update_view',
-      label: `Change view "${str(view.name)}" (${Object.keys(after).join(', ')})`,
+      op: str(op.op),
+      label: `${verb} view "${str(view.name)}" (${Object.keys(after).join(', ')})`,
       why: why(op),
-      cls: agentOwns(ctx, view) ? 'add' : 'replace',
+      // Turning anonymization off is a person's call even on the agent's own view.
+      cls: agentOwns(ctx, view) && !(view.force_anonymized === true && after.force_anonymized === false) ? 'add' : 'replace',
       patches: [{ kind: 'update_view', viewId: String(view.id), before, after }],
+    },
+  }
+}
+
+/**
+ * How a view looks: its own style, header and footer, or one section's style,
+ * sort and item order. Settings are merged key by key; null clears one.
+ */
+function setViewStyle(ctx: OpContext, op: Rec): OpResult {
+  const v = viewOf(ctx, op)
+  if ('error' in v) return { ok: false, error: v.error }
+  const { view } = v
+  const sctx = scalarCtx(ctx)
+  const next: Rec = {}
+  if ('style' in op) {
+    const r = patchFormat('style', VIEW_STYLE_FIELDS, view.style, op.style, sctx)
+    if ('error' in r) return { ok: false, error: r.error }
+    next.style = r.value
+  }
+  if ('header' in op) {
+    if (!isRec(op.header)) return { ok: false, error: 'header must be an object' }
+    const { fields, ...rest } = op.header
+    let header: Rec = isRec(view.header) ? { ...view.header } : {}
+    if (Object.keys(rest).length || fields === undefined) {
+      const r = patchFormat('header', HEADER_FIELDS, header, rest, sctx)
+      if ('error' in r) return { ok: false, error: r.error }
+      header = r.value
+    }
+    if (fields !== undefined) {
+      const r = patchHeaderRows(header.fields, fields, sctx)
+      if ('error' in r) return { ok: false, error: r.error }
+      header.fields = r.value
+    }
+    next.header = header
+  }
+  if ('footer' in op) {
+    const r = patchFormat('footer', FOOTER_FIELDS, view.footer, op.footer, sctx)
+    if ('error' in r) return { ok: false, error: r.error }
+    next.footer = r.value
+  }
+  if ('section' in op) {
+    const r = styledSections(ctx, op, view)
+    if ('error' in r) return { ok: false, error: r.error }
+    next.sections = r.value
+  } else if ('section_style' in op || 'sort' in op || 'item_order' in op) {
+    return { ok: false, error: 'section_style, sort and item_order need "section": the view section they are for' }
+  }
+  if (!Object.keys(next).length) return { ok: false, error: 'set_view_style needs style, header, footer, or section with section_style, sort or item_order' }
+  const r = viewChange(ctx, op, view, next, 'Style')
+  // Contact details and pictures are facts in an export, like the header's own.
+  if (r.ok && isRec(op.header) && Object.keys(op.header).some((k) => k.endsWith('_override'))) r.resolved.cls = 'replace'
+  return r
+}
+
+const SECTION_SORTS = ['custom', 'alpha', 'alpha_desc', 'start', 'start_asc', 'end', 'end_asc', 'date', 'date_asc'] as const
+
+function styledSections(ctx: OpContext, op: Rec, view: Rec): { value: Rec[] } | { error: string } {
+  const key = str(op.section)
+  if (!VIEW_SECTION_KEYS.includes(key)) return { error: `unknown view section ${JSON.stringify(op.section)}; one of ${VIEW_SECTION_KEYS.join(', ')}` }
+  const list = Array.isArray(view.sections) ? view.sections.filter(isRec) : []
+  const current = list.find((s) => s.key === key) ?? { key, detail: 'off', sort_order: list.length }
+  const section: Rec = { ...current }
+  if ('section_style' in op) {
+    const r = patchFormat('section_style', SECTION_STYLE_FIELDS, current.style, op.section_style, scalarCtx(ctx), key)
+    if ('error' in r) return r
+    if (Object.keys(r.value).length) section.style = r.value
+    else delete section.style
+  }
+  if ('sort' in op) {
+    if (op.sort !== null && !(SECTION_SORTS as readonly unknown[]).includes(op.sort)) return { error: `sort must be one of ${SECTION_SORTS.join(', ')} or null (item_order arranges by hand)` }
+    if (op.sort === null || op.sort === 'custom') delete section.sort
+    else section.sort = op.sort
+  }
+  if ('item_order' in op) {
+    if (key === 'key_qualifications' || key === 'key_competencies' || key === 'skill_matrix') return { error: `${key} has no item order of its own in a view` }
+    if ('sort' in op) return { error: 'send sort or item_order, not both' }
+    const known = sectionItemIds(ctx.data, key)
+    const ids = Array.isArray(op.item_order) ? [...new Set(op.item_order.map(String))] : []
+    const unknown = ids.filter((id) => !known.includes(id))
+    if (!ids.length || unknown.length) return { error: `item_order must list ids of ${key} items${unknown.length ? `; not found: ${unknown.slice(0, 5).join(', ')}` : ''}` }
+    section.sort = 'view'
+    section.order = [...ids, ...known.filter((id) => !ids.includes(id))]
+  }
+  return { value: list.includes(current) ? list.map((s) => (s === current ? section : s)) : [...list, section] }
+}
+
+function removeView(ctx: OpContext, op: Rec): OpResult {
+  const v = viewOf(ctx, op)
+  if ('error' in v) return { ok: false, error: v.error }
+  const noWhy = needsWhy(op, 'remove_view')
+  if (noWhy) return { ok: false, error: noWhy }
+  return {
+    ok: true,
+    resolved: {
+      op: 'remove_view',
+      label: `Remove view "${str(v.view.name)}"`,
+      why: why(op),
+      cls: 'replace',
+      patches: [{ kind: 'remove_view', viewId: String(v.view.id), before: v.view }],
     },
   }
 }
@@ -1117,6 +1361,8 @@ const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   set_text: setText,
   set_field: setField,
   add_highlight: addHighlight,
+  remove_highlight: removeHighlight,
+  reorder_highlights: reorderHighlights,
   add_item: addItem,
   link,
   unlink,
@@ -1129,6 +1375,9 @@ const OPS: Record<string, (ctx: OpContext, op: Rec) => OpResult> = {
   merge_registry_entries: mergeRegistryEntries,
   create_view: createView,
   update_view: updateView,
+  set_view_style: setViewStyle,
+  remove_view: removeView,
+  add_language: addLanguage,
 }
 
 export const OP_NAMES = Object.keys(OPS)
