@@ -3,7 +3,7 @@ import {
   appendLocalized, buildRoleParagraph, foldRoleDescriptions,
   extractKeyPointsToCompetencies, migrateEmploymentShape, internProjectIndustries,
   internSkillCategories, unifyShowcaseCategories, localizeRecommenderTitles,
-  unpinLegacyHeadingFont, ensureCoverLetters, migrateCourseDates, migrateBundleMembership, migratePresentationDates, migrateStore, isNewerShape, CURRENT_SHAPE_VERSION,
+  unpinLegacyHeadingFont, ensureCoverLetters, migrateCourseDates, migrateBundleMembership, migratePresentationDates, migrateStore, isNewerShape, stripWriteOnlyFields, CURRENT_SHAPE_VERSION,
 } from '../../../shared/migrate'
 import { emptyStore, makeProject, makeWork, makeSkill, makeSkillCategory, makeView, makeCoverLetter, makeRecommendation, makeCourse, makeKQ, makeKeyCompetency, makePresentation, makePosition } from '../../fixtures'
 import type { ProjectRole, KeyQualification, KeyPoint, WorkExperience, Project, LocalizedString, Skill, SkillCategory, ResumeStore } from '../../../shared/types'
@@ -2029,5 +2029,80 @@ describe('migrateStore — stripping skill_tags out of data that is not shaped a
     const out = migrateStore(legacyStore(rows)) as unknown as { positions: unknown[] }
     expect(out.positions).toHaveLength(1)
     expect('skill_tags' in (out.positions[0] as object)).toBe(false)
+  })
+})
+
+describe('migrateStore — input that is not a document', () => {
+  it('opens anything else as an empty document, carrying none of it along', () => {
+    for (const junk of ['a string', 42, true, undefined, ['a', 'b']]) {
+      const out = migrateStore(junk as unknown as ResumeStore)
+      expect(out.projects, String(junk)).toEqual([])
+      expect(out.shape_version, String(junk)).toBe(CURRENT_SHAPE_VERSION)
+      expect('0' in out, String(junk)).toBe(false)
+    }
+  })
+
+  it('treats a version stamp that is not a number as unstamped data, and migrates it', () => {
+    const store = {
+      ...emptyStore(), shape_version: '99',
+      recommendations: [{ ...makeRecommendation({ id: 'r1' }), recommender_title: 'CTO' }],
+    } as unknown as ResumeStore
+    const out = migrateStore(store)
+    expect(out.shape_version).toBe(CURRENT_SHAPE_VERSION)
+    expect(out.recommendations[0].recommender_title).toEqual({ en: 'CTO' })
+  })
+
+  it('still opens a document a step cannot handle when nobody listens for the skip', () => {
+    const broken = { ...emptyStore(), shape_version: 1, projects: [{ id: 'p1' }] } as unknown as ResumeStore
+    expect(migrateStore(broken).projects[0].id).toBe('p1')
+  })
+})
+
+describe('stripWriteOnlyFields — data that is not shaped as expected', () => {
+  it('drops resume_id from skill categories and views too', () => {
+    const store: ResumeStore = {
+      ...emptyStore(),
+      skill_categories: [{ ...makeSkillCategory({ id: 'c1' }), resume_id: 'r' } as SkillCategory],
+      views: [{ ...makeView({ id: 'v1' }), resume_id: 'r' } as never],
+    }
+    const out = stripWriteOnlyFields(store)
+    expect('resume_id' in out.skill_categories![0]).toBe(false)
+    expect('resume_id' in out.views[0]).toBe(false)
+    expect(out.skill_categories![0].id).toBe('c1')
+  })
+
+  it('cleans the rest when the optional category list is absent, and leaves it absent', () => {
+    const store = { ...emptyStore(), courses: [{ ...makeCourse({ id: 'c1' }), resume_id: 'r' } as never] }
+    delete store.skill_categories
+    const out = stripWriteOnlyFields(store)
+    expect('resume_id' in out.courses[0]).toBe(false)
+    expect('skill_categories' in out).toBe(false)
+  })
+
+  it('passes category names from before they were entities through untouched', () => {
+    const names = ['Cloud', null] as unknown as SkillCategory[]
+    const store: ResumeStore = {
+      ...emptyStore(), skill_categories: names, courses: [{ ...makeCourse({ id: 'c1' }), resume_id: 'r' } as never],
+    }
+    const out = stripWriteOnlyFields(store)
+    expect(out.skill_categories).toEqual(['Cloud', null])
+    expect('resume_id' in out.courses[0]).toBe(false)
+  })
+
+  it('cleans a project that has no skills list, or one with junk in it', () => {
+    const { skills: _skills, ...bare } = makeProject({ id: 'p1' })
+    const link = { id: 'ps1', skill_id: 's1', name: {}, sort_order: 0 }
+    const store = {
+      ...emptyStore(), shape_version: 15,
+      projects: [
+        { ...bare, resume_id: 'r' },
+        { ...makeProject({ id: 'p2' }), resume_id: 'r', skills: [null, 'junk', { ...link, duration_in_years: 2 }] },
+      ],
+    } as unknown as ResumeStore
+    const skipped: string[] = []
+    const out = migrateStore(store, (step) => skipped.push(step))
+    expect(skipped).toEqual([])
+    expect(out.projects.map((p) => 'resume_id' in p)).toEqual([false, false])
+    expect(out.projects[1].skills).toEqual([null, 'junk', link])
   })
 })

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { documentShapeIssues, normaliseCollections, DOCUMENT_COLLECTIONS } from '../../shared/documentShape'
 import { migrateStore, CURRENT_SHAPE_VERSION } from '../../shared/migrate'
-import { emptyStore } from '../fixtures'
+import { emptyStore, makeCourse } from '../fixtures'
 import type { ResumeStore } from '../../shared/types'
 
 describe('documentShapeIssues', () => {
@@ -25,6 +25,21 @@ describe('documentShapeIssues', () => {
     expect(documentShapeIssues({ skill_categories: ['Cloud'] })).toEqual([])
   })
 
+  it('reads a collection present but undefined as absent', () => {
+    expect(documentShapeIssues({ projects: undefined })).toEqual([])
+  })
+
+  it('names a bad item in first position, and goes on to the collections after it', () => {
+    expect(documentShapeIssues({ skills: [null], projects: [], courses: 'x' })).toEqual([
+      'skills[0] must be an object', 'courses must be an array',
+    ])
+  })
+
+  it('reports twenty problems at most, however many there are', () => {
+    const hostile = Object.fromEntries(DOCUMENT_COLLECTIONS.map((k) => [k, 'x']))
+    expect(documentShapeIssues({ ...hostile, resume: 'x' })).toHaveLength(20)
+  })
+
   it('bounds what it reports', () => {
     const hostile = Object.fromEntries(DOCUMENT_COLLECTIONS.map((k) => [k, 'x']))
     expect(documentShapeIssues(hostile).length).toBeLessThanOrEqual(20)
@@ -45,6 +60,31 @@ describe('normaliseCollections', () => {
     expect(out.views).toEqual([])
     // Optional on the type: left absent rather than invented.
     expect('skill_categories' in out).toBe(false)
+  })
+})
+
+describe('normaliseCollections — what a repair leaves alone', () => {
+  it('returns the same reference for a sound document with content, and for one with no resume record', () => {
+    const s: ResumeStore = { ...emptyStore(), resume: null, courses: [makeCourse()] }
+    expect(normaliseCollections(s)).toBe(s)
+  })
+
+  it('keeps everything else in the document it repairs', () => {
+    const s = { ...emptyStore(), projects: 'x', courses: [makeCourse({ id: 'c1' })], from_a_newer_build: 7 }
+    const out = normaliseCollections(s as unknown as ResumeStore)
+    expect(out).toEqual({ ...s, projects: [] })
+  })
+
+  it('empties a collection that holds nothing but junk', () => {
+    const s = { ...emptyStore(), courses: [null, 'x', []] } as unknown as ResumeStore
+    expect(normaliseCollections(s).courses).toEqual([])
+  })
+
+  it('keeps category names from before they were entities, but not a list that is no list', () => {
+    const named = { ...emptyStore(), skill_categories: ['Cloud'] } as unknown as ResumeStore
+    expect(normaliseCollections(named).skill_categories).toEqual(['Cloud'])
+    const broken = { ...emptyStore(), skill_categories: 'Cloud' } as unknown as ResumeStore
+    expect(normaliseCollections(broken).skill_categories).toEqual([])
   })
 })
 

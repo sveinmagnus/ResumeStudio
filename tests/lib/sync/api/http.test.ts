@@ -28,6 +28,15 @@ describe('headersFor — the CSRF echo', () => {
     expect(headersFor('POST', false)).toEqual({})
   })
 
+  it('sends no header where there is no page to read a cookie from', () => {
+    vi.stubGlobal('document', undefined)
+    try {
+      expect(headersFor('POST', false)).toEqual({})
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reads its own cookie among others, and not one whose name merely ends the same', () => {
     document.cookie = 'other_rs_csrf=wrong; path=/'
     expect(headersFor('POST', false)).toEqual({})

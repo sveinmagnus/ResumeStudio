@@ -48,6 +48,7 @@ describe('agentApi requests', () => {
     ['resolve', () => agentApi.resolve('c/1', { accepted: [0], rejected: [1], stale: [] }),
       'POST', '/api/agents/changesets/c%2F1/resolve', { accepted: [0], rejected: [1], stale: [] }],
     ['review', () => agentApi.review('c/1'), 'POST', '/api/agents/changesets/c%2F1/review', undefined],
+    ['review of named entries', () => agentApi.review('c/1', [0, 2]), 'POST', '/api/agents/changesets/c%2F1/review', { entries: [0, 2] }],
     ['revert', () => agentApi.revert('c/1', { reverted: [2] }),
       'POST', '/api/agents/changesets/c%2F1/revert', { reverted: [2] }],
     ['consentInfo', () => agentApi.consentInfo({ client_id: 'c&1', redirect_uri: 'https://x.example/cb', scope: 'resumes:read' }),

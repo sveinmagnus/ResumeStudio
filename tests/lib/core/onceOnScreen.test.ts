@@ -13,6 +13,18 @@ describe('onceOnScreen', () => {
     expect(noticeOwner('k1')).toBeNull()
   })
 
+  it('a repeated claim, or a release of a notice nobody claimed, changes nothing', () => {
+    claimNotice('k4', 'a')
+    const heard = vi.fn()
+    const stop = subscribeNotices(heard)
+    claimNotice('k4', 'a')
+    expect(() => releaseNotice('never-claimed', 'a')).not.toThrow()
+    expect(heard).not.toHaveBeenCalled()
+    releaseNotice('k4', 'a')
+    expect(noticeOwner('k4')).toBeNull()
+    stop()
+  })
+
   it('keeps keys apart and tells subscribers about every change', () => {
     const heard = vi.fn()
     const stop = subscribeNotices(heard)

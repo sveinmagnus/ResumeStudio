@@ -5,7 +5,7 @@
  * tests/mcpMirrors.test.ts covers the item filtering against applyView.
  */
 import { describe, it, expect } from 'vitest'
-import { scopeToView } from '../../../server/mcp/viewScope'
+import { detailOf, scopeToView } from '../../../server/mcp/viewScope'
 
 type Rec = Record<string, unknown>
 
@@ -63,6 +63,14 @@ describe('scopeToView — registries', () => {
     expect(ids(out.industries)).toEqual(['i1'])
   })
 
+  it('keeps a skill category only while one of the kept skills is filed under it', () => {
+    // A category is a heading over its skills, and can carry a client's name too.
+    const d = data(noShowcase)
+    d.skills = [{ id: 's1', category_id: 'cat-shown' }, { id: 's2' }, { id: 's-secret', category_id: 'cat-secret' }]
+    d.skill_categories = [{ id: 'cat-shown' }, { id: 'cat-secret' }, { id: 'cat-empty' }]
+    expect(ids(scopeToView(d, 'v1')!.skill_categories)).toEqual(['cat-shown'])
+  })
+
   it('drops the entries of a section the view switches off', () => {
     const out = scopeToView(data(noShowcase.map((s) => (s.key === 'courses' || s.key === 'work_experiences' ? { ...s, detail: 'off' } : s))), 'v1')!
     expect(ids(out.skills)).toEqual(['s1'])
@@ -89,6 +97,94 @@ describe('scopeToView — registries', () => {
     d.industries = 'not a list'
     const out = scopeToView(d, 'v1')!
     expect(ids(out.skills)).toEqual(['s1', 's2'])
+    expect(out.industries).toEqual([])
+  })
+})
+
+describe('detailOf', () => {
+  it('shows a section the view does not list, except the two that start switched off', () => {
+    expect(detailOf({}, 'projects')).toBe('full')
+    expect(detailOf({ sections: 'damaged' }, 'courses')).toBe('full')
+    expect(detailOf({}, 'promoted_projects')).toBe('off')
+    expect(detailOf({}, 'skill_matrix')).toBe('off')
+  })
+
+  it('takes the detail the view stores, and the default when what it stores is not one', () => {
+    const view = { sections: [null, { key: 'projects', detail: 'summary' }, { key: 'skill_matrix', detail: 3 }] }
+    expect(detailOf(view, 'projects')).toBe('summary')
+    expect(detailOf(view, 'skill_matrix')).toBe('off')
+  })
+})
+
+describe('scopeToView — what never leaves through a view', () => {
+  const contact = { full_name: 'Kari', email: 'kari@example.com', phone: '+47 900', date_of_birth: '1980-01-01', profile_photo: 'data:x' }
+  const store = (view: Rec = {}): Rec => ({
+    resume: { id: 'me', title: { en: 'Architect' }, default_locale: 'en', supported_locales: ['en'], ...contact },
+    projects: [null, { id: 'p1', customer: { en: 'Acme' }, internal_notes: 'rate 1500', contacts: [{ name: 'Ola' }] }, { id: 'p2' }],
+    key_qualifications: [{ id: 'k1', internal_notes: 'weak spot', competency_ids: ['c2', 'gone', 'c1'] }],
+    key_competencies: [{ id: 'c1', starred: true }, { id: 'c2' }, { id: 'c3' }],
+    references: [{ id: 'r1', name: 'Ada', phone: '+47 911' }],
+    cover_letters: [{ id: 'l1', name: 'Statnett' }],
+    views: [{ id: 'other', name: 'Another client' }, { id: 'v1', name: 'Bid', ...view }],
+  })
+  const scoped = (view: Rec = {}, over: Rec = {}) => scopeToView({ ...store(view), ...over }, 'v1')!
+
+  it('the header\'s contact details, birth date and pictures: only who the CV is, and its languages', () => {
+    expect(scoped().resume).toEqual({
+      id: 'me', full_name: 'Kari', title: { en: 'Architect' }, default_locale: 'en', supported_locales: ['en'],
+    })
+  })
+
+  it('references, cover letters and the other views', () => {
+    const out = scoped()
+    expect(out.references).toEqual([])
+    expect(out.cover_letters).toEqual([])
+    expect(ids(out.views)).toEqual(['v1'])
+  })
+
+  it('internal notes and a client\'s contact persons, without touching the stored document', () => {
+    const data = store()
+    const out = scopeToView(data, 'v1')!
+    expect(out.projects).toEqual([{ id: 'p1', customer: { en: 'Acme' } }, { id: 'p2' }])
+    expect(out.key_qualifications).toEqual([{ id: 'k1', competency_ids: ['c2', 'gone', 'c1'] }])
+    expect((data.projects as Rec[])[1]).toMatchObject({ internal_notes: 'rate 1500', contacts: [{ name: 'Ola' }] })
+  })
+
+  it('a competency outside the profile\'s bundle, disabled, or excluded from the view', () => {
+    expect(ids(scoped().key_competencies)).toEqual(['c2', 'c1'])
+    expect(ids(scoped({ excluded_item_ids: ['c1'] }).key_competencies)).toEqual(['c2'])
+    expect(ids(scoped({}, { key_competencies: [{ id: 'c1' }, { id: 'c2', disabled: true }] }).key_competencies)).toEqual(['c1'])
+  })
+
+  it('a competency without a star, when the view shows only starred ones', () => {
+    expect(ids(scoped({ starred_only: true }).key_competencies)).toEqual(['c1'])
+  })
+
+  it('the profile or the competencies when their section is off, each on its own', () => {
+    const off = (key: string) => scoped({ sections: [{ key, detail: 'off' }] })
+    expect(off('key_competencies').key_competencies).toEqual([])
+    expect(ids(off('key_competencies').key_qualifications)).toEqual(['k1'])
+    expect(off('key_qualifications').key_qualifications).toEqual([])
+  })
+
+  it('any competency when the view presents no profile', () => {
+    const out = scoped({ excluded_item_ids: ['k1'] })
+    expect(out.key_qualifications).toEqual([])
+    expect(out.key_competencies).toEqual([])
+  })
+})
+
+describe('scopeToView — registries of sections beside projects', () => {
+  it('counts skills on a shown certification and roles on a shown position, and reads past missing lists', () => {
+    const d = data([{ key: 'technology_categories', detail: 'off' }])
+    d.projects = [{ id: 'p1', customer: { en: 'Shown' } }]
+    d.courses = [{ id: 'c1' }, { id: 'c2', skill_ids: null }]
+    d.certifications = [{ id: 'z1', skill_ids: ['s3'] }]
+    d.work_experiences = [{ id: 'w1' }]
+    d.positions = [{ id: 'o1', role_ids: ['r1'] }]
+    const out = scopeToView(d, 'v1')!
+    expect(ids(out.skills)).toEqual(['s3'])
+    expect(ids(out.roles)).toEqual(['r1'])
     expect(out.industries).toEqual([])
   })
 })

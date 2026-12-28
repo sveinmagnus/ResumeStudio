@@ -12,6 +12,12 @@ describe('resumeName', () => {
     expect(followsPerson('', 'Kari')).toBe(true)
   })
 
+  it('reads past stray spaces around the stored name', () => {
+    expect(followsPerson('   ', 'Kari')).toBe(true)
+    expect(followsPerson(` ${DEFAULT_RESUME_NAME} `, '')).toBe(true)
+    expect(followsPerson(' Kari Nordmann ', 'Kari Nordmann')).toBe(true)
+  })
+
   it('keeps following once it has taken the person\'s name, so a corrected spelling carries over', () => {
     expect(followsPerson('Kari Nordmann', 'Kari  Nordmann')).toBe(true)
   })

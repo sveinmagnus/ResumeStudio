@@ -440,3 +440,41 @@ describe('createdIds / touchedId', () => {
     expect(touchedId({ kind: 'set_value', section: 'p', itemId: 'i', field: 'f', before: 1, after: 2 })).toBe('i')
   })
 })
+
+describe('the header, one object rather than a list', () => {
+  const title = (over: Partial<Extract<Patch, { kind: 'set_text' }>> = {}): Patch =>
+    ({ kind: 'set_text', section: 'resume', itemId: 'h', field: 'title', locale: 'en', before: 'Dev', after: 'Architect', ...over })
+
+  it('is changed in place and stays an object', () => {
+    expect(one({ resume: { id: 'h', title: { en: 'Dev' } } }, title())!.resume).toEqual({ id: 'h', title: { en: 'Architect' } })
+  })
+
+  it('a resume with no header makes the change stale instead of failing the whole call', () => {
+    expect(one({ resume: null }, title())).toBeNull()
+  })
+})
+
+describe('damaged or unusual shapes', () => {
+  it('fills a text field stored as null', () => {
+    const s = store()
+    project(s).long_description = null
+    const p: Patch = { kind: 'set_text', section: 'projects', itemId: 'p1', field: 'long_description', locale: 'en', before: '', after: 'New' }
+    expect(project(one(s, p)!).long_description).toEqual({ en: 'New' })
+  })
+
+  it('looks past an empty link when asking whether a registry entry is still used', () => {
+    const s = store()
+    project(s, 'p2').skills = [null, { id: 'lx', skill_id: 's2' }]
+    const undo: Patch = { kind: 'remove_item', section: 'skills', itemId: 's2', before: { id: 's2' }, loose: true }
+    expect((applyPatches(s, [undo]).data.skills as Rec[]).map((e) => e.id)).toEqual(['s1', 's2'])
+  })
+
+  it('does not take a role id for a use of the industry that shares it', () => {
+    const s = store()
+    ;(s.work_experiences as Rec[])[0].role_ids = ['i1']
+    expect(one(s, {
+      kind: 'remove_link', section: 'projects', itemId: 'p2', field: 'industries', link: { id: 'li' },
+      registry: { section: 'industries', entry: { id: 'i1' } },
+    })!.industries).toEqual([])
+  })
+})

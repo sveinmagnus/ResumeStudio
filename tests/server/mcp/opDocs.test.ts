@@ -1,0 +1,70 @@
+/**
+ * What describe_ops tells an agent. An agent writes a plain field from this
+ * text alone, so each kind of value has to say what is accepted, and it has to
+ * be what the validator (server/mcp/scalars.ts) accepts.
+ * tests/server/mcp.test.ts pins the short list and the description lengths.
+ */
+import { describe, it, expect } from 'vitest'
+import { describeOps, OP_DOCS, plainFieldsDoc } from '../../../server/mcp/opDocs'
+import { AGENT_SECTIONS } from '../../../server/mcp/fields'
+import { SCALAR_FIELDS, scalarFieldOf, scalarFieldsOf } from '../../../server/mcp/scalars'
+import { PART_KEYS } from '../../../server/mcp/viewFormat'
+
+/** What the reference says about one field: the text in its brackets. */
+function doc(section: string, key: string): string {
+  const line = plainFieldsDoc(section)
+  const start = line.indexOf(` ${key} (`)
+  expect(start, `${section}.${key}`).toBeGreaterThan(-1)
+  const rest = line.slice(start + key.length + 3)
+  const end = rest.indexOf('); ')
+  return end < 0 ? rest.slice(0, -1) : rest.slice(0, end)
+}
+
+describe('plainFieldsDoc', () => {
+  it('has one line per section with plain fields, or only the section asked for', () => {
+    const sections = plainFieldsDoc().split('\n').map((l) => l.trim().split(':')[0])
+    expect(sections).toEqual(AGENT_SECTIONS.filter((s) => scalarFieldsOf(s).length))
+    expect(sections).not.toContain('skill_categories')
+    expect(plainFieldsDoc('courses').split('\n')).toHaveLength(1)
+    expect(plainFieldsDoc('skill_categories')).toBe('')
+  })
+
+  it('says how to write every field it lists', () => {
+    for (const [section, fields] of Object.entries(SCALAR_FIELDS)) {
+      for (const f of fields) {
+        const text = doc(section, f.key)
+        expect(text.length, `${section}.${f.key}`).toBeGreaterThan(3)
+        expect(text, `${section}.${f.key}`).not.toContain('undefined')
+      }
+    }
+  })
+
+  it('lists every value an enum takes, and the range of a number', () => {
+    const type = scalarFieldOf('work_experiences', 'employment_type')!
+    expect(doc('work_experiences', 'employment_type').split('|')).toEqual([...type.values!])
+    expect(doc('projects', 'percent_allocated')).toContain('1-100')
+    expect(doc('skills', 'proficiency')).toContain('0-5')
+    expect(doc('skills', 'experience_offset_years')).toContain('-60 to 60')
+  })
+
+  it('says what a link points at, where competency ids come from, and that a project role can be hidden', () => {
+    expect(doc('projects', 'work_experience_id')).toContain('work_experiences id')
+    expect(doc('courses', 'skill_ids')).toContain('[skills names or ids]')
+    expect(doc('key_qualifications', 'competency_ids')).toContain('get_outline')
+    expect(doc('projects', 'roles')).toContain('disabled?')
+    expect(doc('projects', 'skills')).toContain('[skills names or ids]')
+    expect(doc('projects', 'skills')).not.toContain('disabled?')
+  })
+})
+
+describe('describeOps', () => {
+  it('gives an op without tables its signature and its text, and nothing after', () => {
+    const d = OP_DOCS.set_starred
+    expect(describeOps(['set_starred']).endsWith(`\n\nset_starred {${d.sig}}\n${d.doc}`)).toBe(true)
+  })
+
+  it('lists the part keys of every section for set_view_style', () => {
+    const lines = describeOps(['set_view_style']).split('\n')
+    for (const [section, keys] of Object.entries(PART_KEYS)) expect(lines).toContain(`  ${section}: ${keys.join(', ')}`)
+  })
+})

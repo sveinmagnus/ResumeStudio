@@ -784,6 +784,14 @@ describe('the simple sections', () => {
         .toEqual(['ACM (Article)', 'With Ada Lovelace, Alan Turing'])
     })
 
+    it('introduces the co-authors in the language of the export', () => {
+      const line = (locale: string) => SECTION_CATALOG.publications.full!(paper, { locale })!.meta[1]
+      expect(line('no')).toBe('Med Ada Lovelace, Alan Turing')
+      expect(line('de')).toBe('Mit Ada Lovelace, Alan Turing')
+      // A label where "with" would put the names in another case.
+      expect(line('pl')).toBe('Współautorzy: Ada Lovelace, Alan Turing')
+    })
+
     it('omits the co-author line entirely when the paper is solo', () => {
       const v = SECTION_CATALOG.publications.full!(item({ ...paper, co_authors: [] }), docx)!
       expect(v.meta).toEqual(['ACM (Article)'])
@@ -932,11 +940,16 @@ describe('SECTION_CATALOG — the extra render details', () => {
       .toEqual([])
   })
 
-  it('shows an employment’s type as meta, humanised', () => {
-    // Stored as a snake_case enum; printed with a space.
-    const v = SECTION_CATALOG.work_experiences.full!(
-      item({ employer: { en: 'Acme' }, employment_type: 'full_time' }), on(docx, 'employment_type'))!
-    expect(v.meta).toContain('full time')
+  it('shows an employment’s type as meta, in the language of the export', () => {
+    // A pick, never typed text: the stored code printed as "part time" in every language.
+    const job = item({ employer: { en: 'Acme' }, employment_type: 'part_time' })
+    expect(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!.meta).toContain('Part-time')
+    expect(SECTION_CATALOG.work_experiences.full!(job, on({ locale: 'no' }, 'employment_type'))!.meta).toContain('Deltid')
+  })
+
+  it('prints nothing for an employment type the vocabulary does not hold', () => {
+    const job = item({ employer: { en: 'Acme' }, employment_type: 'full_time' })
+    expect(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!.meta.join(' ')).not.toMatch(/full/i)
   })
 
   it('omits the employment-type meta when unset', () => {

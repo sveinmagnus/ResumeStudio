@@ -5,7 +5,10 @@
  * localStorage plus a window event, so both need a DOM.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getDefaultFonts, setDefaultFonts, onDefaultFontsChanged } from '../../../src/lib/core/appPrefs'
+import {
+  getDefaultFonts, setDefaultFonts, onDefaultFontsChanged,
+  getBulkPacing, setBulkPacing, getPaneWidth, setPaneWidth,
+} from '../../../src/lib/core/appPrefs'
 import { CATALOG_DEFAULT_FONTS } from '../../../src/lib/views/fonts'
 
 beforeEach(() => {
@@ -94,5 +97,62 @@ describe('getDefaultFonts falls back per field', () => {
       localStorage.setItem('rs.defaultFonts', raw)
       expect(getDefaultFonts(), raw).toEqual(CATALOG_DEFAULT_FONTS)
     }
+  })
+})
+
+describe('getBulkPacing()', () => {
+  it('is automatic until a pause is chosen, and again once that is undone', () => {
+    expect(getBulkPacing()).toBe('auto')
+    setBulkPacing(10)
+    expect(getBulkPacing()).toBe(10)
+    setBulkPacing('auto')
+    expect(getBulkPacing()).toBe('auto')
+  })
+
+  it('takes no pause at all and the longest one, and nothing outside that range', () => {
+    for (const n of [0, 120]) {
+      setBulkPacing(n)
+      expect(getBulkPacing()).toBe(n)
+    }
+    for (const n of [-1, 121]) {
+      setBulkPacing(n)
+      expect(getBulkPacing()).toBe('auto')
+    }
+  })
+
+  it('reads a blank value as automatic, not as no pause', () => {
+    // Number('  ') is 0, which would run a bulk pass straight into a rate limit.
+    for (const raw of ['', '  ', 'soon']) {
+      localStorage.setItem('rs.bulkPacing', raw)
+      expect(getBulkPacing(), JSON.stringify(raw)).toBe('auto')
+    }
+  })
+
+  it('is automatic when storage is unavailable', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    expect(getBulkPacing()).toBe('auto')
+  })
+})
+
+describe('getPaneWidth()', () => {
+  it('keeps the two panes apart, each unset until dragged', () => {
+    setPaneWidth('preview', 480.4)
+    expect(getPaneWidth('preview')).toBe(480)
+    expect(getPaneWidth('dock')).toBeNull()
+    setPaneWidth('dock', 320)
+    expect(getPaneWidth('preview')).toBe(480)
+    expect(getPaneWidth('dock')).toBe(320)
+  })
+
+  it('ignores a stored width no pane could have', () => {
+    for (const raw of ['', '  ', 'wide', '0', '-200', '10000', 'Infinity']) {
+      localStorage.setItem('rs.previewWidth', raw)
+      expect(getPaneWidth('preview'), JSON.stringify(raw)).toBeNull()
+    }
+  })
+
+  it('reads as never set when storage is unavailable', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    expect(getPaneWidth('preview')).toBeNull()
   })
 })

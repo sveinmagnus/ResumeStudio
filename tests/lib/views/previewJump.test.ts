@@ -96,6 +96,7 @@ describe('itemJumpCandidates', () => {
   it('looks for the item, then the items after it, then those before it, nearest first', () => {
     expect(itemJumpCandidates(['a', 'b', 'c', 'd'], 'b')).toEqual(['b', 'c', 'd', 'a'])
     expect(itemJumpCandidates(['a', 'b', 'c'], 'c')).toEqual(['c', 'b', 'a'])
+    expect(itemJumpCandidates(['a', 'b', 'c'], 'a')).toEqual(['a', 'b', 'c'])
     expect(itemJumpCandidates(['a'], 'x')).toEqual(['x'])
   })
 })
@@ -113,6 +114,18 @@ describe('scrollPreviewToItem', () => {
     const w = win(docWithItems([['i1', 200, 260]]))
     expect(scrollPreviewToItem(w as unknown as Window, 'courses', ['i1'], true)).toBe(100)
     expect(w.scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves the preview alone for an item that exactly fills the window', () => {
+    const w = win(docWithItems([['i1', 0, 600]]))
+    expect(scrollPreviewToItem(w as unknown as Window, 'courses', ['i1'], true)).toBe(100)
+    expect(w.scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('is null without a window, or when the window cannot be read', () => {
+    expect(scrollPreviewToItem(null, 'courses', ['i1'], true)).toBeNull()
+    const closed = { get document(): Document { throw new Error('closed') } }
+    expect(scrollPreviewToItem(closed as unknown as Window, 'courses', ['i1'], true)).toBeNull()
   })
 
   it('goes to the nearest neighbour still printed when the item itself has gone', () => {
@@ -165,6 +178,16 @@ describe('sectionShowing', () => {
     expect(sectionShowing(section(0, 100), 'languages')).toBe(false)
     expect(sectionShowing(null, 'courses')).toBe(false)
   })
+
+  it('counts a section too short to show much as showing once all of it is on screen', () => {
+    expect(sectionShowing(section(100, 130), 'courses')).toBe(true)
+    expect(sectionShowing(section(-1, 29), 'courses')).toBe(false)
+  })
+
+  it('is false when the window cannot be read', () => {
+    const closed = { get document(): Document { throw new Error('closed') } }
+    expect(sectionShowing(closed as unknown as Window, 'courses')).toBe(false)
+  })
 })
 
 describe('prefersSmoothScroll', () => {
@@ -195,6 +218,14 @@ describe('isTextEntry', () => {
     expect(isTextEntry(el('<input type="number">'))).toBe(true)
     expect(isTextEntry(el('<textarea></textarea>'))).toBe(true)
     expect(isTextEntry(el('<div contenteditable="true"></div>'))).toBe(true)
+  })
+
+  it('counts an element inside editable text, which inherits it, as typing', () => {
+    // jsdom does not implement isContentEditable; a browser reports it on every descendant.
+    const inner = el('<b>bold</b>')!
+    expect(isTextEntry(inner)).toBe(false)
+    Object.defineProperty(inner, 'isContentEditable', { value: true })
+    expect(isTextEntry(inner)).toBe(true)
   })
 
   it('does not count a click control as typing', () => {

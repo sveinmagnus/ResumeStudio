@@ -11,10 +11,16 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createResumeDb, type ResumeDb } from '../../../server/persistence/db'
-import { TOOLS, type ToolContext } from '../../../server/mcp/tools'
+import { TOOLS, toolsFor, type ToolContext } from '../../../server/mcp/tools'
+import { MAX_OPS_PER_CALL } from '../../../server/mcp/submit'
+import { OP_NAMES } from '../../../server/mcp/ops'
+import { rev } from '../../../server/mcp/digest'
 import { agentFieldsOf } from '../../../server/mcp/fields'
 import type { AgentGrant, UserRow, Viewer } from '../../../server/auth/accounts'
-import { emptyStore, makeProject, makeKQ, makeView, makeResume } from '../../fixtures'
+import {
+  emptyStore, makeProject, makeProjectSkill, makeCourse, makeKQ, makePosition, makeResume, makeRole, makeSkill, makeView, makeWork,
+} from '../../fixtures'
+import type { ChangesetEntry } from '../../../shared/contracts'
 
 type Rec = Record<string, unknown>
 
@@ -190,5 +196,337 @@ describe('list_changesets — what became of an agent\'s proposals', () => {
     expect(cs).toMatchObject({ summary: 'Two courses', status: 'applied', reviewed: false, ops: [{ label: 'Add course', class: 'add', state: 'applied' }] })
     db.agents.updateChangeset(String(cs.id), { reviewed_at: new Date().toISOString() })
     expect((run('list_changesets', v, { resume_id: id }).changesets as Rec[])[0].reviewed).toBe(true)
+  })
+})
+
+/** Kari's resume holding `over` on top of an empty store, and its id. */
+function stored(over: Rec, primary = 'en'): string {
+  const data = { ...(emptyStore() as unknown as Rec), ...over }
+  return db.createResume(person(kari), { name: 'Kari CV', data, primary_locale: primary }).id
+}
+const idsOf = (v: unknown) => (v as Rec[]).map((x) => x.id)
+
+describe('what a client is told about each tool', () => {
+  // A client decides from these hints whether to ask the person before a call,
+  // and from the schema what the model may send.
+  const all = () => toolsFor(agent(kari, { tier: 'apply' }))
+  const WRITES = ['apply_changes', 'propose_changes', 'withdraw_changeset']
+
+  it('marks the write tools, and only those, as not read-only', () => {
+    expect(all().filter((t) => t.annotations.readOnlyHint !== true).map((t) => t.name).sort()).toEqual(WRITES)
+    for (const t of all()) {
+      expect(t.annotations, t.name).toMatchObject({ readOnlyHint: !WRITES.includes(t.name), destructiveHint: false, openWorldHint: false })
+    }
+  })
+
+  it('says a repeated proposal is a second proposal, and a repeated read or withdrawal is not', () => {
+    expect(all().filter((t) => t.annotations.idempotentHint !== true).map((t) => t.name).sort()).toEqual(['apply_changes', 'propose_changes'])
+  })
+
+  it('names each tool\'s required arguments, describes every one of them, and takes no others', () => {
+    const required: Record<string, string[]> = {
+      list_resumes: [], describe_ops: [],
+      get_outline: ['resume_id'], list_changesets: ['resume_id'],
+      get_items: ['resume_id', 'section'], search: ['resume_id', 'query'],
+      get_registry: ['resume_id', 'kind'], get_view: ['resume_id', 'view_id'],
+      propose_changes: ['resume_id', 'summary', 'ops'], apply_changes: ['resume_id', 'summary', 'ops'],
+      withdraw_changeset: ['changeset_id'],
+    }
+    expect(all().map((t) => t.name).sort()).toEqual(Object.keys(required).sort())
+    for (const t of all()) {
+      const schema = t.inputSchema as { type: string; properties: Record<string, Rec>; required?: string[]; additionalProperties: boolean }
+      expect(schema.type, t.name).toBe('object')
+      expect(schema.additionalProperties, t.name).toBe(false)
+      expect(schema.required ?? [], t.name).toEqual(required[t.name])
+      for (const k of required[t.name]) expect(schema.properties, t.name).toHaveProperty(k)
+      for (const [k, p] of Object.entries(schema.properties)) expect(p.type, `${t.name}.${k}`).toEqual(expect.any(String))
+    }
+  })
+
+  it('tells both write tools which ops exist and how many fit in a call', () => {
+    for (const name of ['propose_changes', 'apply_changes']) {
+      const ops = (all().find((t) => t.name === name)!.inputSchema.properties as Record<string, Rec>).ops
+      expect(ops, name).toMatchObject({ type: 'array', minItems: 1, maxItems: MAX_OPS_PER_CALL })
+      expect(ops.items, name).toMatchObject({ type: 'object', required: ['op'], properties: { op: { enum: OP_NAMES } } })
+    }
+  })
+})
+
+describe('get_items — paging and narrowing', () => {
+  const projects = (n: number) => Array.from({ length: n }, (_, i) => makeProject({ id: `p${i}` }))
+
+  it('gives 100 items at a time and where the next page starts', () => {
+    const id = stored({ projects: projects(105) })
+    const page = (offset?: unknown) => run('get_items', agent(kari), { resume_id: id, section: 'projects', offset })
+    const first = page()
+    expect(first).toMatchObject({ total: 105, next_offset: 100 })
+    expect(first.items).toHaveLength(100)
+    const middle = page(3)
+    expect(idsOf(middle.items)[0]).toBe('p3')
+    expect(middle.next_offset).toBe(103)
+    const last = page(100)
+    expect(idsOf(last.items)).toEqual(['p100', 'p101', 'p102', 'p103', 'p104'])
+    expect(last).not.toHaveProperty('next_offset')
+  })
+
+  it('promises no next page when the last item is on this one', () => {
+    const id = stored({ projects: projects(100) })
+    const out = run('get_items', agent(kari), { resume_id: id, section: 'projects' })
+    expect(out.items).toHaveLength(100)
+    expect(out).not.toHaveProperty('next_offset')
+  })
+
+  it.each([[-2], [1.5], ['2'], [null]])('starts at the first item for an offset of %j', (offset) => {
+    const id = stored({ projects: projects(4) })
+    const out = run('get_items', agent(kari), { resume_id: id, section: 'projects', offset })
+    expect(idsOf(out.items)).toEqual(['p0', 'p1', 'p2', 'p3'])
+  })
+
+  it('returns only the ids asked for, more than one page of them at once', () => {
+    const id = stored({ projects: projects(130) })
+    const get = (ids: string[]) => run('get_items', agent(kari), { resume_id: id, section: 'projects', ids })
+    expect(get(['p2', 'p0', 'nope'])).toMatchObject({ total: 2, items: [{ id: 'p0' }, { id: 'p2' }] })
+    const many = get(projects(120).map((p) => p.id))
+    expect(many.items).toHaveLength(120)
+    expect(many).not.toHaveProperty('next_offset')
+  })
+
+  it('narrows to the languages and fields asked for, never past the resume\'s own languages', () => {
+    const id = stored({ projects: projects(1) })
+    const fields = (args: Rec) => (run('get_items', agent(kari), { resume_id: id, section: 'projects', ...args }).items as Rec[])[0].fields as Record<string, Rec>
+    expect(Object.keys(fields({}).customer)).toEqual(['en', 'no'])
+    expect(Object.keys(fields({ locales: ['no', 'de'] }).customer)).toEqual(['no'])
+    expect(Object.keys(fields({ fields: ['customer'] }))).toEqual(['customer'])
+  })
+
+  it('labels items in the resume\'s primary language and names what a plain field links to', () => {
+    const id = stored({
+      projects: [makeProject({ id: 'p1', customer: { en: 'The Bank', no: 'Banken' }, work_experience_id: 'w1' })],
+      work_experiences: [makeWork({ id: 'w1', employer: { en: 'Employer', no: 'Arbeidsgiver' } })],
+    }, 'no')
+    const [item] = run('get_items', agent(kari), { resume_id: id, section: 'projects' }).items as Rec[]
+    expect(item.label).toBe('Banken')
+    expect((item.values as Record<string, Rec>).work_experience_id).toMatchObject({ value: 'w1', name: 'Arbeidsgiver' })
+  })
+
+  it('refuses a section that does not exist', () => {
+    const id = stored({})
+    for (const section of ['views', 'toString', undefined]) {
+      expect(() => run('get_items', agent(kari), { resume_id: id, section })).toThrow('unknown section')
+    }
+  })
+})
+
+describe('search', () => {
+  it('says where every hit is, across sections and within one', () => {
+    const id = stored({
+      projects: [makeProject({ id: 'p1', customer: { en: 'Statnett' } }), makeProject({ id: 'p2' }), makeProject({ id: 'p3', description: { en: 'For Statnett' } })],
+      courses: [makeCourse({ id: 'c1', name: { en: 'Grid (Statnett)' } })],
+    })
+    expect(run('search', agent(kari), { resume_id: id, query: '  statnett ' })).toEqual({
+      query: 'statnett',
+      hits: [
+        { section: 'projects', item_id: 'p1', label: 'Statnett', fields: ['customer'] },
+        { section: 'projects', item_id: 'p3', label: 'Acme', fields: ['description'] },
+        { section: 'courses', item_id: 'c1', label: 'Grid (Statnett)', fields: ['name'] },
+      ],
+    })
+  })
+
+  it('needs two characters besides the spaces', () => {
+    const id = stored({ courses: [makeCourse({ id: 'c1', name: { en: 'Go' } })] })
+    expect(run('search', agent(kari), { resume_id: id, query: 'go' }).hits).toHaveLength(1)
+    for (const query of ['g', ' g ', '', undefined]) {
+      expect(() => run('search', agent(kari), { resume_id: id, query })).toThrow('at least 2 characters')
+    }
+  })
+
+  it('stops a section at 100 hits', () => {
+    const id = stored({ projects: Array.from({ length: 103 }, () => makeProject({ customer: { en: 'Statnett' } })) })
+    expect(run('search', agent(kari), { resume_id: id, query: 'statnett' }).hits).toHaveLength(100)
+  })
+
+  it('stops the whole search at 100 hits, not each section after the first', () => {
+    const id = stored({
+      projects: Array.from({ length: 100 }, () => makeProject({ customer: { en: 'Statnett' } })),
+      courses: [makeCourse({ id: 'c1', name: { en: 'Statnett grid' } }), makeCourse({ id: 'c2', name: { en: 'Statnett ops' } })],
+    })
+    const hits = run('search', agent(kari), { resume_id: id, query: 'statnett' }).hits as Rec[]
+    expect(hits).toHaveLength(100)
+    expect(hits.every((h) => h.section === 'projects')).toBe(true)
+  })
+})
+
+describe('get_registry — who uses an entry', () => {
+  const uses = () => stored({
+    skills: [makeSkill({ id: 's1', name: { en: 'Go' } }), makeSkill({ id: 's2', name: { en: 'Rust' } })],
+    roles: [makeRole({ id: 'r1', name: { en: 'Architect' } })],
+    projects: [
+      makeProject({ id: 'p1', skills: [makeProjectSkill({ skill_id: 's1' })] }),
+      makeProject({ id: 'p2', skills: [makeProjectSkill({ skill_id: 's2' })] }),
+    ],
+    courses: [makeCourse({ id: 'c1', name: { en: 'Go basics' }, skill_ids: ['s1'] })],
+  })
+
+  it('lists, for one entry, the items that use it and no others', () => {
+    const out = run('get_registry', agent(kari), { resume_id: uses(), kind: 'skill', entry_id: 's1' })
+    expect(out.entries).toEqual([{
+      id: 's1', name: { en: 'Go' }, revs: { en: rev('Go') }, uses: 2, used_by: { projects: 1, courses: 1 },
+      used_in: [
+        { section: 'projects', item_id: 'p1', label: 'Acme' },
+        { section: 'courses', item_id: 'c1', label: 'Go basics' },
+      ],
+    }])
+  })
+
+  it('counts an unused entry as 0, and leaves the items out of the whole list', () => {
+    const [role] = run('get_registry', agent(kari), { resume_id: uses(), kind: 'role' }).entries as Rec[]
+    expect(role).toMatchObject({ id: 'r1', uses: 0, used_by: {} })
+    expect(role).not.toHaveProperty('used_in')
+  })
+
+  it('reads past an item whose links are missing or damaged', () => {
+    const id = stored({
+      skills: [makeSkill({ id: 's1' })],
+      projects: [
+        { ...makeProject({ id: 'p1' }), skills: null },
+        { ...makeProject({ id: 'p2' }), skills: [null, makeProjectSkill({ skill_id: 's1' })] },
+      ],
+      roles: [makeRole({ id: 'r1' })],
+      positions: [{ ...makePosition({ id: 'o1' }), role_ids: null }, makePosition({ id: 'o2', role_ids: ['r1'] })],
+    })
+    const used = (kind: string) => (run('get_registry', agent(kari), { resume_id: id, kind }).entries as Rec[])[0].used_by
+    expect(used('skill')).toEqual({ projects: 1 })
+    expect(used('role')).toEqual({ positions: 1 })
+  })
+
+  it('refuses a kind that is not a registry', () => {
+    const id = stored({})
+    for (const kind of ['skills', 'toString', undefined]) {
+      expect(() => run('get_registry', agent(kari), { resume_id: id, kind })).toThrow('kind must be skill, role or industry')
+    }
+  })
+})
+
+describe('get_view — one view in full', () => {
+  const sections = [
+    { key: 'projects', detail: 'full' as const, sort_order: 0, style: { starred_only: false }, sort: 'date_desc' },
+    { key: 'courses', detail: 'summary' as const, sort_order: 1 },
+  ]
+  const withView = (over: Rec): string => stored({
+    projects: [makeProject({ id: 'p1' })],
+    key_qualifications: [makeKQ({ id: 'kq1', tag_line: { en: 'Architect' }, summary_short: { en: '<p>Builds things.</p>' } })],
+    views: [makeView({ id: 'v1', name: 'Other' }), { ...makeView({ id: 'v2', name: 'Bid' }), sections, ...over }],
+  })
+  const read = (id: string, over: Partial<AgentGrant> = {}, view_id = 'v2') => run('get_view', agent(kari, over), { resume_id: id, view_id })
+
+  it('gives the view asked for with the words it prints and only the sections that show something', () => {
+    const out = read(withView({}))
+    expect(out).toMatchObject({ id: 'v2', name: 'Bid', title: { en: 'Architect' }, introduction: { en: '<p>Builds things.</p>' } })
+    expect(out.shown_items).toEqual({
+      projects: [{ id: 'p1', label: 'Acme' }],
+      key_qualifications: [{ id: 'kq1', label: 'Architect' }],
+      resume: [{ id: 'resume-1', label: 'Test Person' }],
+    })
+  })
+
+  it('gives each section\'s detail, with its styling and sort only where it has them', () => {
+    expect(read(withView({})).sections).toEqual([
+      { key: 'projects', detail: 'full', section_style: { starred_only: false }, sort: 'date_desc' },
+      { key: 'courses', detail: 'summary' },
+    ])
+  })
+
+  it('names an anonymized project by its alias for a token bound to the view, as for any other', () => {
+    // The scoped data was scoped a second time, which lost the alias and
+    // labelled the project by its project name.
+    const id = stored({
+      projects: [makeProject({ id: 'p1', customer: { en: 'Statnett' }, customer_anonymized: { en: 'A grid operator' }, use_anonymized: true })],
+      views: [makeView({ id: 'v2', name: 'Bid' })],
+    })
+    const label = (over: Partial<AgentGrant>) => (read(id, over).shown_items as Record<string, Rec[]>).projects[0].label
+    expect(label({ tier: 'read' })).toBe('A grid operator')
+    expect(label({ tier: 'read', viewId: 'v2' })).toBe('A grid operator')
+  })
+
+  it('keeps the styling and sort from a token bound to the view', () => {
+    expect(read(withView({}), { tier: 'read', viewId: 'v2' }).sections).toEqual([
+      { key: 'projects', detail: 'full' }, { key: 'courses', detail: 'summary' },
+    ])
+  })
+
+  it('reports the view\'s own settings as they are set', () => {
+    const footer = { show_page_numbers: true }
+    const style = { density: 'compact' }
+    const out = read(withView({ force_anonymized: true, starred_only: true, export_locale: 'no', page_limit: 2, style, footer }))
+    expect(out).toMatchObject({ force_anonymized: true, starred_only: true, export_locale: 'no', page_limit: 2, style, footer })
+  })
+
+  it('reports settings that are not set as off or null', () => {
+    const out = read(withView({
+      force_anonymized: undefined, starred_only: undefined, export_locale: undefined, page_limit: undefined,
+      style: undefined, footer: undefined, purpose: undefined, excluded_item_ids: undefined, sections: undefined,
+    }))
+    expect(out).toMatchObject({
+      force_anonymized: false, starred_only: false, export_locale: null, page_limit: null,
+      style: null, footer: null, purpose: '', excluded_item_ids: [], sections: [],
+    })
+  })
+
+  it('answers "view not found" for a view that does not exist, and for any other view to a token bound to one', () => {
+    const id = withView({})
+    expect(() => read(id, {}, 'nope')).toThrow('view not found')
+    expect(() => read(id, { tier: 'read', viewId: 'v2' }, 'v1')).toThrow('view not found')
+  })
+})
+
+describe('a token bound to a view that has been deleted', () => {
+  it('reads nothing: the resume answers as missing, never whole', () => {
+    const id = stored({ projects: [makeProject({ id: 'p1' })], views: [makeView({ id: 'v1' })] })
+    const v = agent(kari, { tier: 'read', resumeIds: [id], viewId: 'gone' })
+    expect(() => run('get_outline', v, { resume_id: id })).toThrow('resume not found')
+    expect(() => run('get_items', v, { resume_id: id, section: 'projects' })).toThrow('resume not found')
+  })
+})
+
+describe('describe_ops', () => {
+  it('gives the reference for every op when none is named', () => {
+    for (const args of [{}, { ops: [] }, { ops: 'link' }]) {
+      const text = String(run('describe_ops', agent(kari), args).reference)
+      for (const op of OP_NAMES) expect(text, op).toContain(`\n${op} {`)
+    }
+  })
+})
+
+describe('withdraw_changeset — taking back what nobody has decided', () => {
+  const entry = (label: string, state: ChangesetEntry['state']): ChangesetEntry => ({ op: 'add_item', label, why: '', cls: 'add', patches: [], state })
+  function changeset(v: Viewer, status: 'pending' | 'applied', entries: ChangesetEntry[]): string {
+    const resume_id = stored({})
+    return db.agents.createChangeset({ resume_id, token_id: v.grant!.tokenId, token_name: 'Agent', summary: 'Courses', status, entries }).id
+  }
+
+  it('closes an undecided changeset as withdrawn, by the agent, and says which', () => {
+    const v = agent(kari)
+    const id = changeset(v, 'pending', [entry('A', 'pending'), entry('B', 'rejected')])
+    expect(run('withdraw_changeset', v, { changeset_id: id })).toEqual({ withdrawn: id })
+    const cs = db.agents.getChangeset(id)!
+    expect(cs).toMatchObject({ status: 'withdrawn', resolved_by: 'Agent (agent)', resolved_at: expect.any(String), reviewed_at: null })
+    expect(cs.entries).toEqual([entry('A', 'rejected'), entry('B', 'rejected')])
+  })
+
+  it('keeps an entry the person already accepted on record, and closes the changeset as partly applied', () => {
+    const v = agent(kari)
+    const id = changeset(v, 'pending', [entry('A', 'applied'), entry('B', 'pending')])
+    run('withdraw_changeset', v, { changeset_id: id })
+    const cs = db.agents.getChangeset(id)!
+    expect(cs).toMatchObject({ status: 'partial', reviewed_at: expect.any(String) })
+    expect(cs.entries.map((e) => [e.label, e.state])).toEqual([['A', 'applied'], ['B', 'rejected']])
+  })
+
+  it('refuses one that is already closed, and leaves it as it was', () => {
+    const v = agent(kari)
+    const id = changeset(v, 'applied', [entry('A', 'applied')])
+    expect(() => run('withdraw_changeset', v, { changeset_id: id })).toThrow('changeset is applied, not pending')
+    expect(db.agents.getChangeset(id)).toMatchObject({ status: 'applied', resolved_at: null })
   })
 })

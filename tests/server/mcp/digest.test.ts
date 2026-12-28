@@ -9,22 +9,24 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  rev, richToText, storedText, slotText, itemLabel, itemView, itemMatches, MAX_TEXT, MAX_LINE,
+  rev, richToText, storedText, slotText, itemName, itemLabel, itemView, itemMatches, MAX_TEXT, MAX_LINE,
 } from '../../../server/mcp/digest'
+import type { AgentField } from '../../../server/mcp/fields'
 
 type Rec = Record<string, unknown>
 
 const rich = { key: 'long_description', label: 'Long', prose: true, rich: true }
 const plain = { key: 'short_description', label: 'Short', prose: true }
+const letter = { key: 'body', label: 'Letter body', prose: true, multiline: true }
 const C0 = String.fromCharCode(0)
 const DEL = String.fromCharCode(0x7f)
 
-function value(field: typeof rich | typeof plain, input: unknown): string {
+function value(field: AgentField, input: unknown): string {
   const r = storedText(field, input)
   if ('error' in r) throw new Error(r.error)
   return r.value
 }
-function error(field: typeof rich | typeof plain, input: unknown): string {
+function error(field: AgentField, input: unknown): string {
   const r = storedText(field, input)
   if (!('error' in r)) throw new Error(`accepted as ${r.value}`)
   return r.error
@@ -243,5 +245,115 @@ describe('itemMatches', () => {
 
   it('looks at link names only on projects', () => {
     expect(itemMatches('courses', { id: 'c', skills: [{ name: { en: 'Go' } }] }, 'go')).toEqual([])
+  })
+})
+
+describe('storedText — a letter body', () => {
+  it('keeps its paragraphs apart, as plain text', () => {
+    expect(value(letter, 'Dear <b>Ada</b>,\n\nThank you.')).toBe('Dear <b>Ada</b>,\n\nThank you.')
+    expect(value(letter, { paragraphs: ['One', '', 'Two'] })).toBe('One\n\nTwo')
+  })
+
+  it('refuses bullets and nothing', () => {
+    expect(error(letter, { bullets: ['a'] })).toBe('body is plain paragraphs; bullets are not allowed')
+    expect(error(letter, ' \n ')).toBe('text is empty')
+  })
+
+  it('caps the whole letter', () => {
+    expect(value(letter, 'x'.repeat(MAX_TEXT))).toHaveLength(MAX_TEXT)
+    expect(error(letter, 'x'.repeat(MAX_TEXT + 1))).toBe(`body is limited to ${MAX_TEXT} characters`)
+  })
+})
+
+describe('itemName and itemLabel — what a person reads an item as', () => {
+  it('names a person or a letter by its plain name, trimmed, and passes over a blank one', () => {
+    expect(itemName('references', { id: 'r', name: '  Ada Lovelace ' }, 'en')).toBe('Ada Lovelace')
+    expect(itemName('references', { id: 'r', name: '   ', relationship: { en: 'Client' } }, 'en')).toBe('Client')
+  })
+
+  it('goes on to the next identity field when the first is empty', () => {
+    expect(itemName('projects', { id: 'p', customer: {}, description: { en: 'Migration' } }, 'en')).toBe('Migration')
+    expect(itemName('projects', { id: 'p', long_description: { en: '<p>Prose</p>' } }, 'en')).toBe('')
+  })
+
+  it('names a recommendation without a title by its recommender, then the company', () => {
+    expect(itemLabel('recommendations', { id: 'x', recommender_name: ' Jane ', recommender_company: 'BigCo' }, 'en')).toBe('Jane')
+    expect(itemLabel('recommendations', { id: 'x', recommender_name: '  ', recommender_company: ' BigCo ' }, 'en')).toBe('BigCo')
+  })
+
+  it('uses prose from another language when the asked one has none', () => {
+    expect(itemLabel('projects', { id: 'p', long_description: { no: '<p>Bygde det</p>' } }, 'en')).toBe('Bygde det')
+  })
+
+  it('puts prose on one line', () => {
+    expect(itemLabel('projects', { id: 'p', long_description: { en: '<p>One </p><p> two</p>' } }, 'en')).toBe('One two')
+    expect(itemLabel('projects', { id: 'p', short_description: { en: ' padded ' } }, 'en')).toBe('padded')
+  })
+
+  it('shows 60 characters of prose whole and clips a longer one to 60, with no space before the mark', () => {
+    const label = (text: string) => itemLabel('projects', { id: 'p', short_description: { en: text } }, 'en')
+    const more = String.fromCharCode(0x2026)
+    expect(label('x'.repeat(60))).toBe('x'.repeat(60))
+    expect(label('x'.repeat(61))).toBe('x'.repeat(59) + more)
+    expect(label(`${'x'.repeat(58)} ${'y'.repeat(20)}`)).toBe('x'.repeat(58) + more)
+  })
+})
+
+describe('itemView — damaged and missing values', () => {
+  const view = (section: string, item: Rec, data?: Rec) => itemView(section, item, ['en'], { primary: 'en', data })
+  const values = (section: string, item: Rec, data?: Rec) => view(section, item, data).values as Record<string, Rec>
+
+  it('reads a slot that is not text as empty, with the rev of an empty slot', () => {
+    expect((view('projects', { id: 'p', customer: { en: 5 } }).fields as Rec).customer).toEqual({ en: { text: '', rev: rev('') } })
+  })
+
+  it('reads a missing list as empty, with a rev that says so', () => {
+    const v = view('projects', { id: 'p' })
+    expect((v.fields as Rec).highlights).toEqual([])
+    expect(v.highlights_rev).toBe(rev([]))
+    const highlights = [{ en: 'One' }]
+    expect(view('projects', { id: 'p', highlights }).highlights_rev).toBe(rev(highlights))
+  })
+
+  it('names the links of a project beside the stored list', () => {
+    const skills = [{ id: 'l1', skill_id: 's1', name: { en: 'Go' } }]
+    expect(values('projects', { id: 'p', skills }).skills).toEqual({ value: skills, rev: rev(skills), names: ['Go'] })
+  })
+
+  it('says how large a picture is instead of sending it, and null when there is none', () => {
+    const photo = 'data:image/png;base64,AAAA'
+    const v = values('resume', { id: 'me', profile_photo: photo, company_logo: null, full_name: 'Kari' })
+    expect(v.profile_photo).toEqual({ value: `(image, ${photo.length} characters)`, rev: rev(photo) })
+    expect(v.company_logo).toEqual({ value: null, rev: rev(null) })
+    expect(v.full_name.value).toBe('Kari')
+  })
+
+  const data: Rec = {
+    work_experiences: [{ id: 'w1', employer: { en: 'Cartavio' } }],
+    roles: [{ id: 'r1', name: { en: 'Architect' } }, { id: 'r2', name: { no: 'Leder' } }],
+  }
+
+  it('names what a field links to, in any language or by what the item is called', () => {
+    expect(values('positions', { id: 'o', role_ids: ['r2', 'gone', 'r1'] }, data).role_ids.names).toEqual(['Leder', 'Architect'])
+    expect(values('projects', { id: 'p', work_experience_id: 'w1' }, data).work_experience_id.name).toBe('Cartavio')
+  })
+
+  it('gives no name for a link that is not set, points at nothing, or cannot be looked up', () => {
+    expect(values('projects', { id: 'p', work_experience_id: 'gone' }, data).work_experience_id).toEqual({ value: 'gone', rev: rev('gone') })
+    expect(values('positions', { id: 'o', role_ids: null }, data).role_ids).toEqual({ value: null, rev: rev(null) })
+    expect(values('projects', { id: 'p', work_experience_id: 'w1' }).work_experience_id).toEqual({ value: 'w1', rev: rev('w1') })
+  })
+})
+
+describe('itemMatches — damaged and missing values', () => {
+  it('searches past a slot that is not text, a missing name and an empty link', () => {
+    const project: Rec = { id: 'p', customer: { en: 5 }, highlights: [{ en: 5, no: 'Raskere' }], skills: [null, { name: { en: 'Go' } }] }
+    expect(itemMatches('projects', project, 'raskere')).toEqual(['highlights'])
+    expect(itemMatches('projects', project, 'go')).toEqual(['skills'])
+    expect(itemMatches('publications', { id: 'x', co_authors: null, title: { en: 'Grid' } }, 'grid')).toEqual(['title'])
+  })
+
+  it('does not match an id behind a link: a person cannot see it', () => {
+    expect(itemMatches('courses', { id: 'c', name: { en: 'Go' }, skill_ids: ['s-kubernetes'] }, 'kubernetes')).toEqual([])
   })
 })

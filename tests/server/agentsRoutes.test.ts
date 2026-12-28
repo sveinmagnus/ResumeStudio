@@ -188,11 +188,12 @@ describe('POST /api/agents/tokens', () => {
 
   it.each([
     [{ view_id: 'v1' }, 'every own resume'],
-    [{ view_id: 'v1', resume_ids: [karis, olasShared] }, 'two resumes'],
+    [{ view_id: 'v1', resume_ids: ['KARIS', 'SHARED'] }, 'two resumes'],
     [{ view_id: 7, resume_ids: ['KARIS'] }, 'a view id that is not text'],
     [{ view_id: 'nope', resume_ids: ['KARIS'] }, 'a view the resume does not have'],
   ])('refuses a view scope over %j (%s)', async (...[body]) => {
-    const resolved = JSON.parse(JSON.stringify(body).replace('KARIS', karis)) as object
+    // The ids exist only once beforeEach has run, so the rows name them.
+    const resolved = JSON.parse(JSON.stringify(body).replace('KARIS', karis).replace('SHARED', olasShared)) as object
     expect((await issue({ name: 'T', ...resolved })).status).toBe(400)
   })
 
@@ -512,5 +513,123 @@ describe('/api/agents — what each refusal says', () => {
     } finally {
       clock.mockRestore()
     }
+  })
+})
+
+describe('a caller with no person behind it', () => {
+  // The service credential may use the API, but a token it issued would have no one to answer for it.
+  it('the instance\'s own API token can neither issue, list nor revoke agent tokens', async () => {
+    vi.stubEnv('RESUME_API_TOKEN', 'service-secret-123')
+    try {
+      const as = (r: request.Test) => r.set('Authorization', 'Bearer service-secret-123')
+      const id = db.agentTokens.mint({ userId: kari.id, name: 'T', tier: 'propose', resumeIds: 'own' }).token.id
+      expect((await as(request(app).get('/api/agents/status'))).body.can_issue).toBe(false)
+      expect((await as(request(app).get('/api/agents/tokens'))).body).toEqual({ tokens: [] })
+      const issued = await as(request(app).post('/api/agents/tokens')).send({ name: 'T' })
+      expect(issued.status).toBe(403)
+      expect(issued.body.error).toBe('Agent tokens are issued by a signed-in person.')
+      expect((await as(request(app).delete(`/api/agents/tokens/${id}`))).status).toBe(404)
+      expect(db.agentTokens.get(id)?.revoked_at).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('the desktop user, on an install with no accounts, may issue and sees what they issued', async () => {
+    const own = createResumeDb(':memory:')
+    try {
+      const desktop = createApp({ db: () => own })
+      expect((await request(desktop).get('/api/agents/status')).body.can_issue).toBe(true)
+      expect((await request(desktop).post('/api/agents/tokens').send({ name: 'Laptop' })).status).toBe(201)
+      const tokens = (await request(desktop).get('/api/agents/tokens')).body.tokens as Array<{ name: string }>
+      expect(tokens.map((t) => t.name)).toEqual(['Laptop'])
+    } finally {
+      own.close()
+    }
+  })
+})
+
+describe('token requests and listings, the remaining cases', () => {
+  const issue = (body: object) => post(kari, '/api/agents/tokens', { name: 'T', ...body })
+
+  it('takes "own" by name', async () => {
+    expect((await issue({ resume_ids: 'own' })).body.info.resume_ids).toBe('own')
+  })
+
+  // Built inside the test: an it.each row is evaluated before any resume exists.
+  it('refuses a view scope over two resumes the issuer can open', async () => {
+    const res = await issue({ resume_ids: [karis, olasShared], view_id: 'v1' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('A view-scoped token names exactly one resume and one of its views.')
+    expect(db.agentTokens.list(kari.id)).toEqual([])
+  })
+
+  it('finds the named view among several', async () => {
+    const data = { ...(emptyStore() as unknown as Record<string, unknown>), views: [makeView({ id: 'v1' }), makeView({ id: 'v2' })] }
+    const id = db.createResume(viewerOf(kari), { name: 'Two views', data }).id
+    expect((await issue({ resume_ids: [id], view_id: 'v2' })).body.info.view_id).toBe('v2')
+  })
+
+  it('refuses a language that is a list, though it reads as a code', async () => {
+    expect((await issue({ locales: [['en']] })).status).toBe(400)
+  })
+
+  it('marks a token handed over by OAuth, and shows one as inactive from the moment it expires', async () => {
+    const { token } = db.agentTokens.mint({ userId: kari.id, name: 'Connector', tier: 'propose', resumeIds: 'own', clientId: 'client-1' })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(token.expires_at))
+    try {
+      expect((await get(kari, '/api/agents/tokens')).body.tokens).toMatchObject([{ via_oauth: true, active: false }])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+})
+
+describe('decisions, the remaining cases', () => {
+  const act = (id: string, what: string, body: object = {}) => post(kari, `/api/agents/changesets/${id}/${what}`, body)
+  const states = (id: string) => db.agents.getChangeset(id)!.entries.map((e) => e.state)
+
+  it('refuses a list with one bad index among good ones, whichever decision it is for', async () => {
+    const pending = changeset(karis, ['pending', 'pending'])
+    expect((await act(pending, 'resolve', { accepted: [0, 9] })).status).toBe(400)
+    expect(states(pending)).toEqual(['pending', 'pending'])
+    const applied = changeset(karis, ['applied', 'applied'], 'applied')
+    for (const res of [await act(applied, 'revert', { reverted: [0, 9] }), await act(applied, 'review', { entries: [0, 9] })]) {
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('Invalid entry indexes')
+    }
+    expect(states(applied)).toEqual(['applied', 'applied'])
+  })
+
+  it('refuses a decision that names a decided entry next to an open one, and records neither', async () => {
+    const id = changeset(karis, ['applied', 'pending', 'pending'])
+    expect((await act(id, 'resolve', { rejected: [0, 1] })).status).toBe(409)
+    expect(states(id)).toEqual(['applied', 'pending', 'pending'])
+  })
+
+  it('"looks right" on a whole changeset marks only what was applied', async () => {
+    const id = changeset(karis, ['applied', 'rejected'], 'partial')
+    await act(id, 'review')
+    expect(db.agents.getChangeset(id)!.entries.map((e) => !!e.reviewed)).toEqual([true, false])
+  })
+
+  it('lists up to 200 changesets of a resume', async () => {
+    const tokenId = db.agentTokens.mint({ userId: kari.id, name: 'Agent', tier: 'propose', resumeIds: 'own' }).token.id
+    for (let i = 0; i < 201; i++) {
+      db.agents.createChangeset({ resume_id: karis, token_id: tokenId, token_name: 'Agent', summary: 's', status: 'pending', entries: [] })
+    }
+    expect((await get(kari, `/api/agents/resumes/${karis}/changesets`)).body.changesets).toHaveLength(200)
+  })
+
+  it('says "Not found" for whatever the caller cannot reach, the inbox shows that text', async () => {
+    const answers = [
+      await del(kari, '/api/agents/tokens/nope'),
+      await get(kari, '/api/agents/tokens/nope/audit'),
+      await get(kari, `/api/agents/resumes/${olas}/changesets`),
+      await put(kari, `/api/agents/resumes/${olas}/access`, { agents: 'blocked' }),
+      await act('nope', 'resolve'),
+      await act('nope', 'revert'),
+    ]
+    for (const res of answers) expect([res.status, res.body]).toEqual([404, { error: 'Not found' }])
   })
 })

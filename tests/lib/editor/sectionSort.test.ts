@@ -417,6 +417,25 @@ describe('the Resume Views list', () => {
     expect(sortItems('views', withNew, 'custom', 'en').map((v) => v.id)[0]).toBe('n')
   })
 
+  it('sorts by the name and not by the id when the two disagree', () => {
+    const rows = [{ id: 'a', name: 'Zeta' }, { id: 'z', name: 'Alfa' }]
+    expect(sortItems('views', rows, 'alpha', 'en').map((v) => v.name)).toEqual(['Alfa', 'Zeta'])
+  })
+
+  it('puts a view with no creation date last in both directions', () => {
+    const rows = [{ id: 'undated' }, ...views, { id: 'undated2' }]
+    const ids = (mode: SortMode) => sortItems('views', rows, mode, 'en').map((v) => v.id)
+    expect(ids('created')).toEqual(['b', 'c', 'a', 'undated', 'undated2'])
+    expect(ids('created_asc')).toEqual(['a', 'c', 'b', 'undated', 'undated2'])
+  })
+
+  it('keeps views created at the same moment in their given order', () => {
+    const at = '2026-03-01T00:00:00Z'
+    const rows = [{ id: 'x', created_at: at }, { id: 'y', created_at: at }]
+    expect(sortItems('views', rows, 'created', 'en').map((v) => v.id)).toEqual(['x', 'y'])
+    expect(sortItems('views', rows, 'created_asc', 'en').map((v) => v.id)).toEqual(['x', 'y'])
+  })
+
   it('does not offer the views-only modes to content sections', () => {
     expect(availableSortModes('courses')).not.toContain('alpha_desc')
     expect(availableSortModes('courses')).not.toContain('created')

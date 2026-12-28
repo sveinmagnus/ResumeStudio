@@ -151,5 +151,9 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   if (!showcase) narrow('skills', used('skills', [['skills', 'skill_id']], [['courses', 'skill_ids'], ['certifications', 'skill_ids']]))
   narrow('roles', used('roles', [['roles', 'role_id']], [['work_experiences', 'role_ids'], ['positions', 'role_ids']]))
   narrow('industries', used('industries', [['industries', 'industry_id']], []))
+  // A category prints only as the heading over its skills, and can be named
+  // after a client as readily as a skill can.
+  const headings = new Set(itemsOf(out, 'skills').map((s) => String(s.category_id)))
+  out.skill_categories = itemsOf(data, 'skill_categories').filter((c) => headings.has(String(c.id)))
   return out
 }

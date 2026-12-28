@@ -104,6 +104,18 @@ of about 40 `validated` dates were older than the file they vouched for. The KCP
 spec allows omitting `validated` ("agents MUST NOT treat the unit as stale").
 Guard: `check-doc-paths` verifies every unit path and that every agent doc is a unit.
 
+### A mutation score is only as good as the suites it was taken with
+`server/mcp/ops` read 48% with 753 mutants uncovered on 2026-12-28 while its
+three main suites (mcpOps, mcpViewOps, mcpRegistryOps) passed. The runner had
+cut them: its import check used `matchAll` on a pattern whose `lastIndex` the
+previous `test()` had moved, so a suite that imports a module ONCE was filed as
+type-only and ranked last, and suites that only mention the `/mcp` URL filled
+the slots. Found by reading "measured against" on the survivor listing, then
+`--tests` before and after: 8 modules changed suites. Before believing a low
+score, run `--tests <module>` and check its own suite is in the list; a module
+reached only through others is paired by hand in `EXERCISED_BY`
+(`scripts/mutation-run.mjs`).
+
 ## Data model
 
 ### `resolve()` skips empty strings
@@ -246,6 +258,15 @@ the changeset recorded as withdrawn and nothing in the inbox to revert (traced
 in the same review, not seen in the field). The inbox now re-reads the list
 before deciding and takes an acceptance out again when the server refuses it.
 Guard: `tests/components/AgentInbox.test.tsx`.
+
+### An applied addition never builds on a queued change
+Ops of one call resolve against each other, then split: additions land,
+replacements wait. A `link` to a skill that an earlier, queued `set_field`
+created was applied alone and saved an id with no registry entry (reproduced
+with an apply token on 2026-12-28 while writing `tests/server/mcp/submit.test.ts`
+for mutation survivors); rejecting the queued change left it dangling for good.
+`submit.ts` now queues an addition that names an id a queued op creates, or
+that does not apply without it. Guard: `tests/server/mcp/submit.test.ts`.
 
 ### What a revert skips stays flagged
 "Revert all" leaves alone an addition that was edited since, and the route

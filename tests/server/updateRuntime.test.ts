@@ -5,7 +5,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   initUpdateRuntime, runCheck, runInstall, getUpdateStatus, trayView,
   setTrayRefresher, handleCheckClick, handleInstallClick, __resetUpdateRuntimeForTests,
-  noteClientSeen, waitForClient,
+  noteClientSeen, waitForClient, reportUpdateError, setAutoInstall, runRollback, isUpdateBusy,
+  type UpdateInstaller, type UpdateRuntimeConfig,
 } from '../../server/update/runtime'
 import { buildSwapScript, createDesktopInstaller } from '../../server/desktop/installer'
 import { assetNameFor } from '../../server/update/releases'
@@ -552,5 +553,323 @@ describe('waitForClient — the relaunch reuses an open tab', () => {
     noteClientSeen()
     const since = Date.now() + 1
     await expect(waitForClient(since, 60, 10)).resolves.toBe(false)
+  })
+})
+
+/*
+ * The state machine driven through an installer the test controls, so a
+ * download can be held open and what reached the installer can be read back.
+ */
+describe('the update state machine', () => {
+  afterEach(() => { __resetUpdateRuntimeForTests(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+  type Asset = { name: string; browser_download_url: string }
+  const assetsFor = (tag: string, suffixes = ['', '.sha256', '.sha256.sig']): Asset[] => suffixes.map((s) => ({
+    name: `${assetNameFor()}${s}`,
+    browser_download_url: `https://github.com/x/y/releases/download/${tag}/${assetNameFor()}${s}`,
+  }))
+  const release = (tag: string, assets: Asset[] = assetsFor(tag), over: object = {}) => ({ tag_name: tag, assets, ...over })
+
+  /** GitHub's two answers: the latest release, and the list the fallback is picked from. */
+  function stubGithub(latest: object, list: object[] = []) {
+    const fetchMock = vi.fn(async (url: string) => new Response(
+      JSON.stringify(String(url).includes('/releases/latest') ? latest : list), { status: 200 },
+    ))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  function wire(installer: Partial<UpdateInstaller> = {}, over: Partial<UpdateRuntimeConfig> = {}) {
+    const install = vi.fn<UpdateInstaller['install']>(() => Promise.resolve())
+    initUpdateRuntime({
+      appVersion: '1.0.0', log: () => {},
+      installer: { assetName: assetNameFor(), install, ...installer },
+      ...over,
+    })
+    return install
+  }
+
+  /** An installer that stays in its download until the test ends it. */
+  function heldInstall() {
+    let finish = () => {}
+    let progress: (fraction: number) => void = () => {}
+    const install = vi.fn<UpdateInstaller['install']>((_target, onProgress) => {
+      progress = onProgress
+      return new Promise<void>((resolve) => { finish = resolve })
+    })
+    return { install, finish: () => finish(), progress: (f: number) => progress(f) }
+  }
+
+  describe('a build that never wired the updater', () => {
+    it('answers every action with a refusal, and never asks GitHub', async () => {
+      const fetchMock = stubGithub(release('v9.9.9'))
+      expect(setAutoInstall(true)).toBe(false)
+      expect(runRollback()).toBe(false)
+      await expect(runInstall()).resolves.toBeUndefined()
+      expect(await runCheck(true)).toMatchObject({ supported: false, state: 'idle' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('what the status says', () => {
+    it('claims no update before the first check', () => {
+      wire()
+      expect(getUpdateStatus()).toMatchObject({
+        state: 'idle', updateAvailable: false, latestVersion: null, notes: '', htmlUrl: null, lastCheckedAt: null,
+      })
+    })
+
+    it('carries the notes and the release page once an update is found', async () => {
+      const page = 'https://github.com/x/y/releases/tag/v9.9.9'
+      stubGithub(release('v9.9.9', undefined, { body: 'What changed', html_url: page }))
+      wire()
+      expect(await runCheck()).toMatchObject({ notes: 'What changed', htmlUrl: page })
+    })
+
+    it('falls back to the version the app knows when the configured one is blank', () => {
+      wire({}, { appVersion: '  ' })
+      expect(getUpdateStatus().currentVersion).toMatch(/^\d+\.\d+\.\d+/)
+    })
+
+    it('shows a failure reported from outside a check, and drops it once something new is under way', () => {
+      wire({ rollback: { version: () => '0.9.0', run: () => {} } })
+      reportUpdateError('Version 1.1.0 did not start, so 1.0.0 was restored.')
+      expect(getUpdateStatus()).toMatchObject({
+        state: 'error', error: 'Version 1.1.0 did not start, so 1.0.0 was restored.',
+      })
+      expect(runRollback()).toBe(true)
+      expect(getUpdateStatus()).toMatchObject({ state: 'applying', error: null })
+    })
+
+    it('a rollback that cannot start says so and leaves the updater usable', async () => {
+      // "applying" with no restart coming would refuse every later action.
+      const run = vi.fn(() => { throw new Error('ENOSPC: no space left on device') })
+      stubGithub(release('v9.9.9'))
+      wire({ rollback: { version: () => '0.9.0', run } })
+      expect(runRollback()).toBe(false)
+      expect(getUpdateStatus()).toMatchObject({ state: 'error', error: 'Could not go back to the earlier version.' })
+      expect(isUpdateBusy()).toBe(false)
+      expect(await runCheck(true)).toMatchObject({ state: 'available', error: null })
+    })
+
+    it('asks again about administrator rights once a minute has passed, since the folder can change', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      let blocked = true
+      stubGithub(release('v9.9.9'))
+      wire({ needsElevation: () => blocked })
+      await runCheck()
+      expect(getUpdateStatus().needsElevation).toBe(true)
+      blocked = false
+      vi.setSystemTime(Date.now() + 59_000)
+      expect(getUpdateStatus().needsElevation).toBe(true)
+      vi.setSystemTime(Date.now() + 2_000)
+      expect(getUpdateStatus().needsElevation).toBe(false)
+    })
+  })
+
+  describe('one thing at a time', () => {
+    it('a second check while one is running asks GitHub nothing', async () => {
+      let answer: (r: Response) => void = () => {}
+      const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve }))
+      vi.stubGlobal('fetch', fetchMock)
+      wire()
+      const first = runCheck()
+      expect(isUpdateBusy()).toBe(true)
+      expect((await runCheck()).state).toBe('checking')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      answer(new Response(JSON.stringify(release('v1.0.0')), { status: 200 }))
+      expect((await first).state).toBe('uptodate')
+      expect(isUpdateBusy()).toBe(false)
+    })
+
+    it('a download in progress refuses a second install, a check and going back', async () => {
+      const held = heldInstall()
+      const rollback = vi.fn()
+      const fetchMock = stubGithub(release('v9.9.9'))
+      wire({ install: held.install, rollback: { version: () => '0.9.0', run: rollback } })
+      await runCheck()
+      const installing = runInstall()
+      const asked = fetchMock.mock.calls.length
+
+      await runInstall()
+      await runCheck()
+      expect(runRollback()).toBe(false)
+
+      expect(held.install).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(asked)
+      expect(rollback).not.toHaveBeenCalled()
+      expect(getUpdateStatus().state).toBe('downloading')
+      held.finish()
+      await installing
+    })
+  })
+
+  describe('the tray while an install runs', () => {
+    it('locks both items and shows the download from its first percent, then the restart', async () => {
+      const held = heldInstall()
+      stubGithub(release('v9.9.9'))
+      wire({ install: held.install })
+      await runCheck()
+      const titles: string[] = []
+      setTrayRefresher((v) => { titles.push(v.installTitle) })
+      const installing = runInstall()
+      expect(trayView()).toMatchObject({ checkEnabled: false, installEnabled: false })
+
+      held.progress(0.01)
+      expect(titles.at(-1)).toMatch(/ 1%$/)
+      held.progress(0.42)
+      expect(titles.at(-1)).toMatch(/ 42%$/)
+
+      held.finish()
+      await installing
+      expect(trayView()).toMatchObject({ checkEnabled: false, installEnabled: false })
+      expect(trayView().installTitle).toMatch(/restarting/)
+    })
+
+    it('installs on a build with no tray at all', async () => {
+      stubGithub(release('v9.9.9'))
+      wire({ install: (_target, onProgress) => { onProgress(0.5); return Promise.resolve() } })
+      await runCheck()
+      await runInstall()
+      expect(getUpdateStatus()).toMatchObject({ state: 'applying', error: null, progress: 0.5 })
+    })
+  })
+
+  describe('what may be installed', () => {
+    it.each([
+      ['a checksum', ['', '.sha256.sig'], /no published checksum/],
+      ['a signature', ['', '.sha256'], /not signed/],
+      ['a build for this computer', [], /no build for this platform/],
+    ])('refuses a release without %s, whoever asks, and hands the installer nothing', async (_what, suffixes, why) => {
+      // The route and the tray refuse these too; this is the last check before
+      // the installer, for a caller that did not ask either of them.
+      stubGithub(release('v9.9.9', assetsFor('v9.9.9', suffixes)))
+      const install = wire()
+      await runCheck()
+      await runInstall()
+      expect(install).not.toHaveBeenCalled()
+      const status = getUpdateStatus()
+      expect(status.state).toBe('error')
+      expect(status.error).toMatch(why)
+      expect(status.error).toMatch(/release page/)
+    })
+
+    it('installs nothing before a check, nor when already up to date', async () => {
+      stubGithub(release('v1.0.0'))
+      const install = wire()
+      await runInstall()
+      expect(getUpdateStatus().state).toBe('idle')
+      await runCheck()
+      await runInstall()
+      expect(install).not.toHaveBeenCalled()
+      expect(getUpdateStatus()).toMatchObject({ state: 'uptodate', error: null })
+    })
+
+    it('never installs an OLDER release that was published as the latest', async () => {
+      stubGithub(release('v0.9.0'))
+      const install = wire()
+      await runCheck()
+      await runInstall()
+      handleInstallClick()
+      expect(install).not.toHaveBeenCalled()
+      expect(getUpdateStatus()).toMatchObject({ state: 'uptodate', updateAvailable: false, installVersion: null })
+    })
+
+    it('promises no administrator prompt when the folder does not need one', async () => {
+      const lines: string[] = []
+      stubGithub(release('v9.9.9'))
+      wire({ needsElevation: () => false }, { log: (m) => lines.push(m) })
+      await runCheck()
+      await runInstall()
+      expect(lines.join('\n')).toContain('v9.9.9 in place')
+      expect(lines.join('\n')).not.toMatch(/administrator/)
+    })
+  })
+
+  describe('the offer when an update is found', () => {
+    it('installs when the person says yes', async () => {
+      stubGithub(release('v9.9.9'))
+      const install = wire({}, { confirmInstall: () => Promise.resolve(true) })
+      await runCheck(true)
+      await vi.waitFor(() => expect(getUpdateStatus().state).toBe('applying'))
+      expect(install.mock.calls[0][0]).toMatchObject({ latestVersion: '9.9.9' })
+    })
+
+    it('names both versions when only an older one can be installed here', async () => {
+      stubGithub(release('v9.9.9', []), [release('v9.9.9', []), release('v9.9.8')])
+      const confirmInstall = vi.fn((_title: string, _message: string) => Promise.resolve(false))
+      wire({}, { confirmInstall })
+      await runCheck(true)
+      const message = confirmInstall.mock.calls[0][1]
+      expect(message).toContain('Version 9.9.9 is available, but there is no build')
+      expect(message).toContain('Version 9.9.8 can be installed now')
+    })
+
+    it('points at the tray menu where no dialog can be shown', async () => {
+      stubGithub(release('v9.9.9'))
+      const notify = vi.fn()
+      const install = wire({}, { notify })
+      await runCheck()
+      expect(notify).toHaveBeenCalledTimes(1)
+      expect(notify.mock.calls[0][1]).toMatch(/9\.9\.9 available.*tray menu/)
+      expect(install).not.toHaveBeenCalled()
+    })
+
+    it('stays silent when nobody asked for the check to be announced', async () => {
+      stubGithub(release('v1.0.0'))
+      const notify = vi.fn()
+      wire({}, { notify })
+      await runCheck()
+      expect(notify).not.toHaveBeenCalled()
+    })
+
+    it('an announced check needs no way to announce it: a build without popups still answers', async () => {
+      // The offer is not awaited, so a throw in it is an unhandled rejection,
+      // which ends a Node process.
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        wire()
+        stubGithub(release('v1.0.0'))
+        expect((await runCheck(true)).state).toBe('uptodate')
+        stubGithub(release('v9.9.9', []))
+        expect((await runCheck(true)).state).toBe('available')
+        await new Promise((resolve) => { setImmediate(resolve) })
+        expect(unhandled).not.toHaveBeenCalled()
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+  })
+
+  describe('the tray Install item', () => {
+    it('installs the update that was found', async () => {
+      stubGithub(release('v9.9.9'))
+      const install = wire()
+      await runCheck()
+      handleInstallClick()
+      expect(install).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(getUpdateStatus().state).toBe('applying'))
+    })
+
+    it('does nothing after a failed install, when the item is disabled', async () => {
+      stubGithub(release('v9.9.9'))
+      const install = vi.fn<UpdateInstaller['install']>(() => Promise.reject(new Error('disk full')))
+      wire({ install })
+      await runCheck()
+      await runInstall()
+      expect(trayView().installEnabled).toBe(false)
+      handleInstallClick()
+      expect(install).toHaveBeenCalledTimes(1)
+      expect(getUpdateStatus().state).toBe('error')
+    })
+  })
+
+  it('counts a page that checked in at the very moment the wait began', async () => {
+    vi.useFakeTimers()
+    noteClientSeen()
+    const waiting = waitForClient(Date.now(), 1_000)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(waiting).resolves.toBe(true)
   })
 })

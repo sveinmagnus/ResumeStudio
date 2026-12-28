@@ -34,12 +34,29 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 - **Agent inbox: what "Revert all" has to leave alone stays flagged.** An
   addition edited since cannot be reverted, and it used to count as looked at;
   now it keeps its marker until you choose Looks right.
+- **Agents: an addition that depends on a change still waiting for review now
+  waits with it.** Applied on its own it could link an item to a skill that did
+  not exist yet, and never would if you rejected the waiting change.
+- **Agents: search stops at 100 hits** (each further section could add one),
+  a token limited to one view names an anonymized project by its alias in
+  `get_view`, and it no longer reads skill categories the view does not use.
+- **Exports print the employment type and the co-author line in the export's
+  language.** They printed the stored code ("part time") and "With …" in
+  English in every language.
+- **Skill matrix: fractional years read correctly in Polish, Russian and
+  Ukrainian** ("2,5 roku", not "2.5 lat"), and every language gets its own
+  decimal mark.
+- **A tabulated section no longer draws an empty row** for an item with
+  nothing to print.
 - **Agents: a token limited to one view no longer reads that view's private
   note or the list of items it leaves out.**
 - **Agents: setting one header row on a new view no longer hides phone, email,
   location and languages**, and styling a section the view does not list no
   longer switches it off. Removing one of two identical highlights removes the
   one that was named. Control characters are dropped from one-line fields.
+- **Web-host package: going back to the previous version reports a failure**
+  when it cannot start (a full disk, say). It used to leave the updater busy,
+  refusing every check and install until the app was restarted by hand.
 - **Releases: a platform added after publication is never seen as an unsigned
   update** while its files are still uploading.
 

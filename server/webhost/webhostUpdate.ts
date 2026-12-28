@@ -426,7 +426,7 @@ export function createWebhostInstaller(o: WebhostInstallerOptions): UpdateInstal
       },
       run: () => {
         const next = rollbackState(readState(root), running)
-        if (!next) return
+        if (!next) throw new Error('no earlier version is recorded')
         writeState(root, next)
         log(`going back to version ${next.version}`)
         restart()

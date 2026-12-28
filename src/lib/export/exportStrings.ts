@@ -36,6 +36,7 @@ export type ExportStringKey =
   | 'expires'
   | 'study_abroad'
   | 'company_size'
+  | 'with_authors'
   | 'contact_person'
   | 'size_local'
   | 'size_national'
@@ -144,6 +145,16 @@ export const EXPORT_STRINGS: Record<ExportStringKey, LocalizedString> = {
     de: 'Unternehmensgröße', fr: 'Taille de l’entreprise', es: 'Tamaño de la empresa', it: 'Dimensione aziendale',
     nl: 'Bedrijfsgrootte', pt: 'Dimensão da empresa', pl: 'Wielkość firmy',
     fi: 'Yrityksen koko', is: 'Stærð fyrirtækis', ru: 'Размер компании', uk: 'Розмір компанії',
+  },
+  /**
+   * A publication's co-author line. A plain label where "with" would force the
+   * names into another case (Polish, Finnish, Icelandic, Russian, Ukrainian).
+   */
+  with_authors: {
+    en: 'With {names}', no: 'Med {names}', se: 'Med {names}', dk: 'Med {names}',
+    de: 'Mit {names}', fr: 'Avec {names}', es: 'Con {names}', it: 'Con {names}',
+    nl: 'Met {names}', pt: 'Com {names}', pl: 'Współautorzy: {names}',
+    fi: 'Muut tekijät: {names}', is: 'Meðhöfundar: {names}', ru: 'Соавторы: {names}', uk: 'Співавтори: {names}',
   },
   /** Project contact-person line label — `${xs('contact_person', l)}: Kari Nordmann, …`. */
   contact_person: {
@@ -347,6 +358,11 @@ export function xt(key: ExportStringKey, locale: string, vars: Record<string, st
  * checks carefully. `Intl.PluralRules` already knows every rule here, so we
  * only supply the words. Categories a language doesn't use are simply absent;
  * `other` is the required fallback for all of them.
+ *
+ * In Polish, Russian and Ukrainian `other` is what a FRACTION selects (whole
+ * numbers are one, few or many), and a fraction takes the genitive singular:
+ * 2,5 roku, 2,5 года, 2,5 року. The matrix counts in tenths of a year, so that
+ * form prints often; it read "2.5 lat" while `other` repeated the many form.
  */
 const YEAR_UNIT: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> = {
   en: { one: 'yr', other: 'yrs' },
@@ -359,27 +375,30 @@ const YEAR_UNIT: Record<string, Partial<Record<Intl.LDMLPluralRule, string>>> = 
   it: { one: 'anno', other: 'anni' },
   nl: { other: 'jaar' },
   pt: { one: 'ano', other: 'anos' },
-  pl: { one: 'rok', few: 'lata', many: 'lat', other: 'lat' },
+  pl: { one: 'rok', few: 'lata', many: 'lat', other: 'roku' },
   fi: { other: 'v.' },
   is: { other: 'ár' },
-  ru: { one: 'год', few: 'года', many: 'лет', other: 'лет' },
-  uk: { one: 'рік', few: 'роки', many: 'років', other: 'років' },
+  ru: { one: 'год', few: 'года', many: 'лет', other: 'года' },
+  uk: { one: 'рік', few: 'роки', many: 'років', other: 'року' },
 }
 
 /**
  * Format a count of years for the skill matrix's Experience column — "5 yrs",
- * "5 år", "5 lat". Returns '' for a non-positive count so the cell stays blank.
+ * "2,5 år", "5 lat" — with the decimal mark the language writes. Returns '' for
+ * a non-positive count so the cell stays blank.
  */
 export function fmtYears(years: number, locale = 'en'): string {
   if (!(years > 0)) return ''
   const unit = lookup(YEAR_UNIT, locale, YEAR_UNIT.en)
   let category: Intl.LDMLPluralRule = 'other'
+  let count = String(years)
   try {
     category = new Intl.PluralRules(bcp47(locale)).select(years)
+    count = new Intl.NumberFormat(bcp47(locale), { maximumFractionDigits: 1, useGrouping: false }).format(years)
   } catch {
     // An engine without data for this locale — `other` is always populated.
   }
-  return `${years} ${unit[category] ?? unit.other}`
+  return `${count} ${unit[category] ?? unit.other}`
 }
 
 // ─── Per-view wording: team size and an ongoing end date ─────────────────────

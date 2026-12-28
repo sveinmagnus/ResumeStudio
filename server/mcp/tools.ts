@@ -251,11 +251,11 @@ export const TOOLS: readonly ToolDef[] = [
       if (q.length < 2) throw new ToolError('query must be at least 2 characters')
       const r = load(ctx, args.resume_id)
       const hits: Rec[] = []
-      for (const s of AGENT_SECTIONS) {
+      search: for (const s of AGENT_SECTIONS) {
         for (const it of items(r.data, s)) {
           const fields = itemMatches(s, it, q)
           if (fields.length) hits.push({ section: s, item_id: it.id, label: itemLabel(s, it, r.primary), fields })
-          if (hits.length >= 100) break
+          if (hits.length >= 100) break search
         }
       }
       audit(ctx, 'search', r.meta.id, `${hits.length} hits`)
@@ -336,8 +336,11 @@ export const TOOLS: readonly ToolDef[] = [
       const r = load(ctx, args.resume_id)
       const view = items(r.data, 'views').find((v) => v.id === args.view_id)
       if (!view) throw new ToolError('view not found')
-      const scoped = scopeToView(r.data, String(view.id))!
       const settings = !ctx.viewer.grant?.viewId
+      // A view-scoped grant was handed the view's own data by `load`. Scoping it
+      // again read the customer alias from a field the first pass had removed,
+      // and labelled an anonymized project by its project name.
+      const scoped = settings ? scopeToView(r.data, String(view.id))! : r.data
       const shown: Rec = {}
       for (const s of AGENT_SECTIONS) {
         const list = items(scoped, s)

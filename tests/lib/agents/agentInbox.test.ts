@@ -10,10 +10,11 @@ import { describe, it, expect } from 'vitest'
 import {
   acceptEntries, revertEntries, unreviewedIds, unreviewedInView, attentionCount,
   entryPreview, entryAction, acceptWarning, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder, entryHeading, decideAcross,
-  isPending, entryLocale, refKey,
+  isPending, entryLocale, refKey, stillWaiting, undoAccepted,
 } from '../../../src/lib/agents/agentInbox'
 import type { Changeset, ChangesetEntry } from '../../../src/lib/agents/agentApi'
 import { emptyStore, makeProject, makeView, makeCourse, makeRole, makeWork, makeKeyCompetency, makeSkill } from '../../fixtures'
+import type { Patch } from '../../../shared/agentPatches'
 import type { ResumeStore } from '../../../shared/types'
 
 function store(): ResumeStore {
@@ -511,5 +512,300 @@ describe('one change accepted by itself, out of a call whose changes build on ea
     const s = { ...store(), projects: [makeProject({ id: 'p2', starred: true })] }
     expect(revertEntries(s, c).reverted).toEqual([1])
     expect(isUnreviewed(cs([done], { status: 'applied' }))).toBe(false)
+  })
+})
+
+// ─── Acting on what the server still holds ───────────────────────────────────
+
+const setText = (before: string, after: string, over: Partial<Extract<Patch, { kind: 'set_text' }>> = {}): Patch =>
+  ({ kind: 'set_text', section: 'projects', itemId: 'p1', field: 'long_description', locale: 'en', before, after, ...over })
+
+describe('dropping what is no longer waiting before a decision', () => {
+  const shown = cs([fillNo, addCourse], { id: 'a' })
+  const refs = [{ cs: shown, index: 0, entry: fillNo }, { cs: shown, index: 1, entry: addCourse }]
+
+  it('keeps what the server still has pending, as the server has it now', () => {
+    const live = cs([{ ...fillNo, why: 'reread' }, addCourse], { id: 'a' })
+    const kept = stillWaiting(refs, [cs([rewriteEn], { id: 'other' }), live])
+    expect(kept).toEqual([{ cs: live, index: 0, entry: live.entries[0] }, { cs: live, index: 1, entry: live.entries[1] }])
+    expect(kept[0].cs).toBe(live)
+  })
+
+  it('drops an entry decided in another tab, and keeps its neighbour', () => {
+    const live = cs([{ ...fillNo, state: 'rejected' }, addCourse], { id: 'a' })
+    expect(stillWaiting(refs, [live]).map((r) => r.index)).toEqual([1])
+  })
+
+  it('drops everything of a changeset the agent withdrew, or that is gone, or that lost the entry', () => {
+    expect(stillWaiting(refs, [cs([fillNo, addCourse], { id: 'a', status: 'withdrawn' })])).toEqual([])
+    expect(stillWaiting(refs, [])).toEqual([])
+    expect(stillWaiting(refs, [cs([fillNo], { id: 'a' })]).map((r) => r.index)).toEqual([0])
+  })
+})
+
+describe('taking back an acceptance the server refused', () => {
+  const twice = cs([entry({ patches: [setText('<p>Old</p>', '<p>B</p>')] }), entry({ patches: [setText('<p>B</p>', '<p>C</p>')] }), addCourse], { id: 'a' })
+  const later = cs([entry({ patches: [setText('<p>C</p>', '<p>D</p>')] })], { id: 'b' })
+  const all = [...twice.entries.map((e, index) => ({ cs: twice, index, entry: e })), { cs: later, index: 0, entry: later.entries[0] }]
+
+  it('restores the resume when changes built on each other, within a changeset and across two', () => {
+    const r = decideAcross(store(), all, [])
+    expect(r.data.projects[0].long_description).toEqual({ en: '<p>D</p>' })
+    const undone = undoAccepted(r.data, r.decisions)
+    expect(undone.projects[0].long_description).toEqual({ en: '<p>Old</p>' })
+    expect(undone.courses.map((c) => c.id)).toEqual(['c1'])
+  })
+
+  it('takes out only what the refused decisions accepted', () => {
+    const c = cs([fillNo, addCourse])
+    const r = decideAcross(store(), [{ cs: c, index: 1, entry: addCourse }], [{ cs: c, index: 0, entry: fillNo }])
+    const undone = undoAccepted(r.data, r.decisions)
+    expect(undone.courses.map((x) => x.id)).toEqual(['c1'])
+    expect(undone.projects).toEqual(r.data.projects)
+    expect(undoAccepted(r.data, [])).toEqual(r.data)
+  })
+
+  it('leaves alone what the person edited in between, and still takes out the rest', () => {
+    const c = cs([fillNo, addCourse])
+    const r = decideAcross(store(), [{ cs: c, index: 0, entry: fillNo }, { cs: c, index: 1, entry: addCourse }], [])
+    const edited = { ...r.data, projects: [{ ...r.data.projects[0], long_description: { en: '<p>Old</p>', no: '<p>Mitt</p>' } }] }
+    const undone = undoAccepted(edited, r.decisions)
+    expect(undone.projects[0].long_description).toEqual({ en: '<p>Old</p>', no: '<p>Mitt</p>' })
+    expect(undone.courses.map((x) => x.id)).toEqual(['c1'])
+  })
+})
+
+describe('a view change, spelled out setting by setting', () => {
+  const s = emptyStore()
+  s.projects = [makeProject({ id: 'p1', customer: { en: 'Acme' } }), makeProject({ id: 'p2', customer: { en: 'Beta' } })]
+  s.courses = [makeCourse({ id: 'c1', name: { en: 'Rust' } })]
+  s.key_competencies = [makeKeyCompetency({ id: 'kc1', title: { en: 'Delivery' } })]
+  const change = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+    entryPreview(entry({ op: 'update_view', patches: [{ kind: 'update_view', viewId: 'v', before, after }] }), { data: s, locale: 'en' })
+
+  it('names the items a view leaves out and takes back in, and nothing it already left out', () => {
+    expect(change({ excluded_item_ids: ['p1', 'p2'] }, { excluded_item_ids: ['p2', 'c1'] }))
+      .toEqual({ before: 'left out: —\nincluded again: —', after: 'left out: Rust\nincluded again: Acme' })
+    expect(change({ excluded_item_ids: [] }, { excluded_item_ids: ['p1', 'p2'] })).toEqual({ before: 'left out: —', after: 'left out: Acme, Beta' })
+    expect(change({ excluded_item_ids: ['p1'] }, { excluded_item_ids: [] })).toEqual({ before: 'included again: —', after: 'included again: Acme' })
+    expect(change({ excluded_item_ids: null }, { excluded_item_ids: ['p1'] }).after).toBe('left out: Acme')
+  })
+
+  it('shows only the settings that differ', () => {
+    expect(change({ style: { page_margin: 10, anonymize: false } }, { style: { page_margin: 20, anonymize: false } }))
+      .toEqual({ before: 'style page margin: 10', after: 'style page margin: 20' })
+    expect(change({ style: null }, { style: { page_margin: 20 } })).toEqual({ before: 'style page margin: —', after: 'style page margin: 20' })
+  })
+
+  it('tells a changed section from a moved one, without repeating the stored positions', () => {
+    const projects = { key: 'projects', detail: 'full', sort_order: 0 }
+    const courses = { key: 'courses', detail: 'full', sort_order: 1 }
+    expect(change({ sections: [projects, courses] }, { sections: [projects, { ...courses, detail: 'summary' }] }))
+      .toEqual({ before: 'sections: courses detail: full', after: 'sections: courses detail: summary' })
+    expect(change({ sections: [projects, courses] }, { sections: [{ ...courses, sort_order: 0 }, { ...projects, sort_order: 1 }] }))
+      .toEqual({ before: 'sections order: projects, courses', after: 'sections order: courses, projects' })
+  })
+
+  it('shows a section added to a list that had others, and a whole list where there was none', () => {
+    const projects = { key: 'projects', detail: 'full', sort_order: 0 }
+    const work = { key: 'work_experiences', detail: 'summary', sort_order: 1 }
+    const added = change({ sections: [projects] }, { sections: [projects, work] })
+    expect(added.before.split('\n')).toContain('sections: work experiences detail: —')
+    expect(added.after.split('\n')).toContain('sections: work experiences detail: summary')
+    expect(change({ sections: [] }, { sections: [projects, work] })).toEqual({ before: 'sections: —', after: 'sections: projects, work_experiences' })
+  })
+
+  it('names the items of an arranged order', () => {
+    const section = (order: string[]) => ({ sections: [{ key: 'projects', detail: 'full', sort_order: 0, order }] })
+    expect(change(section(['p1', 'p2']), section(['p2', 'p1'])))
+      .toEqual({ before: 'sections: projects order: Acme, Beta', after: 'sections: projects order: Beta, Acme' })
+  })
+
+  it('shows a profile override as the parts the view will print, never its bookkeeping', () => {
+    const profile = {
+      source_id: 'k1', copied_at: '2026-01-01', base: { summary: { en: '<p>Master</p>' } },
+      summary: { en: '<p>Hello</p>' }, competency_ids: ['kc1'],
+    }
+    expect(change({ profile: null }, { profile }))
+      .toEqual({ before: 'profile summary en: —\nprofile competency ids: —', after: 'profile summary en: Hello\nprofile competency ids: Delivery' })
+  })
+
+  it('says "A picture" for one, never its data', () => {
+    expect(change({ header: { photo: null } }, { header: { photo: 'data:image/png;base64,AAAA' } }))
+      .toEqual({ before: 'header photo: —', after: 'header photo: A picture' })
+  })
+
+  it('a removed view previews by its name', () => {
+    const removed = (before: Record<string, unknown>) => entryPreview(entry({ patches: [{ kind: 'remove_view', viewId: 'v', before }] }))
+    expect(removed({ id: 'v', name: 'Bids' })).toEqual({ before: 'Bids', after: '' })
+    expect(removed({ id: 'v' })).toEqual({ before: '', after: '' })
+  })
+})
+
+describe('previews, the remaining shapes', () => {
+  const value = (section: string, field: string, before: unknown, after: unknown): Patch =>
+    ({ kind: 'set_value', section, itemId: 'x', field, before, after })
+
+  it('names a new item by its first field with words, past its dates and blank languages', () => {
+    const item = { id: 'c2', start: { year: 2020, month: 3 }, name: { en: '  ', no: 'Kurs' } }
+    expect(entryPreview(entry({ patches: [{ kind: 'insert_item', section: 'courses', item }] })).after).toBe('Kurs')
+  })
+
+  it('a removed list entry shows the languages it had text in', () => {
+    const p: Patch = { kind: 'remove_list_entry', section: 'projects', itemId: 'p1', field: 'highlights', value: { en: 'Faster', no: '', se: 'Snabbare' } }
+    expect(entryPreview(entry({ patches: [p] }))).toEqual({ before: 'Faster / Snabbare', after: '' })
+  })
+
+  it('names each registry entry the same change creates, in the editor language', () => {
+    const e = entry({ patches: [
+      value('positions', 'role_ids', [], ['n1', 'n2']),
+      { kind: 'insert_item', section: 'roles', item: { id: 'n1', name: { en: 'Owner', no: 'Eier' } } },
+      { kind: 'insert_item', section: 'roles', item: { id: 'n2', name: { en: 'Tester' } } },
+    ] })
+    expect(entryPreview(e, { data: emptyStore(), locale: 'no' }).after).toBe('Eier, Tester')
+    expect(entryPreview(e).after).toBe('Owner, Tester')
+  })
+
+  it('a picture field and a country read as words, the country in the editor language', () => {
+    const ctx = { data: emptyStore(), locale: 'no' }
+    expect(entryPreview(entry({ patches: [value('resume', 'photo', null, 'data:image/png;base64,AAAA')] }), ctx).after).toBe('A picture')
+    expect(entryPreview(entry({ patches: [value('projects', 'location_country_code', null, 'SE')] }), ctx).after).toBe('Sverige')
+  })
+
+  it('a merge shows source and target, without the count the label ends with', () => {
+    const merge = (label: string) => entryPreview(entry({
+      op: 'merge_registry_entries', label,
+      patches: [{ kind: 'remove_item', section: 'skills', itemId: 's1', before: { id: 's1', name: { en: 'JS' } } }],
+    }))
+    expect(merge('Merge skill: JS → JavaScript (unused)')).toEqual({ before: 'JS', after: 'JavaScript' })
+    expect(merge('Merge skill: JS → JavaScript (used by 1 item)').after).toBe('JavaScript')
+    expect(merge('Merge skill: JS → JavaScript (used by 12 items)').after).toBe('JavaScript')
+    // Only the count at the end is the server's; the rest is the entry's own name.
+    expect(merge('Merge skill: JS → Legacy (unused) JS (used by 3 items)').after).toBe('Legacy (unused) JS')
+  })
+
+  it('a reorder lists the moved items by name in the old and new order, one without a position first', () => {
+    const s = { ...emptyStore(), views: [makeView({ id: 'v1', name: 'Base' }), makeView({ id: 'v2', name: 'Bids' })] }
+    const move = (itemId: string, before: unknown, after: number): Patch => ({ kind: 'set_value', section: 'views', itemId, field: 'sort_order', before, after })
+    const e = entry({ op: 'reorder', patches: [move('v1', 1, 0), move('v2', null, 1)] })
+    expect(entryPreview(e, { data: s, locale: 'en' })).toEqual({ before: 'Bids, Base', after: 'Base, Bids' })
+  })
+})
+
+describe('what a change does, the remaining kinds', () => {
+  const setValue = (before: unknown, after: unknown, field = 'x') => entry({ patches: [{ kind: 'set_value', section: 'projects', itemId: 'p1', field, before, after }] })
+
+  it('filling a plain field that holds nothing sets it; one that holds anything, zero and "no" included, is changed', () => {
+    for (const before of [null, undefined, '', [], {}]) expect(entryAction(setValue(before, 'v')), JSON.stringify(before)).toBe('sets')
+    for (const before of ['a', 0, false, ['a'], { reading: 'C1' }]) expect(entryAction(setValue(before, 'v')), JSON.stringify(before)).toBe('changes')
+  })
+
+  it('a linked list the item never had gains links', () => {
+    expect(entryAction(setValue(undefined, ['r1'], 'role_ids'))).toBe('adds')
+  })
+
+  it('links kept in the same order are changed, not added or reordered', () => {
+    const link = (name: string) => [{ id: 'l1', skill_id: 's1', name: { en: name } }]
+    expect(entryAction(setValue(link('JS'), link('JavaScript'), 'skills'))).toBe('changes')
+  })
+
+  it('stars, dates and a view\'s settings are changes, and so is an entry with no patches', () => {
+    expect(entryAction(entry({ patches: [{ kind: 'set_starred', section: 'projects', itemId: 'p1', before: false, after: true }] }))).toBe('changes')
+    expect(entryAction(entry({ patches: [{ kind: 'set_dates', section: 'projects', itemId: 'p1', before: {}, after: {} }] }))).toBe('changes')
+    expect(entryAction(entry({ patches: [{ kind: 'update_view', viewId: 'v', before: {}, after: {} }] }))).toBe('changes')
+    expect(entryAction(entry({}))).toBe('changes')
+  })
+
+  it('writing over blank text adds: there was nothing of the person\'s to rewrite', () => {
+    expect(entryAction(entry({ patches: [setText('   ', '<p>New</p>')] }))).toBe('adds')
+  })
+})
+
+describe('waiting on an earlier change, the remaining cases', () => {
+  const role = (id: string): Patch => ({ kind: 'insert_item', section: 'roles', item: { id, name: { en: id } } })
+  const setRoles = (before: string[], after: string[], itemId = 'w1'): Patch => ({ kind: 'set_value', section: 'work_experiences', itemId, field: 'role_ids', before, after })
+  const start = (): ResumeStore => ({ ...store(), work_experiences: [makeWork({ id: 'w1' }), makeWork({ id: 'w2' })] })
+
+  it('a link to a role that an undecided change creates as an item waits; it never lands dangling', () => {
+    const r = acceptEntries(start(), cs([entry({ patches: [role('r9')] }), entry({ patches: [setRoles([], ['r9'])] })]), [1])
+    expect(r).toMatchObject({ applied: [], stale: [], waiting: [1] })
+    expect(r.data.work_experiences[0].role_ids).toEqual([])
+  })
+
+  it('plain links to entries already in the resume do not wait for each other', () => {
+    const link = (id: string, skill_id: string) => entry({ patches: [{ kind: 'add_link', section: 'projects', itemId: 'p1', field: 'skills', link: { id, skill_id } }] })
+    const s = { ...store(), projects: [makeProject({ id: 'p1' })], skills: [makeSkill({ id: 's1' }), makeSkill({ id: 's2' })] }
+    expect(acceptEntries(s, cs([link('l1', 's1'), link('l2', 's2')]), [1])).toMatchObject({ applied: [1], waiting: [] })
+  })
+
+  it('waits when the undecided change touches the same item among others', () => {
+    const c = cs([entry({ patches: [role('r9'), setRoles([], ['r9'])] }), entry({ patches: [setRoles(['r1'], ['r2'])] })])
+    expect(acceptEntries(start(), c, [1])).toMatchObject({ stale: [], waiting: [1] })
+  })
+
+  it('is stale when the undecided change is about something else, or the earlier one is already decided', () => {
+    const outdated = entry({ patches: [setText('<p>Never was</p>', '<p>X</p>')] })
+    expect(acceptEntries(store(), cs([addCourse, outdated]), [1])).toMatchObject({ stale: [1], waiting: [] })
+    expect(acceptEntries(store(), cs([{ ...fillNo, state: 'applied' }, outdated]), [1])).toMatchObject({ stale: [1], waiting: [] })
+  })
+
+  it('a change built on one that waits, waits too', () => {
+    const c = cs([['<p>Old</p>', 'B'], ['B', 'C'], ['C', 'D']].map(([before, after]) => entry({ patches: [setText(before, after)] })))
+    expect(acceptEntries(store(), c, [1, 2])).toMatchObject({ applied: [], stale: [], waiting: [1, 2] })
+  })
+})
+
+describe('reverting, the remaining cases', () => {
+  const applied = (patches: Patch[]) => entry({ state: 'applied', patches })
+
+  it('unwinds two rewrites of one text back to the first', () => {
+    const c = cs([applied([setText('<p>Old</p>', '<p>B</p>')]), applied([setText('<p>B</p>', '<p>C</p>')])], { status: 'applied' })
+    const now = { ...store(), projects: [makeProject({ id: 'p1', long_description: { en: '<p>C</p>' } })] }
+    const r = revertEntries(now, c)
+    expect(r.stale).toEqual([])
+    expect(r.data.projects[0].long_description).toEqual({ en: '<p>Old</p>' })
+  })
+
+  it('reverts only the entry it is asked to', () => {
+    const c = cs([{ ...fillNo, state: 'applied' }, { ...addCourse, state: 'applied' }], { status: 'applied' })
+    const now = acceptEntries(store(), cs([fillNo, addCourse]), [0, 1]).data
+    const r = revertEntries(now, c, [1])
+    expect(r.reverted).toEqual([1])
+    expect(r.data.courses.map((x) => x.id)).toEqual(['c1'])
+    expect(r.data.projects[0].long_description).toEqual({ en: '<p>Old</p>', no: '<p>Ny</p>' })
+  })
+})
+
+describe('order and grouping, whatever order things arrive in', () => {
+  it('sorts the languages after the leading two', () => {
+    expect(localeOrder('no', 'en', ['se', 'fr', 'de', 'se'])).toEqual(['no', 'en', 'de', 'fr', 'se'])
+  })
+
+  it('lists items in the order the agent first touched them, though the newest changeset comes first', () => {
+    const on = (itemId: string, label: string) => entry({ label: `Fill Description (en) — ${label}`, patches: [setText('', 'x', { itemId })] })
+    const groups = groupPending([
+      cs([on('p2', 'Beta')], { id: 'new', created_at: '2026-01-02' }), cs([on('p1', 'Acme')], { id: 'old', created_at: '2026-01-01' }),
+    ], ['en'])
+    expect(groups.map((g) => g.title)).toEqual(['Acme', 'Beta'])
+  })
+
+  it('a new item keeps the section it goes into', () => {
+    expect(groupPending([cs([{ ...addCourse, label: 'Add courses: Rust' }])], ['en'])[0]).toMatchObject({ key: 'new:cs1:0', section: 'courses' })
+  })
+
+  it('a reorder is a group of its own, apart from the changes to the item it moves first', () => {
+    const move: Patch = { kind: 'set_value', section: 'projects', itemId: 'p1', field: 'sort_order', before: 1, after: 0 }
+    const groups = groupPending([cs([
+      entry({ label: 'Fill Description (en) — Acme', patches: [setText('', 'x')] }),
+      entry({ op: 'reorder', label: 'Reorder projects — Acme, Beta', patches: [move] }),
+      entry({ op: 'reorder', label: 'Reorder projects', patches: [move] }),
+    ])], ['en'])
+    expect(groups.map((g) => [g.section, g.title])).toEqual([['projects', 'Acme'], ['projects', 'Acme, Beta'], ['projects', 'Reorder projects']])
+  })
+
+  it('reports rejections in ascending order, and nothing as waiting', () => {
+    const c = cs([fillNo, rewriteEn, addCourse])
+    const d = decideAcross(store(), [], [2, 0, 1].map((index) => ({ cs: c, index, entry: c.entries[index] }))).decisions[0]
+    expect(d).toMatchObject({ accepted: [], rejected: [0, 1, 2], stale: [], waiting: [] })
   })
 })

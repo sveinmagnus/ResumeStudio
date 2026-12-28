@@ -75,7 +75,10 @@ export function planSectionBody(
     v ? (typeof it.id === 'string' ? { ...v, itemId: it.id } : v) : null
   if (shape === 'tabulated') {
     const tctx = catalogCtx(resolved, locale, section.detail, true)
-    const summaries = items.map((it) => tag(desc.summary!(it, tctx), it)).filter((v): v is SummaryView => !!v)
+    // A grid row with every cell blank is an item with nothing to print: the
+    // summary lines below skip it, and a table drew an empty row for it.
+    const summaries = items.map((it) => tag(desc.summary!(it, tctx), it))
+      .filter((v): v is SummaryView => !!v && v.parts.some((p) => p.value.trim() !== ''))
     return summaries.length ? { ...base, kind: 'tabulated', summaries } : null
   }
   if (shape === 'summary') {

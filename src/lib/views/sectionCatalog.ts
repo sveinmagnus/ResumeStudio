@@ -24,6 +24,7 @@ import { resolve, fmtRange, fmtDate, bcp47, type DateFormat } from '../core/loca
 import { xs, xt, teamText, ongoingText, linkLeadText, highlightsLeadText } from '../export/exportStrings'
 import { durationSuffix, type DurationStyle } from './duration'
 import { cefrLines, type CefrMap } from '../editor/cefr'
+import { employmentTypeLabel } from '../editor/employmentTypes'
 import { isNoCountry, isMultinational } from '../core/countries'
 import { exportHref, displayUrl } from './safeUrl'
 import { SECTION_TITLES, publisherWithType } from './sectionTitles'
@@ -406,9 +407,9 @@ const countryName = (code: unknown, locale: string): string => {
 }
 
 /** Comma-joined co-author names for a publication, or '' when none. */
-const coAuthorsLine = (it: AnyItem): string => {
+const coAuthorsLine = (it: AnyItem, locale: string): string => {
   const authors = Array.isArray(it.co_authors) ? (it.co_authors as string[]).filter(Boolean) : []
-  return authors.length ? `With ${authors.join(', ')}` : ''
+  return authors.length ? xt('with_authors', locale, { names: authors.join(', ') }) : ''
 }
 
 /**
@@ -650,7 +651,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       return {
         employer: ls(it, 'employer', locale),
         title: ls(it, 'role_title', locale),
-        employment_type: it.employment_type ? String(it.employment_type).replace('_', ' ') : '',
+        employment_type: employmentTypeLabel(typeof it.employment_type === 'string' ? it.employment_type : null, locale),
         location: countryName(it.location_country_code, locale),
         dates: rangeValue(it, ctx),
         short: shortOf(it, locale),
@@ -786,7 +787,7 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
     values: (it, ctx) => ({
       title: ls(it, 'title', ctx.locale),
       publisher: publisherWithType(it, ctx.locale),
-      coauthors: coAuthorsLine(it),
+      coauthors: coAuthorsLine(it, ctx.locale),
       date: dateAt(it, 'date', ctx),
       short: shortOf(it, ctx.locale),
       description: ls(it, 'abstract', ctx.locale),

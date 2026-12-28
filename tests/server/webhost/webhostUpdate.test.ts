@@ -5,7 +5,7 @@ import path from 'path'
 import { createHash } from 'crypto'
 import { zipSync, strToU8 } from 'fflate'
 import {
-  autoShouldCheck, autoShouldInstall, backupDatabase, detectSupervisor, extractVersion,
+  autoShouldCheck, autoShouldInstall, backupDatabase, createWebhostInstaller, detectSupervisor, extractVersion,
   installWebhostUpdate, readPrefs, requestRestart, safeRelativePath, selfUpdateBlocker, writePrefs,
   AUTO_CHECK_EVERY_MS, AUTO_QUIET_MS, KEEP_DB_BACKUPS, WEBHOST_ASSET, type WebhostEnvironment,
 } from '../../../server/webhost/webhostUpdate'
@@ -248,6 +248,26 @@ describe('requestRestart', () => {
     expect(fs.existsSync(path.join(root, 'tmp'))).toBe(false)
     vi.advanceTimersByTime(2_000)
     expect(exit).toHaveBeenCalledWith(75)
+  })
+})
+
+describe('going back from the web-host package', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('refuses out loud when no earlier version is recorded, and neither rewrites the state nor restarts', () => {
+    // A silent return left the update runtime "applying" with no restart coming.
+    const root = tmp('rs-webhost-back-')
+    const state = { version: '1.1.0', previous: null, trial: null, failed: null }
+    writeState(root, state)
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    const { rollback } = createWebhostInstaller({ root, running: '1.1.0', dataDir: root, dbPath: path.join(root, 'r.db'), supervisor: 'declared' })
+    expect(rollback?.version()).toBeNull()
+    expect(() => rollback?.run()).toThrow('no earlier version is recorded')
+    vi.advanceTimersByTime(5_000)
+    expect(exit).not.toHaveBeenCalled()
+    expect(readState(root)).toEqual(state)
+    exit.mockRestore()
   })
 })
 

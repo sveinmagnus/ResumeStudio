@@ -136,10 +136,11 @@ Building blocks every other area uses.
   clock that offers a manual download
 
 ### `src/lib/editor/`
-Editor-only behaviour and vocabularies (never exported).
+Editor behaviour and vocabularies. The category vocabulary and the type filters
+are never exported; a type a view can print carries a word per export language.
 - `courseCategories` — the ONE category vocabulary shared by courses/certs/presentations/publications
 - `employmentTypes` · `positionTypes` · `publicationTypes` · `recommendationRelationships` · `cefr`
-  — the other editor vocabularies
+  — the other editor vocabularies (the three type tables are localized: an export prints the pick)
 - `sectionSort` — the sort modes and comparators per section
 - `sortPrefs` — the sort mode's browser copy per resume (a DISPLAY preference, never in `data`; §7)
 - `registryQuery` — the registry editors' free-text filter: every language, accent-folded, all terms

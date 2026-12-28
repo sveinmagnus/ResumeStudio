@@ -142,9 +142,33 @@ export function submitChanges(
     return out
   }
 
-  const toApply: number[] = []
-  const toQueue: number[] = []
+  let toApply: number[] = []
+  let toQueue: number[] = []
   resolved.forEach((r, i) => (mode === 'apply' && r.cls === 'add' ? toApply : toQueue).push(i))
+  /*
+   * An addition lands only if it stands without what is queued. Later ops
+   * resolve against earlier ones, so a `link` can name a skill that a queued
+   * replacement creates: applied alone it saved an id no registry entry had,
+   * for good if the person then rejected the queued change. An op that builds
+   * on a queued one waits with it, and so does one that will not apply without
+   * it; nothing here is ever recorded as applied without having landed.
+   */
+  const createdBy = (i: number): string[] => resolved[i].patches.flatMap((p) => [
+    ...createdIds(p),
+    ...(p.kind === 'add_link' && p.registry ? [String(p.registry.entry.id)] : []),
+  ]).map((id) => JSON.stringify(id))
+  for (;;) {
+    const waits = toApply.filter((i) => {
+      const text = JSON.stringify(resolved[i].patches)
+      return toQueue.some((j) => j < i && createdBy(j).some((id) => text.includes(id)))
+    })
+    const held = waits.length
+      ? waits
+      : applyEntries(full.data, toApply.map((i) => resolved[i].patches)).stale.map((k) => toApply[k])
+    if (!held.length) break
+    toApply = toApply.filter((i) => !held.includes(i))
+    toQueue = [...toQueue, ...held].sort((a, b) => a - b)
+  }
 
   const entry = (r: ResolvedOp, state: ChangesetEntry['state']): ChangesetEntry => ({
     op: r.op, label: r.label, why: r.why, cls: r.cls, patches: r.patches, state,

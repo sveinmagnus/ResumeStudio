@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStore, makeProject } from '../../../fixtures'
+import { emptyStore, makeProject, makeWork } from '../../../fixtures'
 import {
   buildFindingFixPrompt, validateFindingFix, canSuggestFix, findingFixScope,
 } from '../../../../src/lib/ai/advanced/findingFix'
@@ -48,6 +48,20 @@ describe('buildFindingFixPrompt', () => {
     const data = store()
     data.projects[0].short_description = { en: 'Billing rebuild in brief.' }
     expect(buildFindingFixPrompt(data, finding, 'en')).toContain('Billing rebuild in brief.')
+  })
+
+  it('shows nothing from the other sections of the CV', () => {
+    const data = store()
+    data.work_experiences = [makeWork({ id: 'w1', long_description: { en: 'Confidential employer text.' } })]
+    expect(buildFindingFixPrompt(data, finding, 'en')).not.toContain('Confidential employer text.')
+  })
+
+  it('shows the text in the language the fix is for', () => {
+    const data = store()
+    data.projects[0].long_description = { en: 'Worked on billing.', no: 'Jobbet med faktura.' }
+    const prompt = buildFindingFixPrompt(data, finding, 'no')
+    expect(prompt).toContain('Jobbet med faktura.')
+    expect(prompt).not.toContain('Worked on billing.')
   })
 
   it('a section-level finding shows the whole section', () => {

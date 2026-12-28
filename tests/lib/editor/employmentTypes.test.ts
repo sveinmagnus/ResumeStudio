@@ -28,6 +28,17 @@ describe('employmentTypeLabel()', () => {
     }
   })
 
+  it('has a word in every export language, since a view can print the type', () => {
+    const locales = ['en', 'no', 'se', 'dk', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'fi', 'is', 'ru', 'uk']
+    for (const t of EMPLOYMENT_TYPES) {
+      for (const l of locales) expect(employmentTypeLabel(t.value, l), `${t.value}/${l}`).toBe(t.labels[l])
+      expect(Object.keys(t.labels).sort(), t.value).toEqual([...locales].sort())
+      expect(Object.values(t.labels).every((w) => !!w && w.trim() === w), t.value).toBe(true)
+    }
+    expect(employmentTypeLabel('part_time', 'no')).toBe('Deltid')
+    expect(employmentTypeLabel('part_time')).toBe('Part-time')
+  })
+
   it('is empty for no type and for one it does not know', () => {
     // Empty, not the raw value: a type from a newer build would otherwise
     // render as "part_time" on the card.

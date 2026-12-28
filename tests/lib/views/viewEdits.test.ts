@@ -42,6 +42,26 @@ describe('section edits', () => {
     expect(withSectionMoved(secs(), 'nope', 'projects')).toBeNull()
   })
 
+  it('edits only the section it names', () => {
+    const [projects, , educations] = secs()
+    const others = (list: ViewSection[]) => [list[0], list[2]]
+    expect(others(withSectionSort(secs(), 'courses', 'alpha'))).toEqual([projects, educations])
+    expect(others(withSectionOrder(secs(), 'courses', ['c']))).toEqual([projects, educations])
+    expect(others(withSectionStyle(secs(), 'courses', { item_bullets: true }))).toEqual([projects, educations])
+  })
+
+  it('stores no order for a sort that is not the view\'s own, or when there is none to start from', () => {
+    expect(withSectionSort(secs(), 'projects', 'alpha', ['b', 'a'])[0]).not.toHaveProperty('order')
+    expect(withSectionSort(secs(), 'projects', 'view', [])[0]).not.toHaveProperty('order')
+    expect(withSectionSort(secs(), 'projects', 'view')[0]).not.toHaveProperty('order')
+  })
+
+  it('moves the first section down, and refuses a target that is not in the list', () => {
+    expect(withSectionMoved(secs(), 'projects', 'educations')!.map((s) => s.key)).toEqual(['courses', 'educations', 'projects'])
+    expect(withSectionMoved(secs(), 'projects', 'courses')!.map((s) => s.key)).toEqual(['courses', 'projects', 'educations'])
+    expect(withSectionMoved(secs(), 'courses', 'nope')).toBeNull()
+  })
+
   it('ticks an item in and out', () => {
     expect(toggledExclusion(['a'], 'b')).toEqual(['a', 'b'])
     expect(toggledExclusion(['a', 'b'], 'a')).toEqual(['b'])
@@ -67,6 +87,17 @@ describe('countPrintedItems — what the toolbar says the view shows', () => {
     // p1 + p2, and one profile (single-select).
     expect(countPrintedItems(s, view)).toBe(3)
     expect(countPrintedItems(s, { ...view, starred_only: true })).toBe(2)
+  })
+
+  it('does not count a project a second time for being promoted', () => {
+    const s = { ...emptyStore(), projects: [makeProject({ starred: true }), makeProject()] }
+    const view = makeView({
+      sections: [
+        { key: 'projects', detail: 'full', sort_order: 0 },
+        { key: 'promoted_projects', detail: 'full', sort_order: 1 },
+      ],
+    })
+    expect(countPrintedItems(s, view)).toBe(2)
   })
 })
 

@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import { createResumeDb, SYSTEM_VIEWER as V, type ResumeBackupEntry } from '../../../server/persistence/db'
-import { clampInboundStamp, nextSavedAt, MAX_FUTURE_SKEW_MS } from '../../../server/persistence/stamps'
+import { clampInboundStamp, nextSavedAt, MAX_FUTURE_SKEW_MS, TOMBSTONE_TTL_MS } from '../../../server/persistence/stamps'
 import { reconcileSources, parseTombstones, RESUME_FILE_SCHEMA } from '../../../server/sync/backupFiles'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -48,6 +48,12 @@ describe('clampInboundStamp', () => {
   })
   it('rejects what is not a date', () => {
     for (const v of ['', 'soon', 42, null, undefined, {}]) expect(clampInboundStamp(v, now)).toBeNull()
+  })
+})
+
+describe('TOMBSTONE_TTL_MS', () => {
+  it('remembers a deletion for a year, so a machine offline that long does not bring the resume back', () => {
+    expect(TOMBSTONE_TTL_MS).toBe(365 * 24 * HOUR)
   })
 })
 

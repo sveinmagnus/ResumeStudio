@@ -30,6 +30,7 @@ describe('projectContacts', () => {
     expect(marked.others.map((x) => x.id)).toEqual(['a', 'c'])
     expect(splitContacts({ contacts: [a, { ...b, primary: false }] }).primary?.id).toBe('a')
     expect(splitContacts({}).primary).toBeNull()
+    expect(splitContacts({})).toEqual({ primary: null, others: [] })
   })
 
   it('formats one localized line, skipping absent parts', () => {
@@ -45,6 +46,33 @@ describe('projectContacts', () => {
     expect(removeContact(list, 'b')).toEqual([list[0]])
     expect(newContact([]).primary).toBe(true)
     expect(newContact(list).primary).toBe(false)
+  })
+})
+
+describe('removing a contact', () => {
+  const marks = (list: ProjectContact[]) => list.map((c) => [c.id, c.primary])
+  const a = contact({ id: 'a' })
+  const b = contact({ id: 'b' })
+  const c = contact({ id: 'c' })
+  const marked = (x: ProjectContact): ProjectContact => ({ ...x, primary: true })
+
+  it('hands the mark to the first one left, and to no other', () => {
+    expect(marks(removeContact([a, marked(b), c], 'b'))).toEqual([['a', true], ['c', false]])
+  })
+
+  it('leaves the marks alone when the removed one was not the primary', () => {
+    expect(marks(removeContact([a, b, marked(c)], 'a'))).toEqual([['b', false], ['c', true]])
+    // An imported list may mark nobody; removing one is not a reason to pick.
+    expect(marks(removeContact([a, b, c], 'a'))).toEqual([['b', false], ['c', false]])
+  })
+
+  it('keeps a second marked contact as the primary instead of marking another', () => {
+    expect(marks(removeContact([marked(a), b, marked(c)], 'a'))).toEqual([['b', false], ['c', true]])
+  })
+
+  it('changes nothing for an id that is not in the list, and leaves none after the last', () => {
+    expect(removeContact([a, marked(b)], 'gone')).toEqual([a, marked(b)])
+    expect(removeContact([marked(a)], 'a')).toEqual([])
   })
 })
 

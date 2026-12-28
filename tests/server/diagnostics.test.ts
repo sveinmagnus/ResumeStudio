@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import fs from 'fs'
 import os from 'os'
@@ -58,6 +58,25 @@ describe('diagnosticsReport', () => {
     expect(diagnosticsReport(input)).toContain('line 199')
   })
 
+  it('reads only the end of a long log, without blank lines or padding', () => {
+    const log = path.join(dir, 'resume-studio.log')
+    fs.writeFileSync(log, `${'x'.repeat(100)}\n`.repeat(1_000) + 'before last\n\nlast\n')
+    setDiagnosticsLogFile(log)
+    expect(logTail(2)).toEqual(['before last', 'last'])
+  })
+
+  it('names the sync folder, or says there is none', () => {
+    vi.stubEnv('RESUME_BACKUP_DIR', '')
+    expect(diagnosticsReport(input)).toMatch(/sync folder\s*: \(not configured\)/)
+    vi.stubEnv('RESUME_BACKUP_DIR', dir)
+    expect(diagnosticsReport(input)).toContain(`sync folder   : ${dir}`)
+    vi.unstubAllEnvs()
+  })
+
+  it('says the resume count is unknown rather than printing a null', () => {
+    expect(diagnosticsReport({ ...input, resumeCount: null })).toMatch(/resumes\s*: \(unknown\)/)
+  })
+
   it('answers no tail, never a throw, for a log that has gone', () => {
     setDiagnosticsLogFile(path.join(dir, 'missing.log'))
     expect(logTail()).toBeNull()
@@ -105,6 +124,14 @@ describe('GET /api/diagnostics and /api/health', () => {
     expect(res.text).toContain('Resume Studio diagnostics')
     expect(res.text).toContain('merge from the sync folder failed: bad file')
     expect(res.text).toContain(':memory:')
+  })
+
+  it('reports the real resume count and the update state', async () => {
+    const { getDefaultDb, SYSTEM_VIEWER } = await import('../../server/persistence/db')
+    const count = getDefaultDb().listResumes(SYSTEM_VIEWER).length
+    const res = await request(app).get('/api/diagnostics').set('Cookie', ownerCookie)
+    expect(res.text).toMatch(new RegExp(`^resumes\\s*: ${count}$`, 'm'))
+    expect(res.text).toMatch(/^update state\s*: idle$/m)
   })
 
   it('refuses a member — it names folders and quotes the log', async () => {

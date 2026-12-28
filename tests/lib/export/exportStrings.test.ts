@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { xs, xt, fmtYears, EXPORT_STRINGS } from '../../../src/lib/export/exportStrings'
+import {
+  xs, xt, fmtYears, EXPORT_STRINGS, teamText, ongoingText, linkLeadText, highlightsLeadText,
+  LINK_LEAD_PRESETS, HIGHLIGHTS_LEAD_PRESETS,
+} from '../../../src/lib/export/exportStrings'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
 
 /**
@@ -67,6 +70,22 @@ describe('fmtYears — the unit noun per plural category', () => {
     expect(fmtYears(5, 'uk')).toBe('5 років')
   })
 
+  it('gives a fraction the genitive singular in Polish, Russian and Ukrainian', () => {
+    // The matrix counts in tenths of a year. A fraction selects `other` in
+    // these three, which held the many form: "2.5 lat".
+    expect(fmtYears(2.5, 'pl')).toBe('2,5 roku')
+    expect(fmtYears(2.5, 'ru')).toBe('2,5 года')
+    expect(fmtYears(1.5, 'uk')).toBe('1,5 року')
+  })
+
+  it('writes the decimal mark the language uses', () => {
+    expect(fmtYears(2.5, 'en')).toBe('2.5 yrs')
+    expect(fmtYears(2.5, 'no')).toBe('2,5 år')
+    expect(fmtYears(2.5, 'de')).toBe('2,5 Jahre')
+    expect(fmtYears(1.5, 'fr')).toBe('1,5 an')
+    expect(fmtYears(12, 'no')).toBe('12 år')
+  })
+
   it('uses one noun for the languages that do not inflect here', () => {
     expect(fmtYears(1, 'no')).toBe('1 år')
     expect(fmtYears(5, 'no')).toBe('5 år')
@@ -100,5 +119,39 @@ describe('fmtYears — the unit noun per plural category', () => {
 
   it('falls back to English for a locale with no unit at all', () => {
     expect(fmtYears(5, 'zz')).toBe('5 yrs')
+  })
+})
+
+describe('the preset lead-ins', () => {
+  it('words every link preset with its own words', () => {
+    expect(LINK_LEAD_PRESETS.map((p) => [p, linkLeadText(p, 'no')])).toEqual([
+      ['{read_more}', EXPORT_STRINGS.link_read_more.no], ['{more_info}', EXPORT_STRINGS.link_more_info.no],
+      ['{case_study}', EXPORT_STRINGS.link_case_study.no], ['{website}', EXPORT_STRINGS.link_website.no],
+      ['{verify}', EXPORT_STRINGS.link_verify.no], ['{slides}', EXPORT_STRINGS.link_slides.no],
+      ['{recording}', EXPORT_STRINGS.link_recording.no], ['{read_online}', EXPORT_STRINGS.link_read_online.no],
+      ['{linkedin}', EXPORT_STRINGS.link_linkedin.no],
+    ])
+  })
+
+  it('words every highlights preset with its own words', () => {
+    expect(HIGHLIGHTS_LEAD_PRESETS.map((p) => [p, highlightsLeadText(p, 'no')])).toEqual([
+      ['{highlights}', EXPORT_STRINGS.lead_highlights.no], ['{results}', EXPORT_STRINGS.lead_results.no],
+      ['{achievements}', EXPORT_STRINGS.lead_achievements.no], ['{deliverables}', EXPORT_STRINGS.lead_deliverables.no],
+      ['{responsibilities}', EXPORT_STRINGS.lead_responsibilities.no],
+    ])
+  })
+})
+
+describe('an empty wording', () => {
+  it('reads as the default, and as no lead-in', () => {
+    expect(teamText('', 5, 'en')).toBe('Team of 5')
+    expect(ongoingText('', 'en')).toBe('Present')
+    expect(linkLeadText('', 'en')).toBe('')
+    expect(highlightsLeadText('', 'en')).toBe('')
+  })
+
+  it('reads as the default when its preset is named outright', () => {
+    expect(teamText('{team_of}', 5, 'en')).toBe('Team of 5')
+    expect(ongoingText('{present}', 'en')).toBe('Present')
   })
 })

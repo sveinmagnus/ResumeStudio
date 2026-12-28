@@ -127,14 +127,24 @@ export function setAutoInstall(on: boolean): boolean {
 
 /**
  * Go back to the version that ran before this one. False when there is none,
- * or something else is under way; otherwise the restart has begun.
+ * something else is under way, or it could not be started; otherwise the
+ * restart has begun.
  */
 export function runRollback(): boolean {
   const rollback = cfg?.installer.rollback
   if (!rollback || BUSY.includes(state)) return false
   if (!rollback.version()) return false
   setState('applying')
-  rollback.run()
+  try {
+    rollback.run()
+  } catch (err) {
+    // No restart is coming, and "applying" refuses every later check, install
+    // and rollback until the process is restarted by hand.
+    errorMsg = 'Could not go back to the earlier version.'
+    setState('error')
+    cfg?.log(`  update     : rollback failed — ${(err as Error).message}`)
+    return false
+  }
   return true
 }
 

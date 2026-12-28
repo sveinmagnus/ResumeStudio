@@ -180,7 +180,10 @@ pins the exact tool list: adding a tool is a deliberate test change.
   line. The server never parses agent HTML, so it needs no DOM sanitiser.
 - **Validation is all-or-nothing per call**, classification is per op. One bad
   op rejects the call with every problem listed; a mixed apply-tier call says
-  which ops applied and which queued.
+  which ops applied and which queued. **An addition that builds on a queued op
+  waits with it** (`submit.ts`): one that names an id a queued op creates, or
+  that will not apply without it. Applied alone, a `link` saved the id of a
+  skill that only the waiting change would create.
 - **Agent saves never evict a person's history.** They snapshot as
   `source = 'agent'` under `MAX_AGENT_SNAPSHOTS`, pruned separately from the 50
   human ones (`db.saveResume(…, { source })`).
@@ -258,6 +261,9 @@ migration would then overwrite, and `get_view` / the view scope read it lifted.
 A **view-scoped** grant (`viewId`) reads THROUGH one view — what it exports,
 anonymized, without notes or references (`mcp/viewScope.ts`), and without the
 view's own purpose, exclusions, style, header or footer — and can write nothing.
+The registries are narrowed to what the view's items use, skill categories to
+the ones a kept skill is filed under. `load` hands a scoped grant the scoped
+data, so no tool scopes it a second time (the alias is gone after the first).
 
 ### Budgets and audit
 
