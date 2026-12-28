@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { emptyStore, makeProject, makeRecommendation, makeWork } from '../../../fixtures'
 import {
-  buildFindingFixPrompt, validateFindingFix as validateAgainst, canSuggestFix, findingFixScope, findingFixBaseline,
+  buildFindingFixPrompt, validateFindingFix as validateAgainst, canSuggestFix, findingFixScope, findingFixTokens, findingFixBaseline,
 } from '../../../../src/lib/ai/advanced/findingFix'
 import type { Finding } from '../../../../src/lib/ai/advanced/assistFindings'
 import { rewriteBaseline } from '../../../../src/lib/ai/advanced/assistProposals'
@@ -187,5 +187,16 @@ describe('helpers', () => {
   it('only sections with free prose can be fixed', () => {
     expect(canSuggestFix({ section: 'projects' })).toBe(true)
     expect(canSuggestFix({ section: 'not_a_section' })).toBe(false)
+  })
+})
+
+describe('findingFixTokens', () => {
+  const tokens = (length: number) => findingFixTokens({ locale: 'en', fields: { a: 'short', b: 'x'.repeat(length) } })
+
+  it('makes room for the longest field, which the reply has to write out whole', () => {
+    expect(findingFixTokens({ locale: 'en', fields: {} })).toBe(3000)
+    expect(tokens(3000)).toBe(3000)
+    expect(tokens(12_000)).toBe(5000)
+    expect(tokens(400_000)).toBe(16_000)
   })
 })

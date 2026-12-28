@@ -28,6 +28,7 @@ import { applyView, selectedViewProfile } from '../../views/viewFilter'
 import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
 import { hiddenCustomerMask, withExportedCustomers } from '../../export/coverLetter'
+import { languageName } from '../../../../shared/languageNames'
 import { stripReasoning } from '../../../../shared/llmReply'
 
 /** Longest intro we'll accept back — past this it isn't an introduction. */
@@ -51,6 +52,7 @@ export function buildIntroPrompt(
   view: ResumeView,
   locale: string,
   focus: IntroFocus,
+  today: Date = new Date(),
 ): string {
   const filtered = withExportedCustomers(applyView(data, view), locale)
   const mask = hiddenCustomerMask(data, view, locale)
@@ -83,13 +85,13 @@ export function buildIntroPrompt(
     '  both, one after the other.',
     '- Address anyone by name or open like a letter. This is not a cover letter.',
     '',
-    `Write in the same language as the content below.`,
+    `Write in ${languageName(locale)}.`,
     'Reply with the introduction text ONLY — no heading, no quotes, no commentary.',
     '',
     ...(tagLine ? [`--- PROFILE TAG LINE ---`, mask(tagLine), ''] : []),
     ...(profileText ? ['--- PROFILE (do not restate) ---', mask(profileText), ''] : []),
     '--- WHAT THIS VERSION CONTAINS ---',
-    mask(buildCvDigest(filtered, { locale, maxFieldChars: 500, includeShort: false })),
+    mask(buildCvDigest(filtered, { locale, today, printedOnly: true, maxFieldChars: 500, includeShort: false })),
   ].join('\n')
 }
 

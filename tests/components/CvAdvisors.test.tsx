@@ -7,11 +7,15 @@
  * by nickname.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { CvAdvisors } from '../../src/components/editor/CvAdvisors'
+import { useStore } from '../../src/store/useStore'
+import { useAdvisors } from '../../src/store/useAdvisors'
+import { emptyStore, makeProject } from '../fixtures'
 import { resetStore } from '../helpers/store-reset'
 import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { api } from '../../src/lib/sync/api'
+import { miningBaseline } from '../../src/lib/ai/advanced/achievementMining'
 
 const OFF = { configured: false, provider: '', model: '', local: false }
 const SMALL = { configured: true, provider: 'ollama', model: 'llama3.2:3b', local: true, high_end: false }
@@ -75,5 +79,56 @@ describe('<CvAdvisors> — locked', () => {
     // Still teaches what the advisors are — the gate copy replaces only the
     // "why can't I use this" paragraph.
     expect(screen.getByText('Review my whole CV')).toBeInTheDocument()
+  })
+})
+
+describe('<CvAdvisors> — a mined achievement with a made-up quote', () => {
+  it('leaves it out, says why, and does not claim there was nothing to find', async () => {
+    resetStore()
+    vi.restoreAllMocks()
+    backend(OFF)
+    useStore.setState({
+      currentResumeId: 'resume-1', hasData: true, primaryLocale: 'en',
+      data: { ...emptyStore(), projects: [makeProject({ id: 'p1', long_description: { en: 'Kept the lights on.' } })] },
+    })
+    const raw = JSON.stringify({ achievements: [{
+      target: 'highlight', section: 'projects', item_id: 'p1', text: 'Halved the bill', evidence: 'We halved the hosting bill.',
+    }] })
+    useAdvisors.setState({ reveal: null, runs: {
+      'resume-1::achievements': { id: 'achievements', resumeId: 'resume-1', status: 'done', startedAt: Date.now(), raw, resolved: {}, seen: true },
+    } })
+    render(<CvAdvisors />)
+    expect(await screen.findByText(/1 proposal\(s\) were rejected, 1 because the quoted sentence is not in your CV/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing buried/)).toBeNull()
+    expect(screen.queryByText('Halved the bill')).toBeNull()
+    useAdvisors.setState({ runs: {} })
+  })
+})
+
+describe('<CvAdvisors> — accepting an achievement after switching language', () => {
+  it('writes the highlight in the language the run read, not the one on screen now', async () => {
+    resetStore()
+    vi.restoreAllMocks()
+    backend(OFF)
+    const data = { ...emptyStore(), projects: [makeProject({ id: 'p1', long_description: { en: 'We halved the hosting bill in a year.', no: 'Vi halverte regningen.' } })] }
+    const raw = JSON.stringify({ achievements: [{
+      target: 'highlight', section: 'projects', item_id: 'p1', text: 'Halved the hosting bill', evidence: 'We halved the hosting bill in a year.',
+    }] })
+    useAdvisors.setState({ reveal: null, runs: {
+      'resume-1::achievements': {
+        id: 'achievements', resumeId: 'resume-1', status: 'done', startedAt: Date.now(), raw, resolved: {}, seen: true,
+        baseline: miningBaseline(data, 'en'),
+      },
+    } })
+    // The run read English; the editor now shows Norwegian alone.
+    useStore.setState({ currentResumeId: 'resume-1', hasData: true, primaryLocale: 'no', secondaryLocale: null, data })
+    render(<CvAdvisors />)
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: /Add 1 selected/ }))
+    await waitFor(() => expect(useStore.getState().data.projects[0].highlights).toHaveLength(1))
+    const added = useStore.getState().data.projects[0].highlights[0] as unknown as Record<string, Record<string, string>>
+    expect(JSON.stringify(added)).toContain('"en":"Halved the hosting bill"')
+    expect(JSON.stringify(added)).not.toContain('"no":"Halved the hosting bill"')
+    useAdvisors.setState({ runs: {} })
   })
 })

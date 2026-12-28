@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { unzipSync } from 'fflate'
+import { effectiveDocumentXml } from '../../helpers/docxEffective'
 import { exportDocx, exportCoverLetterDocx } from '../../../src/lib/export/exporter'
 import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
 import { viewPackage,
@@ -81,12 +82,20 @@ async function blobContains(blob: Blob, needle: string): Promise<boolean> {
  * Reading word/document.xml lets a test say what the exporter actually wrote —
  * spacing, indentation, list markers — instead of that it wrote more bytes
  * than before.
+ *
+ * The look lives in named styles, so this is the EFFECTIVE document: each
+ * paragraph and run with what its styles give it written out. `rawDocumentXml`
+ * is the part as stored, for the tests about the styles themselves.
  */
 async function documentXml(blob: Blob): Promise<string> {
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   const doc = files['word/document.xml']
   if (!doc) throw new Error('no word/document.xml in the archive')
-  return new TextDecoder().decode(doc)
+  return effectiveDocumentXml(new TextDecoder().decode(doc), new TextDecoder().decode(files['word/styles.xml']))
+}
+
+async function rawPart(blob: Blob, part: 'document' | 'styles'): Promise<string> {
+  return new TextDecoder().decode(unzipSync(new Uint8Array(await blob.arrayBuffer()))[`word/${part}.xml`])
 }
 
 /** A store whose single project carries one rich-text body. */
@@ -1823,7 +1832,7 @@ describe('exportDocx — the item builders, with the document to themselves', ()
     const [spacer] = bodyParas(xml)
     expect(xml).not.toContain('EDUCATION')
     expect(numOf(spacer, 'w:before')).toBe(t.itemGapTwips * 2)
-    expect(numOf(spacer, 'w:after')).toBe(0)
+    expect(numOf(spacer, 'w:after') ?? 0).toBe(0)
     expect(sizesOf(spacer)).toEqual([2])
     expect(textsOf(spacer)).toEqual([''])
   })
@@ -2145,7 +2154,8 @@ describe('exportDocx — header image placement, spacing and masking', () => {
     // Three placements, one fall-through: 'left' is the one no earlier test
     // covers, so an inverted right-check reads as correct.
     const xml = await exportWith({ logo_placement: 'left' }, { company_logo: PNG_1x1 })
-    expect(paraOf(xml, 'w:drawing')).toContain('<w:jc w:val="left"/>')
+    // Left is Word's default, so the effective paragraph states no alignment at all.
+    expect(paraOf(xml, 'w:drawing')).not.toMatch(/<w:jc w:val="(?:center|right|both)"\/>/)
   })
 
   it('spaces the logo banner from the identity block below it', async () => {
@@ -2449,7 +2459,7 @@ describe('exportDocx — the footer rule', () => {
 
     // A rule with nothing under it must not reserve room for absent text.
     const bare = await footerXml({ separator: 'line', copyright: 'none', note: {} })
-    expect(numOf(rule(bare), 'w:after')).toBe(0)
+    expect(numOf(rule(bare), 'w:after') ?? 0).toBe(0)
   })
 
   it('draws each separator style as itself, and the thick one thicker', async () => {
@@ -2928,7 +2938,8 @@ describe('exportDocx() — the tabulated summary grid', () => {
     for (const row of rows) {
       const title = row.find((c) => c.bold)!
       expect(title.color, 'title cell').toBe('')
-      for (const c of row.filter((x) => x !== title)) {
+      // An empty cell has nothing to colour, and states nothing.
+      for (const c of row.filter((x) => x !== title && x.text.trim())) {
         expect(c.color, `${title.text} / ${c.text}`).not.toBe('')
       }
     }
@@ -2970,5 +2981,132 @@ describe('exportDocx() — the tabulated summary grid', () => {
   it('draws no row rule at all when the view turns the divider off', async () => {
     const off = await grid({ item_divider: false })
     expect(off.flat().every((c) => c.bottom === 'none')).toBe(true)
+  })
+})
+
+/**
+ * The look of an export lives in NAMED WORD STYLES, so it can be changed for
+ * the whole document in Word: change "Heading 1" and every section heading
+ * follows. That only works while a paragraph or run repeats nothing its style
+ * already says, which is what these read the stored parts for.
+ */
+describe('exportDocx — the look lives in named Word styles', () => {
+  const styled = (): ResumeStore => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Ada Lovelace', title: { en: 'Architect' } })
+    s.projects = [
+      makeProject({ id: 'p1', description: { en: 'Payments platform' }, long_description: { en: '<p>Rebuilt it.</p><ul><li>First</li></ul><ol><li>One</li></ol>' } }),
+    ]
+    s.educations = [makeEducation({ id: 'e1' })]
+    return s
+  }
+  const sectionsWith = (over: Record<string, object> = {}) =>
+    buildViewSections().map((x) => ({ ...x, style: { ...x.style, ...(over[x.key] ?? {}) } }))
+  const parts = async (view = fullView()) => {
+    await exportDocx(styled(), view, 'en')
+    return { doc: await rawPart(lastBlob!, 'document'), styles: await rawPart(lastBlob!, 'styles') }
+  }
+  /** The stored paragraph holding `text`. */
+  const stored = (doc: string, text: string): string => {
+    const hit = (doc.match(/<w:p>(?:(?!<w:p>)[\s\S])*?<\/w:p>/g) ?? []).find((p) => p.includes(`>${text}<`))
+    if (!hit) throw new Error(`no paragraph holds "${text}"`)
+    return hit
+  }
+  const styleOf = (p: string): string | null => /<w:pStyle w:val="([^"]+)"\/>/.exec(p)?.[1] ?? null
+
+  it('names a Word style on each kind of paragraph', async () => {
+    const { doc } = await parts()
+    expect(styleOf(stored(doc, 'Ada Lovelace'))).toBe('Title')
+    expect(styleOf(stored(doc, 'Architect'))).toBe('Subtitle')
+    expect(styleOf(stored(doc, 'Projects'))).toBe('Heading1')
+    expect(styleOf(stored(doc, 'Payments platform'))).toBe('Heading2')
+    expect(styleOf(stored(doc, 'Rebuilt it.'))).toBe('BodyText')
+    expect(styleOf(stored(doc, 'First'))).toBe('ListBullet')
+    expect(styleOf(stored(doc, 'One'))).toBe('ListNumber')
+  })
+
+  it('leaves a heading, a title and a body paragraph with no formatting of their own', async () => {
+    const { doc } = await parts()
+    for (const text of ['Ada Lovelace', 'Architect', 'Projects', 'Rebuilt it.']) {
+      const p = stored(doc, text)
+      expect(p, text).not.toContain('<w:rPr>')
+      expect(p, text).not.toContain('<w:spacing')
+    }
+  })
+
+  it('stores a section heading as written and lets the style put it in capitals', async () => {
+    const { doc, styles } = await parts()
+    expect(doc).toContain('>Projects<')
+    expect(doc).not.toContain('>PROJECTS<')
+    expect(/<w:style [^>]*w:styleId="Heading1"[\s\S]*?<\/w:style>/.exec(styles)![0]).toContain('<w:caps/>')
+    expect(await documentXml(lastBlob!)).toContain('>PROJECTS<')
+  })
+
+  it('restyles every section heading when Heading 1 alone is changed', async () => {
+    const { doc, styles } = await parts()
+    const h1 = /<w:style [^>]*w:styleId="Heading1"[\s\S]*?<\/w:style>/.exec(styles)![0]
+    const edited = styles.replace(h1, h1.replace(/<w:sz w:val="\d+"\/>/, '<w:sz w:val="44"/>').replace(/<w:color w:val="[0-9A-F]{6}"\/>/, '<w:color w:val="AA0000"/>'))
+    expect(edited).not.toBe(styles)
+    const after = effectiveDocumentXml(doc, edited)
+    const headings = ['PROJECTS', 'EDUCATION'].map((h) => stored(after, h))
+    for (const h of headings) {
+      expect(h).toContain('<w:sz w:val="44"/>')
+      expect(h).toContain('<w:color w:val="AA0000"/>')
+    }
+    // Nothing else moved: an item title is still its own size.
+    expect(stored(after, 'Payments platform')).not.toContain('<w:sz w:val="44"/>')
+  })
+
+  it('declares every style the document names', async () => {
+    const { doc, styles } = await parts(makeView({ style: { ...DEFAULT_VIEW_STYLE, tag_style: 'chips' }, sections: buildViewSections() }))
+    const named = new Set([...doc.matchAll(/<w:(?:pStyle|rStyle) w:val="([^"]+)"\/>/g)].map((m) => m[1]))
+    const declared = new Set([...styles.matchAll(/w:styleId="([^"]+)"/g)].map((m) => m[1]))
+    expect(named.size).toBeGreaterThan(5)
+    expect([...named].filter((id) => !declared.has(id))).toEqual([])
+    expect([...styles.matchAll(/w:styleId="([^"]+)"/g)].map((m) => m[1]).filter((id, i, all) => all.indexOf(id) !== i)).toEqual([])
+  })
+
+  it('writes a section’s own density on that section and nowhere else', async () => {
+    const { doc } = await parts(makeView({ sections: sectionsWith({ projects: { density: 'spacious' } }) }))
+    expect(stored(doc, 'Projects')).toContain('<w:spacing')
+    expect(stored(doc, 'Education')).not.toContain('<w:spacing')
+  })
+
+  it('keeps a heading with what follows it, through the style', async () => {
+    const { styles } = await parts()
+    for (const id of ['Heading1', 'Heading2']) {
+      expect(new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`).exec(styles)![0]).toContain('<w:keepNext/>')
+    }
+  })
+
+  it('stamps the package with whole-second times and a title, never the library’s defaults', async () => {
+    await exportDocx(styled(), makeView({ name: 'Tender', sections: buildViewSections() }), 'en')
+    const core = new TextDecoder().decode(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['docProps/core.xml'])
+    expect(core).toMatch(/<dcterms:created[^>]*>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ<\/dcterms:created>/)
+    expect(core).toMatch(/<dcterms:modified[^>]*>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ<\/dcterms:modified>/)
+    expect(core).toContain('<dc:title>Ada Lovelace - Tender</dc:title>')
+    expect(core).not.toContain('Un-named')
+  })
+
+  it('names the parts of a cover letter, with nothing restated on them', async () => {
+    const s = styled()
+    const letter = makeCoverLetter({
+      greeting: { en: 'Dear Hiring Manager,' }, body: { en: 'First paragraph.\n\nSecond paragraph.' }, closing: { en: 'Kind regards,' },
+    })
+    await exportCoverLetterDocx(s, letter, 'en')
+    const doc = await rawPart(lastBlob!, 'document')
+    const styles = await rawPart(lastBlob!, 'styles')
+    expect(styleOf(stored(doc, 'Dear Hiring Manager,'))).toBe('Salutation')
+    expect(styleOf(stored(doc, 'Second paragraph.'))).toBe('BodyText')
+    expect(styleOf(stored(doc, 'Kind regards,'))).toBe('Closing')
+    for (const text of ['Dear Hiring Manager,', 'Second paragraph.', 'Kind regards,']) {
+      expect(stored(doc, text), text).not.toContain('<w:rPr>')
+      expect(stored(doc, text), text).not.toContain('<w:jc')
+    }
+    const named = new Set([...doc.matchAll(/<w:pStyle w:val="([^"]+)"\/>/g)].map((m) => m[1]))
+    expect([...named].sort()).toEqual(expect.arrayContaining(['BodyText', 'Closing', 'LetterSender', 'Salutation', 'Signature']))
+    for (const id of named) expect(styles).toContain(`w:styleId="${id}"`)
+    const core = new TextDecoder().decode(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['docProps/core.xml'])
+    expect(core).not.toMatch(/\d\.\d+Z/)
   })
 })

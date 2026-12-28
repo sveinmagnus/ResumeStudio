@@ -340,7 +340,7 @@ describe('the second pass', () => {
     // is what "Kundens — said differently" was.
     const { equivalences } = validateAtsResponse({ equivalences: [
       { term: 'Kundens', verdict: 'noise', quote: 'statusrapportering til kunde', suggestion: 'x' },
-    ] }, asked)
+    ] }, asked, 'Statusrapportering til kunde. Skrev tjenester i Rust.')
     expect(equivalences).toEqual([
       { key: 'ats:Kundens', term: 'Kundens', verdict: 'noise', quote: '', suggestion: '' },
     ])
@@ -357,7 +357,7 @@ describe('the second pass', () => {
     const result = validateAtsResponse({ equivalences: [
       { term: 'Rust', verdict: 'covered', quote: 'skrev tjenester i Rust' },
       { term: 'Kundens', verdict: 'noise' },
-    ] }, asked)
+    ] }, asked, 'Statusrapportering til kunde. Skrev tjenester i Rust.')
     const tally = modelTally(result, asked)
     expect(tally).toEqual({ covered: 1, phrasing: 0, missing: 0, noise: 1, unanswered: 1 })
     expect(describeModelTally(tally)).toBe('1 said differently, 1 not a requirement, 1 left unanswered')
@@ -375,7 +375,7 @@ describe('the second pass', () => {
     const result = validateAtsResponse({ equivalences: [
       { term: 'Kundens', verdict: 'noise' },
       { term: 'COBOL', verdict: 'missing' },
-    ] }, asked)
+    ] }, asked, 'Statusrapportering til kunde. Skrev tjenester i Rust.')
     const rows = reportRows(coverage, result)
     expect(rows.map((r) => r.term)).toEqual(['Rust', 'COBOL', 'Kubernetes', 'Kundens'])
     expect(rows[1].equivalence?.verdict).toBe('missing')

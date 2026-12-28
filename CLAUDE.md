@@ -209,6 +209,9 @@ by side**, primary left, secondary right.
 ### Exports: one set of facts, one set of looks
 Optional facts are chosen per VIEW, never per target; a style control reaches every target
 that can express it; page breaks measure on the real PDF layout.
+- **A Word export's look lives in named styles** (`lib/export/docxStyles.ts`): build every
+  paragraph and run through `styledPara` / `styledRun`, never `new TextRun` with its own
+  font, size or colour, or the file can no longer be restyled in Word.
 **Detail:** `.claude/architecture/views-and-exports.md` (read it before changing a renderer).
 
 ## 8. Persistence
@@ -346,10 +349,14 @@ Read **`.claude/architecture/advanced-assists.md`** before adding or changing an
   working on; a recommendation's words are never rewritten.
 - **A prompt never names a client the document hides**, and names its language in words
   (`shared/languageNames.ts`), never by a locale code.
-- **No invented facts**: unknown references are dropped with a note.
+- **No invented facts**: unknown references are dropped with a note, and a quote is
+  evidence only if it occurs in the text the run was SENT (`quoteCheck.quoteOccurs`).
 - **Findings never carry replacement text**; a finding's Suggest a fix is its own writing pass,
   shown only that item and validated as proposals (`lib/ai/advanced/findingFix.ts`).
-- Runs live in `store/useAdvisors.ts` (never saved, synced or undone) and keep the RAW reply.
+- Runs live in `store/useAdvisors.ts` (never saved, synced or undone) and keep the RAW reply;
+  a run can be cancelled, and a reply the provider cut off says so (`truncated`).
+- **"Local" is where the text goes**: derived from the endpoint host AND the model (an
+  Ollama `-cloud` model is not local), failing closed.
 - Registry hygiene is proposal-only; the ATS audit's pass 1 needs no model.
 
 ## 16. Accounts and authorization

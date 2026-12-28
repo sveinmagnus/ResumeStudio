@@ -23,8 +23,7 @@
 
 import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
-import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
-import { itemLabel as labelOf } from './cvDigest'
+import { digestItems, isDigestSection, itemLabel as labelOf } from './cvDigest'
 import { replyArray } from '../replyShape'
 
 export const FINDINGS_SCHEMA = 'resumestudio-findings/v1'
@@ -122,14 +121,14 @@ export function validateFindings(json: unknown, data: ResumeStore, locale = 'en'
     if (!title && !detail) { dropped.push(`Finding ${i + 1} had no text.`); continue }
 
     const section = capStr(f.section, 60)
-    if (!isAdvisorSection(section, data)) {
+    if (!isDigestSection(section, data)) {
       dropped.push(`Finding ${i + 1} named an unknown section ("${section || '—'}").`)
       continue
     }
 
     if (!labels.has(section)) {
       const map = new Map<string, string>()
-      for (const it of itemsOf(data, section)) {
+      for (const it of digestItems(data, section)) {
         if (typeof it.id === 'string') map.set(it.id, labelOf(section, it, locale))
       }
       labels.set(section, map)

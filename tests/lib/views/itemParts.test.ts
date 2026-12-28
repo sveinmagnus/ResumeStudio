@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { detailsOf } from '../../helpers/itemDetails'
 import {
   SECTION_PARTS, normalizeParts, defaultFullParts, defaultSummaryParts, resolveParts,
   buildFull, buildSummary, sectionParts, type PartLayout,
@@ -147,38 +148,31 @@ describe('resolveParts', () => {
 
 describe('buildFull', () => {
   it('builds the heading from every part above the fold', () => {
-    const v = buildFull('projects', projectValues, layout([
+    const v = buildFull('projects', projectValues, grouped('projects', [
       ['customer', { head: true }], ['name', { head: true }], ['roles'], ['dates'], ['description'],
     ]))
     expect(v.title).toBe('Acme • Payments platform')
-    expect(v.meta).toEqual(['Architect'])
-    expect(v.date).toBe('Jan 2022 – Jun 2023')
+    expect(detailsOf(v)).toEqual(['Architect', 'Jan 2022 – Jun 2023'])
   })
 
   it('promotes the next anchor candidate when the first is empty, never a hidden one', () => {
-    const l = layout([['name', { head: true }], ['customer'], ['roles'], ['dates']])
+    const l = grouped('projects', [['name', { head: true }], ['customer'], ['roles'], ['dates']])
     const v = buildFull('projects', { ...projectValues, name: '' }, l)
     expect(v.title).toBe('Acme')
-    expect(v.meta).toEqual(['Architect'])
+    expect(detailsOf(v)).toEqual(['Architect', 'Jan 2022 – Jun 2023'])
     const hiddenClient = layout([['name', { head: true }], ['customer', { show: false }], ['roles'], ['dates']])
     // Nothing left to name it by: the localized stand-in the descriptor passes.
     expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient, { untitled: 'Uten tittel' }).title).toBe('Uten tittel')
     expect(buildFull('projects', { ...projectValues, name: '' }, hiddenClient).title).toBe('')
     // With the name hidden the heading would be empty; the next shown anchor
     // candidate leads instead (and leaves the details line).
-    const hiddenName = layout([['name', { head: true, show: false }], ['customer'], ['dates']])
+    const hiddenName = grouped('projects', [['name', { head: true, show: false }], ['customer'], ['dates']])
     const v2 = buildFull('projects', projectValues, hiddenName)
     expect(v2.title).toBe('Acme')
-    expect(v2.meta).toEqual([])
+    expect(detailsOf(v2)).toEqual(['Jan 2022 – Jun 2023'])
   })
 
-  it('carries the date at either end of the details line, and inline in the middle', () => {
-    const first = buildFull('projects', projectValues, layout([['name', { head: true }], ['dates'], ['customer'], ['roles']]))
-    expect(first.date).toBe('Jan 2022 – Jun 2023')
-    const middle = buildFull('projects', projectValues, layout([['name', { head: true }], ['customer'], ['dates'], ['roles']]))
-    expect(middle.date).toBe('')
-    expect(middle.meta).toEqual(['Acme', 'Jan 2022 – Jun 2023', 'Architect'])
-    // What prints: the details line in the list's own order, wherever the date sits.
+  it('draws the details line in the list’s own order, wherever the date sits', () => {
     const details = (parts: PartChoice) => drawn(buildFull('projects', projectValues, grouped('projects', parts)))[1]
     expect(details([['name', { head: true }], ['dates'], ['customer'], ['roles']])).toBe('details:Jan 2022 – Jun 2023|Acme|Architect')
     expect(details([['name', { head: true }], ['customer'], ['roles'], ['dates']])).toBe('details:Acme|Architect|Jan 2022 – Jun 2023')
@@ -190,10 +184,8 @@ describe('buildFull', () => {
       ['name', { head: true }], ['customer', { bold: true }], ['roles'], ['dates', { bold: true }],
       ['skills'], ['highlights'], ['description'], ['link'],
     ]
-    const v = buildFull('projects', projectValues, layout(parts))
-    expect(v.meta).toEqual(['Acme', 'Architect'])
-    expect(v.metaBold).toEqual([true, false])
-    expect(drawn(buildFull('projects', projectValues, grouped('projects', parts)))).toEqual([
+    const v = buildFull('projects', projectValues, grouped('projects', parts))
+    expect(drawn(v)).toEqual([
       'heading:Payments platform', 'details:*Acme*|Architect|*Jan 2022 – Jun 2023*',
       'block:tags', 'block:points', 'block:body', 'block:links',
     ])
@@ -202,8 +194,9 @@ describe('buildFull', () => {
   })
 
   it('leaves a hidden part out entirely', () => {
-    const v = buildFull('projects', projectValues, layout([['name', { head: true }], ['customer', { show: false }], ['skills', { show: false }]]))
-    expect(v.meta).toEqual([])
+    const v = buildFull('projects', projectValues, grouped('projects', [['name', { head: true }], ['customer', { show: false }], ['skills', { show: false }]]))
+    expect(detailsOf(v)).toEqual([])
+    expect(drawn(v)).toEqual(['heading:Payments platform'])
     expect(v.tags).toEqual([])
   })
 
@@ -214,9 +207,9 @@ describe('buildFull', () => {
   })
 
   it('glues a part only to the part it belongs to', () => {
-    const certs = layout([['name', { head: true }], ['organiser'], ['date'], ['expiry']])
-    expect(buildFull('certifications', { name: 'AWS', organiser: 'Amazon', date: 'Jan 2024', expiry: '(expires Jan 2027)' }, certs).date)
-      .toBe('Jan 2024 (expires Jan 2027)')
+    const certs = grouped('certifications', [['name', { head: true }], ['organiser'], ['date'], ['expiry']])
+    expect(detailsOf(buildFull('certifications', { name: 'AWS', organiser: 'Amazon', date: 'Jan 2024', expiry: '(expires Jan 2027)' }, certs)))
+      .toEqual(['Amazon', 'Jan 2024 (expires Jan 2027)'])
   })
 })
 
@@ -234,20 +227,19 @@ describe('buildFull — the heading’s weight and facts between blocks', () => 
     const parts: PartChoice = [
       ['name', { head: true }], ['customer'], ['description'], ['team'], ['allocation', { bold: true }], ['skills'], ['dates'],
     ]
-    const v = buildFull('projects', projectValues, layout(parts))
-    expect(v.meta).toEqual(['Acme'])
-    expect(v.date).toBe('')
     expect(drawn(buildFull('projects', projectValues, grouped('projects', parts)))).toEqual([
       'heading:Payments platform', 'details:Acme', 'block:body',
       'facts:Team of 5|*80% allocation*', 'block:tags', 'facts:Jan 2022 – Jun 2023',
     ])
   })
 
-  it('keeps the facts on either side of a hidden or empty block together in meta', () => {
-    const v = buildFull('projects', { ...projectValues, description: '', short: '' }, layout([
+  it('draws a fact listed after an empty or hidden block on a fact line of its own', () => {
+    // The fold is read from the list, not from what the item happens to hold:
+    // the role sits in Content whether or not this item has a description.
+    const v = buildFull('projects', { ...projectValues, description: '', short: '' }, grouped('projects', [
       ['name', { head: true }], ['customer'], ['description'], ['highlights', { show: false }], ['roles'],
     ]))
-    expect(v.meta).toEqual(['Acme', 'Architect'])
+    expect(drawn(v)).toEqual(['heading:Payments platform', 'details:Acme', 'facts:Architect'])
   })
 })
 
@@ -388,7 +380,7 @@ describe('the view-wide default, by role', () => {
     const l = layout([['customer', { head: true }], ['name'], ['dates']])
     const v = buildFull('projects', { ...projectValues, customer: '' }, l)
     expect(v.title).toBe('Payments platform')
-    expect(v.meta).toEqual([])
+    expect(detailsOf(v)).toEqual([])
   })
 })
 

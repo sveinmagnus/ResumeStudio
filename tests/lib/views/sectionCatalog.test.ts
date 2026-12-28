@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { detailsOf } from '../../helpers/itemDetails'
 import {
   SECTION_CATALOG, isEmptyItemView, sectionShape,
   type CatalogCtx, type ItemView,
@@ -107,8 +108,8 @@ describe('positions — type excluded from summary, kept in full', () => {
   it('full detail excludes the type (editor-only, never exported)', () => {
     const v = SECTION_CATALOG.positions.full!(pos, html)!
     // Only the role NAME shows; the TYPE label ('Board member') is withheld —
-    // so meta is exactly the role name, not [name, type].
-    expect(v.meta).toEqual(['Board Member'])
+    // so the details are the role name and the dates, not [name, type, dates].
+    expect(detailsOf(v)).toEqual(['Board Member', 'Jan 2020 – Jun 2022'])
   })
 })
 
@@ -221,7 +222,7 @@ describe('projects — anonymization (both render paths)', () => {
       const v = SECTION_CATALOG.projects.full!(anonProject, ctx)!
       // A named project leads with its name; the client opens the details line.
       expect(v.title).toBe('Short desc')
-      expect(v.meta[0]).toBe('Large Nordic Bank')
+      expect(detailsOf(v)[0]).toBe('Large Nordic Bank')
       expect(JSON.stringify(v)).not.toContain('Real Client')
       const unnamed = SECTION_CATALOG.projects.full!({ ...anonProject, description: {} }, ctx)!
       expect(unnamed.title).toBe('Large Nordic Bank')
@@ -268,8 +269,8 @@ describe('projects — the optional groups, and what stays per-target', () => {
   it('leaves team size and highlights out until the view asks — on both targets', () => {
     for (const ctx of [html, docx]) {
       const v = SECTION_CATALOG.projects.full!(p, ctx)!
-      expect(v.meta).toContain('Finance')
-      expect(v.meta.join(' ')).not.toContain('Team of')
+      expect(detailsOf(v)).toContain('Finance')
+      expect(detailsOf(v).join(' ')).not.toContain('Team of')
       expect(v.points).toHaveLength(0)
       expect(v.body).toBe('Long desc')
     }
@@ -278,7 +279,7 @@ describe('projects — the optional groups, and what stays per-target', () => {
   it('adds them for both targets once the groups are on', () => {
     for (const target of ['html', 'docx'] as const) {
       const v = SECTION_CATALOG.projects.full!(p, withGroups(target, 'metrics', 'highlights', 'lead'))!
-      expect(v.meta).toContain('Team of 5')
+      expect(detailsOf(v)).toContain('Team of 5')
       expect(v.points.map((pt) => pt.body)).toContain('Cut costs 20%')
       expect(v.plainBody).toBe('Short desc')
     }
@@ -378,7 +379,7 @@ describe('an older view\'s "Hide dates" hides the Dates part', () => {
     const noDates = withoutDates('work_experiences')
     const w = makeWork({ start: { year: 2020, month: 1 }, end: null }) as unknown as Record<string, unknown>
     const v = SECTION_CATALOG.work_experiences.full!(w, noDates)!
-    expect(v.meta.join(' ')).not.toContain('2020')
+    expect(detailsOf(v).join(' ')).not.toContain('2020')
     const s = SECTION_CATALOG.work_experiences.summary!(w, noDates)!
     expect(summaryTitleMeta(s).meta.join(' ')).not.toContain('2020')
   })
@@ -463,7 +464,7 @@ describe('layout kinds', () => {
       )!
       expect(v.layout).toBe('inline')
       expect(v.title).toBe('Norwegian')
-      expect(v.meta).toEqual(['Native', 'B2'])
+      expect(detailsOf(v)).toEqual(['Native', 'B2'])
       expect(v.extraLines).toEqual([])
     })
 
@@ -471,13 +472,13 @@ describe('layout kinds', () => {
       const v = SECTION_CATALOG.spoken_languages.full!(
         norwegian({ listening: 'C2', reading: 'C2', writing: 'C1' }), html,
       )!
-      expect(v.meta).toEqual(['Native'])
+      expect(detailsOf(v)).toEqual(['Native'])
       expect(v.extraLines).toEqual(['Understanding: C2', 'Written: C1'])
     })
 
     it('full with no passport is just name + level', () => {
       const v = SECTION_CATALOG.spoken_languages.full!(norwegian(), html)!
-      expect(v.meta).toEqual(['Native'])
+      expect(detailsOf(v)).toEqual(['Native'])
       expect(v.extraLines).toEqual([])
     })
   })
@@ -642,15 +643,14 @@ describe('the simple sections', () => {
     it('carries the name, organiser, issue date and body', () => {
       const v = SECTION_CATALOG.certifications.full!(cert, docx)!
       expect(v.title).toBe('AWS Solutions Architect')
-      expect(v.meta).toEqual(['Amazon'])
+      expect(detailsOf(v)).toEqual(['Amazon', 'Mar 2022'])
       expect(v.body).toBe('Professional level.')
-      expect(v.date).toContain('2022')
     })
 
     it('appends the expiry to the date only when the group asks', () => {
-      expect(SECTION_CATALOG.certifications.full!(cert, docx)!.date).not.toMatch(/expires/)
+      expect(detailsOf(SECTION_CATALOG.certifications.full!(cert, docx)!).join(' · ')).not.toMatch(/expires/)
       for (const target of [docx, html]) {
-        expect(SECTION_CATALOG.certifications.full!(cert, withAll(target, 'expiry'))!.date)
+        expect(detailsOf(SECTION_CATALOG.certifications.full!(cert, withAll(target, 'expiry'))!).join(' · '))
           .toMatch(/expires/)
       }
     })
@@ -666,7 +666,7 @@ describe('the simple sections', () => {
     it('drops the expiry along with the issue date when the view hides dates', () => {
       // hideDates blanks the issue date; the expiry is appended to it and must
       // go with it, or an anonymized export still prints a year.
-      expect(SECTION_CATALOG.certifications.full!(cert, noDates('certifications', withAll(docx, 'expiry')))!.date).toBe('')
+      expect(detailsOf(SECTION_CATALOG.certifications.full!(cert, noDates('certifications', withAll(docx, 'expiry')))!).join(' · ')).toBe('')
     })
 
     it('falls back to a generic label rather than an empty summary title', () => {
@@ -684,9 +684,7 @@ describe('the simple sections', () => {
 
     it('renders start-end, not a single completion date', () => {
       const v = SECTION_CATALOG.courses.full!(course, docx)!
-      expect(v.date).toContain('2023')
-      expect(v.date).toMatch(/–/)
-      expect(v.meta).toEqual(['CNCF'])
+      expect(detailsOf(v)).toEqual(['CNCF', 'Jan 2023 – Jun 2023'])
     })
 
     it('splits the range into separate summary parts', () => {
@@ -704,7 +702,7 @@ describe('the simple sections', () => {
     })
 
     it('blanks the range when the view hides dates', () => {
-      expect(SECTION_CATALOG.courses.full!(course, noDates('courses'))!.date).toBe('')
+      expect(detailsOf(SECTION_CATALOG.courses.full!(course, noDates('courses'))!).join(' · ')).toBe('')
       const s = SECTION_CATALOG.courses.summary!(course, noDates('courses'))!
       expect(s.parts.find((p) => p.key === 'start')?.value ?? '').toBe('')
     })
@@ -720,8 +718,7 @@ describe('the simple sections', () => {
     it('uses the event as meta and the range as the date', () => {
       const v = SECTION_CATALOG.presentations.full!(talk, docx)!
       expect(v.title).toBe('Scaling Postgres')
-      expect(v.meta).toEqual(['JavaZone'])
-      expect(v.date).toContain('2024')
+      expect(detailsOf(v)).toEqual(['JavaZone', 'Sep 2024 – Sep 2024'])
     })
 
     it('emits the talk URL as a link only when the group asks', () => {
@@ -745,18 +742,17 @@ describe('the simple sections', () => {
     it('uses the issuer as meta and the award date as the date', () => {
       const v = SECTION_CATALOG.honor_awards.full!(award, docx)!
       expect(v.title).toBe('Employee of the Year')
-      expect(v.meta).toEqual(['Cartavio AS'])
-      expect(v.date).toContain('2021')
+      expect(detailsOf(v)).toEqual(['Cartavio AS', 'Dec 2021'])
       expect(v.body).toBe('For the migration.')
     })
 
-    it('drops the issuer from meta when absent, rather than leaving a blank', () => {
+    it('drops the issuer from the details when absent, rather than leaving a blank', () => {
       const v = SECTION_CATALOG.honor_awards.full!(item({ ...award, issuer: {} }), docx)!
-      expect(v.meta).toEqual([])
+      expect(detailsOf(v)).toEqual(['Dec 2021'])
     })
 
     it('blanks the date when the view hides dates', () => {
-      expect(SECTION_CATALOG.honor_awards.full!(award, noDates('honor_awards'))!.date).toBe('')
+      expect(detailsOf(SECTION_CATALOG.honor_awards.full!(award, noDates('honor_awards'))!).join(' · ')).toBe('')
     })
   })
 
@@ -769,23 +765,23 @@ describe('the simple sections', () => {
     })
 
     it('combines publisher and type into one line', () => {
-      expect(SECTION_CATALOG.publications.full!(paper, docx)!.meta[0]).toBe('ACM (Article)')
+      expect(detailsOf(SECTION_CATALOG.publications.full!(paper, docx)!)[0]).toBe('ACM (Article)')
     })
 
     it('keeps the type alone when there is no publisher, and vice versa', () => {
-      expect(SECTION_CATALOG.publications.full!(item({ ...paper, publisher: {} }), docx)!.meta[0])
+      expect(detailsOf(SECTION_CATALOG.publications.full!(item({ ...paper, publisher: {} }), docx)!)[0])
         .toBe('(Article)')
-      expect(SECTION_CATALOG.publications.full!(item({ ...paper, publication_type: '' }), docx)!.meta[0])
+      expect(detailsOf(SECTION_CATALOG.publications.full!(item({ ...paper, publication_type: '' }), docx)!)[0])
         .toBe('ACM')
     })
 
-    it('lists co-authors as their own meta line', () => {
-      expect(SECTION_CATALOG.publications.full!(paper, docx)!.meta)
-        .toEqual(['ACM (Article)', 'With Ada Lovelace, Alan Turing'])
+    it('lists co-authors as their own fact, before the date', () => {
+      expect(detailsOf(SECTION_CATALOG.publications.full!(paper, docx)!))
+        .toEqual(['ACM (Article)', 'With Ada Lovelace, Alan Turing', 'May 2020'])
     })
 
     it('introduces the co-authors in the language of the export', () => {
-      const line = (locale: string) => SECTION_CATALOG.publications.full!(paper, { locale })!.meta[1]
+      const line = (locale: string) => detailsOf(SECTION_CATALOG.publications.full!(paper, { locale })!)[1]
       expect(line('no')).toBe('Med Ada Lovelace, Alan Turing')
       expect(line('de')).toBe('Mit Ada Lovelace, Alan Turing')
       // A label where "with" would put the names in another case.
@@ -794,7 +790,7 @@ describe('the simple sections', () => {
 
     it('omits the co-author line entirely when the paper is solo', () => {
       const v = SECTION_CATALOG.publications.full!(item({ ...paper, co_authors: [] }), docx)!
-      expect(v.meta).toEqual(['ACM (Article)'])
+      expect(detailsOf(v)).toEqual(['ACM (Article)', 'May 2020'])
     })
 
     it('uses the abstract as the body', () => {
@@ -943,17 +939,17 @@ describe('SECTION_CATALOG — the extra render details', () => {
   it('shows an employment’s type as meta, in the language of the export', () => {
     // A pick, never typed text: the stored code printed as "part time" in every language.
     const job = item({ employer: { en: 'Acme' }, employment_type: 'part_time' })
-    expect(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!.meta).toContain('Part-time')
-    expect(SECTION_CATALOG.work_experiences.full!(job, on({ locale: 'no' }, 'employment_type'))!.meta).toContain('Deltid')
+    expect(detailsOf(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!)).toContain('Part-time')
+    expect(detailsOf(SECTION_CATALOG.work_experiences.full!(job, on({ locale: 'no' }, 'employment_type'))!)).toContain('Deltid')
   })
 
   it('prints nothing for an employment type the vocabulary does not hold', () => {
     const job = item({ employer: { en: 'Acme' }, employment_type: 'full_time' })
-    expect(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!.meta.join(' ')).not.toMatch(/full/i)
+    expect(detailsOf(SECTION_CATALOG.work_experiences.full!(job, on(docx, 'employment_type'))!).join(' ')).not.toMatch(/full/i)
   })
 
   it('omits the employment-type meta when unset', () => {
-    expect(SECTION_CATALOG.work_experiences.full!(item({ employer: { en: 'Acme' } }), on(docx, 'employment_type'))!.meta)
+    expect(detailsOf(SECTION_CATALOG.work_experiences.full!(item({ employer: { en: 'Acme' } }), on(docx, 'employment_type'))!))
       .toEqual([])
   })
 
@@ -964,7 +960,7 @@ describe('SECTION_CATALOG — the extra render details', () => {
       const v = SECTION_CATALOG.work_experiences.full!(
         item({ employer: { en: 'Acme' }, role_title: { en: 'Architect' } }), target)!
       expect(v.title).toBe('Acme')
-      expect(v.meta).toEqual(['Architect'])
+      expect(detailsOf(v)).toEqual(['Architect'])
     }
     expect(SECTION_CATALOG.work_experiences.full!(item({ employer: {}, role_title: {} }), docx)!.title)
       .toBe('Untitled')
@@ -976,9 +972,9 @@ describe('SECTION_CATALOG — the extra render details', () => {
   it('shows a project’s allocation when set', () => {
     const v = SECTION_CATALOG.projects.full!(
       item({ customer: { en: 'Acme' }, percent_allocated: 60 }), on(docx, 'metrics'))!
-    expect(v.meta.join(' ')).toContain('60')
+    expect(detailsOf(v).join(' ')).toContain('60')
     const none = SECTION_CATALOG.projects.full!(item({ customer: { en: 'Acme' } }), on(docx, 'metrics'))!
-    expect(none.meta.join(' ')).not.toContain('60')
+    expect(detailsOf(none).join(' ')).not.toContain('60')
   })
 
   it('carries a project’s highlights as points, dropping the empty ones', () => {
@@ -996,7 +992,7 @@ describe('SECTION_CATALOG — the extra render details', () => {
       industries: [{ name: { en: 'Banking' } }],
       skills: [{ name: { en: 'Go' } }],
     }), docx)!
-    const all = [...v.tags, ...v.meta].join(' | ')
+    const all = [...v.tags, ...detailsOf(v)].join(' | ')
     expect(all).toContain('Architect')
     expect(all).toContain('Go')
     // A disabled role is out of every export.
@@ -1040,7 +1036,7 @@ describe('SECTION_CATALOG — the extra render details', () => {
     // them — the line a recommendation prints — while email and phone stay lines.
     it('lists title, company and relationship as the details line, and contact routes as extra lines', () => {
       const v = SECTION_CATALOG.references.full!(ref(), on(html, 'contact'))!
-      expect(v.meta).toEqual(['CTO, BigCo', 'Worked together'])
+      expect(detailsOf(v)).toEqual(['CTO, BigCo', 'Worked together'])
       expect(v.extraLines).toEqual(['jane@x.io', '+47 900'])
     })
 
@@ -1048,7 +1044,7 @@ describe('SECTION_CATALOG — the extra render details', () => {
       // Someone else's inbox and phone number: the default is to leave them out.
       for (const target of [html, docx]) {
         const v = SECTION_CATALOG.references.full!(ref(), target)!
-        expect(v.meta).toEqual(['CTO, BigCo'])
+        expect(detailsOf(v)).toEqual(['CTO, BigCo'])
         expect(v.extraLines).toEqual([])
       }
     })
@@ -1056,7 +1052,7 @@ describe('SECTION_CATALOG — the extra render details', () => {
     it('drops an absent contact route rather than leaving a blank line', () => {
       const v = SECTION_CATALOG.references.full!(ref({ email: '', phone: '' }), on(html, 'contact'))!
       expect(v.extraLines).toEqual([])
-      expect(v.meta).toEqual(['CTO, BigCo', 'Worked together'])
+      expect(detailsOf(v)).toEqual(['CTO, BigCo', 'Worked together'])
     })
 
     it('joins title and company the same way in Summary', () => {
@@ -1066,8 +1062,8 @@ describe('SECTION_CATALOG — the extra render details', () => {
   })
 
   it('lists a publication’s co-authors, ignoring a non-array', () => {
-    expect(SECTION_CATALOG.publications.full!(
-      item({ title: { en: 'P' }, co_authors: 'Ada' }), docx)!.meta.join(' '))
+    expect(detailsOf(SECTION_CATALOG.publications.full!(
+      item({ title: { en: 'P' }, co_authors: 'Ada' }), docx)!).join(' '))
       .not.toContain('With')
   })
 })
@@ -1210,14 +1206,14 @@ describe('SECTION_CATALOG — optional content groups', () => {
     // The default for every section, and why enabling is the safe direction: a
     // view saved by an older build renders the core facts and no surprises.
     const v = full('projects', project)
-    expect(v.meta).toEqual([])
+    expect(detailsOf(v)).toEqual(['Jan 2020 – Present'])
     expect(v.points).toEqual([])
     expect(v.extraLines).toEqual([])
     expect(v.plainBody).toBe('')
   })
 
   it('adds team size and allocation only with the metrics group', () => {
-    expect(full('projects', project, ['metrics']).meta).toEqual(['Team of 5', '80% allocation'])
+    expect(detailsOf(full('projects', project, ['metrics']))).toEqual(['Team of 5', '80% allocation', 'Jan 2020 – Present'])
   })
 
   it('adds highlights only with the highlights group', () => {
@@ -1226,7 +1222,7 @@ describe('SECTION_CATALOG — optional content groups', () => {
 
   it('names the country rather than printing its code', () => {
     // Intl already knows the fifteen offered locales, so no country table here.
-    expect(full('projects', project, ['location']).meta).toEqual(['Norway'])
+    expect(detailsOf(full('projects', project, ['location']))).toEqual(['Norway', 'Jan 2020 – Present'])
   })
 
   it('keeps a short-only description visible whether or not the lead-in is on', () => {
@@ -1246,8 +1242,8 @@ describe('SECTION_CATALOG — optional content groups', () => {
     expect(full('references', ref).extraLines).toEqual([])
     expect(full('references', ref, ['contact']).extraLines)
       .toEqual(['ada@acme.no', '+47 1'])
-    expect(full('references', ref, ['contact']).meta).toContain('Former manager')
-    expect(full('references', ref).meta).not.toContain('Former manager')
+    expect(detailsOf(full('references', ref, ['contact']))).toContain('Former manager')
+    expect(detailsOf(full('references', ref))).not.toContain('Former manager')
     expect(full('references', ref, ['links']).extraLines).toEqual([])
     expect(full('references', ref, ['links']).links).toEqual([{ href: 'https://linkedin/ada', text: 'linkedin/ada' }])
   })
@@ -1270,7 +1266,7 @@ describe('SECTION_CATALOG — optional content groups', () => {
       locale: 'no', dateFormat: 'month-year',
       extras: new Set(['expiry']),
     }
-    expect(SECTION_CATALOG.certifications.full!(cert as never, no)!.date).toContain('utløper')
+    expect(detailsOf(SECTION_CATALOG.certifications.full!(cert as never, no)!).join(' · ')).toContain('utløper')
   })
 })
 
@@ -1322,12 +1318,11 @@ describe('SECTION_CATALOG — the HTML view carries its own facts', () => {
       start: { year: 2010, month: 8 }, end: { year: 2013, month: 6 },
     })
     expect(withDegree.title).toBe('NTNU')
-    expect(withDegree.meta).toEqual(['MSc'])
+    expect(detailsOf(withDegree)).toEqual(['MSc', 'Aug 2010 – Jun 2013'])
     expect(withDegree.body).toBe('Studied')
-    expect(withDegree.date).toContain('2010')
 
-    // A missing degree leaves NO meta line rather than a blank one.
-    expect(full('educations', { school: { en: 'NTNU' }, degree: {}, description: {} }).meta).toEqual([])
+    // A missing degree leaves NO details line rather than a blank one.
+    expect(detailsOf(full('educations', { school: { en: 'NTNU' }, degree: {}, description: {} }))).toEqual([])
   })
 
   it('gives a certification its issuer and issue date, and no empty meta entry', () => {
@@ -1336,18 +1331,17 @@ describe('SECTION_CATALOG — the HTML view carries its own facts', () => {
       issued: { year: 2024, month: 1 },
     })
     expect(cert.title).toBe('AWS SA')
-    expect(cert.meta).toEqual(['AWS'])
-    expect(cert.date).toContain('2024')
-    expect(full('certifications', { name: { en: 'AWS SA' }, organiser: {}, description: {} }).meta).toEqual([])
+    expect(detailsOf(cert)).toEqual(['AWS', 'Jan 2024'])
+    expect(detailsOf(full('certifications', { name: { en: 'AWS SA' }, organiser: {}, description: {} }))).toEqual([])
   })
 
-  it('gives an employment its role as meta, and no empty meta entry', () => {
-    expect(full('work_experiences', {
+  it('gives an employment its role in the details, and no empty entry', () => {
+    expect(detailsOf(full('work_experiences', {
       employer: { en: 'Acme' }, role_title: { en: 'Architect' }, long_description: {},
-    }).meta).toEqual(['Architect'])
-    expect(full('work_experiences', {
+    })).filter((x) => !/\d{4}/.test(x))).toEqual(['Architect'])
+    expect(detailsOf(full('work_experiences', {
       employer: { en: 'Acme' }, role_title: {}, long_description: {},
-    }).meta).toEqual([])
+    })).filter((x) => !/\d{4}/.test(x))).toEqual([])
   })
 
   it('heads a position with its ORGANISATION, falling back to the position name', () => {
@@ -1357,14 +1351,14 @@ describe('SECTION_CATALOG — the HTML view carries its own facts', () => {
       name: { en: 'Board member' }, organisation: { en: 'Cartavio' }, description: {},
     })
     expect(both.title).toBe('Cartavio')
-    expect(both.meta).toEqual(['Board member'])
+    expect(detailsOf(both)).toEqual(['Board member'])
 
     const noOrg = full('positions', {
       name: { en: 'Board member' }, organisation: {}, description: {},
     })
     expect(noOrg.title).toBe('Board member')
     // The name is the heading now, so it is not repeated below it.
-    expect(noOrg.meta).toEqual([])
+    expect(detailsOf(noOrg)).toEqual([])
   })
 })
 
@@ -1502,7 +1496,7 @@ describe.each(['html', 'docx'] as const)(
 
   it.each(HALF_FILLED)('%s (#%#) leaves no empty entry behind', (key, it) => {
     const v = view(key, it)
-    expect(v.meta.filter((m) => !m)).toEqual([])
+    expect(detailsOf(v).filter((m) => !m)).toEqual([])
     expect(v.extraLines.filter((l) => !l)).toEqual([])
     expect(v.attributionMeta.filter((m) => !m)).toEqual([])
     expect(v.points.filter((pt) => !pt.body && !pt.label)).toEqual([])
@@ -1510,12 +1504,12 @@ describe.each(['html', 'docx'] as const)(
 
   it('still CARRIES the meta parts that are filled', () => {
     // The other half of the same guard: filtering must not empty the array.
-    expect(view('educations', { school: { en: 'NTNU' }, degree: { en: 'MSc' } }).meta).toContain('MSc')
-    expect(view('courses', { name: { en: 'K8s' }, program: { en: 'Cloud track' } }).meta).toContain('Cloud track')
-    expect(view('certifications', { name: { en: 'AWS' }, organiser: { en: 'Amazon' } }).meta).toContain('Amazon')
-    expect(view('presentations', { title: { en: 'T' }, event: { en: 'JavaZone' } }).meta).toContain('JavaZone')
-    expect(view('positions', { organisation: { en: 'Club' }, name: { en: 'Member' } }).meta).toContain('Member')
-    expect(view('references', { name: 'O', title: 'CTO', company: 'BigCo', include_in_exports: true }).meta)
+    expect(detailsOf(view('educations', { school: { en: 'NTNU' }, degree: { en: 'MSc' } }))).toContain('MSc')
+    expect(detailsOf(view('courses', { name: { en: 'K8s' }, program: { en: 'Cloud track' } }))).toContain('Cloud track')
+    expect(detailsOf(view('certifications', { name: { en: 'AWS' }, organiser: { en: 'Amazon' } }))).toContain('Amazon')
+    expect(detailsOf(view('presentations', { title: { en: 'T' }, event: { en: 'JavaZone' } }))).toContain('JavaZone')
+    expect(detailsOf(view('positions', { organisation: { en: 'Club' }, name: { en: 'Member' } }))).toContain('Member')
+    expect(detailsOf(view('references', { name: 'O', title: 'CTO', company: 'BigCo', include_in_exports: true })))
       .toEqual(['CTO, BigCo'])
   })
 })
@@ -1541,16 +1535,16 @@ describe('SECTION_CATALOG — the descriptors that decline to render', () => {
   it('shows a certification expiry only when dates are shown AND one exists', () => {
     const withExpiry = { name: { en: 'AWS SA' }, issued: { year: 2020, month: 1 }, expires: { year: 2023, month: 1 } }
     const wantExpiry = { ...ctx, extras: new Set(['expiry']) }
-    expect(SECTION_CATALOG.certifications.full!(withExpiry as never, wantExpiry)!.date).toMatch(/2023/)
+    expect(detailsOf(SECTION_CATALOG.certifications.full!(withExpiry as never, wantExpiry)!).join(' · ')).toMatch(/2023/)
     // Off by default, like every optional group.
-    expect(full('certifications', withExpiry)!.date).not.toMatch(/2023/)
+    expect(detailsOf(full('certifications', withExpiry)!).join(' · ')).not.toMatch(/2023/)
 
     const hidden = SECTION_CATALOG.certifications.full!(withExpiry as never, withoutDates('certifications', wantExpiry))!
-    expect(hidden.date).toBe('')
+    expect(detailsOf(hidden).join(' · ')).toBe('')
 
     const noExpiry = SECTION_CATALOG.certifications.full!(
       { name: { en: 'AWS SA' }, issued: { year: 2020, month: 1 }, expires: null } as never, wantExpiry)!
-    expect(noExpiry.date).not.toMatch(/–/)
+    expect(detailsOf(noExpiry).join(' · ')).not.toMatch(/–/)
   })
 })
 
@@ -1570,9 +1564,9 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
         { name: {} },
       ],
     })
-    expect(v.meta.join(' ')).toContain('Architect')
-    expect(v.meta.join(' ')).not.toContain('Ghost')
-    expect(v.meta.filter((m) => !m)).toEqual([])
+    expect(detailsOf(v).join(' ')).toContain('Architect')
+    expect(detailsOf(v).join(' ')).not.toContain('Ghost')
+    expect(detailsOf(v).filter((m) => !m)).toEqual([])
   })
 
   it('drops a blank industry and a blank skill name', () => {
@@ -1581,14 +1575,14 @@ describe('SECTION_CATALOG — the name lists a project draws on', () => {
       industries: [{ name: { en: 'Finance' } }, { name: {} }],
       skills: [{ name: { en: 'Go' } }, { name: {} }],
     })
-    expect(v.meta.join(' ')).toContain('Finance')
+    expect(detailsOf(v).join(' ')).toContain('Finance')
     expect(v.tags).toEqual(['Go'])
   })
 
   it('reads a project with no roles, industries or skills at all', () => {
     const v = full({ customer: { en: 'Acme' } })
     expect(v.tags).toEqual([])
-    expect(v.meta.filter((m) => !m)).toEqual([])
+    expect(detailsOf(v).filter((m) => !m)).toEqual([])
   })
 
   it('puts the customer in the ORG slot only when the title came from elsewhere', () => {
@@ -1653,7 +1647,7 @@ describe('SECTION_CATALOG — co-authors and the date slot', () => {
 
   it('drops a blank co-author name, and says nothing when there are none', () => {
     const line = (co: unknown) =>
-      SECTION_CATALOG.publications.full!({ title: { en: 'T' }, co_authors: co } as never, ctx)!.meta.join(' | ')
+      detailsOf(SECTION_CATALOG.publications.full!({ title: { en: 'T' }, co_authors: co } as never, ctx)!).join(' | ')
     expect(line(['Ada', '', 'Grace'])).toContain('With Ada, Grace')
     expect(line(['', ''])).not.toContain('With')
     expect(line(undefined)).not.toContain('With')
@@ -1686,8 +1680,6 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
     expect(v).toEqual({
       layout: 'default',
       title: 'Cloud',
-      date: '',
-      meta: [],
       body: 'Runs clouds.',
       plainBody: '',
       extraLines: [],
@@ -1699,9 +1691,8 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
       attributionMeta: [],
       titleStyle: 'body',
       spacingBefore: 60,
-      // What the part list adds: no per-part bold, and the rows that are the
-      // whole drawing, here a heading and the one block the item has.
-      metaBold: [],
+      // What the part list adds: the rows that are the whole drawing, here a
+      // heading and the one block the item has.
       headSep: ' • ',
       rows: [
         expect.objectContaining({ kind: 'heading', lines: [[{ text: 'Cloud', bold: true }]] }),
@@ -1739,12 +1730,12 @@ describe('SECTION_CATALOG — a project’s joined name lists', () => {
     // is merely blanked instead of removed still leaves its comma behind —
     // "Architect, " reads as a truncated second role in every export.
     const v = proj({ customer: { en: 'Acme' }, roles: [{ name: { en: 'Architect' } }, { name: {} }] })
-    expect(v.meta).toEqual(['Architect'])
+    expect(detailsOf(v)).toEqual(['Architect'])
   })
 
   it('joins only the industry names that survive', () => {
     const v = proj({ customer: { en: 'Acme' }, industries: [{ name: { en: 'Finance' } }, { name: {} }] })
-    expect(v.meta).toEqual(['Finance'])
+    expect(detailsOf(v)).toEqual(['Finance'])
   })
 
   it('anchors the summary on the roles alone when one of them is nameless', () => {
@@ -1775,7 +1766,7 @@ describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
     // separator above the profile prose.
     const v = SECTION_CATALOG.key_qualifications.full!(
       item({ tag_line: {}, summary: { en: 'Builds things.' } }) as never, { ...docx, kq })!
-    expect(v.meta).toEqual([])
+    expect(detailsOf(v)).toEqual([])
     expect(v.title).toBe('')
   })
 
@@ -1787,7 +1778,7 @@ describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
         item({ tag_line: { en: 'Cloud architect' }, summary: { en: 'Builds things.' } }) as never,
         { ...base, kq })!
       expect(v.title).toBe('Cloud architect')
-      expect(v.meta).toEqual([])
+      expect(detailsOf(v)).toEqual([])
     }
   })
 
@@ -1795,13 +1786,13 @@ describe('SECTION_CATALOG — a profile’s tag line as meta', () => {
     const shown = SECTION_CATALOG.key_qualifications.full!(
       item({ tag_line: { en: 'Cloud architect' }, summary: { en: 'Builds things.' } }) as never, { ...html, kq })!
     expect(shown.title).toBe('Cloud architect')
-    expect(shown.meta).toEqual([])
+    expect(detailsOf(shown)).toEqual([])
 
     const hidden = SECTION_CATALOG.key_qualifications.full!(
       item({ tag_line: { en: 'Cloud architect' }, summary: { en: 'Builds things.' } }) as never,
       { ...html, kq: { tagline: false } })!
     expect(hidden.title).toBe('')
-    expect(hidden.meta).toEqual([])
+    expect(detailsOf(hidden)).toEqual([])
   })
 })
 
@@ -1876,7 +1867,7 @@ describe('SECTION_CATALOG — courses', () => {
       item({ name: { en: 'Kubernetes' }, description: { en: 'Two weeks of it.' }, program: { en: 'Cloud track' } }) as never, html)!
     expect(v.title).toBe('Kubernetes')
     expect(v.body).toBe('Two weeks of it.')
-    expect(v.meta).toEqual(['Cloud track'])
+    expect(detailsOf(v)).toEqual(['Cloud track'])
   })
 })
 
@@ -1887,14 +1878,14 @@ describe('SECTION_CATALOG — certification expiry and credential link', () => {
     // The mention is parenthetical text glued onto the issue date; emitting it
     // unconditionally prints "(expires )" beside every permanent certificate.
     const withExpiry = { ...docx, extras: new Set(['expiry']) }
-    const issued = SECTION_CATALOG.certifications.full!(item(cert) as never, html)!.date
+    const issued = detailsOf(SECTION_CATALOG.certifications.full!(item(cert) as never, html)!).join(' · ')
     expect(issued).not.toBe('')
-    expect(SECTION_CATALOG.certifications.full!(item(cert) as never, withExpiry)!.date).toBe(issued)
-    expect(SECTION_CATALOG.certifications.full!(
-      { ...cert, expires: { year: 2023, month: 3 } } as never, withExpiry)!.date).toMatch(/2023/)
+    expect(detailsOf(SECTION_CATALOG.certifications.full!(item(cert) as never, withExpiry)!).join(' · ')).toBe(issued)
+    expect(detailsOf(SECTION_CATALOG.certifications.full!(
+      { ...cert, expires: { year: 2023, month: 3 } } as never, withExpiry)!).join(' · ')).toMatch(/2023/)
     // Not asked for → the issue date alone, whatever the certificate carries.
-    expect(SECTION_CATALOG.certifications.full!(
-      { ...cert, expires: { year: 2023, month: 3 } } as never, docx)!.date).toBe(issued)
+    expect(detailsOf(SECTION_CATALOG.certifications.full!(
+      { ...cert, expires: { year: 2023, month: 3 } } as never, docx)!).join(' · ')).toBe(issued)
   })
 
   it('adds no credential line for a certification without a credential URL', () => {
@@ -1945,8 +1936,7 @@ describe('SECTION_CATALOG — publications', () => {
     const v = SECTION_CATALOG.publications.full!(item(pub) as never, html)!
     expect(v.title).toBe('On merging')
     expect(v.body).toBe('A study.')
-    expect(v.date).toMatch(/2022/)
-    expect(v.meta).toEqual(['IEEE (Research Publication)', 'With Ada'])
+    expect(detailsOf(v)).toEqual(['IEEE (Research Publication)', 'With Ada', 'Apr 2022'])
   })
 
   it('adds no link line for a publication without a URL', () => {
@@ -1993,8 +1983,9 @@ describe('SECTION_CATALOG — a reference’s name and affiliation', () => {
  * of its own: the mutation report could turn it into a constant either way.
  */
 describe('isEmptyItemView', () => {
+  // An inline item or a quote: the shapes that are read by their slots.
   const blank = (): ItemView => ({
-    layout: 'default', title: '', date: '', meta: [], body: '', plainBody: '',
+    layout: 'inline', title: '', body: '', plainBody: '',
     extraLines: [], links: [], tags: [], tagsLabel: '', points: [], attribution: '',
     attributionMeta: [], titleStyle: 'body', spacingBefore: 0,
   })
@@ -2008,7 +1999,6 @@ describe('isEmptyItemView', () => {
     // a whole class of item vanish from the preview and only the preview.
     const filled: Array<[string, Partial<ItemView>]> = [
       ['title', { title: 'Acme' }],
-      ['date', { date: '2024' }],
       ['body', { body: '<p>Text</p>' }],
       ['plainBody', { plainBody: 'Short line' }],
       ['attribution', { attribution: 'Ada Lovelace' }],
@@ -2039,6 +2029,8 @@ describe('isEmptyItemView', () => {
     // draw nothing from an empty row list, so the preview must not keep a box.
     expect(isEmptyItemView({ ...blank(), title: 'Acme', meta: ['Tech lead'], rows: [] })).toBe(true)
     expect(isEmptyItemView({ ...blank(), title: 'Acme', rows: [{ kind: 'heading', lines: [[{ text: 'Acme', bold: true }]], sep: ' · ', size: 0 }] })).toBe(false)
+    // And the other way: its rows are the item, so one row is enough with every slot blank.
+    expect(isEmptyItemView({ ...blank(), layout: 'default', rows: [{ kind: 'block', block: 'body', group: 'content', size: 0, small: -1 }] })).toBe(false)
   })
 
   it('reads a list of empty strings as nothing, not as something', () => {
@@ -2067,7 +2059,7 @@ describe('the project country code', () => {
   const shown = (code: unknown): string[] => {
     const v = SECTION_CATALOG.projects.full!(
       makeProject({ location_country_code: code, description: {} } as never) as never, ctx())!
-    return [...v.meta, ...v.extraLines].filter(Boolean)
+    return [...detailsOf(v), ...v.extraLines].filter(Boolean)
   }
 
   it('names the country from a real code, in either case', () => {
@@ -2087,6 +2079,6 @@ describe('the project country code', () => {
     // Only a 2-character value is a candidate subtag; a spelled-out country
     // is already the answer.
     expect(shown('Norway')).toContain('Norway')
-    expect(shown('')).toEqual([])
+    expect(shown('')).toEqual(['Jan 2022 – Jun 2023'])
   })
 })

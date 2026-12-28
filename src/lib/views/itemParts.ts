@@ -1096,11 +1096,10 @@ export interface FullBase {
 }
 
 /**
- * A full item from its part values and a resolved list. The heading row is the
- * shown parts above the fold; the details line the shown inline parts below
- * it, in order, with the date carried in ItemView.date when it sits at either
- * end of that line (so every adapter's date styling still applies) and inline
- * otherwise; the blocks follow in the list's order.
+ * A full item from its part values and a resolved list. The default shape is
+ * its rows (groupRows), group by group; an inline item is a title and the
+ * shown inline parts below the fold on one line; a quote is the quoted text
+ * and one attribution line.
  */
 export function buildFull(
   renderKey: string, values: PartValues, layout: PartLayout, base: FullBase = {},
@@ -1139,7 +1138,7 @@ export function buildFull(
   }
 
   const view: ItemView = {
-    layout: shape, title: '', date: '', meta: [], body: '', plainBody: '',
+    layout: shape, title: '', body: '', plainBody: '',
     extraLines: [], links: [], tags: [], tagsLabel: base.tagsLabel ?? '', points: [],
     attribution: '', attributionMeta: [], titleStyle: base.titleStyle ?? 'body',
     spacingBefore: base.spacingBefore ?? 0,
@@ -1223,20 +1222,7 @@ export function buildFull(
     view.metaBold = onLine.map((x) => x.bold)
     return view
   }
-  const isDate = (x: InlineOut) => lookupDef(sp, x.key)?.slot === 'date'
-  const di = onLine.findIndex(isDate)
-  const rest = onLine.filter((_, i) => i !== di)
-  if (di >= 0 && (di === 0 || di === onLine.length - 1)) {
-    view.date = onLine[di].text
-    view.meta = rest.map((x) => x.text)
-    view.metaBold = rest.map((x) => x.bold)
-  } else {
-    view.meta = onLine.map((x) => x.text)
-    view.metaBold = onLine.map((x) => x.bold)
-  }
-  if (layout.groups && shape === 'default') {
-    view.rows = groupRows(sp, a.order, a.values, layout.groups, headSep, linesOf)
-  }
+  if (layout.groups) view.rows = groupRows(sp, a.order, a.values, layout.groups, headSep, linesOf)
   return view
 }
 

@@ -35,8 +35,9 @@ export function buildSemanticDriftPrompt(
   const b = label(secondary)
   return [
     `This CV is maintained in two languages: ${a} (${primary}) and ${b} (${secondary}).`,
-    'Each field below is shown in both. Compare them and report where they',
-    'DISAGREE. You are checking meaning, not style.',
+    'Each text below is shown in both, and so is every title the two write',
+    'differently. Compare them and report where they DISAGREE. You are checking',
+    'meaning, not style.',
     '',
     'Report:',
     '1. MISSING CONTENT — something stated in one language and absent from the',

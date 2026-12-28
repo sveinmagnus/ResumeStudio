@@ -8,8 +8,78 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 
 ## Unreleased
 
+### Added
+
+- **Word files use Word's own styles.** A section heading is "Heading 1", an
+  item title "Heading 2", body text "Body Text", and the rest have named styles
+  of their own ("CV Item Details", "CV Tags", "CV Summary Line"…). Change a
+  style in Word and the whole document follows; the same goes for a cover
+  letter. Section headings are stored as written and put in capitals by the
+  style, so that can be switched off too, and headings stay with the text under
+  them across a page break. The file looks the same as before.
+- **Check before sending.** The view editor has a new check that reads what a
+  view will print, in the language you are exporting. It lists text that would
+  come out in another language, client names that should be hidden, dates that
+  cannot be right, additions by an AI agent nobody has reviewed, and links that
+  will not print. It updates as you edit and needs no AI.
+- **Skills you wrote about but never linked.** The Skill Registry page lists
+  skills from your registry that a project, course or certification names in
+  its text without linking. Tick the ones that are right and link them in one
+  step. No AI.
+- **Terminology check.** Overview shows terms you have written in more than one
+  way, and titles translated differently in different places or differently
+  from your registry. Each place opens with one click. Nothing is changed for
+  you. No AI.
+- **Fill a language.** Draft everything one of your CV's languages is missing
+  in one go, from Overview. You read and edit the drafts and tick the ones to
+  use. Text you already have is never replaced, and one undo takes the batch
+  back.
+- **Interview brief.** For a view and a job posting: what each claim invites an
+  interviewer to ask, what to have ready, and which claims nothing in the
+  document backs up. Copy it or download it as text or Markdown.
+- **Re-tailor a view.** Check an existing view against a new posting and get
+  suggested changes with reasons, including which of your own choices each
+  would reverse. Nothing changes until you tick and apply.
+- **Cancel a running AI assist.** Every assist has a Cancel button while it
+  works. It stops the request, and a result you already had comes back.
+- **You are told when an AI reply was cut off.** A reply that hit the model's
+  length limit says it may be incomplete, and a model that used its whole
+  budget before answering says that instead of showing a confusing error.
+
+### Changed
+
+- **Quoted evidence is checked.** Find buried achievements, the job fit report
+  and the keyword check now verify every sentence the AI quotes from your CV. A
+  made-up quote no longer counts as proof, and the panel says how many were
+  affected. The job fit report shows the words each match rests on.
+- **The AI advisors see more of the CV.** The skills, roles and industries
+  linked to each entry, your spoken languages, certificate expiry dates and
+  today's date. "Do my two languages say the same thing?" now compares job
+  titles and other titles, not only descriptions. "Suggest what to cut" knows
+  how old each entry is.
+- **Long descriptions can be rewritten.** The AI assists no longer refuse a
+  rewrite of a text over 4,000 characters; the limit follows the text.
+- **Assists work better with reasoning models.** Every run leaves room for a
+  model that thinks before it answers.
+- **Clearer wording on where your text goes.** With a local model, the app says
+  the text stays on the machine that runs Resume Studio, which on a hosted
+  server is not your own computer.
+- **A drafted cover letter waits for you.** The draft stays with its letter
+  when you leave or reload, until you use or discard it. A draft for an empty
+  letter is now also shown first instead of being written straight in.
+
 ### Fixed
 
+- **"Tailor a view" and "Suggest what to cut" no longer send the AI the name of
+  a client the document hides.**
+- **An accepted achievement lands in the language the AI read**, also when you
+  have switched language since.
+- **A model served through Ollama's cloud is no longer described as local**, and
+  a local model at an IPv6 address is.
+- **Agent inbox: a new view that would show client names its base view hides
+  says so**, instead of waiting for approval with no reason shown.
+- **A Word file's document properties carry a title and the app's name**, with
+  times written the way Word writes them.
 - **A recommendation's link now takes its lead-in, bold and italic.** The
   controls were there, but no export drew them: "LinkedIn:" and the emphasis
   appeared in neither the preview nor the PDF, Word or text.

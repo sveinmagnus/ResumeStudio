@@ -37,6 +37,7 @@ import { buildViewText } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocumentXml } from './helpers/docxEffective'
 import { emptyStore, makeResume, makeProject, makeView, makeEducation } from './fixtures'
 import { DEFAULT_VIEW_STYLE } from '../src/lib/views/viewStyle'
 import type { ResumeStore, ResumeView, ViewStyle } from '../shared/types'
@@ -90,7 +91,11 @@ async function docxPart(s: ResumeStore, v: ResumeView, part = 'document'): Promi
   lastBlob = null
   await exportDocx(s, v, 'en')
   const buf = new Uint8Array(await lastBlob!.arrayBuffer())
-  return strFromU8(unzipSync(buf)[`word/${part}.xml`])
+  const files = unzipSync(buf)
+  // The document as it LOOKS: its styles hold what the runs no longer repeat.
+  return part === 'document'
+    ? effectiveDocumentXml(strFromU8(files['word/document.xml']), strFromU8(files['word/styles.xml']))
+    : strFromU8(files[`word/${part}.xml`])
 }
 
 const docxXml = (s: ResumeStore, v: ResumeView): Promise<string> => docxPart(s, v)

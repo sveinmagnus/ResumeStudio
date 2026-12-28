@@ -109,7 +109,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
   const md = fmt === 'markdown'
   const lines: string[] = []
   if (v.layout === 'inline') {
-    const metaTxt = v.meta.map((text, i) => strong({ text, bold: !!v.metaBold?.[i] }, fmt)).filter(Boolean).join(' · ')
+    const metaTxt = (v.meta ?? []).map((text, i) => strong({ text, bold: !!v.metaBold?.[i] }, fmt)).filter(Boolean).join(' · ')
     lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? `${headingSep(v)}${metaTxt}` : ''}`)
     for (const l of v.extraLines) if (l) lines.push(l)
     return lines

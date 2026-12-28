@@ -4,7 +4,7 @@
  * every target that can express it.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx } from './helpers/docxEffective'
 import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
@@ -25,7 +25,7 @@ beforeEach(() => {
 async function docxXml(store: ResumeStore, view: ResumeView): Promise<string> {
   lastBlob = null
   await exportDocx(store, view, 'en')
-  return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+  return effectiveDocx(lastBlob!)
 }
 const docxText = (xml: string) => [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')
 const pdfText = (node: unknown): string => {

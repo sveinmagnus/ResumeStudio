@@ -130,7 +130,7 @@ Ollama** (the app can run it in Docker for you — your CV never leaves the
 machine), **OpenAI**, **Anthropic**, **Google Gemini**, **Mistral**, or **any
 OpenAI-compatible endpoint** (LM Studio, Groq, OpenRouter, …). The model field
 offers a live pick-list of what your provider actually has. Every AI button
-states plainly whether content stays on this computer or goes to your provider,
+states plainly whether content stays on the machine that runs Resume Studio or goes to your provider,
 results are always drafts you review before they touch your CV, and with no
 model configured the buttons simply hide. Every feature also has a **manual
 path** — copy a generated prompt into whatever AI you already use and paste the
@@ -200,6 +200,29 @@ With the box unticked they are simply not there.
   what it deletes and how many references it rewrites, and a confirm names the
   totals first.
 - **Cover-letter angles and critique.**
+- **Interview brief.** For a view and a job posting: what each claim invites an
+  interviewer to ask, what to have ready, and which claims nothing in the
+  document backs up. Copy it or download it as text or Markdown.
+
+Every sentence an advisor quotes from your CV is checked against the CV: a
+made-up quote does not count as proof, and the panel says how many were
+affected. Any run can be **cancelled**, and a reply the model cut short says so.
+
+Three more helpers need only an ordinary model, a translator, or nothing:
+
+- **Re-tailor a view.** Check an existing view against a new posting and get
+  suggested changes with reasons, including which of your own choices each would
+  reverse. Nothing changes until you tick and apply.
+- **Fill a language** (Overview). Draft everything one of your CV's languages is
+  missing in one go, read and edit the drafts, and tick the ones to use. Text
+  you already have is never replaced; one undo takes the batch back.
+- **Checks that need no AI.** *Check before sending* (view toolbar) reads what a
+  view will print in the export language and lists text that would come out in
+  another language, client names that should be hidden, impossible dates,
+  unreviewed agent additions and links that will not print. *Unlinked skills*
+  (Skill Registry) finds registry skills your text names but never links. The
+  *terminology check* (Overview) finds one term spelled or translated in more
+  than one way.
 
 The advisors live in their own **side pane**, opened from the header and kept
 open while you move between sections; it narrows the editor instead of
@@ -402,7 +425,10 @@ has been followed.
 - **PDF** — a one-click vector download, rendered from the same section
   catalog as the preview.
 - **DOCX** (`.docx`) via the [`docx`](https://docx.js.org/) library, lazy-
-  loaded so the bundle only grows when you actually export.
+  loaded so the bundle only grows when you actually export. The file uses
+  **Word's own styles** (Heading 1 for sections, Heading 2 for items, Body Text,
+  and named "CV …" styles for the rest), so changing a style in Word restyles
+  the whole document.
 - **Plain text & Markdown** — ATS-friendly exports for application portals
   that mangle formatted documents.
 - **A single HTML file** — the view as one standalone page with its fonts

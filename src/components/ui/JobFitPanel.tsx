@@ -20,7 +20,7 @@ import { AssistRun } from './AssistRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
 import { CollapsibleSection } from './CollapsibleSection'
 import {
-  buildJobFitPrompt, fitTally, hasPosting, postingCutNote, validateJobFit,
+  buildJobFitPrompt, fitTally, hasPosting, jobFitBaseline, postingCutNote, unfoundQuoteNote, validateJobFit,
   type FitStatus, type JobFitResult,
 } from '../../lib/ai/advanced/jobFit'
 import { sectionLabel } from '../../lib/core/sections'
@@ -45,7 +45,7 @@ export function JobFitPanel() {
   // The report is parsed from the stored reply on each render, so it survives
   // navigating off to fix one of the gaps it just told you about.
   const { ref, run, result, parseError: error, clear: clearRun, setCollapsed } =
-    useAdvisorRun<JobFitResult>('jobfit', jsonReply((json) => validateJobFit(json, useStore.getState().data, locale)))
+    useAdvisorRun<JobFitResult>('jobfit', jsonReply((json, r) => validateJobFit(json, useStore.getState().data, locale, r.baseline)))
   // Seeded from the stored run so the posting the report is about is still in
   // the box when you come back to it.
   const [posting, setPosting] = useState(run?.input ?? '')
@@ -87,7 +87,7 @@ export function JobFitPanel() {
         advanced
         wholeCv
         disabled={!ready}
-        advisor={ref}
+        advisor={{ ...ref, takeBaseline: () => jobFitBaseline(useStore.getState().data, locale) }}
         advisorInput={posting}
         hasManualPath={false}
       />
@@ -96,7 +96,9 @@ export function JobFitPanel() {
       )}
       {error && <p className="jfp-err" role="alert">{error}</p>}
       {/* Always mounted: a live region that appears with its text is not announced. */}
-      <p className="jfp-hint jfp-cut" role="status">{result ? postingCutNote(run?.input ?? '') : ''}</p>
+      <p className="jfp-hint jfp-cut" role="status">
+        {result ? [postingCutNote(run?.input ?? ''), unfoundQuoteNote(result)].filter(Boolean).join(' ') : ''}
+      </p>
 
       {result && (
         <div className="jfp-report">
@@ -138,6 +140,7 @@ export function JobFitPanel() {
                         <button className="jfp-jump" onClick={() => jump(e.section, e.itemId)}>
                           {sectionLabel(e.section)} · {e.itemLabel} <ArrowRight size={11} />
                         </button>
+                        {e.quote && <q className="jfp-quote">{e.quote}</q>}
                         {e.note && <span className="jfp-note"> {e.note}</span>}
                       </li>
                     ))}
@@ -223,6 +226,7 @@ export function JobFitPanel() {
         }
         .jfp-jump:hover { text-decoration: underline; }
         .jfp-note { font-size: 12px; color: var(--ink-soft); }
+        .jfp-quote { margin-left: 6px; font-size: 12px; font-style: italic; color: var(--ink-soft); }
         .jfp-suggestion { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
         .jfp-dropped { font-size: 11.5px; color: var(--ink-faint); }
         .jfp-dropped summary { cursor: pointer; }

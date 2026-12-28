@@ -10,13 +10,13 @@
  */
 
 import { Wand2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { selectRun, useAdvisors, type AdvisorId } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import type { Finding } from '../../lib/ai/advanced/assistFindings'
 import {
-  buildFindingFixPrompt, findingFixBaseline, findingFixScope, validateFindingFix, type FindingFixResult,
+  buildFindingFixPrompt, findingFixBaseline, findingFixScope, findingFixTokens, validateFindingFix, type FindingFixResult,
 } from '../../lib/ai/advanced/findingFix'
 import { AssistRun } from './AssistRun'
 import { AssistProposalsPanel } from './AssistProposalsPanel'
@@ -65,6 +65,8 @@ export function FindingFixSlot({ finding, source, onFixed }: Props) {
 
 function FindingFix({ finding, scope, onFixed }: { finding: Finding; scope: string; onFixed: () => void }) {
   const locale = useStore((s) => s.primaryLocale)
+  const data = useStore((s) => s.data)
+  const maxTokens = useMemo(() => findingFixTokens(findingFixBaseline(data, finding, locale)), [data, finding, locale])
   const { ref, run, result, parseError, resolveMany } = useAdvisorRun<FindingFixResult>(
     'fix',
     jsonReply((json, r) => validateFindingFix(json, useStore.getState().data, r.baseline, finding)),
@@ -76,14 +78,14 @@ function FindingFix({ finding, scope, onFixed }: { finding: Finding; scope: stri
       <AssistRun
         buildPrompt={() => buildFindingFixPrompt(useStore.getState().data, finding, locale)}
         label="Suggest a fix"
-        maxTokens={3000}
+        maxTokens={maxTokens}
         advanced
         advisor={{ ...ref, takeBaseline: () => findingFixBaseline(useStore.getState().data, finding, locale) }}
         hasManualPath={false}
       />
       {parseError && <p className="ffx-err" role="alert">{parseError}</p>}
       {result?.note && <p className="ffx-note">{result.note}</p>}
-      {result && result.proposals.length === 0 && !result.note && (
+      {result && result.proposals.length === 0 && !result.note && result.dropped.length === 0 && (
         <p className="ffx-note">No rewrite proposed: the model found nothing it could change without new facts.</p>
       )}
       <AssistProposalsPanel

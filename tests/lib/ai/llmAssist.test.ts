@@ -189,14 +189,21 @@ describe('sizeHint()', () => {
 
 describe('providerBlurb()', () => {
   it('promises locality ONLY for a local endpoint', () => {
-    expect(providerBlurb(local('llama3.2:3b'), true)).toMatch(/does not leave/i)
+    expect(providerBlurb(local('llama3.2:3b'), true)).toMatch(/not sent to an outside AI service/i)
+  })
+
+  it('says a local model runs beside the SERVER, not on the reader\'s computer', () => {
+    // On a hosted instance those are two machines, and the page cannot tell.
+    const b = providerBlurb(local('llama3.2:3b'), true)
+    expect(b).toMatch(/machine that runs Resume Studio/)
+    expect(b).not.toMatch(/this computer/i)
   })
 
   it('names the destination for a remote endpoint, and never claims locality', () => {
     const b = providerBlurb(remote('gpt-4o-mini', 'openai'), true)
     expect(b).toMatch(/over the internet/i)
     expect(b).toContain('openai')
-    expect(b).not.toMatch(/does not leave/i)
+    expect(b).not.toMatch(/not sent to an outside/i)
   })
 
   it('points at the manual path when nothing is configured and one exists', () => {

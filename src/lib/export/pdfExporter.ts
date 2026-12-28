@@ -250,7 +250,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
 
   if (v.layout === 'inline') {
     const runs: PdfNode[] = [{ text: v.title, bold: true }]
-    if (v.meta.length) runs.push({ text: `${headingSep(v)}${v.meta.join(' · ')}` })
+    if (v.meta?.length) runs.push({ text: `${headingSep(v)}${v.meta.join(' · ')}` })
     const extra = v.extraLines.filter(Boolean)
     out.push({ text: runs, fontSize: fs, color: INK, margin: [0, 0, 0, extra.length ? 1 : 3] as Margin })
     // A split Europass passport drops below the line, one level per line.

@@ -10,7 +10,7 @@
  * and leaves the ATS text exactly as it was.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx } from './helpers/docxEffective'
 import { normalizeParts, buildSummary, resolveParts } from '../src/lib/views/itemParts'
 import {
   segmentColumns, orderedSegments, tabStopsEm, estimateTextWidthEm, TAB_GAP_EM,
@@ -127,7 +127,7 @@ let lastBlob: Blob | null = null
 async function docx(v: ResumeView): Promise<string> {
   lastBlob = null
   await exportDocx(store(), v, 'en')
-  return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+  return effectiveDocx(lastBlob!)
 }
 
 describe('tab stops in the exports', () => {

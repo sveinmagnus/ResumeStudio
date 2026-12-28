@@ -13,6 +13,8 @@
  *  - Remote      → the provenance line says so; a `wholeCv` task additionally
  *                  confirms ONCE per session before its first send.
  *  - Too long    → a hint, but Run stays enabled (the user's call).
+ *  - Running     → Cancel beside it; the request and the model's work stop.
+ *  - Cut off     → a line saying the reply may be incomplete.
  *  - Unconfigured→ no Run at all; the manual path is the only path.
  *  - Always      → "do it manually instead" reveals the caller's own
  *                  copy-prompt / paste-result steps.
@@ -120,6 +122,9 @@ export function AssistRun({
   const externalOnly = useExternalOnly()
   const [localBusy, setLocalBusy] = useState(false)
   const [localErr, setLocalErr] = useState<string | null>(null)
+  const [localCutOff, setLocalCutOff] = useState(false)
+  /** The plain path's request; a stored run's belongs to the advisor store. */
+  const localRequest = useRef<AbortController | null>(null)
   /** The texts as they stood when the prompt was last copied out, for the run it was copied for. */
   const copied = useRef<{ key: string; take: RewriteBaseline } | null>(null)
 
@@ -129,6 +134,7 @@ export function AssistRun({
     (advisor ? selectRun(s.runs, advisor.id, advisor.resumeId, advisor.scope) : undefined))
   const busy = advisor ? storedRun?.status === 'running' : localBusy
   const err = advisor ? (storedRun?.status === 'error' ? storedRun.error ?? null : null) : localErr
+  const cutOff = advisor ? storedRun?.status === 'done' && storedRun.truncated === true : localCutOff
   const clearRun = useCallback(() => {
     if (advisor) useAdvisors.getState().clear(advisor)
   }, [advisor])
@@ -145,7 +151,7 @@ export function AssistRun({
         title: 'Send this to your AI provider?',
         message:
           `This sends your CV content to ${status.provider}${status.model ? ` (${status.model})` : ''} over the internet. ` +
-          'A local model would keep it on this computer. Asked once per session.',
+          'A model on the machine that runs Resume Studio would not send it to an outside service. Asked once per session.',
         confirmLabel: 'Send',
       })
       if (!ok) return
@@ -159,15 +165,38 @@ export function AssistRun({
       return
     }
 
+    const request = new AbortController()
+    localRequest.current = request
+    let truncated = false
     setLocalBusy(true)
+    setLocalCutOff(false)
     try {
-      onResult?.(await api.llmComplete(prompt, maxTokens, advanced))
+      const text = await api.llmComplete(prompt, maxTokens, advanced, {
+        signal: request.signal, onTruncated: () => { truncated = true },
+      })
+      if (request.signal.aborted) return
+      setLocalCutOff(truncated)
+      onResult?.(text)
     } catch (e) {
-      setLocalErr((e as Error).message)
+      if (!request.signal.aborted) setLocalErr((e as Error).message)
     } finally {
-      setLocalBusy(false)
+      // A cancelled request settles late, possibly after the next one started.
+      if (localRequest.current === request) {
+        localRequest.current = null
+        setLocalBusy(false)
+      }
     }
   }, [buildPrompt, onResult, wholeCv, status, maxTokens, advanced, advisor, advisorInput])
+
+  const runButton = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
+  const cancel = useCallback(() => {
+    cancelled.current = true
+    if (advisor) { useAdvisors.getState().cancel(advisor); return }
+    localRequest.current?.abort()
+    localRequest.current = null
+    setLocalBusy(false)
+  }, [advisor])
 
   /**
    * Announce start and completion to assistive tech.
@@ -188,8 +217,15 @@ export function AssistRun({
   const [announcement, setAnnouncement] = useState('')
   const wasBusy = useRef(false)
   useEffect(() => {
-    if (busy && !wasBusy.current) setAnnouncement(`${label} started…`)
-    else if (!busy && wasBusy.current) {
+    if (busy && !wasBusy.current) {
+      cancelled.current = false
+      setAnnouncement(`${label} started…`)
+    } else if (cancelled.current && !busy) {
+      cancelled.current = false
+      setAnnouncement(`${label} cancelled.`)
+      // The Cancel button that had focus is gone.
+      runButton.current?.focus()
+    } else if (!busy && wasBusy.current) {
       setAnnouncement(err ? '' : `${label} finished. Review the results below.`)
     }
     wasBusy.current = busy
@@ -207,18 +243,20 @@ export function AssistRun({
 
   return (
     <div className={compact ? 'ar-wrap ar-compact' : 'ar-wrap'}>
-      {/* Persistent live region — never conditionally unmounted, so the
-          announcement is heard (CLAUDE.md §6, same rule as SaveStatus). */}
-      <p className="sr-only" role="status">{announcement}</p>
       {configured && (
         <>
           <div className="ar-run-row">
-            <button className="ar-run" onClick={() => void run()} disabled={disabled || busy}>
-              {busy ? <Loader2 size={14} className="ar-spin" /> : <Sparkles size={14} />}
-              {/* No model name here: it's in the provenance line beside the
-                  button, where it's only worth reading if you care. */}
-              {busy ? 'Working…' : label}
-            </button>
+            <div className="ar-buttons">
+              <button ref={runButton} className="ar-run" onClick={() => void run()} disabled={disabled || busy}>
+                {busy ? <Loader2 size={14} className="ar-spin" /> : <Sparkles size={14} />}
+                {/* No model name here: it's in the provenance line beside the
+                    button, where it's only worth reading if you care. */}
+                {busy ? 'Working…' : label}
+              </button>
+              {busy && (
+                <button type="button" className="ar-cancel" aria-label="Cancel this run" onClick={cancel}>Cancel</button>
+              )}
+            </div>
 
             {/* Beside the button in compact mode, under it otherwise. */}
             <div className="ar-notes">
@@ -252,6 +290,14 @@ export function AssistRun({
         </>
       )}
 
+      {/* Persistent live region — never conditionally unmounted, so what it
+          says is announced (same rule as SaveStatus). Only the cut-off line is
+          for the eye as well: the rest repeats what the button shows. */}
+      <p className={cutOff ? 'ar-blurb ar-cut' : 'sr-only'} role="status">
+        {cutOff && <AlertTriangle size={12} />}
+        {cutOff ? 'The reply was cut off, so it may be incomplete. Run it again if something is missing.' : announcement}
+      </p>
+
       {showNoModel && (
         <p className="ar-blurb ar-hint">
           <Info size={12} />
@@ -277,7 +323,7 @@ export function AssistRun({
           disabled={disabled}
           onCopied={() => { copied.current = advisor?.takeBaseline ? { key: runKey(advisor), take: advisor.takeBaseline() } : null }}
           onReply={(text) => {
-            if (!advisor) { onResult?.(text); return }
+            if (!advisor) { setLocalCutOff(false); onResult?.(text); return }
             // The reply answers the prompt as it was COPIED: an edit made while
             // the other AI was writing must count as made since the run.
             const kept = copied.current?.key === runKey(advisor) ? copied.current.take : null
@@ -313,6 +359,7 @@ export function AssistRun({
         .ar-wrap { display: flex; flex-direction: column; gap: 8px; }
         /* Default: button on its own row, notes stacked beneath it. */
         .ar-run-row { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+        .ar-buttons { display: flex; align-items: center; gap: 8px; }
         .ar-notes { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
         /* Compact (in-item): notes sit to the RIGHT of the button. Six of these
@@ -339,6 +386,12 @@ export function AssistRun({
           border: 1px solid var(--accent);
         }
         .ar-compact .ar-run:hover:not(:disabled) { background: var(--accent-wash); }
+        .ar-cancel {
+          padding: 6px 12px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600;
+          background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line);
+          cursor: pointer; transition: color .12s, border-color .12s;
+        }
+        .ar-cancel:hover { color: var(--accent); border-color: var(--accent); }
         .ar-blurb {
           display: flex; align-items: flex-start; gap: 6px;
           font-size: 12px; line-height: 1.45; margin: 0; color: var(--ink-soft);
@@ -352,7 +405,7 @@ export function AssistRun({
           font-size: 11.5px; font-weight: 600; color: var(--err-ink);
           text-decoration: underline; cursor: pointer;
         }
-        .ar-weak { color: var(--warn-ink); }
+        .ar-weak, .ar-cut { color: var(--warn-ink); }
         .ar-hint { color: var(--ink-faint); }
         .ar-link {
           padding: 0; font: inherit; color: var(--accent); text-decoration: underline;

@@ -33,6 +33,7 @@ import { buildCvDigest } from './cvDigest'
 import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
 import { replyArray } from '../replyShape'
+import { languageName } from '../../../../shared/languageNames'
 
 export const PROFILE_SCHEMA = 'resumestudio-profiles/v1'
 
@@ -96,6 +97,7 @@ export function buildProfilePrompt(
   data: ResumeStore,
   locale: string,
   focus: ProfileFocus,
+  today: Date = new Date(),
 ): string {
   const count = Math.min(Math.max(focus.count ?? DEFAULT_PROFILE_COUNT, 1), MAX_PROFILES)
   const brief = focus.brief.trim()
@@ -133,7 +135,7 @@ export function buildProfilePrompt(
     '  Say what they have done and can do.',
     '- Emphasis is yours to choose; facts are not. Leaving something out to serve',
     '  the brief is fine. Adding something is not.',
-    `- Write in the same language as the CV text below.`,
+    `- Write in ${languageName(locale)}.`,
     '',
     'Reply with ONLY this JSON, no prose before or after:',
     `{"$schema":"${PROFILE_SCHEMA}","profiles":[`,
@@ -147,7 +149,7 @@ export function buildProfilePrompt(
     competencyCatalog(data, locale),
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, includeShort: false }),
+    buildCvDigest(data, { locale, today, includeShort: false }),
   ].join('\n')
 }
 

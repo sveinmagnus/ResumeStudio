@@ -5,11 +5,13 @@
  * goes, and that the manual path is always yours. These tests pin both.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AssistRun, resetAssistConsent } from '../../src/components/ui/AssistRun'
 import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
 import { selectRun, useAdvisors, type AdvisorRef } from '../../src/store/useAdvisors'
+import { jsonReply, useAdvisorRun } from '../../src/store/useAdvisorRun'
+import { useStore } from '../../src/store/useStore'
 import { api } from '../../src/lib/sync/api'
 import { onOpenSettings } from '../../src/lib/core/settingsBus'
 
@@ -60,7 +62,7 @@ describe('<AssistRun>', () => {
       const btn = await screen.findByRole('button', { name: /^run with my ai$/i })
       expect(btn).toBeInTheDocument()
       expect(btn.textContent).not.toMatch(/llama/i)
-      expect(screen.getByText(/does not leave/i)).toBeInTheDocument()
+      expect(screen.getByText(/not sent to an outside AI service/i)).toBeInTheDocument()
       // …and the model IS named, once, in the line beside it.
       expect(screen.getByText(/llama3\.2:3b/)).toBeInTheDocument()
     })
@@ -71,7 +73,7 @@ describe('<AssistRun>', () => {
       await userEvent.click(await screen.findByRole('button', { name: /run with my ai/i }))
       await waitFor(() => expect(onResult).toHaveBeenCalledWith('{"ok":1}'))
       // Third arg is the advanced flag — false unless the caller asks for it.
-      expect(complete).toHaveBeenCalledWith('PROMPT', undefined, false)
+      expect(complete).toHaveBeenCalledWith('PROMPT', undefined, false, expect.anything())
     })
 
     /**
@@ -83,7 +85,7 @@ describe('<AssistRun>', () => {
       const complete = vi.spyOn(api, 'llmComplete').mockResolvedValue('{}')
       setup({ advanced: true })
       await userEvent.click(await screen.findByRole('button', { name: /run with my ai/i }))
-      await waitFor(() => expect(complete).toHaveBeenCalledWith('PROMPT', undefined, true))
+      await waitFor(() => expect(complete).toHaveBeenCalledWith('PROMPT', undefined, true, expect.anything()))
     })
 
     it('never confirms for a local model, even for a whole-CV task', async () => {
@@ -119,7 +121,7 @@ describe('<AssistRun>', () => {
       setup()
       await screen.findByRole('button', { name: /run with my ai/i })
       expect(screen.getByText(/over the internet/i)).toBeInTheDocument()
-      expect(screen.queryByText(/does not leave/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/not sent to an outside/i)).not.toBeInTheDocument()
     })
 
     it('confirms before the first whole-CV send, and aborts if declined', async () => {
@@ -128,6 +130,7 @@ describe('<AssistRun>', () => {
       await userEvent.click(await screen.findByRole('button', { name: /run with my ai/i }))
 
       expect(await screen.findByText(/sends your cv content to openai/i)).toBeInTheDocument()
+      expect(screen.queryByText(/this computer/i)).not.toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
       expect(complete).not.toHaveBeenCalled()
     })
@@ -232,7 +235,7 @@ describe('<AssistRun>', () => {
     it('still promises locality for a local model', async () => {
       backend(LOCAL)
       setupNoManual()
-      expect(await screen.findByText(/does not leave/i)).toBeInTheDocument()
+      expect(await screen.findByText(/not sent to an outside AI service/i)).toBeInTheDocument()
       // No children → no disclosure to reveal.
       expect(screen.queryByRole('button', { name: /do it manually/i })).not.toBeInTheDocument()
     })
@@ -250,6 +253,115 @@ describe('<AssistRun>', () => {
       // Informs, never decides — the user asked to keep the choice.
       expect(screen.getByRole('button', { name: /run with my ai/i })).toBeEnabled()
     })
+  })
+})
+
+describe('<AssistRun> — cancelling, and a reply that was cut off', () => {
+  const advisor: AdvisorRef = { id: 'review', resumeId: 'r-cancel' }
+  const stored = () => selectRun(useAdvisors.getState().runs, 'review', 'r-cancel')
+  const runButton = () => screen.findByRole('button', { name: /^run with my ai$/i })
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    useAdvisors.setState({ runs: {}, reveal: null })
+    backend(LOCAL)
+  })
+
+  /** A model that answers only when told to. */
+  function hangingModel() {
+    const h = { signal: undefined as AbortSignal | undefined, answer: (_: string) => {} }
+    vi.spyOn(api, 'llmComplete').mockImplementation((_p, _m, _a, control) => {
+      h.signal = control?.signal
+      return new Promise((r) => { h.answer = r })
+    })
+    return h
+  }
+
+  it('offers Cancel only while running, and drops a reply that arrives after it', async () => {
+    const model = hangingModel()
+    const { onResult } = setup()
+    const user = userEvent.setup()
+    await runButton()
+    expect(screen.queryByRole('button', { name: /cancel/i })).toBeNull()
+    await user.click(await runButton())
+    const region = screen.getByRole('status')
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
+
+    expect(model.signal?.aborted).toBe(true)
+    expect(await runButton()).toBeEnabled()
+    expect(await runButton()).toHaveFocus()
+    // The same node throughout: a region that is remounted is not announced.
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toHaveTextContent(/cancelled/i)
+    await act(async () => { model.answer('LATE') })
+    expect(onResult).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a cancelled request settling late does not end the run started after it', async () => {
+    const first = hangingModel()
+    const { onResult } = setup()
+    const user = userEvent.setup()
+    await user.click(await runButton())
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
+    const second = hangingModel()
+    await user.click(await runButton())
+    await act(async () => { first.answer('FIRST') })
+    expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument()
+    await act(async () => { second.answer('SECOND') })
+    expect(onResult.mock.calls).toEqual([['SECOND']])
+  })
+
+  it('cancels a stored run too, even from a control mounted after it started', async () => {
+    const model = hangingModel()
+    const first = render(<AssistRun buildPrompt={() => 'PROMPT'} hasManualPath advisor={advisor} />)
+    await userEvent.click(await runButton())
+    first.unmount()
+    expect(model.signal?.aborted).toBe(false)
+
+    render(<AssistRun buildPrompt={() => 'PROMPT'} hasManualPath advisor={advisor} />)
+    await userEvent.click(await screen.findByRole('button', { name: /cancel/i }))
+    expect(model.signal?.aborted).toBe(true)
+    expect(stored()).toBeUndefined()
+    expect(await runButton()).toBeEnabled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says a reply was cut off on both paths, until the next run', async () => {
+    for (const props of [{}, { advisor }]) {
+      const complete = vi.spyOn(api, 'llmComplete').mockImplementation(async (_p, _m, _a, control) => {
+        control?.onTruncated?.()
+        return 'half'
+      })
+      const view = render(<AssistRun buildPrompt={() => 'PROMPT'} onResult={vi.fn()} hasManualPath {...props} />)
+      await userEvent.click(await runButton())
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/cut off/i))
+      expect(screen.getByRole('status')).not.toHaveClass('sr-only')
+
+      complete.mockResolvedValue('whole')
+      await userEvent.click(await runButton())
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/finished/i))
+      expect(screen.queryByText(/cut off/i)).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('says nothing of the kind about a pasted reply', async () => {
+    await useAdvisors.getState().start(advisor, async (c) => { c.onTruncated?.(); return 'half' })
+    render(<AssistRun buildPrompt={() => 'PROMPT'} hasManualPath={false} advisor={advisor} />)
+    expect(await screen.findByText(/cut off/i)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /use another ai/i }))
+    await userEvent.type(screen.getByLabelText(/the ai reply/i), 'PASTED')
+    await userEvent.click(screen.getByRole('button', { name: /use this reply/i }))
+    await waitFor(() => expect(stored()?.raw).toBe('PASTED'))
+    expect(screen.queryByText(/cut off/i)).toBeNull()
+  })
+
+  it('blames the cut, not the parser, for a cut-off reply that cannot be read', async () => {
+    useStore.setState({ currentResumeId: 'r-cancel' })
+    await useAdvisors.getState().start(advisor, async (c) => { c.onTruncated?.(); return '{"findings":[' })
+    const { result } = renderHook(() => useAdvisorRun('review', jsonReply((json) => json)))
+    expect(result.current.parseError).toMatch(/cut off before it was complete/i)
   })
 })
 

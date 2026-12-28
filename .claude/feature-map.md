@@ -310,6 +310,13 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 
 ## Overview insights
 
+- **Terminology check** (no AI) — one term spelled or translated in more than one
+  way, with every place it is used; dismissible like its neighbours
+  (`lib/insights/terminology.ts`, `TerminologyPanel.tsx`).
+- **Fill a language** — batch translation drafts for every slot a language is
+  missing, reviewed and applied as one undo step, from the Translation
+  completeness card (`lib/ai/advanced/fillLanguage.ts`, `store/useFillLanguage.ts`,
+  `FillLanguageModal.tsx`).
 - **Freshness & expiry warnings** — the Overview's "Needs attention" panel
   flags expired/expiring certifications and long-running "ongoing" items, and
   the picker badges resumes not updated in 6+ months (`lib/insights/freshness.ts`). The
@@ -363,7 +370,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 
 - **Targeted exports via Resume Views** — pick sections, exclude items,
   starred-only filter, custom intro, then export PDF (one-click vector
-  download via lazy-loaded pdfmake), DOCX (lazy-loaded docx lib),
+  download via lazy-loaded pdfmake), DOCX (lazy-loaded docx lib; the look lives in
+  named Word styles, `lib/export/docxStyles.ts`),
   ATS-friendly **plain text / Markdown** (`lib/export/viewText.ts`), **Europass
   XML** (`lib/export/exporterEuropass.ts` — the `SkillsPassport` format public
   tenders ask for, round-trip partner of the Europass importer; covers
@@ -561,6 +569,22 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 
 ## AI assists
 
+- **Runs can be cancelled and say when they were cut off** (`useAdvisors.cancel`,
+  `AdvisorRun.truncated`); the route gives a reasoning model thinking room inside
+  the unchanged caps. Quoted evidence is checked against what the run was sent
+  (`lib/ai/advanced/quoteCheck.ts`).
+- **Interview brief (B3)** — per claim of a view against a posting: questions,
+  what to have ready, unsupported claims; text/Markdown export
+  (`lib/ai/advanced/interviewBrief.ts`, `InterviewBriefPanel.tsx`).
+- **Re-tailor an existing view** — the tailor's reply as ticked changes against
+  the view as it stands (`lib/ai/advanced/viewRetailor.ts`, `RetailorPanel.tsx`).
+- **Check before sending** (view toolbar, no AI) — what the view prints in the
+  export language, checked for fallback language, leaked client names,
+  impossible dates, unreviewed agent additions, refused links, declined referees
+  and empty sections (`lib/views/preSendCheck.ts`, `PreSendPane.tsx`).
+- **Unlinked skill scan** (Skill Registry, no AI) — registry skills an item's
+  text names but does not link; tick and link as one undo step
+  (`lib/skills/unlinkedSkills.ts`, `ui/UnlinkedSkillsPanel.tsx`).
 - **LLM assists (BYO-or-run)** — every AI affordance renders ONE control,
   `components/ui/AssistRun.tsx`, over `POST /api/llm/complete` → `chatComplete()`.
   It owns the two promises: a provenance line saying where content goes

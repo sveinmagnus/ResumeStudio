@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { lazy, Suspense, useState, useMemo, useEffect } from 'react'
 import { useStore, newId } from '../../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { loadSkillRelations, relatedSkillSuggestions, loadSkillDomains, loadSkillDomainModel, type SkillRelations, type SkillDomains, type SkillDomainModel } from '../../../lib/skills/skillTaxonomy'
@@ -20,6 +20,9 @@ import type { Skill, LocalizedString } from '../../../../shared/types'
 import { newSkill } from '../../../../shared/itemTemplates'
 import { X, Plus, Sparkles, List, LayoutGrid, Wand2 } from 'lucide-react'
 import { CategoryField, ExperienceField, FilterBar, MergeRow, MissingTranslationList, RegistrySearch, RegistryStyles, confirmMerge } from './registryFields'
+
+// Its scan of every text is only needed on this page, which loads with the app shell.
+const UnlinkedSkillsPanel = lazy(() => import('../../ui/UnlinkedSkillsPanel').then((m) => ({ default: m.UnlinkedSkillsPanel })))
 
 /** Filter-dropdown sentinel for "no category" — never collides with a real category uuid. */
 const UNCATEGORIZED_FILTER = '__uncategorized__'
@@ -429,6 +432,7 @@ export function SkillsEditor() {
           After the list it acts on: above it, an open prompt box pushed the
           first skill to the bottom of the screen. */}
       <div style={{ marginTop: 20 }}><RegistryHygienePanel /></div>
+      <div style={{ marginTop: 14 }}><Suspense fallback={null}><UnlinkedSkillsPanel /></Suspense></div>
 
       {editingSkill && (
         <RegistryLightbox

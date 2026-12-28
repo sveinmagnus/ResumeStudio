@@ -21,7 +21,7 @@ import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
-import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx } from './helpers/docxEffective'
 import { SECTION_EXTRAS } from '../src/lib/views/sectionExtras'
 import { SECTIONS } from '../src/lib/core/sections'
 import { SECTION_CATALOG } from '../src/lib/views/sectionCatalog'
@@ -163,7 +163,7 @@ async function renderAll(store: ResumeStore, view: ResumeView): Promise<Record<s
   const dd = await buildPdfDocDefinition(store, view, 'en')
   lastBlob = null
   await exportDocx(store, view, 'en')
-  const docx = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+  const docx = (await effectiveDocx(lastBlob!))
     .replace(/<[^>]+>/g, ' ')
   return {
     'HTML preview': html,
@@ -330,7 +330,7 @@ describe('the fixes the UI-consistency pass made reach every adapter', () => {
     expect(bold).toMatch(/"text":"Jane Boss","bold":true/)
     lastBlob = null
     await exportDocx(s, view, 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     // The bold flag sits in the SAME run as the name.
     const runOf = (t: string) => xml.split('</w:r>').find((r) => r.includes(t)) ?? ''
     expect(runOf('Jane Boss')).toContain('<w:b/>')
@@ -367,7 +367,7 @@ describe('the fixes the UI-consistency pass made reach every adapter', () => {
     expect(JSON.stringify((await buildPdfDocDefinition(s, view('chips'), 'en')).content)).toMatch(/" Kotlin ","background"/)
     lastBlob = null
     await exportDocx(s, view('chips'), 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     expect(xml).toMatch(/<w:shd[^>]*>[\s\S]{0,300}? Kotlin /)
   })
 })

@@ -27,10 +27,17 @@ export function hasAdvisableContent(data: ResumeStore, section: string): boolean
   return itemsOf(data, section).length > 0
 }
 
+/** The section in the order the CV lists it: the stored array is in the order the items were added. */
+function inReadingOrder(data: ResumeStore, section: string): ResumeStore {
+  const place = (item: Record<string, unknown>) => (typeof item.sort_order === 'number' ? item.sort_order : 0)
+  return { ...data, [section]: [...itemsOf(data, section)].sort((a, b) => place(a) - place(b)) } as ResumeStore
+}
+
 export function buildSectionAdvicePrompt(
   data: ResumeStore,
   section: string,
   locale: string,
+  today: Date = new Date(),
 ): string {
   const label = sectionLabel(section)
   return [
@@ -40,9 +47,11 @@ export function buildSectionAdvicePrompt(
     'Consider:',
     '- COVERAGE: what kind of entry is conspicuously absent, given what IS here?',
     '- DEPTH: which entries say too little to be worth a reader\'s time?',
-    '- RECENCY: is the newest material old enough to raise a question?',
+    '- RECENCY: is the newest material old enough, today, to raise a question?',
+    '  "ongoing" means it is still running.',
     '- RANGE: does the section make the same point several times over?',
-    '- ORDER: would a reader\'s eye land on the wrong entry first?',
+    '- ORDER: the entries are listed as the CV orders them. Would a reader\'s eye',
+    '  land on the wrong one first?',
     `- FIT: is anything here that does not belong in "${label}"?`,
     '',
     'Rules:',
@@ -57,6 +66,6 @@ export function buildSectionAdvicePrompt(
     findingsResponseSpec(),
     '',
     `--- ${label} ---`,
-    buildCvDigest(data, { locale, sections: [section] }),
+    buildCvDigest(inReadingOrder(data, section), { locale, today, sections: [section] }),
   ].join('\n')
 }

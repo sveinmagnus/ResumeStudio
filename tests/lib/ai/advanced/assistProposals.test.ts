@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  applyProposals, rewriteBaseline, validateProposals,
+  applyProposals, proposalsResponseSpec, proposedLimit, rewriteBaseline, validateProposals,
 } from '../../../../src/lib/ai/advanced/assistProposals'
 import { buildVoicePassPrompt } from '../../../../src/lib/ai/advanced/voicePass'
 import { emptyStore, makeProject, makeRecommendation } from '../../../fixtures'
@@ -99,5 +99,47 @@ describe('a recommendation is someone else\'s words', () => {
       expect(proposals, field).toEqual([])
       expect(dropped[0], field).toMatch(/someone else's words/)
     }
+  })
+})
+
+describe('how long a rewrite may be', () => {
+  const judge = (current: number, proposed: number) => {
+    const s = store({ en: 'a'.repeat(current) })
+    return validateProposals(edit('b'.repeat(proposed)), s, rewriteBaseline(s, 'en'))
+  }
+
+  it('lets a long field be rewritten, up to half as long again', () => {
+    expect(judge(10_000, 9_000).proposals).toHaveLength(1)
+    expect(judge(10_000, 15_000).proposals).toHaveLength(1)
+    const over = judge(10_000, 15_001)
+    expect(over.proposals).toHaveLength(0)
+    expect(over.dropped).toEqual(['Edit 1 was longer than 15000 characters, so it was left out.'])
+  })
+
+  it('measures the words, not the markup they are stored in', () => {
+    expect(proposedLimit('a'.repeat(4000))).toBe(6000)
+    const s = store({ en: `<p>${'<strong>a</strong>'.repeat(3000)}</p>` })
+    expect(validateProposals(edit('b'.repeat(4600)), s, rewriteBaseline(s, 'en')).dropped[0]).toContain('4500 characters')
+  })
+
+  it('leaves a short field the room it had', () => {
+    expect(judge(20, 4000).proposals).toHaveLength(1)
+    expect(judge(20, 4001).proposals).toHaveLength(0)
+  })
+
+  it('still drops a runaway reply, whatever it replaces', () => {
+    expect(judge(39_000, 40_000).proposals).toHaveLength(1)
+    expect(judge(39_000, 40_001).proposals).toHaveLength(0)
+  })
+
+  it('tells the model the same limits', () => {
+    expect(proposalsResponseSpec()).toMatch(/At most 4000 characters[\s\S]*half as long again[\s\S]*40000/)
+  })
+
+  it('is only offered on text the prompt carries whole, however long', () => {
+    const text = Array.from({ length: 4000 }, (_, i) => `word${i}`).join(' ')
+    const s = store({ en: text })
+    expect(rewriteBaseline(s, 'en').fields['projects:p1:long_description']).toBe(text)
+    expect(buildVoicePassPrompt(s, 'en')).toContain(text)
   })
 })

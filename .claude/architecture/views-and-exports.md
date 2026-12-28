@@ -223,3 +223,40 @@ are handed the same steps. Word lays out its own pages and takes only the gaps
 (paragraph line spacing there is document-wide), so it is close, not exact. A
 section's line height reaches the PDF on a wrapping stack, only when it differs
 from the document's. `tests/pdfPageBreaks.test.ts` runs the real pdfmake.
+
+## Word: the look lives in named styles
+
+A `.docx` whose every run states its own font, size and colour cannot be
+restyled: changing "Heading 1" in Word does nothing when each heading overrides
+it. So the exporter writes the look ONCE, as styles, and a paragraph or run
+states only what differs.
+
+- `lib/export/docxStyles.ts` builds the sheet from the VIEW's tokens
+  (`cvStyleSheet`) or a letter's (`letterStyleSheet`): Title, Subtitle,
+  Heading 1 (section), Heading 2 (item), Body Text, List Bullet, List Number,
+  Quote, Hyperlink, and "CV …" / "Letter …" styles for everything Word has no
+  name for. It holds data only; `exporter.ts` is its one caller.
+- The exporter builds every paragraph and run through `styledPara` /
+  `styledRun`, giving the WHOLE look it wants. `paraOptions` / `runOptions`
+  return the difference from the style: nothing in the common case, an explicit
+  "off" where the style turns something on (the note beside a heading is not
+  bold), the document default where the style sets a colour.
+- **A section that overrides the view** (its own density, a resized group) gets
+  direct formatting on that section alone. That is correct: the style is the
+  view's, the override is the section's.
+- Section headings are stored as written; capitals are the style's (`w:caps`),
+  so they can be switched off in Word. Headings keep with the next paragraph.
+- Secondary grey text takes its colour from the character style "CV Subtle
+  Text" unless its paragraph style is already that grey (`greyStyle`).
+- List markers and item bullets are still text. Real Word numbering would
+  remove the markers from the text the parity suites compare; it is a separate
+  change if wanted.
+- `docProps/core.xml` is replaced (`corePropertiesXml`): a title, the app as
+  creator, whole-second timestamps as Word writes them.
+
+**Testing a look** reads the EFFECTIVE document
+(`tests/helpers/docxEffective.ts`): each paragraph and run with its style chain
+resolved. A test about the styles themselves reads the stored parts. When you
+change the exporter, export a set of views before and after and diff the
+effective documents: that is how the move to styles was shown to change
+nothing visible.

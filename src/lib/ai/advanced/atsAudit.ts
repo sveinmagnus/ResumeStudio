@@ -38,6 +38,8 @@ import { replyArray } from '../replyShape'
 import { languageName } from '../../../../shared/languageNames'
 import { lightStem, vocabularyFor, type PostingVocabulary } from './postingWords'
 import { itemLabel } from './cvDigest'
+import type { RewriteBaseline } from './assistProposals'
+import { quoteOccurs } from './quoteCheck'
 
 export const ATS_SCHEMA = 'resumestudio-ats/v1'
 
@@ -97,6 +99,8 @@ export interface AtsEquivalence {
 export interface AtsModelResult {
   equivalences: AtsEquivalence[]
   dropped: string[]
+  /** "Covered" verdicts moved down to "phrasing" because their quote is not in the document. */
+  unfoundQuotes: number
 }
 
 export class InvalidAtsResponseError extends Error {
@@ -659,7 +663,8 @@ export function buildAtsPrompt(
     '',
     'For each term, decide:',
     '- "covered": the document already says this, in different words. Quote the',
-    '  exact wording from the CV that says it. Include synonyms, abbreviations',
+    '  exact wording from the document below that says it; a quote that is not in',
+    '  it does not count. Include synonyms, abbreviations',
     `  (K8s / Kubernetes, CI/CD / continuous integration) and CROSS-LANGUAGE`,
     `  matches — this CV is written in ${languageName(locale)} and the posting may not be, so`,
     '  a term answered in the other language still counts. Quote it. Another',
@@ -703,17 +708,29 @@ export function buildAtsPrompt(
   ].join('\n')
 }
 
+/** What a run is shown, taken as it starts: its quotes are checked against this. */
+export function atsBaseline(viewTextOut: string, locale: string): RewriteBaseline {
+  return { locale, fields: { export: viewTextOut } }
+}
+
 /**
- * Validate the model reply. Two guards worth the code:
+ * Validate the model reply. `shown` is the document the model was sent. The
+ * guards worth the code:
  *  - a term we never asked about is dropped (it isn't in the posting, so the
  *    model invented it);
  *  - a "covered" verdict with no quote is downgraded to "phrasing" — the quote
  *    IS the evidence, and an unquoted claim of coverage is exactly the false
  *    reassurance that would let someone send a CV believing it says something
- *    it doesn't.
+ *    it doesn't;
+ *  - a quote the document does not contain is no quote: it is removed, and a
+ *    "covered" resting on it is downgraded the same way.
  */
-export function validateAtsResponse(json: unknown, asked: readonly string[]): AtsModelResult {
+export function validateAtsResponse(json: unknown, asked: readonly string[], shown: string): AtsModelResult {
   const raw = replyArray(json, 'equivalences', InvalidAtsResponseError)
+  // The export has no fields of its own; what stands between blank lines is the
+  // nearest thing, and an elided quote may not be stitched across it.
+  const passages = shown.split(/\n[ \t]*\n/)
+  let unfoundQuotes = 0
 
   const wanted = new Map(asked.map((t) => [t.toLowerCase(), t]))
   const equivalences: AtsEquivalence[] = []
@@ -736,21 +753,26 @@ export function validateAtsResponse(json: unknown, asked: readonly string[]): At
     let verdict: AtsEquivalence['verdict'] =
       e.verdict === 'covered' || e.verdict === 'phrasing' || e.verdict === 'noise' ? e.verdict : 'missing'
     // Noise carries no evidence either way, so it keeps no quote to mislead with.
-    const quote = verdict === 'noise' ? '' : capStr(e.quote, 500)
+    let quote = verdict === 'noise' ? '' : capStr(e.quote, Infinity)
+    if (quote && !quoteOccurs(quote, passages)) {
+      quote = ''
+      dropped.push(`"${term}": the wording it quoted is not in the document.`)
+      if (verdict === 'covered') unfoundQuotes++
+    }
     if (verdict === 'covered' && !quote) verdict = 'phrasing'
 
     equivalences.push({
       key: `ats:${term}`,
       term,
       verdict,
-      quote,
+      quote: capStr(quote, 500),
       // A missing term gets no suggestion — that path is how keyword stuffing
       // would get in.
       suggestion: verdict === 'phrasing' ? capStr(e.suggestion, 600) : '',
     })
   }
 
-  return { equivalences, dropped }
+  return { equivalences, dropped, unfoundQuotes }
 }
 
 /** Counts for the summary line. */
@@ -787,6 +809,14 @@ export function describeModelTally(tally: AtsModelTally): string {
     tally.unanswered ? `${tally.unanswered} left unanswered` : '',
   ].filter(Boolean)
   return parts.join(', ')
+}
+
+/** What the reader is told about terms moved down for their quotes, or ''. */
+export function unfoundQuoteNote(result: Pick<AtsModelResult, 'unfoundQuotes'>): string {
+  const n = result.unfoundQuotes
+  return n
+    ? `${n} of the wording gaps ${n === 1 ? 'was' : 'were'} first called covered, but the wording quoted is not in this document.`
+    : ''
 }
 
 /** A row of the report: the first pass's finding and, once asked, the second's. */

@@ -32,11 +32,13 @@ import { api } from '../lib/sync/api'
 import { lookup } from '../../shared/lookup'
 import { ADVISOR_RUNS_KEY } from '../lib/sync/localCache'
 import type { RewriteBaseline } from '../lib/ai/advanced/assistProposals'
+import type { LlmCallControl } from '../lib/sync/api/assistApi'
 
 export type AdvisorId =
   | 'review' | 'voice' | 'drift' | 'achievements' | 'jobfit'
-  | 'profile' | 'intro' | 'section' | 'ats' | 'hygiene'
+  | 'profile' | 'intro' | 'letter' | 'section' | 'ats' | 'hygiene'
   | 'write' | 'points' | 'skills' | 'fix'
+  | 'fill' | 'brief' | 'retailor'
 
 /** Where the results are read, so a notification can take you back to them. */
 export const ADVISOR_HOME: Record<AdvisorId, string> = {
@@ -47,6 +49,7 @@ export const ADVISOR_HOME: Record<AdvisorId, string> = {
   jobfit: 'overview',
   profile: 'key_qualifications',
   intro: 'views',
+  letter: 'cover_letters',
   ats: 'views',
   hygiene: 'skills',
   // D3 runs against whichever section you were standing in; the scope carries
@@ -60,6 +63,9 @@ export const ADVISOR_HOME: Record<AdvisorId, string> = {
   skills: 'overview',
   // A fix belongs to one finding, shown in the advisors pane, not on a page.
   fix: 'overview',
+  fill: 'overview',
+  brief: 'views',
+  retailor: 'views',
 }
 
 export const ADVISOR_LABEL: Record<AdvisorId, string> = {
@@ -70,6 +76,7 @@ export const ADVISOR_LABEL: Record<AdvisorId, string> = {
   jobfit: 'Job fit report',
   profile: 'Profile generator',
   intro: 'View introduction',
+  letter: 'Cover letter draft',
   section: 'Section gaps',
   ats: 'ATS keyword audit',
   hygiene: 'Registry hygiene',
@@ -77,6 +84,9 @@ export const ADVISOR_LABEL: Record<AdvisorId, string> = {
   points: 'Suggested points',
   skills: 'Suggested skills',
   fix: 'Suggested fix',
+  fill: 'Fill a language',
+  brief: 'Interview brief',
+  retailor: 'Re-tailoring',
 }
 
 /**
@@ -159,6 +169,11 @@ export interface AdvisorRun {
   /** The model's reply, verbatim. Re-validated against the live CV on render. */
   raw?: string
   /**
+   * The model stopped at its token limit, so `raw` is probably incomplete.
+   * Absent for a pasted reply, which says nothing about how it ended.
+   */
+  truncated?: boolean
+  /**
    * The user's own input for this run — the pasted job posting, the brief.
    * Kept because some results are only readable ALONGSIDE it: the ATS audit maps
    * the model's answers onto terms derived from the posting, so a restored run
@@ -216,7 +231,12 @@ interface AdvisorState {
   reveal: (AdvisorRef & { at: number }) | null
   requestReveal: (ref: AdvisorRef) => void
   clearReveal: () => void
-  start: (ref: AdvisorRef, exec: () => Promise<string>, input?: string) => Promise<void>
+  start: (ref: AdvisorRef, exec: (control: LlmCallControl) => Promise<string>, input?: string) => Promise<void>
+  /**
+   * Stop a run in flight. The result it was replacing comes back; with none,
+   * the run is gone. Either way nothing is left to dismiss.
+   */
+  cancel: (ref: AdvisorRef) => void
   resolve: (ref: AdvisorRef, key: string, how: 'accepted' | 'dismissed') => void
   resolveMany: (ref: AdvisorRef, keys: readonly string[], how: 'accepted' | 'dismissed') => void
   /** Undo a resolution: a finding ticked done by mistake goes back on the list. */
@@ -276,6 +296,23 @@ function save(runs: Record<string, AdvisorRun>): void {
   }
 }
 
+// ─── Requests in flight ──────────────────────────────────────────────────────
+
+/** Kept beside the runs rather than on them: a request cannot be persisted. */
+interface InFlight {
+  controller: AbortController
+  /** The finished run this one is replacing, for `cancel` to put back. */
+  previous?: AdvisorRun
+}
+
+const inFlight = new Map<string, InFlight>()
+
+/** Stop the request behind a key, if there is one. Its reply is then ignored. */
+function abortRun(key: string): void {
+  inFlight.get(key)?.controller.abort()
+  inFlight.delete(key)
+}
+
 // ─── The store ───────────────────────────────────────────────────────────────
 
 /**
@@ -285,6 +322,7 @@ function save(runs: Record<string, AdvisorRun>): void {
  * change would write them back.
  */
 export function forgetAdvisorRuns(): void {
+  for (const key of [...inFlight.keys()]) abortRun(key)
   useAdvisors.setState({ runs: {}, reveal: null })
 }
 
@@ -306,10 +344,18 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
    * `exec` is the whole request (the caller owns prompt building and the
    * privacy confirm), and the promise is deliberately NOT tied to a component:
    * the `.then` writes into this store, which the panel reads whenever it next
-   * mounts. Navigating away mid-run is now free.
+   * mounts. Navigating away mid-run is now free; only `cancel`, `clear` and a
+   * newer run for the same key stop the request.
    */
   async start(ref, exec, input) {
     const key = runKey(ref)
+    const before = get().runs[key]
+    const previous = before?.status === 'running' ? inFlight.get(key)?.previous : before
+    abortRun(key)
+    const controller = new AbortController()
+    inFlight.set(key, { controller, previous })
+    let truncated = false
+
     const started: AdvisorRun = {
       id: ref.id, resumeId: ref.resumeId, scope: ref.scope, input, baseline: ref.takeBaseline?.(),
       status: 'running', startedAt: Date.now(), resolved: {}, seen: true,
@@ -321,11 +367,13 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
     })
 
     const finish = (patch: Partial<AdvisorRun>) => {
+      // Cancelled, cleared, or superseded by a newer run for the same advisor:
+      // a slow first reply must not overwrite a fast second.
+      if (inFlight.get(key)?.controller !== controller) return
+      inFlight.delete(key)
       set((s) => {
         const current = s.runs[key]
-        // A newer run for the same advisor supersedes this one — don't let a
-        // slow first reply overwrite a fast second.
-        if (!current || current.startedAt !== started.startedAt) return s
+        if (!current) return s
         const runs = {
           ...s.runs,
           [key]: { ...current, ...patch, finishedAt: Date.now(), seen: false },
@@ -336,10 +384,25 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
     }
 
     try {
-      finish({ status: 'done', raw: await exec() })
+      const raw = await exec({ signal: controller.signal, onTruncated: () => { truncated = true } })
+      finish({ status: 'done', raw, ...(truncated ? { truncated } : {}) })
     } catch (e) {
       finish({ status: 'error', error: (e as Error).message || 'The run failed.' })
     }
+  },
+
+  cancel(ref) {
+    const key = runKey(ref)
+    if (get().runs[key]?.status !== 'running') return
+    const previous = inFlight.get(key)?.previous
+    abortRun(key)
+    set((s) => {
+      const runs = { ...s.runs }
+      if (previous?.status === 'done') runs[key] = { ...previous, seen: true }
+      else delete runs[key]
+      save(runs)
+      return { runs }
+    })
   },
 
   resolve(ref, key, how) {
@@ -396,6 +459,7 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
   },
 
   clear(ref) {
+    abortRun(runKey(ref))
     set((s) => {
       const runs = { ...s.runs }
       delete runs[runKey(ref)]
@@ -405,6 +469,7 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
   },
 
   clearResume(resumeId) {
+    for (const [key, run] of Object.entries(get().runs)) if (run.resumeId === resumeId) abortRun(key)
     set((s) => {
       const runs = Object.fromEntries(
         Object.entries(s.runs).filter(([, r]) => r.resumeId !== resumeId),
@@ -459,7 +524,7 @@ export function startAdvisor(
 ): Promise<void> {
   return useAdvisors.getState().start(
     ref,
-    () => api.llmComplete(prompt, opts.maxTokens, opts.advanced),
+    (control) => api.llmComplete(prompt, opts.maxTokens, opts.advanced, control),
     opts.input,
   )
 }

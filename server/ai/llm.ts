@@ -200,23 +200,29 @@ export function isHighEndConfigured(config?: LlmConfig): boolean {
   return isLlmConfigured(c) && c.highEnd
 }
 
-/** Hosts that mean "this machine" — nothing sent there leaves the computer. */
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'host.docker.internal'])
+/**
+ * Hosts that mean "the machine this server runs on", as `URL.hostname` spells
+ * them: an IPv6 address keeps its brackets there.
+ */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0', 'host.docker.internal'])
 
 /**
- * True when the resolved endpoint runs on this machine.
+ * True when the resolved endpoint runs on the same machine as this server.
  *
  * Derived from the endpoint HOST rather than the provider name on purpose: an
  * `openai-compatible` endpoint pointed at LM Studio on localhost is every bit as
  * private as Ollama, and a remote Ollama is not private at all. The UI states
- * "nothing leaves this computer" based on this, so it has to describe where the
- * bytes actually go — and it must fail CLOSED: anything unparseable is treated
- * as remote.
+ * that no outside AI service sees the content based on this, so it has to
+ * describe where the bytes actually go — and it must fail CLOSED: anything
+ * unparseable is treated as remote.
  */
 export function isLocalEndpoint(config?: LlmConfig): boolean {
   const c = config ?? resolveConfig()
   const ep = endpointFor(c)
   if (!ep) return false
+  // A local Ollama forwards its "-cloud" models to a hosted service: the
+  // endpoint is on this machine and the text still leaves it.
+  if (/[-:]cloud$/i.test(ep.model ?? '')) return false
   try {
     return LOCAL_HOSTS.has(new URL(ep.baseUrl).hostname)
   } catch {
@@ -299,6 +305,8 @@ export class LlmError extends Error {
     message: string,
     /** For a quota/rate refusal: how long the provider asked us to wait. */
     public retryAfterMs?: number,
+    /** The provider's own status, where the caller may act on it. Never sent to the client. */
+    public upstreamStatus?: number,
   ) {
     super(message)
     this.name = 'LlmError'
@@ -335,12 +343,35 @@ export interface ChatMessage { role: 'system' | 'user'; content: string }
 export interface ChatOpts {
   maxTokens: number
   temperature?: number
+  /**
+   * Extra output tokens on top of `maxTokens`, for a model that spends output on
+   * thinking before it answers. Given up, not insisted on: a provider that
+   * refuses the larger number is asked again with `maxTokens` alone.
+   */
+  headroom?: number
   /** Override the upstream timeout (advanced runs use ADVANCED_TIMEOUT_MS). */
   timeoutMs?: number
+  /** Stops the upstream call when the person who asked has gone. */
+  signal?: AbortSignal
+}
+
+export interface ChatReply {
+  text: string
+  /** The model stopped at the token limit, so the text is probably incomplete. */
+  truncated: boolean
+}
+
+/** `chatReply` for a caller that needs only the text. */
+export async function chatComplete(
+  messages: ChatMessage[],
+  opts: ChatOpts,
+  config?: LlmConfig,
+): Promise<string> {
+  return (await chatReply(messages, opts, config)).text
 }
 
 /**
- * One chat round-trip against the configured LLM, returning the raw reply text.
+ * One chat round-trip against the configured LLM, returning the raw reply.
  * Dispatches to the OpenAI or Anthropic wire path by provider. THE one place a
  * request leaves for a model: the summarize feature, the LLM translation
  * provider (server/ai/translate.ts) and every assist behind /api/llm/complete share
@@ -351,17 +382,38 @@ export interface ChatOpts {
  * Throws LlmError; translate.ts maps that onto its own error type so callers
  * still get a translate-shaped failure.
  */
-export async function chatComplete(
+export async function chatReply(
   messages: ChatMessage[],
   opts: ChatOpts,
   config?: LlmConfig,
-): Promise<string> {
+): Promise<ChatReply> {
   const c = config ?? resolveConfig()
   const ep = endpointFor(c)
   if (!ep || !ep.model) throw new LlmError(503, 'No AI model is configured on this server')
-  return ep.protocol === 'anthropic'
-    ? anthropicChat(ep, messages, opts)
-    : openAIChat(ep, messages, opts)
+  // One deadline for the whole round-trip, a second attempt included.
+  const deadline = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS)
+  const signal = opts.signal ? AbortSignal.any([deadline, opts.signal]) : deadline
+  const ask = (maxTokens: number): Promise<ChatReply> => {
+    const call: WireCall = { maxTokens, temperature: opts.temperature, signal }
+    return ep.protocol === 'anthropic' ? anthropicChat(ep, messages, call) : openAIChat(ep, messages, call)
+  }
+
+  const headroom = opts.headroom ?? 0
+  if (headroom <= 0) return ask(opts.maxTokens)
+  try {
+    return await ask(opts.maxTokens + headroom)
+  } catch (err) {
+    // An older model's output limit, or a self-hosted context window the prompt
+    // half fills, refuses the larger number where the caller's own would pass.
+    if (err instanceof LlmError && (err.upstreamStatus === 400 || err.upstreamStatus === 422)) return ask(opts.maxTokens)
+    throw err
+  }
+}
+
+interface WireCall {
+  maxTokens: number
+  temperature?: number
+  signal: AbortSignal
 }
 
 /**
@@ -379,7 +431,7 @@ function mapUpstreamError(status: number, retryAfter?: number): LlmError {
   // 429 passes through AS a 429, so a batch can tell "slow down" from "broken".
   if (status === 429) return new LlmError(429, 'The AI provider is rate-limited or out of quota — wait a moment, or check the plan for this model', retryAfter)
   if (status >= 500) return new LlmError(502, 'The AI provider is busy or temporarily unavailable — try again in a moment')
-  return new LlmError(502, 'The AI model returned an error')
+  return new LlmError(502, 'The AI model returned an error', undefined, status)
 }
 
 /** The LlmError for a non-OK upstream response; reads the body only for a 429's wait hint. */
@@ -406,27 +458,27 @@ export { REASONING_TAGS, stripReasoning }
  * production install running `gemma-4-31b-it`, which reliably burns ~1–5k
  * tokens thinking before it answers.
  */
-function usableAnswer(content: unknown, finishReason: string | undefined): string {
+function usableAnswer(content: unknown, finishReason: string | undefined): ChatReply {
+  const truncated = hitTokenLimit(finishReason)
   if (typeof content !== 'string' || !content.trim()) {
-    throw new LlmError(502, truncated(finishReason)
-      ? 'The AI model hit its reply limit before answering. Raise the reply limit, or choose a model that does not think out loud.'
-      : 'The AI model returned no text')
+    throw new LlmError(502, truncated ? BUDGET_SPENT : 'The AI model returned no text')
   }
-  const answer = stripReasoning(content)
-  if (!answer) {
-    throw new LlmError(502, truncated(finishReason)
-      ? 'The AI model used its whole reply budget on internal reasoning and never answered. Raise the reply limit, or choose a model that does not think out loud.'
-      : 'The AI model replied with its reasoning only, and no answer')
+  const text = stripReasoning(content)
+  if (!text) {
+    throw new LlmError(502, truncated ? BUDGET_SPENT : 'The AI model replied with its reasoning only, and no answer')
   }
-  return answer
+  return { text, truncated }
 }
 
-function truncated(finishReason: string | undefined): boolean {
+const BUDGET_SPENT = 'The AI model used its whole reply budget before answering. '
+  + 'Run it again, or choose a model that spends less on thinking first.'
+
+function hitTokenLimit(finishReason: string | undefined): boolean {
   return finishReason === 'length' || finishReason === 'max_tokens'
 }
 
 /** OpenAI Chat Completions round-trip (ollama/openai/compat/gemini/mistral). */
-async function openAIChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: ChatOpts): Promise<string> {
+async function openAIChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: WireCall): Promise<ChatReply> {
   let res: Response
   try {
     res = await fetch(`${ep.baseUrl}/chat/completions`, {
@@ -441,7 +493,7 @@ async function openAIChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: C
         max_tokens: opts.maxTokens,
         messages,
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
+      signal: opts.signal,
     })
   } catch {
     throw new LlmError(502, UNREACHABLE)
@@ -461,7 +513,7 @@ async function openAIChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: C
  * is omitted (current Claude models reject it with a 400); and the reply text is
  * the first text block of `content[]`, not `choices[0].message.content`.
  */
-async function anthropicChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: ChatOpts): Promise<string> {
+async function anthropicChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts: WireCall): Promise<ChatReply> {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const chat = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: m.content }))
   let res: Response
@@ -479,7 +531,7 @@ async function anthropicChat(ep: ResolvedEndpoint, messages: ChatMessage[], opts
         ...(system ? { system } : {}),
         messages: chat,
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
+      signal: opts.signal,
     })
   } catch {
     throw new LlmError(502, UNREACHABLE)

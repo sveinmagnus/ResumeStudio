@@ -114,3 +114,13 @@ describe('hasAdvisableContent', () => {
     expect(hasAdvisableContent(bilingualStore(), 'not_a_section')).toBe(false)
   })
 })
+
+describe('buildSectionAdvicePrompt — order and age', () => {
+  it('lists the entries as the CV orders them, and says what today is', () => {
+    const s = emptyStore()
+    s.projects = [makeProject({ id: 'added-first', sort_order: 1 }), makeProject({ id: 'on-top', sort_order: 0 })]
+    const p = buildSectionAdvicePrompt(s, 'projects', 'en', new Date(2026, 11, 28))
+    expect(p.indexOf('id: on-top')).toBeLessThan(p.indexOf('id: added-first'))
+    expect(p).toContain('Today: 2026-12-28')
+  })
+})

@@ -21,13 +21,17 @@
  *
  * Anti-invention: every `evidenced`/`adjacent` row must name the CV items it
  * rests on, and those references are resolved against the store. A row that
- * points nowhere is downgraded rather than believed — see `validateJobFit`.
+ * points nowhere, or quotes words the item does not contain, is downgraded
+ * rather than believed — see `validateJobFit`.
  */
 
 import { capStr } from '../../core/coerce'
 import type { ResumeStore } from '../../../../shared/types'
-import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
-import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
+import {
+  buildCvDigest, digestItems, isDigestSection, itemLabel as labelOf, shownText, shownTextOf, type DigestOptions,
+} from './cvDigest'
+import type { RewriteBaseline } from './assistProposals'
+import { quoteOccurs } from './quoteCheck'
 import { resolve } from '../../core/locales'
 import { replyArray } from '../replyShape'
 
@@ -45,6 +49,8 @@ export interface FitEvidence {
   section: string
   itemId: string
   itemLabel: string
+  /** The item's own words, found in it. '' when the model quoted none, or none that is there. */
+  quote: string
   /** Why this item supports the requirement, in the model's words. */
   note: string
 }
@@ -68,6 +74,8 @@ export interface JobFitResult {
   verdict: string
   requirements: FitRequirement[]
   dropped: string[]
+  /** Rows claimed as evidenced on nothing but quotes the CV does not contain. */
+  unfoundQuotes: number
 }
 
 export class InvalidJobFitError extends Error {
@@ -94,7 +102,16 @@ export function hasPosting(posting: string): boolean {
   return posting.trim().length > 40
 }
 
-export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: string): string {
+const digestOptions = (locale: string): DigestOptions => ({ locale, includeShort: false })
+
+/** What a run is shown, taken as it starts: its quotes are checked against this. */
+export function jobFitBaseline(data: ResumeStore, locale: string): RewriteBaseline {
+  return { locale, fields: shownText(data, digestOptions(locale)) }
+}
+
+export function buildJobFitPrompt(
+  data: ResumeStore, locale: string, posting: string, today: Date = new Date(),
+): string {
   const skills = data.skills.map((s) => resolve(s.name, locale)).filter(Boolean)
 
   return [
@@ -125,6 +142,12 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
     'Rules:',
     '- Evidence must be real: use ONLY the section keys and item ids given below.',
     '  If you cannot point at an item, the requirement is not evidenced.',
+    '- "quote" is a few words copied exactly from that item, the ones that show',
+    '  it: from its text, dates, skills, roles or level. It is checked against',
+    '  the item, and one that is not there counts as no evidence.',
+    '- Judge length and recency of experience from the dates and from today.',
+    '  "ongoing" means still running. A certification past its "expires" date has',
+    '  lapsed: say so.',
     '- Do not invent experience, and never suggest wording that would claim it.',
     '- One entry per requirement. Do not split a single requirement into five.',
     '',
@@ -135,7 +158,7 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
     '   {"requirement":"as the posting states it",',
     '    "weight":"essential|desirable",',
     '    "status":"evidenced|adjacent|missing",',
-    '    "evidence":[{"section":"section key","item_id":"item id","note":"why this supports it"}],',
+    '    "evidence":[{"section":"section key","item_id":"item id","quote":"exact words from it","note":"why this supports it"}],',
     '    "suggestion":"the honest edit that would close the gap, or what it costs"}',
     ' ]}',
     '',
@@ -145,7 +168,7 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
     posting.trim().slice(0, MAX_POSTING_CHARS),
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, includeShort: false }),
+    buildCvDigest(data, { ...digestOptions(locale), today }),
   ].join('\n')
 }
 
@@ -156,21 +179,29 @@ export function buildJobFitPrompt(data: ResumeStore, locale: string, posting: st
  * `adjacent` rather than dropped: the model saw something, we just can't prove
  * what, and silently deleting the row would leave a requirement unaccounted for
  * in a report whose whole value is completeness. Downgrading keeps it visible
- * and stops it counting as proof.
+ * and stops it counting as proof. A citation whose quote is not in the item it
+ * names is no proof either; it stays as a link, without the quote.
+ *
+ * `baseline` is what the run was shown. Without one (a run kept from before it
+ * was recorded) the quotes are checked against the CV as it stands.
  */
-export function validateJobFit(json: unknown, data: ResumeStore, locale: string): JobFitResult {
+export function validateJobFit(
+  json: unknown, data: ResumeStore, locale: string, baseline?: RewriteBaseline,
+): JobFitResult {
   const raw = replyArray(json, 'requirements', InvalidJobFitError)
   const o = json as Record<string, unknown>
+  const shown = (baseline ?? jobFitBaseline(data, locale)).fields
 
+  let unfoundQuotes = 0
   const requirements: FitRequirement[] = []
   const dropped: string[] = []
   const cache = new Map<string, Map<string, Record<string, unknown>>>()
 
   const lookup = (section: string, id: string): Record<string, unknown> | undefined => {
-    if (!isAdvisorSection(section, data)) return undefined
+    if (!isDigestSection(section, data)) return undefined
     if (!cache.has(section)) {
       const map = new Map<string, Record<string, unknown>>()
-      for (const it of itemsOf(data, section)) {
+      for (const it of digestItems(data, section)) {
         if (typeof it.id === 'string') map.set(it.id, it)
       }
       cache.set(section, map)
@@ -186,6 +217,7 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
     if (!requirement) { dropped.push(`Requirement ${i + 1} had no text.`); continue }
 
     const evidence: FitEvidence[] = []
+    let proven = false
     for (const ev of Array.isArray(e.evidence) ? e.evidence : []) {
       if (!ev || typeof ev !== 'object') continue
       const r = ev as Record<string, unknown>
@@ -196,9 +228,14 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
         dropped.push(`"${requirement.slice(0, 40)}…" cited an item that isn't in the CV.`)
         continue
       }
+      const quote = capStr(r.quote, Infinity)
+      const found = !quote || quoteOccurs(quote, shownTextOf(shown, section, itemId))
+      if (found) proven = true
+      else dropped.push(`"${requirement.slice(0, 40)}…" quoted words that are not in the item it cited.`)
       evidence.push({
         section, itemId,
         itemLabel: labelOf(section, item, locale),
+        quote: found ? capStr(quote, 300) : '',
         note: capStr(r.note, 400),
       })
     }
@@ -206,8 +243,11 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
     let status: FitStatus = STATUSES.includes(e.status as FitStatus)
       ? (e.status as FitStatus)
       : 'missing'
-    // Claimed proof we couldn't resolve isn't proof.
-    if (status === 'evidenced' && evidence.length === 0) status = 'adjacent'
+    // Claimed proof we couldn't resolve, or couldn't find, isn't proof.
+    if (status === 'evidenced' && !proven) {
+      status = 'adjacent'
+      if (evidence.length > 0) unfoundQuotes++
+    }
 
     requirements.push({
       key: `req:${i}`,
@@ -226,7 +266,15 @@ export function validateJobFit(json: unknown, data: ResumeStore, locale: string)
     (r.weight === 'essential' ? 0 : 10) + STATUS_ORDER[r.status]
   requirements.sort((a, b) => rank(a) - rank(b))
 
-  return { verdict: capStr(o.verdict, 1200), requirements, dropped }
+  return { verdict: capStr(o.verdict, 1200), requirements, dropped, unfoundQuotes }
+}
+
+/** What the reader is told about rows moved down for their quotes, or ''. */
+export function unfoundQuoteNote(result: Pick<JobFitResult, 'unfoundQuotes'>): string {
+  const n = result.unfoundQuotes
+  return n
+    ? `${n} requirement${n === 1 ? ' was' : 's were'} moved from Evidenced to Nearly: the words quoted as proof are not in your CV.`
+    : ''
 }
 
 /** Counts for the summary line, so the panel needn't re-derive them. */

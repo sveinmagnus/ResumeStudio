@@ -11,20 +11,44 @@
  *
  * The input is the catalog of what the VIEW prints — `applyView` first, so a
  * switched-off section, an excluded item or a starred-only filter is not
- * offered to the model as something it could cut — and only ids + titles, not
- * the rendered prose: choosing
- * what to cut needs to know what's there and how relevant it is, not the full
- * text of every description. That keeps the prompt small enough for a local
- * model and sends less of the CV.
+ * offered to the model as something it could cut — and only ids, titles and
+ * dates, not the rendered prose: choosing what to cut needs to know what's
+ * there and how old it is, not the full text of every description. That keeps
+ * the prompt small enough for a local model and sends less of the CV.
  */
 
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 import { buildTailorCatalog } from '../ai/viewTailor'
+import { isoDay, itemDates } from '../ai/advanced/cvDigest'
+import { SECTIONS } from '../core/sections'
+import { sectionFieldRowsOf } from '../core/sectionRows'
+import { hiddenCustomerMask, withExportedCustomers } from '../export/coverLetter'
 import { applyView } from './viewFilter'
 
 /** The items this view prints, as the catalog the prompt and the reply share. */
 function viewCatalog(store: ResumeStore, view: ResumeView, locale: string) {
   return buildTailorCatalog(applyView(store, view), locale).sections
+}
+
+/** The same items as the model sees them: dated, and with a hidden client under its alias. */
+function promptItems(store: ResumeStore, view: ResumeView, locale: string) {
+  const shown = withExportedCustomers(applyView(store, view), locale)
+  const mask = hiddenCustomerMask(store, view, locale)
+  return buildTailorCatalog(shown, locale).sections.map((s) => {
+    const storeKey = SECTIONS.find((x) => x.key === s.key)?.storeKey
+    const dates = new Map((storeKey ? sectionFieldRowsOf(shown, storeKey) : [])
+      .map((row) => [String(row.id), itemDates(storeKey ?? '', row)]))
+    return {
+      key: s.key,
+      label: s.label,
+      items: s.items.map((it) => ({
+        id: it.id,
+        title: mask(it.title),
+        ...(dates.get(it.id) ? { dates: dates.get(it.id) } : {}),
+        ...(it.starred ? { starred: true } : {}),
+      })),
+    }
+  })
 }
 
 export const PAGE_FIT_SCHEMA = 'resumestudio-pagefit/v1'
@@ -52,15 +76,17 @@ export class InvalidPageFitError extends Error {
  */
 export function buildPageFitPrompt(
   store: ResumeStore, view: ResumeView, locale: string, pages: number, limit: number,
+  today: Date = new Date(),
 ): string {
-  const sections = viewCatalog(store, view, locale)
+  const sections = promptItems(store, view, locale)
   const over = Math.max(1, Math.round(pages - limit))
 
   return [
     `This CV renders as ${pages} pages but must fit ${limit}. Suggest which ITEMS to leave out.`,
     'Rules:',
     `- Suggest roughly enough to save ${over} page${over === 1 ? '' : 's'} — not the whole CV.`,
-    '- Prefer the oldest, least relevant and most repetitive items. Keep anything starred.',
+    `- Prefer the oldest items: "dates" says when, "ongoing" means still running, and today is ${isoDay(today)}.`,
+    '- Then prefer items whose title repeats what a newer one already shows. Keep anything starred.',
     '- Do NOT suggest rewriting or shortening any text. Only whole items to drop.',
     '- Use the exact "id" values given below.',
     '- One short reason each.',

@@ -22,8 +22,8 @@ import { CollapsibleSection } from './CollapsibleSection'
 import { selectRun, useAdvisors } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import {
-  buildAtsPrompt, coverageTally, describeModelTally, excludedCarriers, modelTally, reportRows,
-  runLiteralAudit, validateAtsResponse,
+  atsBaseline, buildAtsPrompt, coverageTally, describeModelTally, excludedCarriers, modelTally, reportRows,
+  runLiteralAudit, unfoundQuoteNote, validateAtsResponse,
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
 } from '../../lib/ai/advanced/atsAudit'
 import { postingCutNote } from '../../lib/ai/advanced/jobFit'
@@ -134,7 +134,8 @@ export function AtsAuditPanel({ view, onUpdate }: {
   // item, and component state would lose the report on the way.
   const { ref, run, result: model, parseError: error } = useAdvisorRun<AtsModelResult>(
     'ats',
-    jsonReply((json) => validateAtsResponse(json, gaps)),
+    // Against the export the run was sent: this one follows every edit.
+    jsonReply((json, r) => validateAtsResponse(json, gaps, r.baseline?.fields.export ?? viewTextOut)),
     view.id,
     gaps.join('\u0000'),
   )
@@ -149,7 +150,11 @@ export function AtsAuditPanel({ view, onUpdate }: {
   const outcome = run?.status === 'running'
     ? `Asking about ${gaps.length} term(s)…`
     : model
-      ? `Checked ${gaps.length} term(s): ${describeModelTally(modelTally(model, gaps)) || 'nothing came back'}. The list below carries the detail.`
+      ? [
+          `Checked ${gaps.length} term(s): ${describeModelTally(modelTally(model, gaps)) || 'nothing came back'}.`,
+          unfoundQuoteNote(model),
+          'The list below carries the detail.',
+        ].filter(Boolean).join(' ')
       : ''
 
   const tally = coverage ? coverageTally({ ...coverage, terms: rows }) : null
@@ -226,7 +231,7 @@ export function AtsAuditPanel({ view, onUpdate }: {
               <ExternalAssistContext.Provider value={!advanced}>
               <AssistRun
                 buildPrompt={() => buildAtsPrompt(coverage, viewTextOut, posting, locale)}
-                advisor={ref}
+                advisor={{ ...ref, takeBaseline: () => atsBaseline(viewTextOut, locale) }}
                 advisorInput={posting}
                 label="Check for equivalents"
                 maxTokens={8000}
@@ -305,7 +310,7 @@ export function AtsAuditPanel({ view, onUpdate }: {
           {error && <p className="ats-err" role="alert">{error}</p>}
           {model && model.dropped.length > 0 && (
             <details className="ats-dropped">
-              <summary>{model.dropped.length} reply entr(ies) ignored</summary>
+              <summary>{model.dropped.length} note(s) on what in the reply was not used</summary>
               <ul>{model.dropped.map((d, i) => <li key={i}>{d}</li>)}</ul>
             </details>
           )}

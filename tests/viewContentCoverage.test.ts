@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocumentXml } from './helpers/docxEffective'
 import { buildViewHtml } from '../src/lib/export/viewHtml'
 import { buildViewText } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
@@ -110,7 +111,7 @@ async function docxText(store: ResumeStore, view: ResumeView): Promise<string> {
   lastBlob = null
   await exportDocx(store, view, 'en')
   const files = unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))
-  return strFromU8(files['word/document.xml']).replace(/<[^>]+>/g, '')
+  return effectiveDocumentXml(strFromU8(files['word/document.xml']), strFromU8(files['word/styles.xml'])).replace(/<[^>]+>/g, '')
 }
 
 /** The markers of `section` that appear in `text`. */

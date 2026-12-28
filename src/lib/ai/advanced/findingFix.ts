@@ -64,7 +64,19 @@ export function findingFixBaseline(
   return rewriteBaseline(narrowed(data, finding), locale, [finding.section])
 }
 
-export function buildFindingFixPrompt(data: ResumeStore, finding: Finding, locale: string): string {
+/**
+ * Room for the reply. "proposed" is always the whole field, so a long field
+ * needs more than the default or its rewrite is cut off mid-sentence.
+ */
+export function findingFixTokens(baseline: RewriteBaseline): number {
+  const longest = Math.max(0, ...Object.values(baseline.fields).map((stored) => stored.length))
+  // Three characters a token is what Norwegian and the other small languages need.
+  return Math.min(16_000, Math.max(3000, 1000 + Math.ceil(longest / 3)))
+}
+
+export function buildFindingFixPrompt(
+  data: ResumeStore, finding: Finding, locale: string, today: Date = new Date(),
+): string {
   const label = sectionLabel(finding.section)
   return [
     'A careful reader reviewed a consultant\'s CV and found ONE problem.',
@@ -95,7 +107,7 @@ export function buildFindingFixPrompt(data: ResumeStore, finding: Finding, local
     '  changed, or what you need from them to fix it properly. Plain text.',
     '',
     '--- CV extract ---',
-    buildCvDigest(narrowed(data, finding), { locale, sections: [finding.section], includeShort: true, exact: true }),
+    buildCvDigest(narrowed(data, finding), { locale, today, sections: [finding.section], includeShort: true, exact: true }),
   ].join('\n')
 }
 

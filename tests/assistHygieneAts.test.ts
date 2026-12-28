@@ -20,6 +20,10 @@ import {
   buildGlossary, scopeGlossary, glossaryFor, mentions, toPayload, MAX_SCOPED_TERMS, ORGANISATION_FIELDS,
 } from '../src/lib/ai/glossary'
 
+/** The export the second pass was sent: every quote below that is meant to stand is in it. */
+const SENT = 'Ran K8s clusters for a bank.\n\nRan Kubernetes. Ran Kubernetes in production.\n\nx'
+
+
 // ── B4: ATS audit ────────────────────────────────────────────────────────────
 
 describe('term matching', () => {
@@ -201,7 +205,7 @@ describe('ATS model reply', () => {
   it('keeps a quoted "covered" verdict', () => {
     const { equivalences } = validateAtsResponse({ equivalences: [
       { term: 'Kubernetes', verdict: 'covered', quote: 'Ran K8s clusters for a bank.' },
-    ] }, asked)
+    ] }, asked, SENT)
     expect(equivalences[0]).toMatchObject({ verdict: 'covered', quote: 'Ran K8s clusters for a bank.' })
   })
 
@@ -213,7 +217,7 @@ describe('ATS model reply', () => {
   it('downgrades "covered" with no quote to "phrasing"', () => {
     const { equivalences } = validateAtsResponse({ equivalences: [
       { term: 'Kubernetes', verdict: 'covered', quote: '' },
-    ] }, asked)
+    ] }, asked, SENT)
     expect(equivalences[0].verdict).toBe('phrasing')
   })
 
@@ -221,20 +225,20 @@ describe('ATS model reply', () => {
   it('strips any suggestion attached to a "missing" verdict', () => {
     const { equivalences } = validateAtsResponse({ equivalences: [
       { term: 'Terraform', verdict: 'missing', suggestion: 'Just add Terraform to your skills!' },
-    ] }, asked)
+    ] }, asked, SENT)
     expect(equivalences[0]).toMatchObject({ verdict: 'missing', suggestion: '' })
   })
 
   it('drops a term that was never asked about', () => {
     const { equivalences, dropped } = validateAtsResponse({ equivalences: [
       { term: 'Rust', verdict: 'covered', quote: 'x' },
-    ] }, asked)
+    ] }, asked, SENT)
     expect(equivalences).toHaveLength(0)
     expect(dropped[0]).toMatch(/not one of the terms/i)
   })
 
   it('rejects a reply that is not an ATS document', () => {
-    expect(() => validateAtsResponse({}, asked)).toThrow(InvalidAtsResponseError)
+    expect(() => validateAtsResponse({}, asked, SENT)).toThrow(InvalidAtsResponseError)
   })
 })
 
@@ -1050,14 +1054,14 @@ describe('validateAtsResponse — the downgrade rules', () => {
     const out = validateAtsResponse(reply([
       { term: 'Kubernetes', verdict: 'covered', quote: 'Ran Kubernetes.' },
       { term: 'Nonesuch', verdict: 'covered', quote: 'x' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences.map((e) => e.term)).toEqual(['Kubernetes'])
   })
 
   it('matches the asked term case-insensitively', () => {
     const out = validateAtsResponse(reply([
       { term: 'kubernetes', verdict: 'covered', quote: 'Ran Kubernetes.' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences).toHaveLength(1)
   })
 
@@ -1067,14 +1071,14 @@ describe('validateAtsResponse — the downgrade rules', () => {
     // does not.
     const out = validateAtsResponse(reply([
       { term: 'Kubernetes', verdict: 'covered', quote: '' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences[0].verdict).not.toBe('covered')
   })
 
   it('keeps a covered verdict that carries a quote', () => {
     const out = validateAtsResponse(reply([
       { term: 'Kubernetes', verdict: 'covered', quote: 'Ran Kubernetes in production.' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences[0].verdict).toBe('covered')
   })
 
@@ -1082,25 +1086,25 @@ describe('validateAtsResponse — the downgrade rules', () => {
     const out = validateAtsResponse(reply([
       { term: 'Kubernetes', verdict: 'missing' },
       { term: 'Fortran', verdict: 'phrasing', suggestion: 'Name it in the Acme project.' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences.map((e) => e.verdict)).toEqual(['missing', 'phrasing'])
   })
 
   it('treats an unknown verdict as missing rather than guessing upward', () => {
     const out = validateAtsResponse(reply([
       { term: 'Kubernetes', verdict: 'probably', quote: 'x' },
-    ]), asked)
+    ]), asked, SENT)
     expect(out.equivalences[0].verdict).toBe('missing')
   })
 
   it('rejects a reply that is not an object or has no equivalences array', () => {
-    expect(() => validateAtsResponse(null, asked)).toThrow(InvalidAtsResponseError)
-    expect(() => validateAtsResponse({ $schema: 'resumestudio-ats/v1' }, asked))
+    expect(() => validateAtsResponse(null, asked, SENT)).toThrow(InvalidAtsResponseError)
+    expect(() => validateAtsResponse({ $schema: 'resumestudio-ats/v1' }, asked, SENT))
       .toThrow(InvalidAtsResponseError)
   })
 
   it('skips an entry that is not an object', () => {
-    const out = validateAtsResponse(reply(['nonsense', null, { term: 'Kubernetes', verdict: 'missing' }]), asked)
+    const out = validateAtsResponse(reply(['nonsense', null, { term: 'Kubernetes', verdict: 'missing' }]), asked, SENT)
     expect(out.equivalences).toHaveLength(1)
   })
 })
@@ -1706,22 +1710,22 @@ describe('extractPostingTerms — the run scanner', () => {
 describe('validateAtsResponse — what the model is allowed to answer about', () => {
   it('refuses a reply that is not an object, and one with no equivalences', () => {
     for (const bad of [null, undefined, 'text', 42]) {
-      expect(() => validateAtsResponse(bad, ['Kubernetes']), String(bad)).toThrow(/not a JSON object/)
+      expect(() => validateAtsResponse(bad, ['Kubernetes'], SENT), String(bad)).toThrow(/not a JSON object/)
     }
-    expect(() => validateAtsResponse({ terms: [] }, ['Kubernetes'])).toThrow(/no "equivalences" array/)
+    expect(() => validateAtsResponse({ terms: [] }, ['Kubernetes'], SENT)).toThrow(/no "equivalences" array/)
   })
 
   it('numbers a dropped entry from ONE', () => {
     const { dropped } = validateAtsResponse(
       { equivalences: [{ term: 'Kubernetes', verdict: 'covered', quote: 'ran k8s' }, 'nope'] },
-      ['Kubernetes'])
+      ['Kubernetes'], SENT)
     expect(dropped.some((d) => d.startsWith('Entry 2'))).toBe(true)
   })
 
   it('trims and caps the text it keeps from an entry', () => {
     const { equivalences } = validateAtsResponse(
       { equivalences: [{ term: '  Kubernetes  ', verdict: 'covered', quote: `  ${'q'.repeat(700)}  ` }] },
-      ['Kubernetes'])
+      ['Kubernetes'], 'q'.repeat(700))
     expect(equivalences).toHaveLength(1)
     expect(equivalences[0].quote.startsWith(' ')).toBe(false)
     expect(equivalences[0].quote).toHaveLength(500)
@@ -1729,7 +1733,7 @@ describe('validateAtsResponse — what the model is allowed to answer about', ()
 
   it('caps how many entries it will read', () => {
     const many = Array.from({ length: 90 }, () => 'not an object')
-    const { dropped } = validateAtsResponse({ equivalences: many }, ['Kubernetes'])
+    const { dropped } = validateAtsResponse({ equivalences: many }, ['Kubernetes'], SENT)
     expect(dropped).toHaveLength(60)
   })
 })
@@ -1737,12 +1741,12 @@ describe('validateAtsResponse — what the model is allowed to answer about', ()
 describe('validateAtsResponse — the verdict and the suggestion', () => {
   const asked = ['Kubernetes']
   const one = (over: Record<string, unknown>) =>
-    validateAtsResponse({ equivalences: [{ term: 'Kubernetes', ...over }] }, asked)
+    validateAtsResponse({ equivalences: [{ term: 'Kubernetes', ...over }] }, asked, SENT)
 
   it('says so with a dash when the entry names no term at all', () => {
     // The note is shown verbatim; an empty pair of quotes reads as a bug rather
     // than as "the model answered about nothing".
-    const { dropped } = validateAtsResponse({ equivalences: [{ verdict: 'covered' }] }, asked)
+    const { dropped } = validateAtsResponse({ equivalences: [{ verdict: 'covered' }] }, asked, SENT)
     expect(dropped[0]).toContain('"—"')
   })
 
@@ -1752,7 +1756,7 @@ describe('validateAtsResponse — the verdict and the suggestion', () => {
     const { equivalences } = validateAtsResponse({ equivalences: [
       { term: 'Kubernetes', verdict: 'covered', quote: 'ran k8s' },
       { term: 'kubernetes', verdict: 'missing' },
-    ] }, asked)
+    ] }, asked, SENT)
     expect(equivalences).toHaveLength(1)
     expect(equivalences[0].verdict).toBe('covered')
   })

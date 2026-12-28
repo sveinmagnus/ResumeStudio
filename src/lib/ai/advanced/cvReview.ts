@@ -36,7 +36,7 @@ function skillList(data: ResumeStore, locale: string): string {
   return names.length ? names.join(', ') : '(none yet)'
 }
 
-export function buildCvReviewPrompt(data: ResumeStore, locale: string): string {
+export function buildCvReviewPrompt(data: ResumeStore, locale: string, today: Date = new Date()): string {
   return [
     'You are reviewing a consultant\'s master CV. Report problems. Do not rewrite anything.',
     '',
@@ -51,9 +51,10 @@ export function buildCvReviewPrompt(data: ResumeStore, locale: string): string {
     '4. UNSUPPORTED CLAIMS — a skill or strength asserted in a profile or',
     '   competency that no project, role or education below evidences.',
     '5. SKILLS ONLY IN PROSE — technologies named in a description that are',
-    '   missing from the skill registry listed below (so they never reach the',
-    '   skill matrix or a filtered view).',
-    '6. TIMELINE GAPS — unexplained multi-year gaps between dated items.',
+    '   missing from the skill registry listed below, or from that item\'s own',
+    '   "skills" line (so they never reach the skill matrix or a filtered view).',
+    '6. TIMELINE GAPS — unexplained multi-year gaps between dated items, or',
+    '   between the last of them and today. "ongoing" means still running.',
     '7. STRUCTURAL GAPS — something a reader of this CV would expect and not find.',
     '',
     'Judgement rules:',
@@ -69,6 +70,6 @@ export function buildCvReviewPrompt(data: ResumeStore, locale: string): string {
     findingsResponseSpec(),
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, includeShort: false }),
+    buildCvDigest(data, { locale, today, includeShort: false }),
   ].join('\n')
 }

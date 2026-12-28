@@ -62,6 +62,34 @@ describe('buildPageFitPrompt()', () => {
   })
 })
 
+describe('buildPageFitPrompt — what it needs to judge age', () => {
+  const items = (p: string) =>
+    (JSON.parse(p.slice(p.indexOf('--- ITEMS ---') + 13)) as Array<{ key: string; items: Array<Record<string, unknown>> }>)
+
+  it('dates each item and says what today is, since it asks for the oldest', () => {
+    const s = store()
+    s.projects[0].start = { year: 2009, month: 4 }
+    s.projects[0].end = { year: 2010, month: null }
+    s.projects[1].start = { year: 2024, month: 1 }
+    s.projects[1].end = null
+    const p = buildPageFitPrompt(s, view(), 'en', 2, 1, new Date(2026, 11, 28))
+    expect(p).toContain('today is 2026-12-28')
+    expect(items(p).find((x) => x.key === 'projects')?.items).toEqual([
+      { id: 'p1', title: 'Acme', dates: '2009-04 → 2010' },
+      { id: 'p2', title: 'Globex', dates: '2024-01 → ongoing' },
+    ])
+  })
+
+  it('never names a client this view hides', () => {
+    const s = store()
+    s.projects[0].customer_anonymized = { en: 'A shipping company' }
+    const p = buildPageFitPrompt(s, view({ force_anonymized: true }), 'en', 2, 1)
+    expect(p).toContain('A shipping company')
+    expect(p).not.toContain('Acme')
+    expect(p).not.toContain('Globex')
+  })
+})
+
 describe('validatePageFit()', () => {
   it('resolves ids to titles and sections', () => {
     const s = validatePageFit({ cut: [{ id: 'p1', why: 'oldest' }] }, store(), view(), 'en')

@@ -30,6 +30,8 @@ import {
   Trash2, Pencil, ArrowLeft, PanelRight, PanelRightClose, PanelRightOpen, ExternalLink, BookOpen, ScanSearch,
 } from 'lucide-react'
 import { ReadThroughMode } from './ReadThroughMode'
+import { ViewAssistButtons, ViewAssistPanes } from './ViewAssistPanes'
+import { PreSendButton, PreSendPane } from './PreSendPane'
 import { countFlags } from '../../../lib/views/readThrough'
 import { Select } from './Select'
 import { ViewStyleControls } from './ViewStyleControls'
@@ -285,6 +287,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
             <ScanSearch size={15} />
             Keyword check
           </button>
+          <ViewAssistButtons />
+          <PreSendButton />
           <button
             className="rv-prev-ctrl"
             onClick={() => setShowPreview((v) => !v)}
@@ -721,6 +725,8 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
         </SidePane>,
         dockSlot,
       )}
+      <ViewAssistPanes view={view} locale={exportLocale} onUpdate={onUpdate} />
+      <PreSendPane view={view} locale={exportLocale} />
       {reading && (
         <ReadThroughMode view={view} locale={exportLocale} onClose={() => setReading(false)} />
       )}

@@ -67,7 +67,23 @@ whole CV and make comparative judgements about it.
   line per paragraph or list item. A rewrite made from the 1,200-character cut
   replaced the whole field and lost its tail. The reply is stored in the rich
   shape (`<p>` per paragraph); the panel warns where bold or lists would be
-  lost; one over 4,000 characters is dropped with a note, never cut.
+  lost. A rewrite's length limit follows the original (`proposedLimit`: 1.5
+  times, floor 4,000, ceiling 40,000); one over it is dropped with a note,
+  never cut.
+- **A quote is checked, not trusted.** `quoteCheck.quoteOccurs` is the one
+  matcher (case, whitespace, quote marks and dashes ignored; ends trimmed at a
+  word boundary; an elided middle only within ONE field). It compares with what
+  the run was SENT (`miningBaseline`, `jobFitBaseline`, `atsBaseline`, stored
+  as `AdvisorRun.baseline`), never the live CV, so editing afterwards does not
+  void a true quote. A4 drops the proposal, B4 downgrades `covered` to
+  `phrasing`, B1 downgrades `evidenced` to `adjacent` and keeps the link.
+  Check the whole quote before capping it: a quote cut mid-word is not found.
+- **The digest carries what prompts ask about**: each item's linked skills,
+  roles and industries by name, every date, the spoken languages, and today
+  (passed in by the caller, never read inside). A digest of one document passes
+  `printedOnly`, which leaves out links no export prints. Validators accept
+  `isDigestSection`, wider than `isAdvisorSection` by `spoken_languages`:
+  citable, never rewritable.
 - **Someone else's words are never rewritten.** `rewritableFields()` leaves
   out a recommendation's text and its key extract; reviews still read them.
 - **A prompt never names a client the document hides.** Every assist that
@@ -77,7 +93,7 @@ whole CV and make comparative judgements about it.
 - **A prompt names its language in words** (`shared/languageNames.ts`), never by
   the app's locale code.
 
-### The twelve
+### The assists
 
 | | What | Where |
 |---|---|---|
@@ -93,6 +109,41 @@ whole CV and make comparative judgements about it.
 | C1 | Freeform intake from messy prose | Bulk add modal — **upgrade, not a new surface** |
 | B4 | ATS keyword audit of a view's export | View editor toolbar → side panel. **Pass 1 needs no model** |
 | C4 | Registry merge + category proposals | Skill Registry — **proposals only, never applies** |
+| B3 | Interview brief for a view + posting | View editor toolbar → side panel |
+| – | Re-tailor an existing view (ordinary model, no gate) | View editor toolbar → side panel |
+| – | Fill a language (translator only, no gate) | Overview, Translation completeness |
+
+Three checks sit beside them and need **no model at all**: Check before sending
+(`lib/views/preSendCheck.ts`, view toolbar), the unlinked-skill scan
+(`lib/skills/unlinkedSkills.ts`, Skill Registry) and the terminology check
+(`lib/insights/terminology.ts`, Overview). They are not behind any gate.
+
+**B3 reads the document, not the CV.** `briefSource` builds the digest and the
+texts its quotes are checked against together, from the parts each planned
+section prints, with hidden clients masked. The run's language is kept in
+`baseline.locale`, so changing the export language later does not void the
+quotes. A claim edited out of the document drops out of the brief. It never
+proposes a text change.
+
+**Fill a language is an advisor run scoped by target language**, whose `raw` is
+our own JSON of drafts and whose baseline is the source texts. In `resolved`,
+`accepted` is a tick and `dismissed` is applied. It has its own Cancel
+(`useFillLanguage.cancelFill`) because `useAdvisors.cancel` drops a run, where
+this one ends it with the drafts it has. Apply never overwrites a slot that now
+has text and skips a field whose source changed. A filled registry name is
+copied to project links with the same source name, because exports print the
+link's own copy.
+
+**Re-tailoring shares the tailor's prompt and validator** (`TailorExisting`).
+The reply is read against the view as it stands on every render, so a change
+made by hand leaves the list; a choice the person made is labelled as theirs,
+never silently reversed. With no view yet, the tailor masks the client of a
+project that is itself marked anonymised.
+
+**Check before sending asks the renderer, it does not re-derive it.**
+`printedText` marks every stored text, date and refused link, renders the view
+with `buildViewText`, and sees which marks come out. No printing rule is
+repeated, so the check cannot drift from the export.
 
 **The whole-CV advisors are a side pane, not an Overview block, because acting
 on a finding means going to the item.** The header's AI advisors button opens
@@ -217,6 +268,27 @@ component state:
   loss in miniature. `AdvisorToast`'s "Show me" must `openItem` AFTER
   `setActiveSection` — the latter clears `expandedItemId`, so the other order
   lands you on the right list with everything shut.
+- **A run can be cancelled.** `useAdvisors.cancel(ref)` aborts the request and
+  puts back the finished run it was replacing, or removes the run. `clear`,
+  `clearResume`, sign-out and a newer run on the same key abort too. The
+  controller lives beside the runs (`inFlight`), never on them, and its
+  identity (not a timestamp) decides whether a late reply counts. The route
+  aborts the upstream call when the response closes unfinished.
+- **`AdvisorRun.truncated`** is set only from the provider's finish reason,
+  never for a pasted reply. `AssistRun` shows it; `useAdvisorRun` uses it to
+  explain a reply that does not parse.
+- **Callers size `maxTokens` for the ANSWER.** The route adds up to 6,000 tokens
+  of thinking room inside the tier cap, and `chatReply` falls back to the
+  caller's number on a 400 or 422. The direct callers (summarize, translate)
+  get none on purpose: their small caps are what stops a small local model
+  rambling.
+- **"Local" means local to the server**, and never a model the endpoint
+  forwards: the wording names the machine that runs Resume Studio because the
+  page cannot tell a desktop build from a tunnel, and an Ollama `-cloud` model
+  is not local although its endpoint is.
+- **The cover letter draft is advisor `letter`**, scoped by letter id;
+  `baseline.locale` holds the language it was written for. A draft never
+  writes itself, into an empty letter either.
 - **`AdvisorRun.input` keeps the user's own input** (the pasted posting) where
   the result can only be read beside it — B4 maps the model's answers onto terms
   extracted from the posting, so a restored report with an empty textarea is a

@@ -117,8 +117,17 @@ export class InvalidProposalsError extends Error {
 }
 
 const MAX_PROPOSALS = 80
-/** Longest replacement we'll accept — past this the model is writing an essay. */
-const MAX_PROPOSED_CHARS = 4000
+/** Any field may be rewritten up to this, however short it was. */
+const MIN_PROPOSED_LIMIT = 4000
+/** A longer text may grow by half: a rewrite past that is a new text, not an edit. */
+const PROPOSED_GROWTH = 1.5
+/** Past this no original excuses it: the reply has run away. */
+const MAX_PROPOSED_LIMIT = 40_000
+
+/** The longest rewrite accepted for a field that holds `current`. */
+export function proposedLimit(current: string): number {
+  return Math.min(MAX_PROPOSED_LIMIT, Math.max(MIN_PROPOSED_LIMIT, Math.ceil(current.length * PROPOSED_GROWTH)))
+}
 
 /** The response contract to paste into a prompt. One definition for all callers. */
 export function proposalsResponseSpec(): string {
@@ -139,7 +148,8 @@ export function proposalsResponseSpec(): string {
     '- Each line of a text above is its own paragraph. Keep the paragraphs: put \\n',
     '  between them in "proposed".',
     '- "proposed" replaces the WHOLE field, so always write out the complete text.',
-    `- At most ${MAX_PROPOSED_CHARS} characters in "proposed"; a longer one is discarded.`,
+    `- At most ${MIN_PROPOSED_LIMIT} characters in "proposed", or half as long again as the text it`,
+    `  replaces where that is more (never over ${MAX_PROPOSED_LIMIT}); a longer one is discarded.`,
     '- An empty edits list is a valid answer when the writing is already consistent.',
   ].join('\n')
 }
@@ -210,10 +220,6 @@ export function validateProposals(
 
     const proposed = capStr(e.proposed, Infinity)
     if (!proposed) { dropped.push(`Edit ${i + 1} had no replacement text.`); continue }
-    if (proposed.length > MAX_PROPOSED_CHARS) {
-      dropped.push(`Edit ${i + 1} was longer than ${MAX_PROPOSED_CHARS} characters, so it was left out.`)
-      continue
-    }
 
     const key = fieldRef(section, item.id as string, fieldKey)
     const base = lookup<string | null>(baseline.fields, key, null)
@@ -222,6 +228,11 @@ export function validateProposals(
       continue
     }
     const current = richToPlain(base).trim()
+    const limit = proposedLimit(current)
+    if (proposed.length > limit) {
+      dropped.push(`Edit ${i + 1} was longer than ${limit} characters, so it was left out.`)
+      continue
+    }
     // A proposal identical to the text it was given is not an edit.
     if (sameText(current, proposed)) continue
 

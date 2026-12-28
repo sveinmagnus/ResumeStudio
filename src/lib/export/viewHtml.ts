@@ -274,7 +274,7 @@ function renderTabulatedSummary(summaries: readonly SummaryView[], style: Resolv
 function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
 
   if (v.layout === 'inline') {
-    const metaTxt = v.meta.filter(Boolean).join(' · ')
+    const metaTxt = (v.meta ?? []).filter(Boolean).join(' · ')
     // extraLines drop below the line (Languages' split Europass passport).
     const extra = v.extraLines.filter(Boolean)
       .map((l) => `<div class="ve-inline-extra">${escapeHtml(l)}</div>`).join('')

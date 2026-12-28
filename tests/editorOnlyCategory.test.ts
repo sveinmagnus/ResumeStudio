@@ -25,7 +25,7 @@ import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { buildJsonResume } from '../src/lib/export/exporterJsonResume'
 import { exportEuropassXml } from '../src/lib/export/exporterEuropass'
-import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx } from './helpers/docxEffective'
 import {
   emptyStore, makeResume, makeView, makeCourse, makeCertification,
   makePresentation, makePublication,
@@ -111,7 +111,7 @@ describe('the shared item category is editor-only', () => {
     const dd = await buildPdfDocDefinition(store, view, 'en')
     lastBlob = null
     await exportDocx(store, view, 'en')
-    const docx = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const docx = await effectiveDocx(lastBlob!)
 
     const surfaces: Record<string, string> = {
       'HTML preview': buildViewHtml(store, view, 'en'),

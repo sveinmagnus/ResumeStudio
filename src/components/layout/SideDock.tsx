@@ -12,7 +12,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { useSidePane } from '../../store/useSidePane'
+import { useSidePane, type SidePaneId } from '../../store/useSidePane'
 import { DOCK_MIN, clampWidth, dockMax } from '../../lib/editor/paneLayout'
 import { ResizeHandle } from '../ui/ResizeHandle'
 import { SIDE_DOCK_SLOT_ID } from './headerSlot'
@@ -72,7 +72,7 @@ export function SideDock({ children }: { children?: ReactNode }) {
 }
 
 interface PaneProps {
-  id: 'advisors' | 'keywords'
+  id: SidePaneId
   title: ReactNode
   titleId: string
   closeLabel: string

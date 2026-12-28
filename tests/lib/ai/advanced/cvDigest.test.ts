@@ -4,8 +4,13 @@
  * jsdom: the digest flattens each field's rich text via richToPlain (DOMParser).
  */
 import { describe, it, expect } from 'vitest'
-import { buildCvDigest, buildBilingualDigest, itemLabel } from '../../../../src/lib/ai/advanced/cvDigest'
-import { emptyStore, makeProject, makeCourse } from '../../../fixtures'
+import {
+  buildCvDigest, buildBilingualDigest, itemDates, itemLabel, shownText, shownTextOf, type DigestOptions,
+} from '../../../../src/lib/ai/advanced/cvDigest'
+import {
+  emptyStore, makeCertification, makeCourse, makeProject, makeProjectIndustry, makeProjectRole, makeProjectSkill,
+  makeRole, makeSkill, makeSpokenLanguage, makeWork,
+} from '../../../fixtures'
 import type { ResumeStore } from '../../../../shared/types'
 
 /**
@@ -44,13 +49,13 @@ describe('buildCvDigest — the shape a reply is matched against', () => {
       .toBe('Acme')
   })
 
-  it('adds a date range to the title, and says "present" for an open one', () => {
+  it('adds a date range to the title, and says "ongoing" for an open one', () => {
     const range = (over: Record<string, unknown>) => {
       const out = digestOf(store({ projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, ...over } as never)] }))
       return /\[(.+)\]/.exec(out)?.[1] ?? ''
     }
     expect(range({ start: { year: 2019, month: 6 }, end: { year: 2021, month: 3 } })).toBe('2019-06 → 2021-03')
-    expect(range({ start: { year: 2019, month: null }, end: null })).toBe('2019 → present')
+    expect(range({ start: { year: 2019, month: null }, end: null })).toBe('2019 → ongoing')
     expect(range({ start: null, end: null })).toBe('')
   })
 
@@ -101,7 +106,7 @@ describe('buildCvDigest — the shape a reply is matched against', () => {
       projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, start: { year: 'nope' } as never, end: null })],
     }))
     expect(out).not.toContain('nope')
-    expect(out).not.toContain('present')
+    expect(out).not.toContain('ongoing')
   })
 
   it('ignores a field holding a bare string where a localized value belongs', () => {
@@ -219,7 +224,7 @@ describe('buildBilingualDigest — both columns, raw', () => {
     expect(out).not.toContain('highlights')
   })
 
-  it('leaves the identity fields out — they are names, not prose to compare', () => {
+  it('leaves an organisation\'s name out — it is not a translation of anything', () => {
     const out = buildBilingualDigest(store({
       projects: [makeProject({
         id: 'p1', customer: { en: 'Acme', no: 'Acme AS' },
@@ -456,5 +461,97 @@ describe('buildBilingualDigest', () => {
     expect(only).not.toContain('## projects')
     expect(only.endsWith(NL)).toBe(false)
     expect(only.startsWith(' ')).toBe(false)
+  })
+})
+
+describe('buildCvDigest — the facts a prompt asks about', () => {
+  const TODAY = new Date(2026, 11, 28)
+  const digest = (over: Partial<ResumeStore>, opts: Partial<DigestOptions> = {}) =>
+    buildCvDigest({ ...emptyStore(), ...over }, { locale: 'en', ...opts })
+
+  const linked = makeProject({
+    id: 'p1', customer: { en: 'Acme' },
+    skills: [makeProjectSkill({ skill_id: 's1', name: { en: 'Kubernetes' } }), makeProjectSkill({ skill_id: 's2', name: { en: 'Security', no: 'Sikkerhet' } })],
+    roles: [makeProjectRole({ name: { en: 'Architect' } }), makeProjectRole({ name: { en: 'Hidden role' }, disabled: true })],
+    industries: [makeProjectIndustry({ name: { en: 'Energy' } })],
+  })
+
+  it('names the linked skills, roles and industries, and no link that is switched off', () => {
+    const out = digest({ projects: [linked] })
+    expect(out).toContain('  skills: Kubernetes, Security\n  roles: Architect\n  industries: Energy')
+    expect(out).not.toContain('Hidden role')
+  })
+
+  it('names them in the language of the digest: the link first, then the registry, then any language', () => {
+    const skills = [makeSkill({ id: 's1', name: { en: 'K8s', no: 'Kubernetes-drift' } }), makeSkill({ id: 's2', name: { no: 'Noe annet' } })]
+    expect(digest({ projects: [linked], skills }, { locale: 'no' })).toContain('skills: Kubernetes-drift, Sikkerhet')
+    expect(digest({ projects: [linked] }, { locale: 'no' })).toContain('skills: Kubernetes, Sikkerhet')
+    // The rewriting passes see only what is stored in the language they write.
+    expect(digest({ projects: [linked] }, { locale: 'no', exact: true })).toMatch(/skills: Sikkerhet$/m)
+  })
+
+  it('resolves links stored as bare ids, and prints nothing for one that is gone', () => {
+    const over = {
+      work_experiences: [makeWork({ id: 'w1', role_ids: ['r1', 'gone'] })],
+      courses: [makeCourse({ id: 'c1', skill_ids: ['s1'] })],
+      roles: [makeRole({ id: 'r1', name: { en: 'Team lead' } })],
+      skills: [makeSkill({ id: 's1', name: { en: 'Go' } })],
+    }
+    expect(digest(over)).toMatch(/roles: Team lead\n[\s\S]*skills: Go/)
+    // No export prints these, so a digest of one document must not claim them.
+    const printed = digest(over, { printedOnly: true })
+    expect(printed).not.toContain('roles:')
+    expect(printed).not.toContain('skills:')
+    expect(digest({ projects: [linked] }, { printedOnly: true })).toContain('skills: Kubernetes')
+  })
+
+  it('dates every kind of item', () => {
+    const on = (year: number, month: number | null = null) => ({ year, month })
+    expect(itemDates('certifications', { issued: on(2023, 1), expires: on(2026, 1) })).toBe('issued 2023-01, expires 2026-01')
+    expect(itemDates('certifications', { issued: on(2023), expires: null })).toBe('issued 2023')
+    expect(itemDates('publications', { date: on(2020, 5) })).toBe('2020-05')
+    expect(itemDates('courses', { start: null, end: on(2019) })).toBe('2019')
+    expect(itemDates('presentations', { date: on(2018), start: null, end: on(2021, 9) })).toBe('2021-09')
+    expect(itemDates('projects', { start: null, end: on(2019) })).toBe('? → 2019')
+    expect(itemDates('projects', { start: on(2024), end: null })).toBe('2024 → ongoing')
+    expect(itemDates('key_competencies', {})).toBe('')
+    expect(digest({ certifications: [makeCertification({ id: 'c1', issued: on(2023, 1) })] })).toContain('A Cert  [issued 2023-01]')
+  })
+
+  it('lists the spoken languages with their levels, and not a disabled one', () => {
+    const out = digest({ spoken_languages: [
+      makeSpokenLanguage({ id: 'l1', name: { en: 'German' }, level: { en: 'Working' }, cefr: { listening: 'C1', spoken_interaction: 'B2' } }),
+      makeSpokenLanguage({ id: 'l2', name: { en: 'Latin' }, disabled: true }),
+    ] })
+    expect(out).toContain('## spoken_languages (Languages)\n- id: l1\n  title: German\n  level: Working\n  cefr: listening C1, spoken interaction B2')
+    expect(out).not.toContain('Latin')
+  })
+
+  it('opens with today when the caller passes it, and never on its own account', () => {
+    expect(digest({ projects: [linked] }, { today: TODAY })).toMatch(/^Today: 2026-12-28\n\n## projects/)
+    expect(digest({ projects: [linked] })).not.toContain('Today')
+    expect(digest({}, { today: TODAY })).toBe('')
+  })
+
+  it('keeps shownText and the prompt saying the same thing', () => {
+    const data = { ...emptyStore(), projects: [linked], spoken_languages: [makeSpokenLanguage({ id: 'l1' })] }
+    const opts = { locale: 'en', maxFieldChars: 5 }
+    const out = buildCvDigest(data, opts)
+    for (const text of Object.values(shownText(data, opts))) expect(out).toContain(text)
+    expect(shownTextOf(shownText(data, opts), 'projects', 'p1', true)).toEqual(['Long …'])
+  })
+})
+
+describe('buildBilingualDigest — titles', () => {
+  it('shows a job title the two columns write differently, and not one they share or lack', () => {
+    const work = (id: string, role_title: Record<string, string>) =>
+      makeWork({ id, employer: { en: 'BigCo', no: 'BigCo AS' }, role_title })
+    const out = buildBilingualDigest({ ...emptyStore(), work_experiences: [
+      work('w1', { en: 'Chief engineer', no: 'Sjefsingeniør' }), work('w2', { en: 'CTO', no: 'CTO' }), work('w3', { en: 'Adviser' }),
+    ] }, 'en', 'no')
+    expect(out).toContain('role_title:\n    en: Chief engineer\n    no: Sjefsingeniør')
+    expect(out).not.toContain('w2')
+    expect(out).not.toContain('w3')
+    expect(out).not.toContain('employer')
   })
 })

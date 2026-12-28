@@ -36,12 +36,18 @@ shipped (CLAUDE.md §15). Each builds on the shared vocabulary in `shared/cvFiel
 `lib/ai/advanced/cvDigest.ts`, `lib/ai/advanced/assistFindings.ts` and `lib/ai/advanced/assistProposals.ts` — build on
 those rather than forking them, and read §15 before starting any of them.
 
-### B3. Interview defensibility brief — **the best value-per-hour left**
-For a view + a posting: the questions each claim invites, and what you would
-need to be able to back up. A read-only artifact, exportable as text.
-It serves the app's existing anti-invention stance directly — it is the "can you
-defend this?" pass — and needs no data-model change.
-**Effort: S–M.**
+### Small things the December 2026 assist work left
+- **OpenAI reasoning models (GPT-5, o-series) on the `openai` / `compat` path.**
+  `server/ai/llm.ts` sends `max_tokens` and `temperature: 0`; those models are
+  understood to want `max_completion_tokens` and the default temperature, so a
+  call would be refused. Not tested against the live API, which is why it was
+  not changed blind. **Effort: S**, with an account to test on.
+- **Achievement mining reads the first 1,200 characters of each description**,
+  so an achievement further down is never found. The `exact` digest mode exists.
+- **Real Word lists.** List markers in a `.docx` are text; Word numbering would
+  let "List Bullet" change the glyph too (see views-and-exports.md).
+- **A read-only "check this view" tool for agents (§17)**, serving the pre-send
+  findings. A view-scoped token must not see the owner's side of them.
 
 ### F1. Staffing fit across resumes
 Given a posting, rank everyone in the instance and say why. Bid support, built on

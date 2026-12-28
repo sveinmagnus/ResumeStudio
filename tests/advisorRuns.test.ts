@@ -4,7 +4,7 @@ import { emptyStore, makeProject } from './fixtures'
 import type { ResumeStore } from '../shared/types'
 import {
   selectRun, unresolved, unseenRuns, hasRunning, useAdvisors, advisorSection,
-  fieldScope, parseFieldScope, FIELD_ADVISORS,
+  fieldScope, parseFieldScope, FIELD_ADVISORS, forgetAdvisorRuns,
 } from '../src/store/useAdvisors'
 import { applyAchievements, validateMining, buildMiningPrompt } from '../src/lib/ai/advanced/achievementMining'
 
@@ -55,6 +55,20 @@ describe('advisor runs', () => {
     expect(selectRun(useAdvisors.getState().runs, 'review', RESUME)?.raw).toBe('SECOND')
   })
 
+  it('stops the request a newer run replaces, even within the same millisecond', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    let release!: (v: string) => void
+    let signal: AbortSignal | undefined
+    const slow = useAdvisors.getState().start({ id: 'review', resumeId: RESUME },
+      (c) => { signal = c.signal; return new Promise<string>((r) => { release = r }) })
+    await useAdvisors.getState().start({ id: 'review', resumeId: RESUME }, async () => 'SECOND')
+    release('FIRST')
+    await slow
+    vi.restoreAllMocks()
+    expect(signal?.aborted).toBe(true)
+    expect(selectRun(useAdvisors.getState().runs, 'review', RESUME)?.raw).toBe('SECOND')
+  })
+
   it('keeps runs for different resumes apart', async () => {
     await useAdvisors.getState().start({ id: 'review', resumeId: 'a' }, async () => 'A')
     await useAdvisors.getState().start({ id: 'review', resumeId: 'b' }, async () => 'B')
@@ -68,6 +82,83 @@ describe('advisor runs', () => {
     expect(unseenRuns(useAdvisors.getState().runs, RESUME)).toHaveLength(1)
     useAdvisors.getState().markSeen({ id: 'review', resumeId: RESUME })
     expect(unseenRuns(useAdvisors.getState().runs, RESUME)).toHaveLength(0)
+  })
+})
+
+describe('cancelling a run', () => {
+  const ref = { id: 'review' as const, resumeId: RESUME }
+  const run = () => selectRun(useAdvisors.getState().runs, 'review', RESUME)
+  /** A run left hanging, with its signal and a way to answer it late. */
+  function hang() {
+    const h = { signal: undefined as AbortSignal | undefined, answer: (_: string) => {}, fail: (_: Error) => {} }
+    const settled = useAdvisors.getState().start(ref, (c) => {
+      h.signal = c.signal
+      return new Promise<string>((res, rej) => { h.answer = res; h.fail = rej })
+    })
+    return Object.assign(h, { settled })
+  }
+
+  it('aborts the request, removes the run, and ignores whatever arrives afterwards', async () => {
+    for (const late of ['answer', 'fail'] as const) {
+      const h = hang()
+      useAdvisors.getState().cancel(ref)
+      expect(h.signal?.aborted).toBe(true)
+      expect(run()).toBeUndefined()
+      if (late === 'answer') h.answer('LATE')
+      else h.fail(new DOMException('aborted', 'AbortError'))
+      await h.settled
+      expect(run()).toBeUndefined()
+      expect(JSON.parse(localStorage.getItem('rs-advisor-runs-v1')!)).toEqual({})
+    }
+  })
+
+  it('puts back the finished result it was replacing, resolutions included', async () => {
+    await useAdvisors.getState().start(ref, async () => 'EARLIER')
+    useAdvisors.getState().resolve(ref, 'a', 'accepted')
+    // Started twice before the cancel: the result is still the one to return to.
+    hang()
+    hang()
+    useAdvisors.getState().cancel(ref)
+    expect(run()).toMatchObject({ status: 'done', raw: 'EARLIER', resolved: { a: 'accepted' }, seen: true })
+  })
+
+  it('does not bring back an earlier failure', async () => {
+    await useAdvisors.getState().start(ref, async () => { throw new Error('rate limited') })
+    hang()
+    useAdvisors.getState().cancel(ref)
+    expect(run()).toBeUndefined()
+  })
+
+  it('leaves a finished run, and one for another target, alone', async () => {
+    await useAdvisors.getState().start(ref, async () => 'DONE')
+    const before = useAdvisors.getState().runs
+    useAdvisors.getState().cancel(ref)
+    useAdvisors.getState().cancel({ ...ref, scope: 'elsewhere' })
+    expect(useAdvisors.getState().runs).toBe(before)
+  })
+
+  it('stops the request when the run is cleared, the resume goes, or the user signs out', () => {
+    const ways = [
+      () => useAdvisors.getState().clear(ref),
+      () => useAdvisors.getState().clearResume(RESUME),
+      () => forgetAdvisorRuns(),
+    ]
+    for (const stop of ways) {
+      const h = hang()
+      stop()
+      expect(h.signal?.aborted).toBe(true)
+      expect(run()).toBeUndefined()
+    }
+  })
+})
+
+describe('a reply that was cut off', () => {
+  it('is marked on the run, and the mark goes with the next one', async () => {
+    const ref = { id: 'review' as const, resumeId: RESUME }
+    await useAdvisors.getState().start(ref, async (c) => { c.onTruncated?.(); return '{"findings":[' })
+    expect(selectRun(useAdvisors.getState().runs, 'review', RESUME)?.truncated).toBe(true)
+    await useAdvisors.getState().start(ref, async () => '{"findings":[]}')
+    expect(selectRun(useAdvisors.getState().runs, 'review', RESUME)).not.toHaveProperty('truncated')
   })
 })
 

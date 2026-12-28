@@ -7,6 +7,14 @@ import { UnauthorizedError, fail, request, safe, serverMessage } from './http'
 import type { AssistStatus, DockerActionResult, SettingsUpdate, TranslateTestResult } from './types'
 import { ASSIST_OFF } from './types'
 
+/** What a caller can do with one model call beyond reading its text. */
+export interface LlmCallControl {
+  /** Aborting it cancels the request, and with it the model's own work. */
+  signal?: AbortSignal
+  /** Called before the text is returned, when the model hit its token limit. */
+  onTruncated?: () => void
+}
+
 /** Translation and the AI model behind every assist — both proxied by the server. Part of `api` (../api.ts); call it through there. */
 export const assistApi = {
   // ── Translation assist ──────────────────────────────────────────────────
@@ -71,8 +79,10 @@ export const assistApi = {
    * `advanced` asks for the high-end budget (bigger prompt, longer reply and
    * timeout) and is refused server-side unless the model is declared high-end.
    */
-  async llmComplete(prompt: string, maxTokens?: number, advanced?: boolean): Promise<string> {
-    const res = await request('POST', '/api/llm/complete', { prompt, max_tokens: maxTokens, advanced })
+  async llmComplete(
+    prompt: string, maxTokens?: number, advanced?: boolean, control: LlmCallControl = {},
+  ): Promise<string> {
+    const res = await request('POST', '/api/llm/complete', { prompt, max_tokens: maxTokens, advanced }, control.signal)
     if (!res.ok) {
       if (res.status === 401) throw new UnauthorizedError()
       // A plain Error, not ServerError: the assist UIs surface `.message`
@@ -81,6 +91,7 @@ export const assistApi = {
     }
     const json = await res.json() as Partial<LlmCompleteResult>
     if (typeof json.text !== 'string' || !json.text.trim()) throw new Error('The AI model returned no text')
+    if (json.truncated === true) control.onTruncated?.()
     return json.text
   },
 

@@ -31,7 +31,7 @@ beforeEach(() => {
   useAdvisors.setState({ runs: {}, reveal: null })
   const data = emptyStore()
   data.resume = makeResume({ full_name: 'Kari Nordmann' })
-  data.projects = [makeProject({ id: 'p1', long_description: { en: 'Ran Kubernetes in production.' } })]
+  data.projects = [makeProject({ id: 'p1', long_description: { en: 'Ran Kubernetes in production, and kept legacy numerical code alive.' } })]
   useStore.setState({ currentResumeId: 'resume-1', data, hasData: true, primaryLocale: 'en', secondaryLocale: null })
   setSkillTaxonomyForTest(['terraform'])
   resetLlmAvailability()
@@ -108,6 +108,25 @@ describe('<AtsAuditPanel>', () => {
     expect(within(row('Tuesday')).queryByText('tuesday')).toBeNull()
     const words = [...document.querySelectorAll('.ats-word')].map((n) => n.textContent)
     expect(words[words.length - 1]).toBe('Tuesday')
+  })
+
+  it('says which verdicts lost their quote, and shows no quote the export lacks', async () => {
+    storeReply([{ term: 'Fortran', verdict: 'covered', quote: 'ten years of Fortran at sea' }])
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
+
+    const outcome = await screen.findByText(/Checked 3 term\(s\)/)
+    expect(outcome.textContent).toContain('1 of the wording gaps was first called covered')
+    expect(within(row('Fortran')).getByText('wording gap')).toBeInTheDocument()
+    expect(screen.queryByText('ten years of Fortran at sea')).toBeNull()
+  })
+
+  it('checks a quote against the export the run was SENT, not the one on screen now', async () => {
+    storeReply([{ term: 'Fortran', verdict: 'covered', quote: 'wrote numerical models' }])
+    const [[key, run]] = Object.entries(useAdvisors.getState().runs)
+    useAdvisors.setState({ runs: { [key]: { ...run, baseline: { locale: 'en', fields: { export: 'He wrote numerical models.' } } } } })
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
+    await screen.findByText(/Checked 3 term\(s\)/)
+    expect(within(row('Fortran')).getByText('wrote numerical models')).toBeInTheDocument()
   })
 
   it('keeps the outcome line silent until there is something to say', async () => {

@@ -163,10 +163,8 @@ export interface ItemView {
   layout: 'default' | 'inline' | 'quote'
   /** The heading as plain text: an inline item's lead, and what names the item elsewhere. */
   title: string
-  /** The date as plain text, when it leads or ends the details. Data for callers; `rows` is what prints. */
-  date: string
-  /** Plain meta segments: an inline item's line (joined with ' · '); data for callers elsewhere. */
-  meta: string[]
+  /** inline layout: the plain segments after the title, joined with ' · '. */
+  meta?: string[]
   /** Rich-text main body (allowlisted markup from lib/core/richText). */
   body: string
   /** Plain lead-in paragraph (a short description) — the 'lead' block. */
@@ -208,7 +206,7 @@ export interface ItemView {
   titleStyle: 'large' | 'body'
   /** Paged spacing before the title (DOCX, PDF), in twips. 0 = library default. */
   spacingBefore: number
-  /** Bold flags for `meta`, index for index (the view's per-part bold). */
+  /** inline layout: bold flags for `meta`, index for index (the view's per-part bold). */
   metaBold?: boolean[]
   /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
   headSep?: string
@@ -319,9 +317,9 @@ export interface SummaryView {
 export function isEmptyItemView(v: ItemView): boolean {
   // A grouped item is drawn from its rows alone: none left means nothing to draw,
   // whatever the slots the rows were built from still hold.
-  if (v.rows && !v.rows.length) return true
-  return !v.title && !v.date && !v.body && !v.plainBody && !v.attribution
-    && !v.meta.some(Boolean) && !v.extraLines.some(Boolean) && !v.links.length && !v.tags.length
+  if (v.rows) return !v.rows.length
+  return !v.title && !v.body && !v.plainBody && !v.attribution
+    && !v.meta?.some(Boolean) && !v.extraLines.some(Boolean) && !v.links.length && !v.tags.length
     && !v.points.some((p) => p.label || p.body) && !v.attributionMeta.some(Boolean)
 }
 

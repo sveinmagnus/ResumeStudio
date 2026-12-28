@@ -98,6 +98,7 @@ The only place data lives. Read `.claude/skills/store-and-persistence.md` before
   is cache + offline fallback (CLAUDE.md §7)
 - `useCanonicalRegistrySync` — debounced rename → canonical registry push
 - `useAdvisors` + `useAdvisorRun` — AI assist runs; a SEPARATE store, never saved/synced/undone (§15)
+- `useFillLanguage` — starts, reports and stops a Fill a language run; the drafts live in `useAdvisors`
 - `useAgentInbox` — the open resume's MCP changesets, polled; also a separate store (§17)
 - `useSidePane` — which pane the side dock shows (one at a time) and its width; layout, never data
 - `useUpdateReload` — follows a desktop update's restart, then reloads the tab
@@ -117,6 +118,7 @@ Building blocks every other area uses.
 - `merge` — generic mergeRegistry + removeRegistryEntry (a delete takes every reference along)
 - `usage` — registry reference counts
 - `richText` — sanitizeRich (allowlist, canonical paragraphs), parseRichBlocks, plainParagraphs; SECURITY-CRITICAL
+- `termMatch` — whole-word, Unicode-aware search for a name in text, with snippets
 - `image` — canvas downscale; rejects SVG
 - `coerce` — defensive JSON narrowing
 - `settingsBus` — settings change notifications across components
@@ -158,6 +160,7 @@ Read-only analyses of the CV shown on the Overview.
 - `freshness` — stale/expiring warnings, incl. reference consent
 - `claimEvidence` — claims the CV's own structure doesn't back; drift's sibling
 - `redundancy` — near-duplicate prose across items, offline
+- `terminology` — one term spelled or translated in more than one way, offline
 - `careerTimeline` — the overlap-packed timeline model
 
 ### `src/lib/sync/`
@@ -224,10 +227,15 @@ Resume Views: filtering, the section plan and catalog, style. Read
 - `skillMatrix` — the Skill Matrix view section
 - `showcase` — showcaseGroups for the Skills Showcase
 - `anonCheck` — what an anonymized view would still leak
+- `printedText` — which stored texts, dates and refused links a view prints, asked of the text
+  renderer by marking them
+- `preSendCheck` — the findings behind "Check before sending"; no model
 
 ### `src/lib/export/`
 File exporters. `exporter` and `pdfExporter` are LAZY-loaded: never import them statically.
 - `exporter` — DOCX (docx package); SECURITY: TextRun escapes
+- `docxStyles` — the named Word styles of an export, and what a paragraph or run still has to
+  state itself; data only (types from `docx`, no runtime import)
 - `pdfExporter` — the vector .pdf (pdfmake), same catalog
 - `pdfFontFallback` — text a standard-14 font cannot encode (outside Windows-1252) set in the
   embedded Roboto, per node
@@ -262,6 +270,7 @@ The skill taxonomy and cross-resume registries.
 - `registryPublish` — the picker's "Share…" orchestrator
 - `registryReintern` — re-point a resume's registry links at canonical entries
 - `whoKnowsWhat` — the skill × person grid
+- `unlinkedSkills` — registry skills an item's text names but does not link, and linking the picked ones
 - `competencyBundles` — pure profile-bundle reassignment
 
 ### `src/lib/ai/`
@@ -291,6 +300,11 @@ The advanced tier (CLAUDE.md §15). Build new advisors on `cvDigest` and `shared
 - `postingWords` — word lists and lightStem that let atsAudit tell a posting's terms from its prose
 - `registryHygiene` — registry merge/category proposals, proposal-only
 - `hygieneLastRun` — the ids the last hygiene run saw, per resume
+- `quoteCheck` — whether a sentence the model quoted occurs in the text it was shown; the one
+  matcher every advisor uses
+- `fillLanguage` — Fill a language: which slots are missing, the paced run, the review and apply rules
+- `interviewBrief` — B3: the view as printed, the brief's prompt and validator, its text/Markdown export
+- `viewRetailor` — re-tailor an existing view: the tailor's reply as reviewable changes and one patch
 
 ### `src/lib/agents/`
 The person's side of external agents (CLAUDE.md §17).

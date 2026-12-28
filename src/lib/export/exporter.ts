@@ -20,8 +20,9 @@
 import {
   Document, Packer, Paragraph, TextRun, AlignmentType,
   PageOrientation, BorderStyle, ImageRun, Table, TableRow, TableCell,
-  TableBorders, WidthType, VerticalAlign, LineRuleType, ShadingType, TableLayoutType,
+  TableBorders, WidthType, VerticalAlign, TableLayoutType,
   ExternalHyperlink, Tab, TabStopType,
+  type IRunOptions, type IParagraphOptions,
 } from 'docx'
 import type {
   ResumeStore, ResumeView, Resume, SectionDetail,
@@ -54,9 +55,11 @@ import { imageInfoFromDataUrl, applyShapeMaskToDataUrl, exportableImage, DOCX_IM
 import { exportFilename } from './exportFilename'
 import { downloadBlob } from '../core/download'
 import { quoteRich } from '../views/itemParts'
-
-const SUBTLE_HEX = '666666'
-const FAINT_HEX  = '888888'
+import {
+  cvStyleSheet, letterStyleSheet, styleOptions, runOptions, paraOptions, greyStyle, corePropertiesXml,
+  SUBTLE_HEX, FAINT_HEX,
+  type StyleSheet, type ParaStyleKey, type CharStyleKey, type RunLook, type ParaLook, type Align,
+} from './docxStyles'
 
 // ─── Context plumbed through every renderer ─────────────────────────────────
 
@@ -69,6 +72,8 @@ interface ExportCtx {
   resolved: ResolvedSectionStyle
   /** Tokens derived from `resolved` — pre-computed for cheap reads. */
   tokens: StyleTokens
+  /** The document's named styles (lib/export/docxStyles): what a paragraph or run need not repeat. */
+  sheet: StyleSheet
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -79,11 +84,46 @@ interface PStyle {
   indent?: { left?: number; hanging?: number }
 }
 
-function para(text: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph {
+type RunWant = RunLook & { text?: string; children?: IRunOptions['children']; break?: number }
+
+/**
+ * A run in a paragraph of style `key`, stating only what its styles do not
+ * already say. Give it the WHOLE look the run should have.
+ */
+function styledRun(sheet: StyleSheet, key: ParaStyleKey | null, o: RunWant, char?: CharStyleKey): TextRun {
+  const { text, children, break: br, ...look } = o
+  const blank = children ? true : text !== undefined && text.trim() === ''
+  return new TextRun({
+    ...(text !== undefined ? { text } : {}),
+    ...(children ? { children } : {}),
+    ...(br ? { break: br } : {}),
+    ...runOptions(sheet, key, look, blank ? char : char ?? greyStyle(sheet, key, look.color), blank),
+  })
+}
+
+type ParaWant = ParaLook & {
+  /** An exact line height in twips: only spacers and rules set one. */
+  line?: number
+  tabStops?: IParagraphOptions['tabStops']
+  children: IParagraphOptions['children']
+}
+
+/** A paragraph of style `key`, stating only what the style does not already say. */
+function styledPara(sheet: StyleSheet, key: ParaStyleKey | null, o: ParaWant): Paragraph {
+  const { line, tabStops, children, ...look } = o
+  const direct = paraOptions(sheet, key, look)
   return new Paragraph({
-    spacing: { before: opts.before, after: opts.after ?? 60 },
-    indent: opts.indent,
-    children: [new TextRun({
+    ...direct,
+    ...(line ? { spacing: { ...direct.spacing, line } } : {}),
+    ...(tabStops ? { tabStops } : {}),
+    children,
+  })
+}
+
+function para(key: ParaStyleKey, text: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph {
+  return styledPara(ctx.sheet, key, {
+    before: opts.before, after: opts.after ?? 60, left: opts.indent?.left, hanging: opts.indent?.hanging,
+    children: [styledRun(ctx.sheet, key, {
       text,
       italics: opts.italic,
       bold: opts.bold,
@@ -99,35 +139,33 @@ function para(text: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph {
  * Plain text becomes a single paragraph; markup becomes a stream of
  * paragraphs / bullet- or number-prefixed list-item paragraphs.
  */
-function richParagraphs(html: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph[] {
+function richParagraphs(key: ParaStyleKey, html: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph[] {
   const blocks = parseRichBlocks(html)
   if (!blocks.length) return []
   const out: Paragraph[] = []
   const fontSize = ctx.tokens.bodyFontSizePt * 2
   blocks.forEach((block, i) => {
-    const runs = renderRuns(block.runs, ctx, opts, fontSize)
     // Between two paragraphs of the same body: the shared 1.5-line gap. After
     // the LAST one: the caller's gap to whatever follows the block (the DOCX
     // twin of `p:last-child { margin-bottom: 0 }` plus a container margin).
     const last = i === blocks.length - 1
     if (block.kind === 'paragraph') {
-      out.push(new Paragraph({
-        spacing: {
-          before: i === 0 ? opts.before : undefined,
-          after: last ? (opts.after ?? ctx.tokens.paraGapTwips) : ctx.tokens.paraGapTwips,
-        },
-        indent: opts.indent,
-        children: runs,
+      out.push(styledPara(ctx.sheet, key, {
+        before: i === 0 ? opts.before : undefined,
+        after: last ? (opts.after ?? ctx.tokens.paraGapTwips) : ctx.tokens.paraGapTwips,
+        left: opts.indent?.left, hanging: opts.indent?.hanging,
+        children: renderRuns(key, block.runs, ctx, opts, fontSize),
       }))
       return
     }
+    const list: ParaStyleKey = block.ordered ? 'listNumber' : 'listBullet'
     const marker = block.ordered ? `${block.index}. ` : '• '
-    out.push(new Paragraph({
-      spacing: { after: 30 },
-      indent: { left: (opts.indent?.left ?? 0) + 360 + block.level * 360 },
+    out.push(styledPara(ctx.sheet, list, {
+      after: 30,
+      left: (opts.indent?.left ?? 0) + 360 + block.level * 360,
       children: [
-        new TextRun({ text: marker, font: ctx.tokens.bodyFontDocx, color: opts.color, size: fontSize }),
-        ...runs,
+        styledRun(ctx.sheet, list, { text: marker, font: ctx.tokens.bodyFontDocx, color: opts.color, size: fontSize }),
+        ...renderRuns(list, block.runs, ctx, opts, fontSize),
       ],
     }))
   })
@@ -140,20 +178,20 @@ function richParagraphs(html: string, ctx: ExportCtx, opts: PStyle = {}): Paragr
  * "\n" in `<w:t>` is just XML whitespace: Word renders it as a SPACE while the
  * preview and the PDF show a line break.
  */
-function renderRuns(runs: RichRun[], ctx: ExportCtx, opts: PStyle, fontSize: number): TextRun[] {
+function renderRuns(key: ParaStyleKey, runs: RichRun[], ctx: ExportCtx, opts: PStyle, fontSize: number): TextRun[] {
   const out: TextRun[] = []
   for (const r of runs) {
-    const common = {
+    const common: RunLook = {
       bold: r.bold ?? opts.bold,
       italics: r.italic ?? opts.italic,
-      underline: r.underline ? {} : undefined,
+      underline: !!r.underline,
       color: opts.color,
       size: fontSize,
       font: ctx.tokens.bodyFontDocx,
     }
     r.text.split('\n').forEach((piece, i) => {
       if (!i && !piece) return
-      out.push(new TextRun({ ...common, text: piece, ...(i ? { break: 1 } : {}) }))
+      out.push(styledRun(ctx.sheet, key, { ...common, text: piece, ...(i ? { break: 1 } : {}) }))
     })
   }
   return out
@@ -172,9 +210,10 @@ function flattenBlocks(blocks: ReturnType<typeof parseRichBlocks>): RichRun[] {
 }
 
 function sectionHeading(
-  label: string, tokens: StyleTokens, icon: string | null = null, aside: SectionNote | null = null,
+  label: string, tokens: StyleTokens, sheet: StyleSheet, icon: string | null = null, aside: SectionNote | null = null,
 ): Paragraph {
   const svg = icon ? sectionIconDataUri(icon, tokens.accentHex) : null
+  const heading: RunLook = { bold: true, color: tokens.headingHex, size: tokens.h2Pt * 2, font: tokens.headingFontDocx, allCaps: true }
   // Word draws the vector from Office 2016 on; the required raster fallback
   // is blank because an older Word has no way to draw the glyph at all, and
   // a missing icon beats a wrong-looking bitmap.
@@ -186,36 +225,31 @@ function sectionHeading(
         fallback: { type: 'png', data: BLANK_PNG_URI },
         transformation: { width: tokens.h2Pt, height: tokens.h2Pt },
       }),
-      new TextRun({ text: '  ', size: tokens.h2Pt * 2, font: tokens.headingFontDocx }),
+      styledRun(sheet, 'heading1', { ...heading, text: '  ' }),
     ]
     : []
-  return new Paragraph({
-    spacing: { before: tokens.itemGapTwips * 2, after: tokens.sectionHeadingAfterTwips },
-    border: { bottom: { color: tokens.accentHex, space: 1, style: BorderStyle.SINGLE, size: 8 } },
+  return styledPara(sheet, 'heading1', {
+    before: tokens.itemGapTwips * 2, after: tokens.sectionHeadingAfterTwips,
+    border: { color: tokens.accentHex, space: 1, style: 'single', size: 8 },
     children: [
       ...iconRuns,
-      new TextRun({
-        text: label.toUpperCase(),
-        bold: true,
-        color: tokens.headingHex,
-        size: tokens.h2Pt * 2,
-        font: tokens.headingFontDocx,
-      }),
+      // Upper case is the STYLE's (all caps), so it can be switched off in Word.
+      styledRun(sheet, 'heading1', { ...heading, text: label }),
       ...(aside
-        ? [new TextRun({ text: `   ${aside.text}`, italics: aside.italic, bold: aside.bold || undefined, color: SUBTLE_HEX, size: tokens.metaFontSizePt * 2, font: tokens.bodyFontDocx })]
+        ? [styledRun(sheet, 'heading1', { text: `   ${aside.text}`, italics: aside.italic, bold: aside.bold, color: SUBTLE_HEX, size: tokens.metaFontSizePt * 2, font: tokens.bodyFontDocx })]
         : []),
     ],
   })
 }
 
 /** A section note as its own paragraph — below the heading or after the items. */
-function sectionNotePara(note: SectionNote, tokens: StyleTokens, where: 'below' | 'after'): Paragraph {
+function sectionNotePara(note: SectionNote, tokens: StyleTokens, sheet: StyleSheet, where: 'below' | 'after'): Paragraph {
   const gap = Math.round(tokens.itemGapTwips * note.gapScale)
-  return new Paragraph({
-    spacing: where === 'below' ? { after: gap } : { before: Math.round(gap / 2) },
-    alignment: logoAlign(note.align),
-    children: [new TextRun({
-      text: note.text, italics: note.italic, bold: note.bold || undefined,
+  return styledPara(sheet, 'sectionNote', {
+    ...(where === 'below' ? { after: gap } : { before: Math.round(gap / 2) }),
+    align: note.align,
+    children: [styledRun(sheet, 'sectionNote', {
+      text: note.text, italics: note.italic, bold: note.bold,
       color: SUBTLE_HEX, size: tokens.metaFontSizePt * 2, font: tokens.bodyFontDocx,
     })],
   })
@@ -249,16 +283,15 @@ function topSpacer(beforeTwips: number): Paragraph {
 }
 
 /** A tag list as chips: shaded runs, the full item's look (see the tag block). */
-function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number, look?: BlockLook): TextRun[] {
+function chipRunsDocx(key: ParaStyleKey, list: readonly string[], tokens: StyleTokens, sheet: StyleSheet, size: number, look?: BlockLook): TextRun[] {
   const chip = tagChipHex(tokens.accentHex)
   const font = tokens.bodyFontDocx
   return list.flatMap((t, i) => [
-    ...(i ? [new TextRun({ text: ' ', font, size })] : []),
-    new TextRun({
+    ...(i ? [styledRun(sheet, key, { text: ' ', font, size })] : []),
+    styledRun(sheet, key, {
       text: ` ${t} `, color: tokens.accentHex, font, size,
-      bold: look?.bold || undefined, italics: look?.italic || undefined,
-      shading: { type: ShadingType.SOLID, fill: chip, color: 'auto' },
-    }),
+      bold: look?.bold, italics: look?.italic, shading: chip,
+    }, 'chip'),
   ])
 }
 
@@ -266,8 +299,8 @@ function chipRunsDocx(list: readonly string[], tokens: StyleTokens, size: number
 const SUMMARY_BULLET_IND = 220
 
 /** Bullet and tab that open a bulleted summary's first paragraph; the glyph hangs in the indent. */
-const summaryBullet = (bullet: string, size: number, font: string): TextRun[] =>
-  [new TextRun({ text: bullet, bold: true, size, font }), new TextRun({ children: [new Tab()], size, font })]
+const summaryBullet = (sheet: StyleSheet, key: ParaStyleKey, bullet: string, size: number, font: string): TextRun[] =>
+  [styledRun(sheet, key, { text: bullet, bold: true, size, font }), styledRun(sheet, key, { children: [new Tab()], size, font })]
 
 /** One line of a summary's heading group as a paragraph, `pt` points tall. */
 function summaryLine(
@@ -277,16 +310,17 @@ function summaryLine(
 ): Paragraph {
   const size = pt * 2
   const font = ctx.tokens.bodyFontDocx
+  const { sheet } = ctx
   const ind = bullet === null ? 0 : SUMMARY_BULLET_IND
-  const children: TextRun[] = bullet ? summaryBullet(bullet, size, font) : []
+  const children: TextRun[] = bullet ? summaryBullet(sheet, 'summary', bullet, size, font) : []
   const pushSegs = (segs: readonly SummarySegment[]) => {
     for (const g of segs) {
-      if (g.joiner) children.push(new TextRun({ text: g.joiner, color: g.trail ? SUBTLE_HEX : undefined, size, font }))
-      if (g.list && ctx.tokens.tagStyle === 'chips') { children.push(...chipRunsDocx(g.list, ctx.tokens, size)); continue }
-      children.push(new TextRun({
+      if (g.joiner) children.push(styledRun(sheet, 'summary', { text: g.joiner, color: g.trail ? SUBTLE_HEX : undefined, size, font }))
+      if (g.list && ctx.tokens.tagStyle === 'chips') { children.push(...chipRunsDocx('summary', g.list, ctx.tokens, sheet, size)); continue }
+      children.push(styledRun(sheet, 'summary', {
         text: g.text, size, font,
-        bold: g.bold || undefined,
-        italics: g.italic || undefined,
+        bold: g.bold,
+        italics: g.italic,
         color: g.anchor ? undefined : SUBTLE_HEX,
       }))
     }
@@ -298,15 +332,15 @@ function summaryLine(
   const stops = cols && stopsEm ? stopsEm : null
   if (cols && stops) {
     cols.forEach((c, i) => {
-      if (i) children.push(new TextRun({ children: [new Tab()], size, font }))
+      if (i) children.push(styledRun(sheet, 'summary', { children: [new Tab()], size, font }))
       pushSegs(c)
     })
   } else {
     pushSegs(segments)
   }
-  return new Paragraph({
-    spacing: { after: Math.max(30, ctx.tokens.itemGapTwips / 3) },
-    ...(ind ? { indent: { left: ind, hanging: bullet ? ind : 0 } } : {}),
+  return styledPara(sheet, 'summary', {
+    after: Math.max(30, ctx.tokens.itemGapTwips / 3),
+    ...(ind ? { left: ind, hanging: bullet ? ind : 0 } : {}),
     ...(stops || ind ? {
       tabStops: [
         ...(ind ? [{ type: TabStopType.LEFT, position: ind }] : []),
@@ -324,13 +358,13 @@ function summaryParas(s: SummaryView, stopsEm: readonly number[] | null, ctx: Ex
     const mark = bullet && i ? '' : bullet
     if (r.kind === 'line') return summaryLine(lineView(s, r), stopsEm, pt, ctx, mark)
     const font = ctx.tokens.bodyFontDocx
-    return new Paragraph({
-      spacing: { after: 60 },
-      ...(mark !== null ? { indent: { left: SUMMARY_BULLET_IND, hanging: mark ? SUMMARY_BULLET_IND : 0 } } : {}),
+    return styledPara(ctx.sheet, 'summaryDetail', {
+      after: 60,
+      ...(mark !== null ? { left: SUMMARY_BULLET_IND, hanging: mark ? SUMMARY_BULLET_IND : 0 } : {}),
       children: [
-        ...(mark ? summaryBullet(mark, pt * 2, font) : []),
-        ...joinedRuns(r.segs, r.sep).map((x) => new TextRun({
-          text: x.text, bold: x.bold || undefined, italics: x.italic || undefined, color: SUBTLE_HEX, size: pt * 2, font,
+        ...(mark ? summaryBullet(ctx.sheet, 'summaryDetail', mark, pt * 2, font) : []),
+        ...joinedRuns(r.segs, r.sep).map((x) => styledRun(ctx.sheet, 'summaryDetail', {
+          text: x.text, bold: x.bold, italics: x.italic, color: SUBTLE_HEX, size: pt * 2, font,
         })),
       ],
     })
@@ -368,11 +402,12 @@ function buildIdentityParagraphs(
   view: ResumeView,
   locale: string,
   baseTokens: StyleTokens,
+  sheet: StyleSheet,
 ): { lead: Paragraph[]; contact: Paragraph[] } {
   const out: Paragraph[] = []
-  out.push(new Paragraph({
-    spacing: { after: 60 },
-    children: [new TextRun({
+  out.push(styledPara(sheet, 'title', {
+    after: 60,
+    children: [styledRun(sheet, 'title', {
       text: r.full_name,
       bold: true,
       size: (header.name_style.size_pt ?? baseTokens.h1Pt) * 2,
@@ -382,9 +417,9 @@ function buildIdentityParagraphs(
   }))
   const titleText = viewTitle(store, view, locale)
   if (titleText) {
-    out.push(new Paragraph({
-      spacing: { after: 120 },
-      children: [new TextRun({
+    out.push(styledPara(sheet, 'subtitle', {
+      after: 120,
+      children: [styledRun(sheet, 'subtitle', {
         text: titleText,
         size: (header.title_style.size_pt ?? baseTokens.smallFontSizePt + 1) * 2,
         font: resolveFontDocx(header.title_style.font, baseTokens.bodyFontId),
@@ -394,15 +429,15 @@ function buildIdentityParagraphs(
   }
   const contact: Paragraph[] = []
   const lines = buildHeaderLines(header, r, store, locale, view.excluded_item_ids)
-  const sz = baseTokens.metaFontSizePt * 2
+  const look: RunLook = { size: baseTokens.metaFontSizePt * 2, font: baseTokens.bodyFontDocx }
   lines.forEach((line, li) => {
     const runs: TextRun[] = []
     line.forEach((seg, i) => {
-      if (i > 0) runs.push(new TextRun({ text: header.separator, color: FAINT_HEX, size: sz, font: baseTokens.bodyFontDocx }))
-      if (seg.label) runs.push(new TextRun({ text: seg.label, color: FAINT_HEX, size: sz, font: baseTokens.bodyFontDocx }))
-      runs.push(new TextRun({ text: seg.value, color: SUBTLE_HEX, size: sz, font: baseTokens.bodyFontDocx }))
+      if (i > 0) runs.push(styledRun(sheet, 'contact', { ...look, text: header.separator, color: FAINT_HEX }))
+      if (seg.label) runs.push(styledRun(sheet, 'contact', { ...look, text: seg.label, color: FAINT_HEX }))
+      runs.push(styledRun(sheet, 'contact', { ...look, text: seg.value, color: SUBTLE_HEX }))
     })
-    contact.push(new Paragraph({ spacing: { after: li === lines.length - 1 ? 200 : 30 }, children: runs }))
+    contact.push(styledPara(sheet, 'contact', { after: li === lines.length - 1 ? 200 : 30, children: runs }))
   })
   return { lead: out, contact }
 }
@@ -455,6 +490,7 @@ export async function exportDocx(
   const baseTokens = deriveTokens(viewStyle)
   const header = withHeaderDefaults(view.header)
   const footer = withFooterDefaults(view.footer)
+  const sheet = cvStyleSheet(baseTokens, header)
   const filtered = applyView(store, view)
   const children: Array<Paragraph | Table> = []
 
@@ -489,7 +525,7 @@ export async function exportDocx(
       }))
     }
 
-    const { lead, contact } = buildIdentityParagraphs(r, header, store, view, locale, baseTokens)
+    const { lead, contact } = buildIdentityParagraphs(r, header, store, view, locale, baseTokens, sheet)
     const identity = [...lead, ...contact]
 
     if (header.photo_placement !== 'none' && photoInfo) {
@@ -515,13 +551,10 @@ export async function exportDocx(
   // ── Introduction (view-specific) ────────────────────────────────────────
   const introParas = viewIntroParagraphs(store, view, locale)
   introParas.forEach((text, i) => {
-    children.push(new Paragraph({
-      spacing: {
-        before: i === 0 ? 80 : undefined,
-        after: i === introParas.length - 1 ? 220 : baseTokens.paraGapTwips,
-      },
-      alignment: AlignmentType.LEFT,
-      children: [new TextRun({
+    children.push(styledPara(sheet, 'intro', {
+      before: i === 0 ? 80 : undefined,
+      after: i === introParas.length - 1 ? 220 : baseTokens.paraGapTwips,
+      children: [styledRun(sheet, 'intro', {
         text,
         italics: true,
         font: baseTokens.bodyFontDocx,
@@ -536,7 +569,7 @@ export async function exportDocx(
     const plan = planSectionBody(store, view, filtered, def, locale, viewStyle, { fit })
     if (!plan) continue
     const { resolved } = plan
-    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon }
+    const ctx: ExportCtx = { locale, detail: def.detail, resolved, tokens: deriveTokens(resolved), icon: def.icon, sheet }
     const block = renderSection(plan, sectionHeadingText(resolved, localizedSectionHeading(def.key, locale), locale), ctx)
     if (block.length) {
       if (resolved.page_break_before) children.push(pageBreakParagraph())
@@ -564,10 +597,10 @@ export async function exportDocx(
     }
     // One paragraph per line: 'above'/'below' put the note on its own line.
     lines.forEach((line, i) => {
-      children.push(new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: i === 0 && footer.separator === 'none' ? 280 : 0 },
-        children: [new TextRun({
+      children.push(styledPara(sheet, 'footer', {
+        align: 'center',
+        before: i === 0 && footer.separator === 'none' ? 280 : 0,
+        children: [styledRun(sheet, 'footer', {
           text: line,
           size: baseTokens.metaFontSizePt * 2,
           color: FAINT_HEX,
@@ -579,19 +612,10 @@ export async function exportDocx(
 
   // ── Page setup — A4 with style-driven margins ───────────────────────────
   const doc = new Document({
-    styles: {
-      default: {
-        document: {
-          run: { font: baseTokens.bodyFontDocx, size: baseTokens.bodyFontSizePt * 2 },
-          // Density sets line height in the preview and the PDF; Word takes it
-          // as a multiple of single spacing (240 twips), so the same three
-          // densities read the same in all three rather than only two.
-          paragraph: {
-            spacing: { line: Math.round(baseTokens.lineHeight * 240), lineRule: LineRuleType.AUTO },
-          },
-        },
-      },
-    },
+    // Density sets line height in the preview and the PDF; Word takes it as a
+    // multiple of single spacing (240 twips), so the same three densities read
+    // the same in all three rather than only two.
+    styles: styleOptions(sheet, Math.round(baseTokens.lineHeight * 240)),
     sections: [{
       properties: {
         page: {
@@ -604,7 +628,7 @@ export async function exportDocx(
     }],
   })
 
-  const blob = await Packer.toBlob(doc)
+  const blob = await Packer.toBlob(doc, undefined, [coreProperties([store.resume?.full_name, view.name])])
   downloadBlob(blob, exportFilename(store.resume?.full_name, view.name, 'docx'))
 }
 
@@ -627,27 +651,28 @@ export async function exportCoverLetterDocx(
   // Doubled because docx sizes are half-points.
   const sz = tokens.bodyFontSizePt * 2
   const accent = tokens.accentHex
+  const sheet = letterStyleSheet(tokens)
 
-  const run = (text: string, o: { bold?: boolean; color?: string; size?: number } = {}) =>
-    new TextRun({ text, bold: o.bold, color: o.color, size: o.size ?? sz, font })
-  const line = (text: string, o: { bold?: boolean; color?: string; size?: number; after?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] } = {}) =>
-    new Paragraph({ spacing: { after: o.after ?? 120 }, alignment: o.align, children: [run(text, o)] })
+  const line = (key: ParaStyleKey, text: string, o: { bold?: boolean; color?: string; size?: number; after?: number; align?: Align } = {}) =>
+    styledPara(sheet, key, {
+      after: o.after ?? 120, align: o.align,
+      children: [styledRun(sheet, key, { text, bold: o.bold, color: o.color, size: o.size ?? sz, font })],
+    })
 
   const children: Paragraph[] = []
 
-  if (parts.senderName) children.push(line(parts.senderName, { bold: true, color: accent, size: sz + 10, after: 40 }))
-  if (parts.senderContact.length) children.push(line(parts.senderContact.join('  ·  '), { color: '333333', size: sz - 2, after: 320 }))
-  if (parts.dateline) children.push(line(parts.dateline, { after: 320 }))
-  for (const rl of parts.recipient) children.push(line(rl, { after: 40 }))
-  if (parts.recipient.length) children[children.length - 1] = line(parts.recipient[parts.recipient.length - 1], { after: 320 })
-  if (parts.subject) children.push(line(parts.subject, { bold: true, after: 280 }))
-  if (parts.greeting) children.push(line(parts.greeting, { after: 200 }))
-  for (const p of parts.paragraphs) children.push(line(p, { after: 200, align: AlignmentType.JUSTIFIED }))
-  if (parts.closing) children.push(line(parts.closing, { after: 40 }))
-  if (parts.senderName) children.push(line(parts.senderName, { bold: true }))
+  if (parts.senderName) children.push(line('letterSender', parts.senderName, { bold: true, color: accent, size: sz + 10, after: 40 }))
+  if (parts.senderContact.length) children.push(line('letterContact', parts.senderContact.join('  ·  '), { color: '333333', size: sz - 2, after: 320 }))
+  if (parts.dateline) children.push(line('date', parts.dateline, { after: 320 }))
+  parts.recipient.forEach((rl, i) => children.push(line('recipient', rl, { after: i === parts.recipient.length - 1 ? 320 : 40 })))
+  if (parts.subject) children.push(line('subject', parts.subject, { bold: true, after: 280 }))
+  if (parts.greeting) children.push(line('salutation', parts.greeting, { after: 200 }))
+  for (const p of parts.paragraphs) children.push(line('body', p, { after: 200, align: 'both' }))
+  if (parts.closing) children.push(line('closing', parts.closing, { after: 40 }))
+  if (parts.senderName) children.push(line('signature', parts.senderName, { bold: true }))
 
   const doc = new Document({
-    styles: { default: { document: { run: { font, size: sz } } } },
+    styles: styleOptions(sheet),
     sections: [{
       // A4, with ~2 cm margins all round. Letters use a fixed margin rather
       // than the view's page-margin token — a letter is not a CV page.
@@ -658,9 +683,14 @@ export async function exportCoverLetterDocx(
       children,
     }],
   })
-  const blob = await Packer.toBlob(doc)
+  const title = [store.resume?.full_name, letter.name || 'Cover letter']
+  const blob = await Packer.toBlob(doc, undefined, [coreProperties(title)])
   downloadBlob(blob, exportFilename(store.resume?.full_name, letter.name || 'cover-letter', 'docx'))
 }
+
+/** The package's document properties, replacing the library's (see corePropertiesXml). */
+const coreProperties = (title: ReadonlyArray<string | null | undefined>): { path: string; data: string } =>
+  ({ path: 'docProps/core.xml', data: corePropertiesXml(title.filter(Boolean).join(' - '), new Date()) })
 
 const DIVIDER_BORDER: Record<Exclude<DividerKind, 'none'>, (typeof BorderStyle)[keyof typeof BorderStyle]> = {
   solid: BorderStyle.SINGLE,
@@ -720,7 +750,7 @@ const NEWLINE = '\n'
  * view draws one, becomes the row's bottom border rather than a paragraph
  * between rows, so the rules span the full width like the preview's.
  */
-function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider: DividerSpec): Table | null {
+function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, sheet: StyleSheet, divider: DividerSpec): Table | null {
   const gridCols = orderedColumns(summaries)
   if (!gridCols.length) return null
   const bold = new Set(gridCols.filter((c) => c.bold).map((c) => c.key))
@@ -744,13 +774,12 @@ function tabulatedSummary(summaries: SummaryView[], tokens: StyleTokens, divider
           borders: last || !border ? TableBorders.NONE : { ...TableBorders.NONE, bottom: border },
           margins: { top: 20, bottom: 40, left: 0, right: 120 },
           children: c !== 'sep' && tokens.tagStyle === 'chips' && lists.get(c)
-            ? [new Paragraph({ spacing: { after: 0 }, children: chipRunsDocx(lists.get(c)!, tokens, size) })]
-            : text.split(NEWLINE).map((line) => new Paragraph({
-            spacing: { after: 0 },
-            children: [new TextRun({
+            ? [styledPara(sheet, 'tableText', { children: chipRunsDocx('tableText', lists.get(c)!, tokens, sheet, size) })]
+            : text.split(NEWLINE).map((line) => styledPara(sheet, 'tableText', {
+            children: [styledRun(sheet, 'tableText', {
               text: line, size, font: tokens.bodyFontDocx,
-              bold: (c !== 'sep' && bold.has(c)) || undefined,
-              italics: (c !== 'sep' && italic.has(c)) || undefined,
+              bold: c !== 'sep' && bold.has(c),
+              italics: c !== 'sep' && italic.has(c),
               color: c === 'title' ? undefined : SUBTLE_HEX,
             })],
           })),
@@ -796,12 +825,12 @@ function renderSection(plan: SectionBody, label: string, ctx: ExportCtx): DocBlo
       // A real Word table over the skill registry.
       const head = ctx.resolved.hide_heading
         ? topSpacer(ctx.tokens.itemGapTwips * 2)
-        : sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null)
-      return [head, skillMatrixTable(plan.rows, !ctx.resolved.hide_dates, ctx.tokens, ctx.locale, ctx.resolved.date_format, matrixRowStyle(ctx.resolved, ctx.tokens))]
+        : sectionHeading(label, ctx.tokens, ctx.sheet, ctx.resolved.show_icon ? ctx.icon : null)
+      return [head, skillMatrixTable(plan.rows, !ctx.resolved.hide_dates, ctx.tokens, ctx.sheet, ctx.locale, ctx.resolved.date_format, matrixRowStyle(ctx.resolved, ctx.tokens))]
     }
     case 'tabulated': {
       // Null when no part has a column to draw.
-      const table = tabulatedSummary(plan.summaries, ctx.tokens, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
+      const table = tabulatedSummary(plan.summaries, ctx.tokens, ctx.sheet, ctx.resolved.item_divider ? spec : { ...spec, kind: 'none' })
       return table ? wrap(label, [table], ctx) : []
     }
     case 'summary': {
@@ -859,21 +888,22 @@ function summaryColumnsTable(columns: DocBlock[][], tokens: StyleTokens): Table 
 function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = null): Paragraph[] {
   const sz = ctx.tokens.bodyFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
+  const { sheet } = ctx
   const out: Paragraph[] = []
 
   if (v.layout === 'inline') {
-    out.push(new Paragraph({
-      spacing: { after: 30 },
+    out.push(styledPara(sheet, 'compact', {
+      after: 30,
       children: [
-        new TextRun({ text: v.title, bold: true, font, size: sz }),
-        ...(v.meta.length ? [new TextRun({ text: `${headingSep(v)}${v.meta.join(' · ')}`, font, size: sz })] : []),
+        styledRun(sheet, 'compact', { text: v.title, bold: true, font, size: sz }),
+        ...(v.meta?.length ? [styledRun(sheet, 'compact', { text: `${headingSep(v)}${v.meta.join(' · ')}`, font, size: sz })] : []),
       ],
     }))
     // A split Europass passport drops below the line, one level per line.
     for (const l of v.extraLines.filter(Boolean)) {
-      out.push(new Paragraph({
-        spacing: { after: 20 }, indent: { left: 240 },
-        children: [new TextRun({ text: l, font, size: ctx.tokens.metaFontSizePt * 2, color: '666666' })],
+      out.push(styledPara(sheet, 'line', {
+        after: 20, left: 240,
+        children: [styledRun(sheet, 'line', { text: l, font, size: ctx.tokens.metaFontSizePt * 2, color: SUBTLE_HEX })],
       }))
     }
     return out
@@ -884,26 +914,26 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
     const name = attributionRuns(v)
     // Signed with a dash after the quote; a leading attribution has none.
     const dash = v.quoteFirst ? '— ' : ''
-    const attrib = (after: number) => new Paragraph({
-      spacing: { after },
+    const attrib = (after: number) => styledPara(sheet, 'attribution', {
+      after,
       children: [
         ...(name.length
           ? mergeRuns([{ text: dash, bold: false }, ...name])
-            .map((r) => new TextRun({ text: r.text, bold: r.bold || undefined, italics: r.italic || undefined, color: SUBTLE_HEX, font, size: sz }))
+            .map((r) => styledRun(sheet, 'attribution', { text: r.text, bold: r.bold, italics: r.italic, color: SUBTLE_HEX, font, size: sz }))
           : []),
         ...v.links.flatMap((l, i) => [
-          new TextRun({ text: name.length || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
-          ...linkLineRuns(l, v.linkLine, ctx, sz),
+          styledRun(sheet, 'attribution', { text: name.length || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
+          ...linkLineRuns('attribution', l, v.linkLine, ctx, sz),
         ]),
       ],
     })
     const hasAttrib = name.length > 0 || v.links.length > 0
     if (v.quoteFirst) {
-      if (quoted) out.push(...richParagraphs(quoted, ctx, { italic: true, after: hasAttrib ? 40 : 120 }))
+      if (quoted) out.push(...richParagraphs('quote', quoted, ctx, { italic: true, after: hasAttrib ? 40 : 120 }))
       if (hasAttrib) out.push(attrib(120))
     } else {
       if (hasAttrib) out.push(attrib(quoted ? 40 : 120))
-      if (quoted) out.push(...richParagraphs(quoted, ctx, { italic: true, after: 120 }))
+      if (quoted) out.push(...richParagraphs('quote', quoted, ctx, { italic: true, after: 120 }))
     }
     return out
   }
@@ -919,21 +949,21 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
 }
 
 /** One link as the view words it: its lead-in, then the link, each with its own emphasis. */
-function linkLineRuns(l: ItemLink, line: LinkLine | undefined, ctx: ExportCtx, size: number): Array<TextRun | ExternalHyperlink> {
+function linkLineRuns(key: ParaStyleKey, l: ItemLink, line: LinkLine | undefined, ctx: ExportCtx, size: number): Array<TextRun | ExternalHyperlink> {
   return [
-    ...(line?.lead ? [new TextRun({
+    ...(line?.lead ? [styledRun(ctx.sheet, key, {
       text: `${line.lead} `, color: SUBTLE_HEX, size, font: ctx.tokens.bodyFontDocx,
-      bold: line.leadBold || undefined, italics: line.leadItalic || undefined,
+      bold: line.leadBold, italics: line.leadItalic,
     })] : []),
-    linkRun(l, ctx, size, { bold: line?.bold, italic: line?.italic }),
+    linkRun(key, l, ctx, size, { bold: line?.bold, italic: line?.italic }),
   ]
 }
 
 /** An item's link lines: the view's lead-in, then the link, spaced by the density. */
 function linkParas(v: ItemView, ctx: ExportCtx, size: number, indent: { left: number } | undefined): Paragraph[] {
-  return v.links.map((l) => new Paragraph({
-    spacing: { before: ctx.tokens.paraGapTwips, after: Math.round(ctx.tokens.paraGapTwips / 2) }, indent,
-    children: linkLineRuns(l, v.linkLine, ctx, size),
+  return v.links.map((l) => styledPara(ctx.sheet, 'link', {
+    before: ctx.tokens.paraGapTwips, after: Math.round(ctx.tokens.paraGapTwips / 2), left: indent?.left,
+    children: linkLineRuns('link', l, v.linkLine, ctx, size),
   }))
 }
 
@@ -944,15 +974,16 @@ function linkParas(v: ItemView, ctx: ExportCtx, size: number, indent: { left: nu
  */
 function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet: string | null, IND: number): Paragraph[] {
   const font = ctx.tokens.bodyFontDocx
+  const { sheet } = ctx
   const bodyIndent = IND ? { left: IND } : undefined
   const sized = (pt: number): ExportCtx => ({ ...ctx, tokens: { ...ctx.tokens, bodyFontSizePt: pt } })
   // A line of facts whose parts are ALL italic is set italic as a whole,
   // joiners included, as it always printed; otherwise each run carries its own.
   const allItalic = (lines: ReadonlyArray<readonly SummaryRun[]>) => lines.every((l) => l.every((t) => t.italic))
-  const lineRuns = (lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, run: { size: number; italics?: boolean; color?: string; sepBold?: boolean }) =>
+  const lineRuns = (key: ParaStyleKey, lines: ReadonlyArray<readonly SummaryRun[]>, sep: string, run: { size: number; italics?: boolean; color?: string; sepBold?: boolean }) =>
     lines.flatMap((line, li) => line.flatMap((t, i) => [
-      ...(i ? [new TextRun({ text: sep, bold: run.sepBold || undefined, italics: run.italics, color: run.color, size: run.size, font })] : []),
-      new TextRun({ text: t.text, bold: t.bold || undefined, italics: run.italics || t.italic || undefined, color: run.color, size: run.size, font, ...(li && !i ? { break: 1 } : {}) }),
+      ...(i ? [styledRun(sheet, key, { text: sep, bold: run.sepBold, italics: run.italics, color: run.color, size: run.size, font })] : []),
+      styledRun(sheet, key, { text: t.text, bold: t.bold, italics: run.italics || t.italic, color: run.color, size: run.size, font, ...(li && !i ? { break: 1 } : {}) }),
     ]))
   const out: Paragraph[] = []
   let bulletDrawn = false
@@ -962,12 +993,12 @@ function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet:
         const size = (stepPt(ctx.tokens, r.size, true) + (v.titleStyle === 'large' ? 1 : 0)) * 2
         const glyph = bullet && !bulletDrawn
         bulletDrawn = true
-        out.push(new Paragraph({
-          spacing: { before: v.spacingBefore || undefined, after: 40 },
-          indent: IND ? { left: IND, hanging: glyph ? IND : 0 } : undefined,
+        out.push(styledPara(sheet, 'heading2', {
+          before: v.spacingBefore || undefined, after: 40,
+          ...(IND ? { left: IND, hanging: glyph ? IND : 0 } : {}),
           children: [
-            ...(glyph ? [new TextRun({ text: `${bullet}\t`, bold: true, size, font })] : []),
-            ...lineRuns(r.lines, r.sep, { size, sepBold: true }),
+            ...(glyph ? [styledRun(sheet, 'heading2', { text: `${bullet}\t`, bold: true, size, font })] : []),
+            ...lineRuns('heading2', r.lines, r.sep, { size, sepBold: true }),
           ],
         }))
         break
@@ -975,30 +1006,30 @@ function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet:
       case 'details':
         // One plain italic line is one run, as the details line always was.
         out.push(r.lines.length === 1 && r.lines[0].every((t) => !t.bold && t.italic)
-          ? para(r.lines[0].map((t) => t.text).join(r.sep), sized(stepPt(ctx.tokens, r.size)), { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })
-          : new Paragraph({
-            spacing: { after: 80 }, indent: bodyIndent,
-            children: lineRuns(r.lines, r.sep, { size: stepPt(ctx.tokens, r.size) * 2, italics: allItalic(r.lines) || undefined, color: SUBTLE_HEX }),
+          ? para('details', r.lines[0].map((t) => t.text).join(r.sep), sized(stepPt(ctx.tokens, r.size)), { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })
+          : styledPara(sheet, 'details', {
+            after: 80, left: bodyIndent?.left,
+            children: lineRuns('details', r.lines, r.sep, { size: stepPt(ctx.tokens, r.size) * 2, italics: allItalic(r.lines) || undefined, color: SUBTLE_HEX }),
           }))
         break
       case 'facts':
-        out.push(new Paragraph({
-          spacing: { after: 80 }, indent: bodyIndent,
-          children: lineRuns([r.segs], r.sep, { size: stepPt(ctx.tokens, r.size - 1) * 2, italics: allItalic([r.segs]) || undefined, color: SUBTLE_HEX }),
+        out.push(styledPara(sheet, 'facts', {
+          after: 80, left: bodyIndent?.left,
+          children: lineRuns('facts', [r.segs], r.sep, { size: stepPt(ctx.tokens, r.size - 1) * 2, italics: allItalic([r.segs]) || undefined, color: SUBTLE_HEX }),
         }))
         break
       case 'block': {
         const at = sized(stepPt(ctx.tokens, r.size))
         const small = sized(stepPt(ctx.tokens, r.small))
         switch (r.block) {
-          case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { after: 80, indent: bodyIndent, ...lookOpts(v.blockLook?.lead) })); break
-          case 'body': if (v.body) out.push(...richParagraphs(v.body, at, { after: 100, indent: bodyIndent })); break
+          case 'lead': if (v.plainBody) out.push(para('body', v.plainBody, at, { after: 80, indent: bodyIndent, ...lookOpts(v.blockLook?.lead) })); break
+          case 'body': if (v.body) out.push(...richParagraphs('body', v.body, at, { after: 100, indent: bodyIndent })); break
           case 'points': out.push(...pointParas(v, at, bodyIndent, v.blockLook?.points)); break
           case 'tags': out.push(...tagParas(v, ctx, bodyIndent, v.blockLook?.tags, stepPt(ctx.tokens, r.small))); break
           case 'lines':
             v.extraLines.forEach((line, i) => {
               if (r.lines && (i < r.lines[0] || i >= r.lines[1])) return
-              out.push(para(line, small, { color: SUBTLE_HEX, after: 40, indent: bodyIndent, ...lookOpts(v.lineLooks?.[i]) }))
+              out.push(para('line', line, small, { color: SUBTLE_HEX, after: 40, indent: bodyIndent, ...lookOpts(v.lineLooks?.[i]) }))
             })
             break
           case 'links': out.push(...linkParas(v, ctx, stepPt(ctx.tokens, r.small) * 2, bodyIndent)); break
@@ -1010,29 +1041,30 @@ function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet:
   return out
 }
 
-/** A full item's points, one bullet paragraph each. */
 /** A block's emphasis as paragraph options (only what is on). */
 const lookOpts = (look: BlockLook | null | undefined): PStyle =>
   ({ ...(look?.bold ? { bold: true } : {}), ...(look?.italic ? { italic: true } : {}) })
 
+/** A full item's points, one bullet paragraph each. */
 function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined, look?: BlockLook): Paragraph[] {
   const sz = ctx.tokens.bodyFontSizePt * 2
   const font = ctx.tokens.bodyFontDocx
+  const { sheet } = ctx
   const lead = v.pointsLead
-  const out: Paragraph[] = lead ? [new Paragraph({
-    keepNext: true, spacing: { after: 40 }, indent: bodyIndent,
-    children: [new TextRun({ text: lead.text, bold: lead.bold || undefined, italics: lead.italic || undefined, font, size: sz })],
+  const out: Paragraph[] = lead ? [styledPara(sheet, 'point', {
+    keepNext: true, after: 40, left: bodyIndent?.left,
+    children: [styledRun(sheet, 'point', { text: lead.text, bold: lead.bold, italics: lead.italic, font, size: sz })],
   })] : []
   for (const p of v.points) {
     // A point is one bullet line: flatten every paragraph of its body into it
     // rather than dropping all but the first.
-    const runs = renderRuns(flattenBlocks(parseRichBlocks(p.body)), ctx, lookOpts(look), sz)
-    out.push(new Paragraph({
-      spacing: { after: 60 },
-      indent: bodyIndent,
+    const runs = renderRuns('point', flattenBlocks(parseRichBlocks(p.body)), ctx, lookOpts(look), sz)
+    out.push(styledPara(sheet, 'point', {
+      after: 60,
+      left: bodyIndent?.left,
       children: [
-        new TextRun({ text: p.label ? `• ${p.label}` : '• ', bold: !!p.label || look?.bold || undefined, italics: look?.italic || undefined, font, size: sz }),
-        ...(p.label && runs.length ? [new TextRun({ text: POINT_LABEL_SEP, bold: look?.bold || undefined, italics: look?.italic || undefined, font, size: sz })] : []),
+        styledRun(sheet, 'point', { text: p.label ? `• ${p.label}` : '• ', bold: !!p.label || look?.bold, italics: look?.italic, font, size: sz }),
+        ...(p.label && runs.length ? [styledRun(sheet, 'point', { text: POINT_LABEL_SEP, bold: look?.bold, italics: look?.italic, font, size: sz })] : []),
         ...runs,
       ],
     }))
@@ -1045,33 +1077,34 @@ function tagParas(
   v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined, look?: BlockLook, sizePt = ctx.tokens.metaFontSizePt,
 ): Paragraph[] {
   const font = ctx.tokens.bodyFontDocx
+  const { sheet } = ctx
   if (!v.tags.length) return []
   const szm = sizePt * 2
   // Chips carry the affordance visually, so they drop the label the inline
   // list needs — the same trade the preview makes. Word shades a RUN rather
   // than drawing a box, so a chip is a shaded run padded with spaces.
   const children = ctx.tokens.tagStyle === 'chips'
-    ? chipRunsDocx(v.tags, ctx.tokens, szm, look)
+    ? chipRunsDocx('tags', v.tags, ctx.tokens, sheet, szm, look)
     : [
-      ...(v.tagsLabel ? [new TextRun({ text: v.tagsLabel, italics: true, color: SUBTLE_HEX, font, size: szm })] : []),
-      new TextRun({ text: v.tags.join(', '), bold: look?.bold || undefined, italics: look?.italic || undefined, color: SUBTLE_HEX, font, size: szm }),
+      ...(v.tagsLabel ? [styledRun(sheet, 'tags', { text: v.tagsLabel, italics: true, color: SUBTLE_HEX, font, size: szm })] : []),
+      styledRun(sheet, 'tags', { text: v.tags.join(', '), bold: look?.bold, italics: look?.italic, color: SUBTLE_HEX, font, size: szm }),
     ]
-  return [new Paragraph({ spacing: { before: 60, after: 100 }, indent: bodyIndent, children })]
+  return [styledPara(sheet, 'tags', { before: 60, after: 100, left: bodyIndent?.left, children })]
 }
 
 /**
  * A real Word hyperlink. `href` already passed safeUrl.exportHref; the docx
  * library writes it as an external relationship and escapes the text.
  * Underlined in the subtle colour rather than Word's built-in blue, which
- * would clash with the view's own palette.
+ * would clash with the view's own palette: that look is the Hyperlink style's.
  */
-function linkRun(l: ItemLink, ctx: ExportCtx, size: number, emph: { bold?: boolean; italic?: boolean } = {}): ExternalHyperlink {
+function linkRun(key: ParaStyleKey, l: ItemLink, ctx: ExportCtx, size: number, emph: { bold?: boolean; italic?: boolean } = {}): ExternalHyperlink {
   return new ExternalHyperlink({
     link: l.href,
-    children: [new TextRun({
-      text: l.text, color: SUBTLE_HEX, underline: {}, size, font: ctx.tokens.bodyFontDocx,
-      bold: emph.bold || undefined, italics: emph.italic || undefined,
-    })],
+    children: [styledRun(ctx.sheet, key, {
+      text: l.text, color: SUBTLE_HEX, underline: true, size, font: ctx.tokens.bodyFontDocx,
+      bold: emph.bold, italics: emph.italic,
+    }, 'hyperlink')],
   })
 }
 
@@ -1079,19 +1112,19 @@ function wrap(label: string, body: DocBlock[], ctx: ExportCtx): DocBlock[] {
   if (!body.length) return []
   const note = sectionNote(ctx.resolved, ctx.locale)
   const blocks: DocBlock[] = [
-    ...(note?.position === 'below' ? [sectionNotePara(note, ctx.tokens, 'below')] : []),
+    ...(note?.position === 'below' ? [sectionNotePara(note, ctx.tokens, ctx.sheet, 'below')] : []),
     ...body,
-    ...(note?.position === 'after' ? [sectionNotePara(note, ctx.tokens, 'after')] : []),
+    ...(note?.position === 'after' ? [sectionNotePara(note, ctx.tokens, ctx.sheet, 'after')] : []),
   ]
   if (ctx.resolved.hide_heading) return [topSpacer(ctx.tokens.itemGapTwips * 2), ...blocks]
   const aside = note?.position === 'beside' ? note : null
-  return [sectionHeading(label, ctx.tokens, ctx.resolved.show_icon ? ctx.icon : null, aside), ...blocks]
+  return [sectionHeading(label, ctx.tokens, ctx.sheet, ctx.resolved.show_icon ? ctx.icon : null, aside), ...blocks]
 }
 
 // ─── Skill matrix table ────────────────────────────────────────────────────────
 
 function matrixCell(
-  text: string, tokens: StyleTokens,
+  text: string, tokens: StyleTokens, sheet: StyleSheet,
   opts: { bold?: boolean; width: number; padPt?: number; rule?: DividerSpec | null },
 ): TableCell {
   const pad = Math.round((opts.padPt ?? 2) * 20)
@@ -1103,8 +1136,8 @@ function matrixCell(
       style: DIVIDER_BORDER[rule.kind as Exclude<DividerKind, 'none'>],
       size: Math.max(2, Math.round(rule.weightPt * 4)), color: rule.colorHex,
     } } } : {}),
-    children: [new Paragraph({
-      children: [new TextRun({
+    children: [styledPara(sheet, opts.bold ? 'tableHead' : 'matrixText', {
+      children: [styledRun(sheet, opts.bold ? 'tableHead' : 'matrixText', {
         text,
         bold: opts.bold,
         size: tokens.smallFontSizePt * 2,
@@ -1117,7 +1150,7 @@ function matrixCell(
 
 /** The competency-matrix table: skill × [category] × experience × proficiency × last used. */
 function skillMatrixTable(
-  rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens,
+  rows: SkillMatrixRow[], showDates: boolean, tokens: StyleTokens, sheet: StyleSheet,
   locale: string, dateFormat: DateFormat, rowStyle: MatrixRowStyle,
 ): Table {
   const { header: labels, cells } = matrixCells(rows, locale, showDates, dateFormat)
@@ -1125,11 +1158,11 @@ function skillMatrixTable(
   const width = Math.round(100 / labels.length)
   const header = new TableRow({
     tableHeader: true,
-    children: labels.map((label) => matrixCell(label, tokens, { bold: true, width })),
+    children: labels.map((label) => matrixCell(label, tokens, sheet, { bold: true, width })),
   })
   // Between body rows, the section's divider; never under the last row.
   const body = cells.map((row, i) => new TableRow({
-    children: row.map((text) => matrixCell(text, tokens, {
+    children: row.map((text) => matrixCell(text, tokens, sheet, {
       width, padPt: rowStyle.padPt, rule: i < rows.length - 1 ? rowStyle.rule : null,
     })),
   }))

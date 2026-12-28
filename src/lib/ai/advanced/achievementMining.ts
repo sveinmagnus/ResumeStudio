@@ -26,8 +26,11 @@ import { capStr } from '../../core/coerce'
 import { uuidv4 } from '../../core/uuid'
 import { newItem } from '../../../../shared/itemTemplates'
 import type { KeyCompetency, LocalizedString, ResumeStore } from '../../../../shared/types'
-import { buildCvDigest, itemLabel as labelOf } from './cvDigest'
+import { buildCvDigest, itemLabel as labelOf, shownText, shownTextOf, type DigestOptions } from './cvDigest'
+import type { RewriteBaseline } from './assistProposals'
+import { quoteOccurs } from './quoteCheck'
 import { isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
+import { languageName } from '../../../../shared/languageNames'
 import { replyArray } from '../replyShape'
 
 export const MINING_SCHEMA = 'resumestudio-achievements/v1'
@@ -64,6 +67,8 @@ export interface Achievement {
 export interface MiningResult {
   achievements: Achievement[]
   dropped: string[]
+  /** How many of `dropped` quoted a sentence their item does not contain. */
+  unfoundQuotes: number
 }
 
 export class InvalidMiningError extends Error {
@@ -75,7 +80,14 @@ const MAX_ACHIEVEMENTS = 40
 /** Sections that own achievements worth mining — the ones describing WORK. */
 export const MINING_SECTIONS: readonly string[] = ['projects', 'work_experiences', 'positions']
 
-export function buildMiningPrompt(data: ResumeStore, locale: string): string {
+const digestOptions = (locale: string): DigestOptions => ({ locale, sections: MINING_SECTIONS, includeShort: false })
+
+/** What a run is shown, taken as it starts: its quotes are checked against this. */
+export function miningBaseline(data: ResumeStore, locale: string): RewriteBaseline {
+  return { locale, fields: shownText(data, digestOptions(locale)) }
+}
+
+export function buildMiningPrompt(data: ResumeStore, locale: string, today: Date = new Date()): string {
   return [
     'You are looking through a consultant\'s CV for achievements that are already',
     'written down but buried inside long descriptions, where a reader skimming',
@@ -89,19 +101,22 @@ export function buildMiningPrompt(data: ResumeStore, locale: string): string {
     'Propose two kinds of promotion:',
     '- "highlight": a single line to add as a bullet on the item it came from.',
     '  Keep it under ~20 words. Do not repeat something already in that item\'s',
-    '  highlights list.',
+    '  highlights list. ONLY section "projects" has highlights: never propose one',
+    '  for an entry of another section.',
     '- "competency": a headline strength for the CV\'s shared competency library,',
-    'when the SAME capability is demonstrated across several items. Give it a',
-    '  short title and a one- or two-sentence description. Name the item it is',
-    '  most clearly evidenced by.',
+    '  when the SAME capability is demonstrated across several items, in any',
+    '  section below. Give it a short title and a one- or two-sentence',
+    '  description. Name the item it is most clearly evidenced by.',
     '',
     'THE RULE THAT MATTERS: every proposal must be supported by text that is',
     'already in the description. Copy the supporting sentence verbatim into',
-    '"evidence". If you cannot quote it, do not propose it. Do not add numbers,',
+    '"evidence". It is checked against that item\'s own text, and a proposal whose',
+    'quote is not there is discarded. If you cannot quote it, do not propose it.',
+    'A "skills" or "roles" line is not a sentence to quote. Do not add numbers,',
     'scales, technologies or outcomes that are not written down. Do not restate',
     'a description\'s opening line as an achievement.',
     '',
-    'Write in the same language as the source text.',
+    `Write "text" and "detail" in ${languageName(locale)}. Never translate "evidence".`,
     '',
     'Reply with ONLY this JSON, no prose before or after:',
     `{"$schema":"${MINING_SCHEMA}","achievements":[`,
@@ -116,18 +131,26 @@ export function buildMiningPrompt(data: ResumeStore, locale: string): string {
     'An empty list is a valid answer when everything is already surfaced.',
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, sections: MINING_SECTIONS, includeShort: false }),
+    buildCvDigest(data, { ...digestOptions(locale), today }),
   ].join('\n')
 }
 
 /**
  * Validate a reply into achievements. Unknown references are dropped with a
- * note, as everywhere else; so is any proposal with no evidence quote, since
- * the quote is the only thing separating extraction from invention.
+ * note, as everywhere else; so is any proposal whose evidence is missing or is
+ * not in the item it names, since the quote is the only thing separating
+ * extraction from invention.
+ *
+ * `baseline` is what the run was shown. Without one (a run kept from before it
+ * was recorded) the quote is checked against the CV as it stands.
  */
-export function validateMining(json: unknown, data: ResumeStore, locale: string): MiningResult {
+export function validateMining(
+  json: unknown, data: ResumeStore, locale: string, baseline?: RewriteBaseline,
+): MiningResult {
   const raw = replyArray(json, 'achievements', InvalidMiningError)
+  const shown = (baseline ?? miningBaseline(data, locale)).fields
 
+  let unfoundQuotes = 0
   const achievements: Achievement[] = []
   const dropped: string[] = []
   const cache = new Map<string, Map<string, Record<string, unknown>>>()
@@ -155,16 +178,24 @@ export function validateMining(json: unknown, data: ResumeStore, locale: string)
     if (!text) { dropped.push(`Entry ${i + 1} had no text.`); continue }
 
     // No quote, no proposal. This is the whole anti-invention contract.
-    const evidence = capStr(e.evidence, 600)
+    // Checked whole: a quote capped mid-word would not be found.
+    const evidence = capStr(e.evidence, Infinity)
     if (!evidence) {
       dropped.push(`Entry ${i + 1} ("${text.slice(0, 40)}…") quoted no supporting text.`)
       continue
     }
 
+
     const target: AchievementTarget = e.target === 'competency' ? 'competency' : 'highlight'
     // A highlight can only land on a section that HAS highlights.
     if (target === 'highlight' && !Array.isArray(item.highlights)) {
       dropped.push(`Entry ${i + 1} proposed a highlight for ${section}, which has no highlights.`)
+      continue
+    }
+
+    if (!quoteOccurs(evidence, shownTextOf(shown, section, item.id as string, true))) {
+      dropped.push(`Entry ${i + 1} ("${text.slice(0, 40)}…") quoted a sentence that is not in that entry.`)
+      unfoundQuotes++
       continue
     }
 
@@ -176,11 +207,11 @@ export function validateMining(json: unknown, data: ResumeStore, locale: string)
       itemLabel: labelOf(section, item, locale),
       text,
       detail: target === 'competency' ? capStr(e.detail, 800) : '',
-      evidence,
+      evidence: capStr(evidence, 600),
     })
   }
 
-  return { achievements, dropped }
+  return { achievements, dropped, unfoundQuotes }
 }
 
 /**

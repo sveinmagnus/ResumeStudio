@@ -124,7 +124,7 @@ describe('a reply that is reasoning only', () => {
     // JSON.parse error three layers from the cause.
     mockChat('<thought>thinking and thinking and then the budget ran out', 'length')
     await expect(chatComplete(ASK, { maxTokens: 900 }, cfg()))
-      .rejects.toThrow(/whole reply budget on internal reasoning/i)
+      .rejects.toThrow(/whole reply budget before answering/i)
   })
 
   it('says so differently when the model simply stopped without answering', async () => {
@@ -133,10 +133,21 @@ describe('a reply that is reasoning only', () => {
       .rejects.toThrow(/reasoning only/i)
   })
 
-  it('reports an empty reply that was truncated as a limit problem', async () => {
-    mockChat('', 'length')
-    await expect(chatComplete(ASK, { maxTokens: 900 }, cfg()))
-      .rejects.toThrow(/hit its reply limit/i)
+  it('reports an empty reply that was truncated as a spent budget', async () => {
+    for (const content of ['', null]) {
+      mockChat(content, 'length')
+      await expect(chatComplete(ASK, { maxTokens: 900 }, cfg()))
+        .rejects.toThrow(/whole reply budget before answering/i)
+    }
+  })
+
+  it('reads an Anthropic reply holding only a thinking block the same way', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [{ type: 'thinking', thinking: 'still going' }], stop_reason: 'max_tokens' }),
+    }))
+    const c = cfg({ provider: 'anthropic', anthropic: { apiKey: 'k' }, model: 'claude-haiku-4-5' })
+    await expect(chatComplete(ASK, { maxTokens: 900 }, c)).rejects.toThrow(/whole reply budget before answering/i)
   })
 
   it('still reports a plain empty reply as no text', async () => {

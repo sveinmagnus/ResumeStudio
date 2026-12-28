@@ -71,6 +71,20 @@ describe('buildTailorPrompt', () => {
     expect(prompt).toContain('TypeScript')
   })
 
+  it('never names the client of a project that is marked anonymised', () => {
+    // There is no view yet to hide anything, but the project hides its own
+    // client in every export: the prompt must use the same alias.
+    const store = storeWithContent()
+    store.projects = [
+      makeProject({ id: 'hid', customer: { en: 'Hidden Bank ASA' }, customer_anonymized: { en: 'A Nordic bank' }, use_anonymized: true, description: { en: 'Core migration for Hidden Bank ASA' } }),
+      makeProject({ id: 'open', customer: { en: 'Open Utility' }, description: { en: 'Grid planning' } }),
+    ]
+    const prompt = buildTailorPrompt(store, 'We need a TS dev', 'en')
+    expect(prompt).not.toContain('Hidden Bank')
+    expect(prompt).toContain('A Nordic bank')
+    expect(prompt).toContain('Open Utility')
+  })
+
   it('trims the posting so the delimiters stay flush against it', () => {
     // The posting sits between --- fences; leading blank lines from a paste
     // push the text away from them and blur where it starts and ends.

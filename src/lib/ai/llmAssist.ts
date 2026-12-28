@@ -4,9 +4,12 @@
  * it. The transport lives in lib/sync/api.ts; the UI in components/ui/AssistRun.tsx.
  *
  * The whole point of this file is that the assists must never overstate what
- * they do with your CV. Two rules follow from that and are load-bearing:
- *  - "nothing leaves this computer" is only ever said when the SERVER reported
- *    a local endpoint (see server/ai/llm.ts → isLocalEndpoint);
+ * they do with your CV. The rules that follow from it are load-bearing:
+ *  - "no outside AI service" is only ever said when the SERVER reported a
+ *    local endpoint (see server/ai/llm.ts → isLocalEndpoint);
+ *  - "local" means local to that server, which on a hosted instance is not the
+ *    reader's computer. A loopback address does not settle it either (a tunnel
+ *    looks the same), so the wording names the machine that runs Resume Studio;
  *  - anything we can't classify is described as leaving the machine.
  *
  * It also owns the ADVANCED gate (`supportsAdvanced`): which assists a model is
@@ -185,7 +188,7 @@ export function providerBlurb(status: AssistStatus, hasManualPath: boolean): str
       : 'No AI model is configured — set one up in Settings → AI assist.'
   }
   if (status.local) {
-    return `Runs on ${status.model} on this computer — the content does not leave it.`
+    return `Runs on ${status.model}, on the machine that runs Resume Studio. The content is not sent to an outside AI service.`
   }
   return `Sends the content to your configured AI provider (${backendName(status)}) over the internet.`
 }
@@ -205,7 +208,7 @@ export function looksWeakForWriting(status: AssistStatus): boolean {
   return params <= 8
 }
 
-/** True when a run would send content off this machine. Drives the confirm. */
+/** True when a run would send content to another machine than the server's own. Drives the confirm. */
 export function isRemote(status: AssistStatus): boolean {
   return status.configured && !status.local
 }

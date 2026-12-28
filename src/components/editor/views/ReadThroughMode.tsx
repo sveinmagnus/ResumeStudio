@@ -351,7 +351,7 @@ function FlagTarget({ flagged, onFlag, label, children }: {
 /** A full-detail item, rendered from the catalog's data view (no markup in descriptors). */
 function FullItem({ v }: { v: ItemView }) {
   if (v.layout === 'inline') {
-    const metaTxt = v.meta.filter(Boolean).join(' · ')
+    const metaTxt = (v.meta ?? []).filter(Boolean).join(' · ')
     return (
       <>
         <p className="rt-line">

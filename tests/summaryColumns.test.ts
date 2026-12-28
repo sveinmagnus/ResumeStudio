@@ -6,7 +6,7 @@
  * config, normalised to 1–3.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx } from './helpers/docxEffective'
 import { columnChunks } from '../src/lib/views/itemLayout'
 import { normalizeSummaryColumns, resolveSectionStyle } from '../src/lib/views/viewStyle'
 import { buildViewHtml } from '../src/lib/export/viewHtml'
@@ -106,7 +106,7 @@ describe('rendering', () => {
   it('draws the same columns in the Word file, as one borderless row of cells', async () => {
     lastBlob = null
     await exportDocx(store(), view('summary', { summary_columns: 3 }), 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     const row = xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)?.find((r) => r.includes('Course Alpha'))
     expect(row).toBeTruthy()
     const cells = row!.match(/<w:tc>[\s\S]*?<\/w:tc>/g)!

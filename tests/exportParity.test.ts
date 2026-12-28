@@ -27,6 +27,7 @@ import { buildViewText, buildViewMarkdown } from '../src/lib/export/viewText'
 import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
+import { effectiveDocx, effectiveDocumentXml } from './helpers/docxEffective'
 import {
   emptyStore, makeResume, makeProject, makeProjectRole, makeView, makeCertification, makeEducation, makeRecommendation,
 } from './fixtures'
@@ -105,7 +106,7 @@ async function docxText(store: ResumeStore, view: ResumeView): Promise<string> {
   await exportDocx(store, view, 'en')
   const buf = new Uint8Array(await lastBlob!.arrayBuffer())
   const files = unzipSync(buf)
-  const xml = strFromU8(files['word/document.xml'])
+  const xml = effectiveDocumentXml(strFromU8(files['word/document.xml']), strFromU8(files['word/styles.xml']))
   // A hyperlink's address lives in the relationships part, not the text: the
   // fact "the case-study link reaches the Word file" is its external target.
   const rels = strFromU8(files['word/_rels/document.xml.rels'] ?? new Uint8Array())
@@ -312,7 +313,7 @@ describe('links are real links in every format that can hold one', () => {
     expect(JSON.stringify(dd.content)).toMatch(/\{"text":"LinkedIn: ","bold":false,"italics":false,"color":"#666666"\},\{[^}]*"link":"https:\/\/www\.linkedin\.com\/in\/jane"[^}]*"bold":true\}/)
     lastBlob = null
     await exportDocx(s, view, 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     const link = [...xml.matchAll(/<w:hyperlink[^>]*>(.*?)<\/w:hyperlink>/g)].map((m) => m[1]).find((h) => h.includes('linkedin.com/in/jane'))!
     expect(link).toContain('<w:b/>')
     expect(xml.indexOf('LinkedIn: ')).toBeGreaterThan(-1)
@@ -411,7 +412,7 @@ describe('export parity — bold survives the fold in a summary', () => {
   async function docxXml(store: ResumeStore, view: ResumeView): Promise<string> {
     lastBlob = null
     await exportDocx(store, view, 'en')
-    return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    return effectiveDocx(lastBlob!)
   }
   const docxBold = (xml: string, text: string) =>
     [...xml.matchAll(/<w:r>(.*?)<\/w:r>/g)].some((m) => m[1].includes('<w:b/>') && m[1].includes(`>${text}</w:t>`))
@@ -579,7 +580,7 @@ describe('export parity — part groups and their sizes', () => {
   const docxXml = async (view: ResumeView) => {
     lastBlob = null
     await exportDocx(populatedStore(), view, 'en')
-    return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    return effectiveDocx(lastBlob!)
   }
 
   it('carries the bold and italic a view puts on highlights and skills into Markdown, and no marks into plain text', async () => {
@@ -617,7 +618,7 @@ describe('export parity — part groups and their sizes', () => {
     expect(node).toMatchObject({ bold: true, italics: true, fontSize: pdfNodesWith(dd.content, 'Halved the lead time')[0].fontSize })
     lastBlob = null
     await exportDocx(s, view, 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     expect(xml).toMatch(/<w:keepNext\/>(?:(?!<\/w:p>).)*<w:b\/>(?:(?!<\/w:p>).)*<w:i\/>(?:(?!<\/w:p>).)*Results:/)
     // The PDF keeps it with the first point too: alone at the foot of a page it introduces nothing.
     const kept: Array<Record<string, unknown>> = []
@@ -751,7 +752,7 @@ describe('export parity — part groups and their sizes', () => {
     expect(pdfNodesWith(dd.content, 'Rebuilt settlement')[0]).toMatchObject({ bold: true, italics: true })
     lastBlob = null
     await exportDocx(s, view, 'en')
-    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const xml = await effectiveDocx(lastBlob!)
     expect(xml).toMatch(/<w:b\/>(?:(?!<\/w:r>).)*<w:i\/>(?:(?!<\/w:r>).)*Rebuilt settlement/)
   })
 

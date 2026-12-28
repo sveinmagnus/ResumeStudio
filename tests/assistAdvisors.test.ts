@@ -137,7 +137,7 @@ describe('buildCvDigest', () => {
    * question several advisors answer. An ongoing role has to read as ongoing;
    * showing a blank end would make current work look finished.
    */
-  it('dates each item, marking an ongoing one as present', () => {
+  it('dates each item, marking an ongoing one as ongoing', () => {
     const s = emptyStore()
     s.work_experiences = [
       makeWork({ id: 'w1', employer: { en: 'Past' }, start: { year: 2019, month: 6 }, end: { year: 2021, month: 3 } }),
@@ -146,7 +146,7 @@ describe('buildCvDigest', () => {
     ]
     const digest = buildCvDigest(s, { locale: 'en' })
     expect(digest).toContain('2019-06 → 2021-03')  // month padded to two digits
-    expect(digest).toContain('2021 → present')     // year-only start, still open
+    expect(digest).toContain('2021 → ongoing')     // year-only start, still open
     // An item with no dates at all says nothing about time — neither an open
     // range nor a pair of question marks.
     expect(digest).not.toContain('?')
@@ -514,8 +514,12 @@ describe('achievement mining', () => {
     evidence: 'We moved from weekly to daily releases.', ...over,
   })
 
+  const minedStore = () => storeWithProject({
+    long_description: { en: 'Ran the release work. We moved from weekly to daily releases.' },
+  })
+
   it('asks for the schema by name, and mines only the sections describing work', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     s.educations = [makeEducation({ description: { en: 'Studied things at length.' } })]
 
     // Written out rather than compared to the constant: `toContain(MINING_SCHEMA)`
@@ -531,7 +535,7 @@ describe('achievement mining', () => {
   })
 
   it('refuses a reply that is not an object or carries no achievements array', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     expect(() => validateMining(null, s, 'en')).toThrow(InvalidMiningError)
     expect(() => validateMining('{}', s, 'en')).toThrow(/not a JSON object/i)
     expect(() => validateMining({}, s, 'en')).toThrow(/no "achievements" array/i)
@@ -543,7 +547,7 @@ describe('achievement mining', () => {
    * reply that half-worked can be checked against what was sent.
    */
   it('drops what it cannot place, naming the entry and the reason', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements, dropped } = validateMining({
       achievements: [
         'not an object',
@@ -568,8 +572,8 @@ describe('achievement mining', () => {
   })
 
   it('drops a highlight aimed at a section that has none, but keeps a competency', () => {
-    const s = storeWithProject()
-    s.work_experiences = [makeWork({ long_description: { en: 'Ran the platform team.' } })]
+    const s = minedStore()
+    s.work_experiences = [makeWork({ long_description: { en: 'Ran the platform team. We moved from weekly to daily releases.' } })]
     const item_id = s.work_experiences[0].id
 
     const bad = validateMining({
@@ -586,7 +590,7 @@ describe('achievement mining', () => {
   })
 
   it('trims and caps model text, and keeps a detail only for a competency', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements } = validateMining({
       achievements: [
         entry({ item_id: pid(s), text: `  ${'x'.repeat(400)}  `, detail: 'meaningless on a highlight' }),
@@ -600,13 +604,13 @@ describe('achievement mining', () => {
   })
 
   it('caps a flood of proposals rather than applying all of them', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const many = Array.from({ length: 45 }, () => entry({ item_id: pid(s) }))
     expect(validateMining({ achievements: many }, s, 'en').achievements).toHaveLength(40)
   })
 
   it('drops any proposal that quotes no supporting text', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements, dropped } = validateMining({
       achievements: [
         entry({ item_id: pid(s), evidence: '' }),
@@ -618,16 +622,16 @@ describe('achievement mining', () => {
   })
 
   it('appends a highlight without touching the description it came from', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements } = validateMining({ achievements: [entry({ item_id: pid(s) })] }, s, 'en')
     const { data, highlights } = applyAchievements(s, achievements, 'en')
     expect(highlights).toBe(1)
     expect(data.projects[0].highlights).toEqual([{ en: 'Cut release time to a day' }])
-    expect(data.projects[0].long_description.en).toBe('Was responsible for various work.')
+    expect(data.projects[0].long_description).toEqual(s.projects[0].long_description)
   })
 
   it('does not stack a duplicate highlight on a re-run', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements } = validateMining({ achievements: [entry({ item_id: pid(s) })] }, s, 'en')
     const once = applyAchievements(s, achievements, 'en').data
     const twice = applyAchievements(once, achievements, 'en')
@@ -636,7 +640,7 @@ describe('achievement mining', () => {
   })
 
   it('hands back the very same store when nothing was accepted', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const out = applyAchievements(s, [], 'en')
     // Same reference, not a copy: an empty apply must not look like an edit.
     expect(out.data).toBe(s)
@@ -644,7 +648,7 @@ describe('achievement mining', () => {
   })
 
   it('ignores an achievement whose section or item no longer exists', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const base: Achievement = {
       key: 'k', target: 'highlight', section: 'projects', itemId: pid(s),
       itemLabel: 'Acme', text: 'New line', detail: '', evidence: 'Evidence.',
@@ -659,7 +663,7 @@ describe('achievement mining', () => {
   })
 
   it('leaves a language column out rather than writing an empty one', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     const { achievements } = validateMining({ achievements: [entry({ item_id: pid(s) })] }, s, 'en')
     // Nothing configured to translate with → the panel hands over blanks.
     const blank: Achievement = { ...achievements[0], translations: { no: { text: '   ', detail: '' } } }
@@ -669,7 +673,7 @@ describe('achievement mining', () => {
   })
 
   it('joins a new competency to the resume its siblings belong to', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     s.resume!.id = 'resume-99'
     const mine = () => validateMining({
       achievements: [entry({ target: 'competency', item_id: pid(s), detail: 'Owns cadence.' })],
@@ -696,7 +700,7 @@ describe('achievement mining', () => {
   })
 
   it('creates a competency unstarred, at the end, and in no profile bundle', () => {
-    const s = storeWithProject()
+    const s = minedStore()
     s.key_qualifications = [{
       id: 'kq-1', label: {}, tag_line: { en: 'Architect' },
       summary: {}, key_points: [], competency_ids: [],

@@ -80,13 +80,16 @@ export function AssistProposalsPanel({
 
   return (
     <div className="app-wrap">
-      {proposals.length === 0 && (
+      {proposals.length === 0 && (doneCount > 0 || result.dropped.length === 0) && (
         <p className="app-empty">
           <Check size={14} />
           {doneCount > 0
             ? `All ${doneCount} suggested rewrite(s) dealt with.`
             : 'Nothing to change — the writing is already consistent.'}
         </p>
+      )}
+      {proposals.length === 0 && doneCount === 0 && result.dropped.length > 0 && (
+        <p className="app-note">No suggested rewrite could be used. The reasons are below.</p>
       )}
 
       {proposals.length > 0 && (

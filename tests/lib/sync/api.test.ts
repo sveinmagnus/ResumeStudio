@@ -999,6 +999,24 @@ describe('api — the AI endpoints', () => {
     expect(body).toMatchObject({ prompt: 'write something', advanced: true })
   })
 
+  it('llmComplete says when the reply was cut off, and only when the server said so', async () => {
+    const onTruncated = vi.fn()
+    fetchMock.mockResolvedValue(mockRes({ status: 200, body: { text: 'whole', truncated: false } }))
+    await api.llmComplete('hi', 500, false, { onTruncated })
+    expect(onTruncated).not.toHaveBeenCalled()
+
+    fetchMock.mockResolvedValue(mockRes({ status: 200, body: { text: 'half', truncated: true } }))
+    await expect(api.llmComplete('hi', 500, false, { onTruncated })).resolves.toBe('half')
+    expect(onTruncated).toHaveBeenCalledTimes(1)
+  })
+
+  it('llmComplete hands its signal to the request, so a cancel stops it', async () => {
+    fetchMock.mockResolvedValue(mockRes({ status: 200, body: { text: 'x' } }))
+    const { signal } = new AbortController()
+    await api.llmComplete('hi', 500, false, { signal })
+    expect((fetchMock.mock.calls[0][1] as { signal?: AbortSignal }).signal).toBe(signal)
+  })
+
   it('llmComplete rejects a reply with no usable text, saying so', async () => {
     // A malformed reply must not be applied as an empty draft over the user's
     // field, and the message is what the panel shows.

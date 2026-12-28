@@ -73,7 +73,7 @@ const MAX_ANGLES = 4
 const MAX_NOTES = 20
 
 /** The shared grounding block: who, where they're applying, and the evidence. */
-function context(store: ResumeStore, letter: CoverLetter, locale: string): string {
+function context(store: ResumeStore, letter: CoverLetter, locale: string, today: Date): string {
   const view = letter.view_id ? store.views.find((v) => v.id === letter.view_id) ?? null : null
   // The evidence is the CV THIS LETTER TRAVELS WITH, not the master CV: a letter
   // that pitches a project the attached view excluded reads as a different
@@ -94,7 +94,7 @@ function context(store: ResumeStore, letter: CoverLetter, locale: string): strin
     '',
     '--- CV EVIDENCE ---',
     hiddenCustomerMask(store, view, locale)(
-      buildCvDigest(source, { locale, maxFieldChars: 400, includeShort: false }),
+      buildCvDigest(source, { locale, today, printedOnly: view !== null, maxFieldChars: 400, includeShort: false }),
     ),
   ].join('\n')
 }
@@ -110,6 +110,7 @@ export function buildLetterAnglesPrompt(
   letter: CoverLetter,
   locale: string,
   count = 3,
+  today: Date = new Date(),
 ): string {
   const n = Math.min(Math.max(count, 2), MAX_ANGLES)
   return [
@@ -142,7 +143,7 @@ export function buildLetterAnglesPrompt(
     '  {"name":"...","rationale":"...","body":"paragraph\\n\\nparagraph"}',
     ']}',
     '',
-    context(store, letter, locale),
+    context(store, letter, locale, today),
   ].join('\n')
 }
 
@@ -150,6 +151,7 @@ export function buildLetterCritiquePrompt(
   store: ResumeStore,
   letter: CoverLetter,
   locale: string,
+  today: Date = new Date(),
 ): string {
   const body = letterBodyIn(letter, locale).trim()
   return [
@@ -186,7 +188,7 @@ export function buildLetterCritiquePrompt(
     '--- THE LETTER AS WRITTEN ---',
     body || '(the letter body is empty)',
     '',
-    context(store, letter, locale),
+    context(store, letter, locale, today),
   ].join('\n')
 }
 

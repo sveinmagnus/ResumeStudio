@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express'
 import {
-  ADVANCED_TIMEOUT_MS, chatComplete, isHighEndConfigured, llmInfo, LlmError, resolveConfig,
+  ADVANCED_TIMEOUT_MS, chatReply, isHighEndConfigured, llmInfo, LlmError, resolveConfig,
 } from '../ai/llm.js'
 import { listProviderModels } from '../ai/llmModels.js'
 import { bodyOf } from '../http/body.js'
@@ -27,6 +27,15 @@ const MAX_OUTPUT_TOKENS = 8192
 /** Advanced replies are lists of findings/proposals, not one line. */
 const ADVANCED_MAX_OUTPUT_TOKENS = 16_384
 const DEFAULT_OUTPUT_TOKENS = 2048
+/**
+ * Room to think, on top of what the caller asked for and inside the cap.
+ *
+ * Callers size `max_tokens` for the ANSWER, and a reasoning model spends output
+ * tokens before it writes one: production's `gemma-4-31b-it` took up to ~4,900.
+ * It is added here so no caller has to know about it. A cap is not a spend, so
+ * a model that does not think is billed the same.
+ */
+const REASONING_HEADROOM = 6000
 
 /**
  * The LLM backend: what's configured, what models it offers, and a single
@@ -80,7 +89,10 @@ export function createLlmRouter(): Router {
 
   /**
    * POST /api/llm/complete — run `prompt`, return the raw reply.
-   * Body: { prompt, max_tokens?, advanced? }. Returns: { text }.
+   * Body: { prompt, max_tokens?, advanced? }. Returns: { text, truncated }.
+   *
+   * The model call stops when the client goes away: a cancelled run must not
+   * keep a local model busy, or a hosted one billing, for a reply nobody reads.
    *
    * `advanced: true` asks for the high-end budget (bigger prompt, longer reply,
    * longer timeout) and is REFUSED unless the operator declared the model
@@ -117,15 +129,24 @@ export function createLlmRouter(): Router {
         ? Math.min(Math.floor(raw), tokenCap)
         : DEFAULT_OUTPUT_TOKENS
 
+      const gone = new AbortController()
+      res.on('close', () => { if (!res.writableFinished) gone.abort() })
+
       try {
         // Temperature 0: every assist wants a structured, reproducible answer,
         // not a creative one.
-        const text = await chatComplete(
+        const reply = await chatReply(
           [{ role: 'user', content: prompt }],
-          { maxTokens, temperature: 0, ...(advanced ? { timeoutMs: ADVANCED_TIMEOUT_MS } : {}) },
+          {
+            maxTokens, headroom: Math.min(REASONING_HEADROOM, tokenCap - maxTokens),
+            temperature: 0, signal: gone.signal,
+            ...(advanced ? { timeoutMs: ADVANCED_TIMEOUT_MS } : {}),
+          },
         )
-        res.json({ text } satisfies LlmCompleteResult)
+        if (gone.signal.aborted) return
+        res.json(reply satisfies LlmCompleteResult)
       } catch (err) {
+        if (gone.signal.aborted) return
         if (err instanceof LlmError) { res.status(err.status).json({ error: err.message }); return }
         res.status(500).json({ error: 'The AI model could not complete that request' })
       }

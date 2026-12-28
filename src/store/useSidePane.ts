@@ -14,7 +14,7 @@ import { create } from 'zustand'
 import { getPaneWidth, setPaneWidth } from '../lib/core/appPrefs'
 import { DOCK_DEFAULT } from '../lib/editor/paneLayout'
 
-export type SidePaneId = 'advisors' | 'keywords'
+export type SidePaneId = 'advisors' | 'keywords' | 'brief' | 'retailor' | 'presend'
 
 interface SidePaneState {
   active: SidePaneId | null

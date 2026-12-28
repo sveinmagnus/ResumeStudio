@@ -90,6 +90,8 @@ export function useAdvisorRun<T>(
     try {
       return { result: parse(run.raw, run), error: null }
     } catch (e) {
+      // Half a JSON document fails to parse; the parser's words name the symptom.
+      if (run.truncated) return { result: null, error: 'The reply was cut off before it was complete, so it could not be read. Run it again.' }
       return { result: null, error: e instanceof Error ? e.message : 'The reply could not be read.' }
     }
     // `parse` closes over the live store, so re-run whenever the run changes.

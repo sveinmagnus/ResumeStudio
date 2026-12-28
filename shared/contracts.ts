@@ -630,7 +630,11 @@ export interface LlmStatusResponse {
 }
 
 /** POST /api/llm/complete. */
-export interface LlmCompleteResult { text: string }
+export interface LlmCompleteResult {
+  text: string
+  /** The model stopped at the token limit, so the text is probably incomplete. */
+  truncated: boolean
+}
 
 /** POST /api/summarize. */
 export interface SummarizeResult { summary: string }

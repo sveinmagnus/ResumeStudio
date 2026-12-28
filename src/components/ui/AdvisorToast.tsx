@@ -46,7 +46,7 @@ export function AdvisorToast() {
     // belongs to ONE view's editor — landing on the views LIST would show
     // nothing (setActiveView also switches to the Views section; a deleted
     // view degrades to the list).
-    if ((run.id === 'intro' || run.id === 'ats') && run.scope) setActiveView(run.scope)
+    if (['intro', 'ats', 'brief', 'retailor'].includes(run.id) && run.scope) setActiveView(run.scope)
     else setActiveSection(advisorSection(run))
     // A field run's results live inside ONE collapsed card, and setActiveSection
     // has just cleared the expanded item — so the open has to come after it, or
@@ -77,7 +77,9 @@ export function AdvisorToast() {
             <div className="atoast-detail">
               {run.status === 'error'
                 ? run.error
-                : 'Your suggestions are waiting — “Show me” takes you there.'}
+                : run.truncated
+                  ? 'The reply was cut off and may be incomplete — “Show me” takes you there.'
+                  : 'Your suggestions are waiting — “Show me” takes you there.'}
             </div>
             {run.status !== 'error' && (
               <button className="atoast-go" onClick={() => show(run)}>

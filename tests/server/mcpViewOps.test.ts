@@ -242,6 +242,15 @@ describe('views', () => {
     expect(ok(c, { op: 'create_view', name: 'Copy', base_view_id: 'v1', force_anonymized: false }).cls).toBe('replace')
     expect(ok(c, { op: 'create_view', name: 'Copy', base_view_id: 'v1' }).cls).toBe('add')
   })
+
+  it('says in its label why a copy that unhides client names waits for a person', () => {
+    // The inbox shows a new view by its label and name alone: without the
+    // reason there, the change waits and nothing says why.
+    const c = ctx()
+    expect(ok(c, { op: 'create_view', name: 'Copy', base_view_id: 'v1', force_anonymized: false }).label)
+      .toBe('Create view "Copy", showing the client names its base view hides')
+    expect(ok(c, { op: 'create_view', name: 'Copy', base_view_id: 'v1' }).label).toBe('Create view "Copy"')
+  })
 })
 
 describe('languages', () => {

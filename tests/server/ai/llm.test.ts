@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  resolveConfig, isLlmConfigured, isHighEndConfigured, llmInfo, chatComplete, LlmError,
+  resolveConfig, isLlmConfigured, isHighEndConfigured, llmInfo, isLocalEndpoint, chatComplete, chatReply, LlmError,
   languageNameOf, languageName, languageDirective, retryAfterMs,
   type LlmConfig,
 } from '../../../server/ai/llm'
@@ -83,6 +83,86 @@ describe('llmInfo()', () => {
 
     const hosted = llmInfo(cfg({ provider: 'openai', openai: { apiKey: 'k' }, model: 'gpt-4o-mini' }))
     expect(hosted).toMatchObject({ configured: true, local: false, high_end: false })
+  })
+})
+
+describe('isLocalEndpoint()', () => {
+  const at = (url: string) => isLocalEndpoint(cfg({ provider: 'compat', compat: { url, apiKey: '' }, model: 'm' }))
+
+  it('knows every spelling of this machine, IPv6 loopback included', () => {
+    for (const url of ['http://localhost:1234/v1', 'http://127.0.0.1:1234', 'http://[::1]:11434', 'http://[0:0:0:0:0:0:0:1]:11434']) {
+      expect(at(url), url).toBe(true)
+    }
+  })
+
+  it('does not call a local Ollama local when the model it serves is a cloud one', () => {
+    // Ollama forwards a "-cloud" model to its hosted service: the endpoint is on
+    // this machine and the text still leaves it, so the privacy line must not claim otherwise.
+    const ollama = (model: string) => isLocalEndpoint(cfg({ provider: 'ollama', ollama: { url: 'http://localhost:11434' }, model }))
+    expect(ollama('llama3.2:3b')).toBe(true)
+    expect(ollama('gpt-oss:120b-cloud')).toBe(false)
+    expect(ollama('qwen3-coder:480B-CLOUD')).toBe(false)
+    expect(ollama('some-model:cloud')).toBe(false)
+    // "cloud" inside a name is just a name.
+    expect(ollama('cloudy:7b')).toBe(true)
+    expect(ollama('my-cloud-tuned:7b')).toBe(true)
+  })
+
+  it('fails closed on another host, a lookalike and an address it cannot read', () => {
+    for (const url of ['http://[2001:db8::1]:11434', 'http://localhost.example.com', 'http://192.168.1.4:11434', 'http://::1:11434', 'not a url']) {
+      expect(at(url), url).toBe(false)
+    }
+  })
+})
+
+describe('chatReply()', () => {
+  const local = cfg({ provider: 'ollama', ollama: { url: 'http://localhost:11434' }, model: 'm' })
+  const claudeCfg = cfg({ provider: 'anthropic', anthropic: { apiKey: 'k' } })
+  const sent = (fn: ReturnType<typeof mockFetch>) =>
+    fn.mock.calls.map((c) => (JSON.parse((c[1] as RequestInit).body as string) as { max_tokens: number }).max_tokens)
+
+  it('says whether the model stopped at its token limit, on both protocols', async () => {
+    for (const [finish_reason, truncated] of [['stop', false], ['length', true]] as const) {
+      mockFetch({ ok: true, json: async () => ({ choices: [{ message: { content: 'Text' }, finish_reason }] }) })
+      expect(await chatReply(ASK, { maxTokens: 50 }, local)).toEqual({ text: 'Text', truncated })
+    }
+    for (const [stop_reason, truncated] of [['end_turn', false], ['max_tokens', true]] as const) {
+      mockFetch({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'Text' }], stop_reason }) })
+      expect(await chatReply(ASK, { maxTokens: 50 }, claudeCfg)).toEqual({ text: 'Text', truncated })
+    }
+  })
+
+  it('asks for the headroom on top of the answer, and settles for the answer when refused', async () => {
+    const ok = mockFetch(chat('ok'))
+    await chatReply(ASK, { maxTokens: 50, headroom: 100 }, local)
+    expect(sent(ok)).toEqual([150])
+
+    // A model with a small output limit, or a small context window, answers 400.
+    const refused = vi.fn().mockResolvedValueOnce({ ok: false, status: 400 }).mockResolvedValue(chat('ok'))
+    vi.stubGlobal('fetch', refused)
+    expect((await chatReply(ASK, { maxTokens: 50, headroom: 100 }, local)).text).toBe('ok')
+    expect(sent(refused)).toEqual([150, 50])
+  })
+
+  it('asks once only when the failure has nothing to do with the number', async () => {
+    for (const status of [401, 429, 503]) {
+      const fn = mockFetch({ ok: false, status })
+      await expect(chatReply(ASK, { maxTokens: 50, headroom: 100 }, local)).rejects.toBeInstanceOf(LlmError)
+      expect(fn, String(status)).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('stops the upstream call when the caller aborts', async () => {
+    for (const config of [local, claudeCfg]) {
+      const fn = mockFetch(chat('ok'))
+      fn.mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: 'x' } }], content: [{ type: 'text', text: 'x' }] }) })
+      const gone = new AbortController()
+      await chatReply(ASK, { maxTokens: 50, signal: gone.signal }, config)
+      const { signal } = fn.mock.calls[0][1] as { signal: AbortSignal }
+      expect(signal.aborted).toBe(false)
+      gone.abort()
+      expect(signal.aborted).toBe(true)
+    }
   })
 })
 

@@ -38,6 +38,8 @@ function editableFields(sections: readonly string[]): string {
 export interface VoicePassOptions {
   /** Restrict the pass to these sections (default: all). */
   sections?: readonly string[]
+  /** What finished work is finished relative to. */
+  today?: Date
 }
 
 export function buildVoicePassPrompt(
@@ -54,7 +56,8 @@ export function buildVoicePassPrompt(
     '',
     'FIRST, work out the dominant style already in the text below:',
     '- Person: first person ("I led"), or implied-subject ("Led")?',
-    '- Tense for finished work: past or present?',
+    '- Tense for finished work: past or present? ("ongoing" in the dates means',
+    '  the work is not finished.)',
     '- How are technologies capitalised (e.g. "Javascript" vs "JavaScript")?',
     '- How long is a typical description?',
     'Then move the OUTLIERS to that style. Do not impose a style of your own —',
@@ -82,6 +85,6 @@ export function buildVoicePassPrompt(
     proposalsResponseSpec(),
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, sections, includeShort: true, exact: true }),
+    buildCvDigest(data, { locale, today: opts.today ?? new Date(), sections, includeShort: true, exact: true }),
   ].join('\n')
 }

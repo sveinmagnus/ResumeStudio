@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import request from 'supertest'
 import type { Express } from 'express'
 import { ASSIST_MAX_TOKENS } from '../../src/lib/ai/llmAssist'
@@ -77,7 +79,7 @@ describe('POST /api/llm/complete', () => {
     expect(res.status).toBe(200)
     // Verbatim: each caller has its own validator; parsing here would be a
     // second, weaker copy of it.
-    expect(res.body).toEqual({ text: '{"schema":"x"}' })
+    expect(res.body).toEqual({ text: '{"schema":"x"}', truncated: false })
 
     const body = JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)
     expect(body.messages).toEqual([{ role: 'user', content: 'do the thing' }])
@@ -109,6 +111,68 @@ describe('POST /api/llm/complete', () => {
     expect(body.max_tokens).toBeLessThanOrEqual(8192)
   })
 
+  it('says when the model stopped at its token limit', async () => {
+    configureLocal()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ choices: [{ message: { content: '{"half":' }, finish_reason: 'length' }] }),
+    }))
+    const res = await request(app).post('/api/llm/complete').send({ prompt: 'p' })
+    expect(res.body).toEqual({ text: '{"half":', truncated: true })
+  })
+
+  it('adds room to think to what the caller asked for the answer, inside the cap', async () => {
+    configureLocal()
+    vi.stubEnv('LLM_HIGH_END', '1')
+    const asked = async (body: Record<string, unknown>) => {
+      const fn = vi.fn().mockResolvedValue(chat('ok'))
+      vi.stubGlobal('fetch', fn)
+      await request(app).post('/api/llm/complete').send({ prompt: 'p', ...body })
+      return (JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string) as { max_tokens: number }).max_tokens
+    }
+    expect(await asked({ max_tokens: 500 })).toBe(6500)
+    expect(await asked({ max_tokens: 4096 })).toBe(8192)
+    expect(await asked({ max_tokens: 8000, advanced: true })).toBe(14_000)
+    expect(await asked({ max_tokens: 12_000, advanced: true })).toBe(16_384)
+  })
+
+  it('stops the model call when the client goes away, and leaves a finished one alone', async () => {
+    configureLocal()
+    let upstream: AbortSignal | undefined
+    let answer = (_: unknown) => {}
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+      upstream = init.signal ?? undefined
+      answer = resolve
+      upstream?.addEventListener('abort', () => reject(new DOMException('gone', 'AbortError')))
+    })))
+    const server = app.listen(0)
+    const post = () => {
+      const req = http.request({
+        port: (server.address() as AddressInfo).port, method: 'POST', path: '/api/llm/complete',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      req.on('error', () => {})
+      req.end(JSON.stringify({ prompt: 'p' }))
+      return req
+    }
+    try {
+      const left = post()
+      await vi.waitFor(() => expect(upstream).toBeDefined())
+      expect(upstream!.aborted).toBe(false)
+      left.destroy()
+      await vi.waitFor(() => expect(upstream!.aborted).toBe(true))
+
+      upstream = undefined
+      const stayed = post()
+      const ended = new Promise<void>((done) => stayed.on('response', (res) => { res.resume(); res.on('end', done) }))
+      await vi.waitFor(() => expect(upstream).toBeDefined())
+      answer(chat('ok'))
+      await ended
+      expect(upstream!.aborted).toBe(false)
+    } finally {
+      await new Promise((done) => server.close(done))
+    }
+  })
+
   it('leaves a reasoning model room to think before it answers', async () => {
     // The cap has to clear ASSIST_MAX_TOKENS: a model that deliberates first
     // spends its budget before writing anything, so a cap sized for the ANSWER
@@ -119,7 +183,7 @@ describe('POST /api/llm/complete', () => {
     vi.stubGlobal('fetch', fn)
     await request(app).post('/api/llm/complete').send({ prompt: 'p', max_tokens: ASSIST_MAX_TOKENS })
     const body = JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)
-    expect(body.max_tokens).toBe(ASSIST_MAX_TOKENS)
+    expect(body.max_tokens).toBeGreaterThanOrEqual(ASSIST_MAX_TOKENS)
   })
 
   it('503s when no model is configured', async () => {

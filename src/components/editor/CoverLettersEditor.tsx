@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useStore, newId } from '../../store/useStore'
+import { useAdvisorRun } from '../../store/useAdvisorRun'
+import { REVEAL_FRESH_MS, useAdvisors, type AdvisorRun } from '../../store/useAdvisors'
 import { useShallow } from 'zustand/react/shallow'
 import type { CoverLetter } from '../../../shared/types'
 import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType, Check, X } from 'lucide-react'
@@ -23,6 +25,16 @@ export function CoverLettersEditor() {
   const { coverLetters, views, addItem, removeItem, updateItem, primaryLocale } = useStore(useShallow((s) => ({ coverLetters: s.data.cover_letters, views: s.data.views, addItem: s.addItem, removeItem: s.removeItem, updateItem: s.updateItem, primaryLocale: s.primaryLocale })))
   const letters = coverLetters ?? []
   const [activeId, setActiveId] = useState<string | null>(null)
+  const resumeId = useStore((s) => s.currentResumeId) ?? ''
+  const reveal = useAdvisors((s) => s.reveal)
+  const clearReveal = useAdvisors((s) => s.clearReveal)
+
+  // The toast's "Show me" navigates to this page; the draft is inside one letter.
+  useEffect(() => {
+    if (reveal?.id !== 'letter' || !reveal.scope || reveal.resumeId !== resumeId) return
+    clearReveal()
+    if (Date.now() - reveal.at < REVEAL_FRESH_MS) setActiveId(reveal.scope)
+  }, [reveal, resumeId, clearReveal])
 
   const createLetter = () => {
     const now = new Date().toISOString()
@@ -42,6 +54,8 @@ export function CoverLettersEditor() {
 
   const deleteLetter = (id: string) => {
     if (activeId === id) setActiveId(null)
+    // Its draft goes too, or the notice would offer to show a letter that is gone.
+    useAdvisors.getState().clear({ id: 'letter', resumeId, scope: id })
     removeItem('cover_letters', id)
   }
 
@@ -112,6 +126,13 @@ export function CoverLettersEditor() {
 
 // ─── Single-letter editor ───────────────────────────────────────────────────────
 
+/** A drafted body, with the language it was written for rather than the one on screen. */
+function parseDraft(reply: string, run: AdvisorRun): { locale: string; text: string } {
+  const text = tidyLetterBody(reply)
+  if (!text || !run.baseline) throw new Error('The model returned nothing usable.')
+  return { locale: run.baseline.locale, text }
+}
+
 function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
   letter: CoverLetter
   onBack: () => void
@@ -122,25 +143,13 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
   const views = useStore((s) => s.data.views)
   const [editingName, setEditingName] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
-  /** A draft waiting for a decision, with the language it was written for. */
-  const [draft, setDraft] = useState<{ locale: string; text: string } | null>(null)
+  const { ref, result: draft, parseError, clear: clearDraft } = useAdvisorRun('letter', parseDraft, letter.id)
+  const takeBaseline = useCallback(() => ({ locale: primaryLocale, fields: {} }), [primaryLocale])
   const globalFonts = getDefaultFonts()
 
-  // The letter as it is NOW, not as it was when the run started: the body and
-  // its other languages stay editable while the model works.
-  const liveLetter = () => useStore.getState().data.cover_letters?.find((l) => l.id === letter.id)
-  const writeBody = (locale: string, text: string) => {
-    const live = liveLetter()
-    if (live) onUpdate({ body: { ...live.body, [locale]: text } })
-  }
-  const onDraft = (reply: string) => {
-    const text = tidyLetterBody(reply)
-    // AssistRun shows a thrown message in its own alert.
-    if (!text) throw new Error('The model returned nothing usable.')
-    const live = liveLetter()
-    if (!live) return
-    if (letterBodyIn(live, primaryLocale).trim()) setDraft({ locale: primaryLocale, text })
-    else writeBody(primaryLocale, text)
+  const applyDraft = (locale: string, text: string) => {
+    onUpdate({ body: { ...letter.body, [locale]: text } })
+    clearDraft()
   }
   const currentBody = draft ? letterBodyIn(letter, draft.locale).trim() : ''
 
@@ -242,7 +251,7 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
       <div className="cl-block cl-assist">
         <AssistRun
           buildPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)}
-          onResult={onDraft}
+          advisor={{ ...ref, takeBaseline }}
           wholeCv
           label="Draft the letter body"
           maxTokens={1200}
@@ -250,6 +259,12 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
         >
           <CopyPromptButton getPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)} />
         </AssistRun>
+        {parseError && (
+          <p className="cl-draft-err" role="alert">
+            {parseError}{' '}
+            <button type="button" className="cl-copy-btn" onClick={clearDraft}>Dismiss</button>
+          </p>
+        )}
         {draft && (
           <div className="cl-draft">
             <div className="cl-label">Suggested</div>
@@ -261,10 +276,10 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
               </>
             )}
             <div className="cl-draft-actions">
-              <button type="button" className="cl-draft-apply" onClick={() => { writeBody(draft.locale, draft.text); setDraft(null) }}>
+              <button type="button" className="cl-draft-apply" onClick={() => applyDraft(draft.locale, draft.text)}>
                 <Check size={13} /> {currentBody ? 'Replace my letter with this' : 'Use this letter'}
               </button>
-              <button type="button" className="cl-copy-btn" onClick={() => setDraft(null)}>
+              <button type="button" className="cl-copy-btn" onClick={clearDraft}>
                 <X size={13} /> Discard
               </button>
             </div>
@@ -389,6 +404,7 @@ function Styles() {
       .cl-name-edit:hover { color: var(--accent); background: var(--accent-wash); }
       .cl-hint { margin-top: 6px; }
       .cl-assist { padding: 14px; background: var(--paper-sunken); border-radius: var(--r-md); border: 1px solid var(--line); }
+      .cl-draft-err { margin: 12px 0 0; font-size: 13px; color: var(--err-ink); }
       .cl-draft { margin-top: 12px; }
       .cl-draft-text {
         margin: 0 0 10px; font-size: 13px; line-height: 1.55; white-space: pre-wrap;

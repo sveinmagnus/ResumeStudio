@@ -1104,14 +1104,16 @@ function createView(ctx: OpContext, op: Rec): OpResult {
     ...(base?.footer ? { footer: structuredClone(base.footer) } : {}),
     ...r.value,
   }
+  // A copy that drops its base's anonymization would print client names unasked.
+  const unhides = base?.force_anonymized === true && view.force_anonymized !== true
   return {
     ok: true,
     resolved: {
       op: 'create_view',
-      label: `Create view "${String(view.name)}"`,
+      // The label is all the inbox shows of a new view, so it carries why this one waits.
+      label: `Create view "${String(view.name)}"${unhides ? ', showing the client names its base view hides' : ''}`,
       why: why(op),
-      // A copy that drops its base's anonymization would print client names unasked.
-      cls: base?.force_anonymized === true && view.force_anonymized !== true ? 'replace' : 'add',
+      cls: unhides ? 'replace' : 'add',
       patches: [{ kind: 'insert_view', view }],
     },
   }

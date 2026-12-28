@@ -114,6 +114,28 @@ suite (10,879 tests) passed. Removed, with the helpers and the six `ItemView`
 fields only it read. Do not reintroduce a fallback: an item without rows is a
 caller that skipped `layoutFor`.
 
+The `date` and `meta` slots went the same day: for the default shape nothing
+but tests read them. `meta` is now the inline item's line only. Tests read
+what an item DRAWS on its details lines through `tests/helpers/itemDetails.ts`,
+and the Word output of 13 views was byte-compared in effective formatting
+before and after.
+
+### A Word export's look lives in named styles
+Every run carried its own font, size, weight and colour, so changing "Heading
+1" in Word did nothing (owner request, 2026-12-28). The look now lives in
+styles built from the VIEW's tokens (`lib/export/docxStyles.ts`), and a
+paragraph or run states only what differs from its style, so a section that
+overrides the view comes out as direct formatting on that section alone.
+Confirmed equivalent, not assumed: 13 views and a letter were exported before
+and after, and their EFFECTIVE formatting (style chain resolved,
+`tests/helpers/docxEffective.ts`) compared; the only differences were the
+colour of blank runs and the intended additions (keep-with-next on headings,
+capitals moved into the style). The suites that assert a look read the
+effective document for the same reason. List markers are still text, not Word
+numbering: real lists would drop the markers from the text every parity suite
+compares, and are a separate change. Not opened in Word itself: there is none
+in the development environment.
+
 ### A mutation score is only as good as the suites it was taken with
 `server/mcp/ops` read 48% with 753 mutants uncovered on 2026-12-28 while its
 three main suites (mcpOps, mcpViewOps, mcpRegistryOps) passed. The runner had
@@ -236,6 +258,44 @@ still holds the real customer, so the prompt named a client the attached CV
 hides. Guards: `tests/lib/ai/advanced/assistProposals.test.ts`,
 `tests/lib/ai/advanced/introDraft.test.ts`, `tests/letterPrompts.test.ts`.
 
+### A quote is checked against what the run was sent
+A4 and B4 asked the model to quote the CV as proof and tested only that the
+quote was non-empty (read from the validators, 2026-12-28). One matcher
+(`quoteCheck`) now checks every quote against the text recorded when the run
+started. B1 gained an optional quote for the same check.
+
+### The digest carries what the prompts ask about
+Prompts asked for judgements the digest could not support: spoken languages,
+linked skills, certificate dates and today were absent, page fit had no dates,
+A4 invited highlights where the validator always drops them, A3 asked about
+job titles it never showed (found by comparing each prompt with the digest).
+Fixed in the digest and those prompts, at about +19% size on a large fixture
+(86,171 to 102,812 characters; the limit is 240,000).
+
+### Page fit and "Tailor a view" named hidden clients
+Both built their catalogue from the editor's titles, which carry the real
+client name. Read from the code, not seen in the field. Titles now go through
+the export alias; with no view yet, a project's own `use_anonymized` decides.
+
+### Reply budgets leave room to think
+Callers passed 500 to 12,000 tokens, sized for the answer; a production model
+had been measured spending about 900 to 4,900 tokens on thinking first. The
+route adds up to 6,000 inside the unchanged caps and falls back to the caller's
+number when a provider refuses the larger one. Not measured against a live
+model. Summarize and translate are left out deliberately (see the assists doc).
+
+### Local is a fact about where the text goes
+`LOCAL_HOSTS` held `::1`, but a URL's hostname keeps the brackets, so an IPv6
+loopback model was called remote (failing closed; confirmed by a unit test).
+The other direction mattered more: an Ollama `-cloud` model is served from a
+local endpoint and forwarded, so the app said the text stayed. Both fixed; the
+second from knowledge of Ollama's naming, not a live test.
+
+### Two starts in one millisecond
+Superseded advisor runs were told apart by `startedAt`, so two starts in the
+same millisecond could accept the older reply. The abort controller's identity
+decides now; a test with a frozen clock pins it.
+
 ## External agents (MCP)
 
 ### Every editor field is offered, under the same safeguards
@@ -308,6 +368,12 @@ agent's: the addition then stayed in the resume with no marker and no revert on
 offer (read from the handler in the December 2026 review, not seen in the
 field; the owner chose the stricter rule). The route now takes the reverted
 indexes only. Guard: `tests/server/agentsRoutes.test.ts`.
+
+### A held-back new view says why
+A `create_view` that drops its base's anonymisation is classed `replace` and
+waits for a person, but the inbox showed only the view's name (review note,
+December 2026). The op's label now carries the reason, because the label is
+all the inbox shows of a new view.
 
 ## Releases
 

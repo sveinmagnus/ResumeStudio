@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from 'react'
+import { lazy, Suspense, useMemo, useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal, Trash2, FileSearch, X, AlertTriangle, Clock, Check, RotateCcw, EyeOff, MessageSquareText, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -12,9 +12,13 @@ import { CareerTimeline } from './CareerTimeline'
 import { useSidePane } from '../../store/useSidePane'
 import { GettingStarted } from './GettingStarted'
 import { DebriefModal } from './DebriefModal'
+import { FillLanguageButton } from './FillLanguageButton'
 import { EvidencePanels } from './EvidencePanels'
 import { useDialog } from '../ui/useDialog'
 import { useDismiss } from '../ui/useDismiss'
+
+// Overview loads with the app shell; a pass over every text in the CV need not.
+const TerminologyPanel = lazy(() => import('./TerminologyPanel').then((m) => ({ default: m.TerminologyPanel })))
 
 const DEFAULT_LOCALES = ['en']
 
@@ -280,6 +284,7 @@ export function Overview({ urlId }: { urlId?: string } = {}) {
       <div className="ov-card">
       <h3 className="ov-section-title">Translation completeness</h3>
       <p className="ov-trans-hint">Click a row to see which fields are missing in that language.</p>
+      <FillLanguageButton />
       <div className="ov-panel">
       <div className="ov-trans">
         {locales.map((l) => {
@@ -405,6 +410,7 @@ export function Overview({ urlId }: { urlId?: string } = {}) {
       {/* Claim–evidence and repetition checks — structural, offline, like the
           drift panel above them. */}
       <EvidencePanels />
+      <Suspense fallback={null}><TerminologyPanel /></Suspense>
 
       {confirmWipe && (
         <ConfirmWipeModal

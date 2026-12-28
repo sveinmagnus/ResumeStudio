@@ -35,7 +35,7 @@ import { buildCvReviewPrompt } from '../../lib/ai/advanced/cvReview'
 import { buildVoicePassPrompt } from '../../lib/ai/advanced/voicePass'
 import { buildSemanticDriftPrompt } from '../../lib/ai/advanced/semanticDrift'
 import {
-  applyAchievements, buildMiningPrompt, validateMining,
+  applyAchievements, buildMiningPrompt, miningBaseline, validateMining,
   type Achievement, type MiningResult,
 } from '../../lib/ai/advanced/achievementMining'
 import { translateAchievements } from '../../lib/ai/advanced/achievementTranslate'
@@ -188,7 +188,11 @@ function AchievementMining() {
   const [applying, setApplying] = useState(false)
   const {
     resumeId, run, result, parseError, resolveMany, collapsed, setCollapsed,
-  } = useAdvisorRun<MiningResult>('achievements', jsonReply((json) => validateMining(json, useStore.getState().data, locale)))
+  } = useAdvisorRun<MiningResult>('achievements', jsonReply((json, r) => validateMining(json, useStore.getState().data, r.baseline?.locale ?? locale, r.baseline)))
+  // The language the run read: a highlight goes into that column even when the
+  // editor has been switched to another since.
+  const ranIn = run?.baseline?.locale ?? locale
+  const other = ranIn === locale ? secondary : locale
 
   // Only what the user hasn't already dealt with — accepting one suggestion
   // must not discard the other four.
@@ -210,8 +214,8 @@ function AchievementMining() {
       // highlight that lands in one column makes the other version of the CV
       // silently say less. Best-effort: with no translator configured the write
       // is primary-only.
-      const ready = await translateAchievements(useStore.getState().data, chosen, locale, secondary)
-      const { data: next } = applyAchievements(useStore.getState().data, ready, locale)
+      const ready = await translateAchievements(useStore.getState().data, chosen, ranIn, other)
+      const { data: next } = applyAchievements(useStore.getState().data, ready, ranIn)
       replaceData(next)
       resolveMany(chosen.map((a) => a.key), 'accepted')
       setAccepted(new Set())
@@ -233,8 +237,8 @@ function AchievementMining() {
       blurb={
         <>Looks through your long descriptions for results a skimming reader would
         miss, and proposes promoting them to project highlights or to a key
-        competency. Every proposal quotes the sentence it came from — if the quote
-        isn't there, don't accept it.</>
+        competency. Every proposal quotes the sentence it came from, and one whose
+        quote isn't in that entry is left out.</>
       }
     >
       <AssistRun
@@ -243,12 +247,12 @@ function AchievementMining() {
         maxTokens={8000}
         advanced
         wholeCv
-        advisor={{ id: 'achievements', resumeId }}
+        advisor={{ id: 'achievements', resumeId, takeBaseline: () => miningBaseline(useStore.getState().data, locale) }}
         hasManualPath={false}
       />
       <ErrorLine error={parseError} />
 
-      {result && items.length === 0 && (
+      {result && items.length === 0 && (result.achievements.length > 0 || result.dropped.length === 0) && (
         <p className="cva-ok"><Check size={14} /> Nothing buried — your highlights already carry the results.</p>
       )}
 
@@ -301,7 +305,10 @@ function AchievementMining() {
 
       {result && result.dropped.length > 0 && (
         <details className="cva-dropped">
-          <summary>{result.dropped.length} proposal(s) were rejected</summary>
+          <summary>
+            {result.dropped.length} proposal(s) were rejected
+            {result.unfoundQuotes > 0 && `, ${result.unfoundQuotes} because the quoted sentence is not in your CV`}
+          </summary>
           <ul>{result.dropped.map((d, i) => <li key={i}>{d}</li>)}</ul>
         </details>
       )}
