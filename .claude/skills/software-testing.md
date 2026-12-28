@@ -38,8 +38,9 @@ failure; it runs the tests under coverage (`npm run test:coverage`) instead of
    module or a doc reference, and the fix is one line.
    **Environment names** (`npm run check:env`) run next: every variable `server/`
    reads is documented in `.env.example`.
-4. **Typecheck** (`npm run typecheck` / `tsc --noEmit`) — covers *all* tsconfig
-   projects (client *and* server). Clean types are table stakes, not done.
+4. **Typecheck** (`npm run typecheck` / `tsc --noEmit`) — covers *all four*
+   tsconfig projects (client, server, shared, tests). Clean types are table
+   stakes, not done.
 5. **Tests** (`npm test`) — the behavioural contract.
 6. **Build** (`npm run build`) — the prod bundler catches what `tsc` cannot:
    missing exports from third-party packages, broken dynamic imports, lazy-chunk

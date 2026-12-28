@@ -33,8 +33,8 @@ Reproduce locally with the *same* command the job ran before touching anything �
 CI failures here are almost always real, not
 environmental (the harness noise in `software-testing` §6 is about *local* runs).
 
-- **verify red** → run `npm run typecheck` (covers client **and** server
-  tsconfig), then `npm test`, then `npm run build`. The build catches what
+- **verify red** → run `npm run typecheck` (covers all four projects: client,
+  server, shared, tests), then `npm test`, then `npm run build`. The build catches what
   `tsc` can't: missing third-party exports, broken dynamic imports, lazy-chunk
   regressions (see the `export-pipeline` skill — `exporter`/`pdfmake` must stay
   split chunks).
@@ -81,8 +81,9 @@ hard-fails instead of shipping a release that dies on first save.
 `concurrency` group that supersedes redundant **PR** runs but never cancels an
 in-flight run on `main`, and a `timeout-minutes` on every job so a hang can't
 burn the 6-hour default. `release.yml` sets `permissions: {}` at the top and
-grants per job: `contents: read` everywhere, `packages: write` on `image`, and
-`contents: write` on `publish` alone. If you add a job, give it a
+grants per job: `contents: read` everywhere, `packages: write` on `image` and
+`publish` (which moves the image's `:latest`), and `contents: write` on
+`publish` alone. If you add a job, give it a
 `timeout-minutes` and its own `permissions`.
 
 **Actions are SHA-pinned (supply-chain hardening) — keep them that way.** Every

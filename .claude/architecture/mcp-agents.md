@@ -106,7 +106,13 @@ entry in `OP_DOCS` and nothing in `tools.ts`.
 - `get_registry` with `entry_id` lists the items using an entry (`used_in`): what an
   agent needs before it can unlink it.
 - `get_view` returns these settings, but never through a view-scoped grant (a view's
-  own email and phone are contact details); pictures read as "(image)".
+  own email and phone are contact details); pictures read as "(image)". The view's
+  `purpose` (a note to self) and `excluded_item_ids` are withheld from such a grant
+  too, in `get_view` and `get_outline`: they are the owner's notes on the audience.
+- Header rows on a view that stores none start from the defaults
+  (`viewFormat.DEFAULT_HEADER_ROWS`, pinned to `viewHeader.defaultHeaderFields`), so
+  naming one row leaves phone, email, location and languages showing. A section the
+  view does not list is styled at the detail it prints with (`viewScope.detailOf`).
 
 The inbox spells a view change out setting by setting (`agentInbox.viewChanges`): a
 person approving "style" cannot tell a wider margin from a hidden client name.
@@ -158,7 +164,9 @@ pins the exact tool list: adding a tool is a deliberate test change.
   `reorder` requires the section's `order_rev` from `get_outline`. Stored
   patches carry their before-value, and applying (server, apply tier) or
   accepting (browser) skips — never forces — a patch whose before-value is
-  gone. Revert works the same way.
+  gone. Revert works the same way, with one exception: undoing the insert of a
+  skill, role or industry leaves the entry in place while any item still links
+  to it (`agentPatches`, the loose `remove_item`), as `remove_link` does.
 - **A blank slot is an empty slot** (`agentPatches.textOrEmpty`). Whitespace or
   markup with no words (`<p></p>`, `&nbsp;`) is read as `''` by the op
   resolver (so filling it is an *add*, needing no `rev`) AND by the set_text
@@ -200,6 +208,11 @@ pins the exact tool list: adding a tool is a deliberate test change.
   the text it rewrites again): accepted alone it is `waiting` in
   `agentInbox.acceptEntries`, left pending rather than marked stale, and never
   applied as a link to an entry that does not exist.
+- **A decision lands only on what the server still holds.** The inbox on screen is a
+  poll old, so accept and reject first re-read the list and drop what is no longer
+  waiting (`agentInbox.stillWaiting`: withdrawn, or decided in another tab). If a
+  `resolve` is then refused, what it accepted is taken out of the resume again
+  (`agentInbox.undoAccepted`), so no agent text stays without a changeset behind it.
 
 ### Authentication: agent tokens and nothing else
 
@@ -239,15 +252,16 @@ the app opens it; `update_view` refuses such a view rather than write a change t
 migration would then overwrite, and `get_view` / the view scope read it lifted.
 
 A **view-scoped** grant (`viewId`) reads THROUGH one view — what it exports,
-anonymized, without notes or references (`mcp/viewScope.ts`) — and can write
-nothing.
+anonymized, without notes or references (`mcp/viewScope.ts`), and without the
+view's own purpose, exclusions, style, header or footer — and can write nothing.
 
 ### Budgets and audit
 
 A runaway loop SUCCEEDS, so failure-counted limiters never see it: 120 calls per
 token per minute, 50 ops per call, 500 ops per day, and no new proposals while
-50 wait for review. Every call, reads included, goes in `agent_audit` (ids,
-tool names, counts — never CV text), kept 90 days, shown per token in Settings.
+50 wait for review. Every call that reads or changes a resume, reads included,
+goes in `agent_audit` (ids, tool names, counts — never CV text), kept 90 days,
+shown per token in Settings. `describe_ops` touches no resume and writes no row.
 
 ### The mirrors
 
@@ -259,8 +273,9 @@ copies remain because their originals render rich text through the DOM:
 `tests/mcpMirrors.test.ts` cross-checks them, and checks bulk add's typed item
 literals against the shared templates.
 
-The MCP endpoint is hand-rolled (stateless JSON-RPC, no SSE), not the SDK: five
-methods did not justify an HTTP framework, a JWT library and a schema validator
+The MCP endpoint is hand-rolled (stateless JSON-RPC, no SSE), not the SDK: six
+methods (`initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`,
+`prompts/get`) did not justify an HTTP framework, a JWT library and a schema validator
 in the desktop bundle. `scripts/mcp-bridge.mjs` (shipped in the desktop build)
 bridges stdio-only clients; it holds no logic.
 
@@ -280,9 +295,13 @@ Read **`.claude/architecture/mcp-agents.md`** before touching `server/mcp/`,
   always waits in the person's inbox. An item counts as the agent's own only while it
   is as the agent left it (`agent_values`); once a person edits it, it is theirs.
 - **What is absent is the point**: no tool deletes a resume or an item outright, changes
-  ownership/visibility/opt-out, restores a snapshot or changes settings. Removing an item
-  and removing or merging a registry entry are proposal-only. `tests/server/mcp.test.ts`
-  pins the tool list.
+  ownership/visibility/opt-out, removes a language, restores a snapshot or changes
+  settings. Removing an item, a view or a highlight and removing or merging a registry
+  entry are proposal-only. `tests/server/mcp.test.ts` pins the tool list.
+- **Every tool description stays within 2,048 characters** (`opDocs.MAX_DESCRIPTION`):
+  Claude Code cuts the rest silently, and an op past the cut does not exist for the
+  agent. The write tools carry one signature per op; `describe_ops` returns the full
+  reference. A new op is one entry in `server/mcp/opDocs.ts`.
 - No whole-document writes; every patch is compare-and-swap (`shared/agentPatches.ts`,
   one applier for server and browser); plain text in, never markup.
 - `/mcp` takes agent tokens only (hashed, expiring, revoked with the issuer's password);

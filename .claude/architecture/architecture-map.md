@@ -145,7 +145,7 @@ Editor-only behaviour and vocabularies (never exported).
 - `registryQuery` — the registry editors' free-text filter: every language, accent-folded, all terms
 - `contentSearch` — global content search
 - `cardFacts` — the short facts a COLLAPSED card shows (country, team size, grade)
-- `lineFit` — how much of a short description fits one printed line at the master font, size and margins
+- `lineFit` — how much of a short description fits one printed line at the master font and margins, at a full item's content size
 - `paneLayout` — dock and preview widths; the preview hides before the form gets too narrow
 
 ### `src/lib/insights/`
@@ -183,7 +183,7 @@ Resume Views: filtering, the section plan and catalog, style. Read
   every export reads
 - `itemTitle` — the EDITOR's item title/subtitle: item lists, search, completeness
 - `sectionTitles` — every section's item title/subtitle; the catalog spreads them in, the editor reads them on first load
-- `styleScales` — DEFAULT_VIEW_STYLE and the body-size and margin scales (data only; viewStyle and lineFit read them)
+- `styleScales` — DEFAULT_VIEW_STYLE, the body-size and margin scales and the groups' default text sizes (data only; viewStyle, itemParts and lineFit read them)
 - `viewEdits` — the view editor's section edits as pure functions, and countPrintedItems
 - `previewJump` — scrolling the editor's preview to a section (`data-section`) or an item
   (`data-item`); what counts as typing (a jump waits for the field's blur)

@@ -54,8 +54,18 @@ DERIVES its list from the older settings (`defaultFullParts` /
 `defaultSummaryParts`), which is why every pre-parts view and every older test
 renders unchanged; and a stored list is untrusted (`normalizeParts`), like
 every other style field. Part-specific options (date format, role separator,
-tag style) live on the part's row in the editor but are still stored in their
-old `SectionStyle` fields, so the adapters read them as before. A VIEW-WIDE
+tag style, team wording, country display, the link's and the highlights'
+lead-in: `PartDef.option`) live on the part's row in the editor but are stored
+in `SectionStyle` fields of their own, so the adapters read them as before.
+**A lead-in is wording, not a part.** `link_lead` ("Read more:") and
+`highlights_lead` ("Results:", a line above the list) hold a preset token,
+worded in the export locale by `exportStrings.linkLeadText` /
+`highlightsLeadText`, or the user's own text (`viewStyle.normalizeLinkLead` /
+`normalizeHighlightsLead`: untrusted, 40 characters). Each has its own bold and
+italic and reaches every adapter as `ItemView.linkLine` / `pointsLead`, only on
+an item that has links or highlights; which link presets a section offers is
+`viewStyle.linkLeadChoices`. The date formats are one enum (`DateFormat`, seven
+values) read by every target through the resolved style. A VIEW-WIDE
 default exists too, by ROLE rather than by part (`PART_ROLES`, `partsFromRoles`)
 because sections share roles — title, organisation, dates, description — not
 parts: precedence is the section's own list, then the view's role list, then

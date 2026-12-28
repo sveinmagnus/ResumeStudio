@@ -49,11 +49,13 @@ sections, excluded items, and — if set — non-starred items). Then:
 Every full render path (plus one more consumer — `getItemTitle` /
 `getItemSubtitle` in `lib/views/itemTitle.ts`, which feed the View-editor's item-toggle
 list) is driven by a **single section-descriptor catalog**
-(`lib/views/sectionCatalog.ts`, one descriptor per section with `summary()` /
-`full()` data views returning **data only**). The per-path adapters own
+(`lib/views/sectionCatalog.ts`, one descriptor per section: a `partsDescriptor`
+whose `values()` returns the section's part values, **data only**;
+`itemParts.buildSummary` / `buildFull` turn them into the `summary()` /
+`full()` views through the view's part list). The per-path adapters own
 escaping and layout — there are no per-section switch statements left. So
-"support a section in exports" means **adding one descriptor**, not editing
-four renderers. Descriptors do not know which adapter asks — there is no
+"support a section in exports" means **adding one descriptor and its part
+declarations** (`itemParts.SECTION_PARTS`), not editing four renderers. Descriptors do not know which adapter asks — there is no
 `ctx.target` (retired December 2026): the layout hints only the paged exports
 draw (`titleStyle`, `spacingBefore`) are carried for every target and the
 preview and text ignore them. See CLAUDE.md §7 step 7.
@@ -194,11 +196,17 @@ security-review skill for the full rationale (imported content → preview/expor
 ## 4. Adding a section or field to exports
 
 1. Add (or extend) the **one descriptor** in `lib/views/sectionCatalog.ts` —
-   title/subtitle + `summary()`/`full()` data views. Descriptors return
+   a `partsDescriptor` whose `values()` returns the part values — and declare
+   the section's parts in `lib/views/itemParts.ts → SECTION_PARTS` (the
+   default part list is derived from that entry; without it the descriptor has
+   nothing to render from) and its title/subtitle in `lib/views/sectionTitles.ts`.
+   `buildFull` / `buildSummary` assemble the views. Descriptors return
    **data only**; never build markup in a descriptor (the adapters own
    escaping). A descriptor never knows which adapter asks; a field that only
    some views should carry is an `extras` group, and an item's arrangement is
-   its part list (`itemParts`).
+   its part list (`itemParts`). The MCP side mirrors the part keys
+   (`server/mcp/viewFormat.ts → PART_KEYS`) and must offer every template
+   field; `tests/mcpMirrors.test.ts` fails until it does.
 2. Confirm the section is in `SECTIONS` with a `storeKey` and reaches views
    via `isExportableSection` + `normalizeViewSections`; give it a
    `defaultViewDetail` if it shouldn't start as `full`.

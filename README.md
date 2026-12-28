@@ -114,12 +114,15 @@ The full feature tour lives on the
   applied. Every button says honestly whether content stays on this machine
   or leaves it based on your configuration; every result is a review-before-apply draft; and with no
   model configured the buttons simply hide.
-  - **Translation assist.** Per-field optional **Draft translation** 
+- **Translation assist.** Per-field optional **Draft translation**
   proxied through your own server.
   Providers: Self-hosted [LibreTranslate](https://libretranslate.com/)
   (Docker-managed or remote, with a pick-your-languages install), DeepL,
   Google Cloud Translation, Azure Translator — or the same local/remote LLM
-  you configured for AI assist, with zero extra setup.
+  you configured for AI assist, with zero extra setup. A draft keeps the
+  wording you already use: skill, role and industry names you have written in
+  both languages are reused, and a name you wrote the same way in both (a
+  customer, an employer) is left alone (DeepL, Google and the LLM option).
 - **Resume Views — targeted exports.** Curated subsets of the master CV:
   per-section detail levels (off / summary / tabulated / full), item
   exclusions and bulk selection, starred-only, custom intro, per-view styling
@@ -211,16 +214,17 @@ The full feature tour lives on the
   the team makes it readable, never editable. The owner can see everything —
   needed for staffing, backups, and recovering a colleague's CV after they
   leave. Sign in with a username or an email address; get back in via a
-  recovery code, a link the owner mints, an optional reset email, or
-  `npm run recover` on the machine itself. The desktop build never asks you to
-  log in at all.
+  recovery code, a link the owner mints, an optional reset email, or — on a
+  server run from source — `npm run recover` on the machine itself. The desktop
+  build never asks you to log in at all.
 - **Offline-tolerant persistence.** Auto-save (debounced ~1 s) to SQLite via
   Express, a per-resume localStorage queue that survives outages, reconnect
   draining, and optimistic concurrency with a keep-mine / discard-mine
   conflict dialog; edits that do not touch the same value merge silently.
   Server-side **version history** restorable from the header: saves by the same
   person fold into one entry per ten minutes, and versions a sync, conflict or
-  restore replaced are kept separately, marked "replaced".
+  restore replaced are kept separately, marked "replaced". Saves made by AI
+  agents are kept under a cap of their own, so they never push yours out.
 - **Editing comfort.** Undo/redo, drag-and-drop reordering everywhere (with
   keyboard fallback), skill/role registries with merge, usage
   breakdowns, and autocomplete linking. Short descriptions show how much of one
@@ -319,8 +323,8 @@ translation, sync, and updates.
 | `RESUME_BOOTSTRAP_CODE` | empty | Choose the one-time owner-setup code yourself (≥ 20 letters or digits) — for hosts whose console you can't read. Never logged; inert once an account exists. |
 | `RESUME_TRUST_PROXY` | empty | Set when TLS ends at a reverse proxy, so secure cookies and client IPs are right. |
 | `RESUME_MCP_ENABLED` | empty | `1` = allow AI agents on `/mcp` (also switchable in Settings → AI agents). |
-| `RESUME_APP_BASE_URL` | empty | Absolute URL this instance is reached at — needed for invite, reset and confirmation links. |
-| `MAIL_TRANSPORT` + `SMTP_*` | `off` | Optional outbound email, used only for password reset and address confirmation. Normally set in Settings by the owner. |
+| `RESUME_APP_BASE_URL` | empty | Absolute URL this instance is reached at — needed before a reset or confirmation email is sent, and what makes invite and reset links absolute. |
+| `MAIL_TRANSPORT` + `SMTP_*` | `off` | Optional outbound email, used only for password reset and address confirmation. Set in the environment; the app has no settings screen for mail yet. |
 | `PORT` | `3001` | Express listen port (the desktop launcher picks a free port itself). |
 | `TRANSLATE_PROVIDER` | empty | Translation backend: `off` / `libretranslate` / `deepl` / `google` / `azure` / `llm` (`llm` reuses the AI-assist model below). Unset + `LIBRETRANSLATE_URL` set = `libretranslate` (back-compat). |
 | `LIBRETRANSLATE_URL` / `LIBRETRANSLATE_API_KEY` | empty | Self-hosted LibreTranslate base URL + optional key. |
@@ -338,7 +342,8 @@ translation, sync, and updates.
 In dev/VPS mode the SQLite database lives at `data/resume.db` (gitignored):
 one row per resume in `resumes`, plus per-resume snapshot history in
 `resume_snapshots` (50 entries each, one per person per ten minutes, plus up to
-20 versions something replaced; duplicates skipped). WAL mode is on.
+20 versions something replaced and up to 20 saved by AI agents; duplicates
+skipped). WAL mode is on.
 The desktop build keeps the same schema in `RESUME_DATA_DIR` instead.
 
 ### Enabling AI assist and translation support (optional)
@@ -355,9 +360,19 @@ npm run dev               # restart so the server reads the URL
 npm run translate:down    # stop the service when you're done
 ```
 
-By default the translation loads the current resume configured languages to stay light 
-— each language is a few hundred MB — and caches them in a named Docker volume; 
-set `LT_LOAD_ONLY` to install a different set. 
+The same file runs Ollama for AI assist:
+
+```bash
+docker compose up -d ollama
+# then in .env:
+#   LLM_PROVIDER=ollama
+#   LLM_OLLAMA_URL=http://localhost:11434
+#   LLM_MODEL=<a model you have pulled into that Ollama>
+```
+
+By default the bundled LibreTranslate installs English, Norwegian, Swedish and
+Danish — each language is a few hundred MB — and caches them in a named Docker
+volume; set `LT_LOAD_ONLY` to install a different set.
 Key-based providers (DeepL, Google, Azure) are configured via
 `TRANSLATE_PROVIDER` + the matching key instead, and `TRANSLATE_PROVIDER=llm`
 translates with the AI-assist model using `LLM_PROVIDER` — see `.env.example`. 
@@ -376,9 +391,10 @@ the provider you configured; there is no third-party middleman.
   Published builds may be installed and run; the source is not licensed for
   reuse. Your résumé content is yours and is unaffected by this.
 - **[PRIVACY.md](./PRIVACY.md)** — what is stored, where, and what leaves your
-  machine. Short version: nothing does, unless you configure an AI or
-  translation provider or a sync folder. No account, no telemetry, no
-  Cartavio-operated server.
+  machine. Short version: no CV content does, unless you configure an AI or
+  translation provider or a sync folder, or let an AI agent connect; the
+  desktop app's only request by default is the check for a newer version. No
+  Cartavio account, no telemetry, no Cartavio-operated server.
 - **[SECURITY.md](./SECURITY.md)** — how to report a vulnerability (privately,
   via GitHub), and what is in and out of scope.
 - **[THIRD-PARTY-LICENSES.md](./THIRD-PARTY-LICENSES.md)** — the open-source

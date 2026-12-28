@@ -3,6 +3,8 @@ title: "How to use Resume Studio"
 description: "Step-by-step guide to Cartavio Resume Studio: create a master CV, add languages, build Resume Views and export."
 ---
 
+[Home](index.html) · [Features](features.html) · **How-to** · [Download](download.html)
+
 # How to use Resume Studio
 
 A walkthrough of the things you'll do in your first hour, then the day-to-day
@@ -31,10 +33,12 @@ tasks once you're set up. If you haven't installed it yet, head to the
 ## First launch
 
 Double-click the launcher for your platform (see the [download page](download.html)
-if you're not sure which file). A small log window opens, the app claims a free
-local port (80 if it's available, so the address needs no `:port` suffix at all,
-otherwise 1923), your browser opens automatically to the home screen, and a
-**Resume Studio icon appears in the system tray**.
+if you're not sure which file). The app claims a free local port (80 if it's
+available, so the address needs no `:port` suffix at all, otherwise 1923), your
+browser opens automatically to the home screen, and a **Resume Studio icon
+appears in the system tray**. `Resume Studio.cmd` (Windows) and
+`Resume Studio.command` (macOS) also open a small log window that prints the
+address; `ResumeStudio-Windows.vbs` shows only the tray icon.
 
 The app is reachable at a name rather than an IP: **`resumestudio.localhost`**
 works in any browser with nothing to set up. Settings → **Local address** can
@@ -48,8 +52,9 @@ That home screen is the **picker** — your list of CVs. It starts empty.
 The first launch also adds Resume Studio to the **Start menu** (Windows), your
 **Applications** folder (macOS) or the **application menu** (Linux), so you can
 start it from there next time. To have it start by itself when you sign in —
-quietly, in the tray, with no browser window — tick **Start when I sign in**
-under **Settings → Start & menu**.
+quietly, in the tray, with no browser window — tick **Start Resume Studio when
+I sign in** under **Settings → Start & menu** (the exact wording follows your
+system).
 
 Stop the app at any time from the **tray icon → Quit Resume Studio** (closing
 the browser tab does not stop it). Closing the launcher window or pressing
@@ -70,8 +75,9 @@ Two ways to start, both from the picker:
    - a **JSON Resume** `resume.json`,
    - a Resume Studio **backup** file (`.json`), or
    - **any PDF / Word CV via AI import** — paste the text, run it with your
-     configured model (or any LLM you trust, manually), and preview the
-     result before it becomes a resume.
+     configured model (or any LLM you trust, manually, with the
+     [instruction template](ai-import-template.html) the dialog downloads),
+     and preview the result before it becomes a resume.
 
 Each CV gets its own URL, so you can keep multiple master CVs (one per line of
 business, joint venture, or career chapter) side by side. Use the picker — or
@@ -106,8 +112,9 @@ styling, and section choices — that's what you actually send to a client.
    view.
 2. Give it a name, a custom **introduction**, and (optionally) a page limit.
 3. Tick the **sections** to include and drag them into the order you want.
-4. For each included section, pick a **detail level** — *Off*, *Summary*
-   (one line per item, optionally as aligned *tabulated* columns), or *Full*.
+4. For each included section, pick a **detail level** — *Off*, *Tabulated*
+   (one row per item, in aligned columns), *Summary* (one line per item), or
+   *Full*.
 5. Exclude individual items you don't want in this view (e.g. early-career
    roles for a senior position).
 6. Toggle **starred only** if the view should show only your starred
@@ -130,22 +137,22 @@ then adjust.
 
 ## Export to PDF or Word
 
-From inside the Resume View editor, pick the **export language**, then:
+From inside the Resume View editor, pick the **export language**, open the
+**Export view** menu, and choose a format:
 
-- **Export PDF** — downloads a `.pdf` in one click. No print dialog, no
-  pop-ups.
-- **Export DOCX** — downloads a `.docx` file. The first export fetches the
-  word-export library (~350 kB, cached afterward), so the very first click can
-  feel a touch slower.
-- **Export text / Markdown** — ATS-friendly plain formats for application
+- **PDF** — downloads a `.pdf` in one click. No print dialog, no pop-ups.
+- **Word (.docx)** — downloads a `.docx` file. The first export fetches the
+  word-export library (cached afterward), so the very first click can feel a
+  touch slower.
+- **HTML (single file)** — one standalone page with its fonts inside.
+- **Text (ATS)** and **Markdown** — ATS-friendly plain formats for application
   portals that mangle rich documents.
-- **Export Europass XML** — the `SkillsPassport` file public-sector tenders
-  often require. It carries identity, work history, education and languages
-  (with CEFR levels); sections Europass doesn't define — projects, courses,
+- **Europass XML** — the `SkillsPassport` file public-sector tenders often
+  require. It carries identity, work history, education and languages (with
+  CEFR levels); sections Europass doesn't define — projects, courses,
   certifications and so on — aren't part of that format, so reach for PDF or
-  DOCX when you need them.
-- **Export HTML** — one standalone page with its fonts inside.
-- **Export JSON Resume** — the open jsonresume.org format, for other tools.
+  Word when you need them.
+- **JSON Resume** — the open jsonresume.org format, for other tools.
 
 Every export respects your view's section list, detail levels, exclusions,
 styling, and header/footer — and all document labels (headings, months,
@@ -155,7 +162,8 @@ styling, and header/footer — and all document labels (headings, months,
 
 Resume Studio saves snapshots of your CV as you work: one per 10 minutes of
 editing (the last 50 kept per CV), plus up to 20 versions that a sync, a
-conflict or a restore replaced. The **History** button in the header opens the list — pick any
+conflict or a restore replaced, and up to 20 saved by AI agents. The
+**History** button in the header opens the list — pick any
 entry, preview it, and restore it in one click.
 
 - A restore is itself a saved mutation, so you can undo it (Ctrl/Cmd+Z) if it
@@ -277,8 +285,9 @@ locked — every page asks for the code — until then. Sign-ins end after 30 da
 without use. See
 [WEBHOSTING.md]({{ site.repo_url }}/blob/main/WEBHOSTING.md).
 
-**Adding someone.** Settings → Team → *Invite*. Copy the link and send it to
-them however you normally would. They open it, pick a password, and they are in.
+**Adding someone.** Open the account menu (the button with your name) →
+**Team** → *Invite somebody*. Copy the link and send it to them however you
+normally would. They open it, pick a password, and they are in.
 
 **What they can see.** Nothing of yours, unless you share it. Each person's CVs
 are private by default. Sharing one makes it **readable and not editable** — a
@@ -288,10 +297,13 @@ owner you can see everyone's, which is what makes staffing and backups work.
 **If someone forgets their password.** Any of these work:
 
 - they use a **recovery code** from the set they saved when the account was made;
-- you go to Settings → Team and mint them a **reset link**;
+- you open the account menu → **Team** and press **Reset link** on their
+  account;
 - they click **Forgot password?** — only if you have configured email;
 - and if *you* are locked out with no other owner, run `npm run recover` on the
-  server, which lists the accounts and mints a link.
+  server, which lists the accounts and mints a link. That command belongs to a
+  server run from source; for the web-host package or the container, see the
+  last note in [WEBHOSTING.md]({{ site.repo_url }}/blob/main/WEBHOSTING.md).
 
 **Handing over a CV.** If a résumé ends up owned by the wrong person — most
 often after importing somebody's backup, since whoever imports it owns it — an
@@ -304,9 +316,9 @@ If you want the same set of CVs on more than one machine, use the backup
 folder feature. **This is not real-time collaboration** — it's a sync for one
 person hopping between computers.
 
-1. On computer A, open **Settings → Backup & sync folder** and paste in a
-   folder inside your cloud sync client (Google Drive, Dropbox, OneDrive).
-   Save.
+1. On computer A, open **Settings → Sync & backup** and, under **Sync folder**,
+   paste in a folder inside your cloud sync client (Google Drive, Dropbox,
+   OneDrive). Save.
 2. Use the app normally. Resume Studio writes **one JSON file per CV** in that
    folder, atomically, whenever your CVs change (about once a minute, only if
    something actually changed) — plus a shared registry file, so a single CV
@@ -341,13 +353,15 @@ save merges the two, and only a value both sides changed raises the
 
 Two independent backup mechanisms; use whichever fits the situation:
 
-- **Per-CV export** (from the editor's header) — downloads a single `.json`
-  file for the active CV. Versioned and portable. Loading it from the picker
-  creates a new CV rather than overwriting one.
-- **Sync folder** (Settings → Backup & sync folder) — the per-CV JSON files in
-  your cloud-sync folder, described above. Settings → Backup & export also
-  downloads exactly those files as one `.zip`, which you can drop back on the
-  picker later; it merges by CV rather than creating copies.
+- **Per-CV export** — with the CV open, **Settings → Sync & backup → Save this
+  resume to a file** downloads a single `.json` file for it. Versioned and
+  portable. Loading it from the picker creates a new CV rather than overwriting
+  one.
+- **Sync folder** (Settings → Sync & backup) — the per-CV JSON files in your
+  cloud-sync folder, described above. **Export all resumes** in the same tab
+  also downloads exactly those files as one `.zip`, which you can drop back on
+  the picker later; it merges by CV rather than creating copies. On a server
+  the tab is called **Backup**.
 
 And, server-side, your saves are snapshotted automatically (one per 10 minutes
 of editing, the last 50 per CV).
@@ -366,8 +380,9 @@ of editing, the last 50 per CV).
 
 ## Troubleshooting
 
-- **The browser didn't open.** The launcher window prints the URL — open it
-  manually. Some pop-up / launch blockers prevent the auto-open.
+- **The browser didn't open.** Use the tray icon → **Open Resume Studio**, or
+  open the URL the launcher window prints. Some pop-up / launch blockers
+  prevent the auto-open.
 - **Where are the logs?** `resume-studio.log` in the per-user data folder.
 - **The app won't start.** It shows a **Resume Studio could not start**
   message naming the problem, with an **Open download page** button. Updating

@@ -70,7 +70,15 @@ config before adding to it; a rule that is OFF carries its reason there.
 - `npm run test:mutation`: Stryker over `src/lib`, `server/` and `shared/`, ONE module
   at a time (`scripts/mutation-run.mjs` generates a scoped config per module;
   `stryker.config.json` is only for a bare `npx stryker run`). An audit before a
-  release, not a CI gate: it reports which assertions are not there.
+  release, not a CI gate: it reports which assertions are not there. Arguments
+  go after `--` (npm keeps a flag before it; a swallowed `--force` is honoured
+  and announced): module names, `--force` (the whole tree = a resumable sweep),
+  `--from`, `--limit`, `--budget`, `--timeout <minutes>`,
+  `--mutant-timeout <seconds>`, `--tests` (print the suites a module is measured
+  against, run nothing), `--report` (also `npm run test:mutation:report`) and
+  `--survivors [module] [--skip Mutator,…]`. Results land in
+  `reports/mutation/summary.json`, each module's mutants in
+  `reports/mutation/files/`. The script's header is the reference.
 - CI also runs CodeQL (`security-extended`), gitleaks, an advisory depcheck and the
   Playwright suites on three engines.
 

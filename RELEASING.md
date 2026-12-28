@@ -1,17 +1,23 @@
 # Releasing
 
-Cutting a release is three commands. Everything else here is the checking that
-happens before them, and it exists because the release path has already gone
-wrong in three distinct ways — each of which is now guarded, and each of which
-is worth understanding before you trust the guard.
+Cutting a release is a CHANGELOG section and four commands. Everything else
+here is the checking that happens before them, and it exists because the
+release path has already gone wrong in five distinct ways (listed at the end) —
+each of which is now guarded, and each of which is worth understanding before
+you trust the guard.
 
 ## The one-minute version
+
+First add the release's `## X.Y.Z — date` section to
+[CHANGELOG.md](./CHANGELOG.md): the release fails in its first minute without
+it. Then bump the version:
 
 ```bash
 npm version patch --no-git-tag-version
 ```
 
-Then commit both `package.json` and `package-lock.json`, and push the tag:
+Then commit the CHANGELOG, `package.json` and `package-lock.json`, tag, and
+push the tag:
 
 ```bash
 git commit -am "chore(release): 1.0.1"
@@ -211,9 +217,10 @@ relaunch that once opened a text editor instead of the app.
 ## After the release
 
 - The asset set is checked by the workflow before it publishes — four human
-  archives, four updater `.tar.gz` and the web-host zip, each with its `.sha256`
-  and `.sha256.sig`. Every platform in a release is whole; one that is missing is
-  named at the end of the notes and in a warning on the run: re-run its job. The
+  archives, and five update archives (four `.tar.gz` and the web-host zip) each
+  with its `.sha256` and `.sha256.sig`: 19 files. Every platform in a release
+  is whole; one that is missing is named at the end of the notes and in a
+  warning on the run: re-run its job. The
   list lives in `scripts/check-release-assets.mjs`; when macOS Intel runners
   disappear (Fall 2027), drop both Intel names there with the job.
 - The first time an image is published GitHub may make the package private; set
@@ -223,8 +230,6 @@ relaunch that once opened a text editor instead of the app.
 - Confirm the build reports `v<version>`, not `Dev-<commit>`. If it says
   `Dev-…`, the workflow did not declare the release channel and the artifact is
   mislabelled.
-
----
 
 ---
 
@@ -281,8 +286,9 @@ Kept because each one looked impossible until it happened.
   it, and publishing a draft only after its assets are verified.
 - **One platform holding back the rest.** The rule after that was "complete or not
   at all", and 1.3.9 stayed unpublished because GitHub had no Apple Silicon
-  runner, twice, with every other build finished. The unit is now the platform:
-  whole or absent, and added later.
+  runner, twice, with every other build finished. Its tag exists, but there is
+  no release to download for it; 1.3.10 carries its changes. The unit is now
+  the platform: whole or absent, and added later.
 - **A stale version baked into artifacts.** `package.json` was not bumped with
   the tag, so builds self-reported an old version and every client sat in a
   perpetual "update available" loop. Fixed by deriving the version from the tag

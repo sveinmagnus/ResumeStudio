@@ -95,6 +95,9 @@ The app is now multi-resume (router-driven, `/r/:id`):
 | `DELETE` | `/api/resumes/:id` | Hard delete; snapshots cascade. |
 | `GET` | `/api/resumes/:id/snapshots[/:sid]` | Snapshot metadata list / one snapshot's data (raw: a snapshot is never migrated server-side, or two old ones would mint different ids and the History diff would show changes nobody made). |
 | `POST` | `/api/resumes/:id/snapshots/keep` | Keep the current state before a History restore replaces it. |
+| `GET` | `/api/resumes/storage` | Per-resume payload weights and the database size, scoped to the viewer (the picker's weight warnings). |
+| `POST` | `/api/resumes/:id/visibility` | `{visibility: 'private' \| 'instance'}`: who else may READ it. Follows the write rule; 404 when the viewer may not reshare. |
+| `POST` | `/api/resumes/:id/owner` | `{owner_id: string \| null}`, owner only: the one way ownership moves. 404 for anyone else. |
 
 **Snapshot retention** (`server/persistence/db.ts`): one snapshot per author
 per source per `SNAPSHOT_COALESCE_MS` window measured from its first save

@@ -310,7 +310,7 @@ units:
 
   - id: skill-software-testing
     path: .claude/skills/software-testing.md
-    intent: "How to write tests that find bugs here — the seven-step lint/check:text/check:arch/typecheck/test/build/check:bundle gate in ci.yml order, regression discipline, telling a real failure from harness noise (including a test that times out only under load), and live verification."
+    intent: "How to write tests that find bugs here — the lint/check:text/check:arch/typecheck/check:env/test/build/check:bundle gate in ci.yml order, regression discipline, telling a real failure from harness noise (including a test that times out only under load), and live verification."
     scope: project
     audience: [agent]
     depends_on: [claude-instructions]
@@ -333,7 +333,7 @@ units:
 
   - id: skill-ci-and-release
     path: .claude/skills/ci-and-release.md
-    intent: "How do this repo's CI (ci.yml: verify/e2e/desktop/webhost/depcheck) and tag-driven release pipeline (release.yml: preflight, CI, builds, one signing job, a draft published only when complete) work, and how do you triage a red check or a failed release build?"
+    intent: "How do this repo's CI (ci.yml: verify/e2e/desktop/webhost/depcheck) and tag-driven release pipeline (release.yml: preflight, CI, builds, one signing job, a draft published with every platform that built whole, a failed platform added by re-running its job) work, and how do you triage a red check or a failed release build?"
     scope: project
     audience: [agent, developer]
     depends_on: [ci-policy, release-policy, skill-software-testing]
@@ -442,7 +442,7 @@ units:
   - id: arch-map-policy
     kind: policy
     path: scripts/check-arch-map.mjs
-    intent: "What keeps CLAUDE.md's architecture map complete, and what does it deliberately not check? Asserts every module under src/lib, src/store, server/ and scripts/ is named in §3, scoped per map region so a duplicated basename cannot vouch for its twin. The reverse direction — a name in the map whose file is gone — is explicitly out of scope and stays a review concern."
+    intent: "What keeps .claude/architecture/architecture-map.md complete AND true? Every module under shared/, src/lib, src/store, server/, scripts/ and the top of src/ is a bullet under its own folder's heading, so a duplicated basename cannot vouch for its twin, and every name a bullet opens with is a file in that folder (components: this second direction only, since the map groups them by role)."
     format: text
     scope: project
     audience: [agent, developer]
@@ -459,7 +459,7 @@ units:
   - id: coverage-and-bundle-policy
     kind: policy
     path: vite.config.ts
-    intent: "What does the coverage ratchet actually require, and why is src/lib held higher than the global figure? Also the vitest environment/timeout/concurrency choices the suite depends on, and the build plugin that emits dist/sw.js — the shell service worker's precache list, which follows STATIC imports only so the lazy export chunks stay out by construction. The numbers quoted in CLAUDE.md and feature-map come from here — read it before changing either."
+    intent: "What does the coverage ratchet actually require, and why is src/lib held higher than the global figure? Also the vitest environment/timeout/concurrency choices the suite depends on, and the build plugin that emits dist/sw.js — the shell service worker's precache list, which follows STATIC imports only so the lazy export chunks stay out by construction. The thresholds live here and nowhere else; the docs do not copy the numbers."
     format: text
     scope: project
     audience: [developer, agent]
@@ -489,7 +489,7 @@ units:
   - id: release-policy
     kind: policy
     path: .github/workflows/release.yml
-    intent: "How are releases built and published to GitHub Releases? Tag is the version source of truth; the CI workflow gates it once; builds hold no secret; one job in the release environment signs; the release is a draft until every asset is verified."
+    intent: "How are releases built and published to GitHub Releases? Tag is the version source of truth; the CI workflow gates it once; builds hold no secret; one job in the release environment signs; each platform is attached whole or not at all, the draft is published with the platforms that built, and a re-run adds a late one."
     format: yaml
     scope: project
     audience: [developer, agent]
@@ -556,7 +556,7 @@ units:
 
   - id: security-policy
     path: SECURITY.md
-    intent: "How is a vulnerability reported (privately, via GitHub advisories) and what is in scope on a multi-tenant instance? Names the untrusted-input surfaces — importers, render boundaries, the API, authentication and the per-user authorization layer, mail, the updater, secret handling — and what is deliberately out of scope: the three derived auth modes and what an instance in `open` mode implies, and recovery mode, which grants nothing beyond shell access to the database."
+    intent: "How is a vulnerability reported (privately, via GitHub advisories) and what is in scope on a multi-tenant instance? Names the untrusted-input surfaces — importers, render boundaries, the API, authentication and the per-user authorization layer, mail, the updater, secret handling — and what is deliberately out of scope: the four derived auth modes and what an instance in `open` mode implies, and recovery mode, which grants nothing beyond shell access to the database."
     scope: global
     audience: [human, developer, agent]
     update_frequency: as-needed

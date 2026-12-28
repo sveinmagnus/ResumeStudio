@@ -86,7 +86,7 @@ decide who gets to see what:
   |---|---|---|
   | `accounts` | any user account exists | a session cookie, or `RESUME_API_TOKEN` as a service credential with owner-equivalent reach. `RESUME_API_TOKENS` stops authenticating entirely. |
   | `token` | no accounts, but `RESUME_API_TOKEN`/`RESUME_API_TOKENS` is set | the pre-accounts behaviour: any valid token has full access to every CV |
-  | `open` | neither | every request passes, as an owner-equivalent viewer |
+  | `open` | neither, in development, on the desktop build, or with `RESUME_REQUIRE_ACCOUNTS=0` | every request passes, as an owner-equivalent viewer |
   | `setup` | neither, on a production server (`NODE_ENV=production`, not the desktop build) or with `RESUME_REQUIRE_ACCOUNTS=1` | nobody: every API request is refused until the owner is created with the bootstrap code |
 
   `open` is what makes local development and the loopback desktop build usable
@@ -148,10 +148,12 @@ Not a guarantee, but so you know what has already been considered.
 - The session cookie carries an **opaque 32-byte random id**; the database
   stores only its SHA-256, so a leaked database yields no usable session. The
   cookie is `HttpOnly` (page JavaScript, and therefore any XSS, cannot read it),
-  `SameSite=Strict`, and `Secure` in production.
-- Sessions are **revoked, not expired**: a password change or reset deletes
-  every session for that account, and a disabled account resolves to nothing on
-  the very next request rather than whenever its rows are cleaned up.
+  `SameSite=Strict`, and `Secure` whenever the request arrived over HTTPS
+  (directly, or through a proxy named by `RESUME_TRUST_PROXY`).
+- Sessions are **revoked on events and expire when idle**: a password change or
+  reset deletes every session for that account, a disabled account resolves to
+  nothing on the very next request rather than whenever its rows are cleaned
+  up, and a session unused for 30 days (`RESUME_SESSION_IDLE_DAYS`) is refused.
 - Login is **timing-equalised** — an unknown username still pays a full scrypt
   verification against a dummy hash, so response time does not answer "does this
   account exist". Every failure returns the same message.

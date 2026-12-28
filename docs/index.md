@@ -3,6 +3,8 @@ title: "Multi-language CV manager for consultants"
 description: "Cartavio Resume Studio is a self-hosted resume manager: keep one master CV in several languages and export targeted PDF, Word and ATS versions."
 ---
 
+**Home** · [Features](features.html) · [How-to](how-to.html) · [Download](download.html)
+
 # Cartavio Resume Studio
 
 **One master CV across languages. Targeted PDF and Word exports for each audience.**
@@ -42,7 +44,7 @@ with personal accounts and private-by-default CVs.
 - **Resume Views, not duplicate documents.** Build a Board-level CV, a deeply
   technical CV, and a one-pager from the *same* underlying data. Change a
   project once, all three export updated.
-- **Your data stays yours.** No account, no cloud database. The app runs on
+- **Your data stays yours.** No Cartavio account, no cloud database. The app runs on
   your computer; an optional backup folder uses a cloud-sync service you
   already trust.
 - **Privacy-respecting translation assist.** Optional draft translations run

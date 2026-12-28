@@ -229,3 +229,44 @@ The same request asked for every kind of operation, so views (delete, reorder,
 style), highlights (remove, reorder) and adding a language joined the table
 under the existing safeguards. Removing a language stays out: it deletes text
 in every item at once, more than one inbox entry can show.
+
+### A view-scoped token never reads the owner's notes on the view
+A token bound to one view is the kind handed to somebody else's agent. Found
+in the December 2026 review of 1.3.8–1.3.10 and reproduced by calling the tools
+with a scoped grant: `get_outline` and `get_view` returned the view's `purpose`
+("a note to self, never exported") and its `excluded_item_ids`. Style, header
+and footer were already withheld; these two had been missed. Guard:
+`tests/server/mcp/tools.test.ts`.
+
+### A decision lands only after the server's list is re-read
+Accept applied the patches to the open resume first and told the server after.
+The list on screen is up to 30 seconds old (`useAgentInbox`), so accepting a
+changeset the agent had just withdrawn put its text in the CV, autosaved, with
+the changeset recorded as withdrawn and nothing in the inbox to revert (traced
+in the same review, not seen in the field). The inbox now re-reads the list
+before deciding and takes an acceptance out again when the server refuses it.
+Guard: `tests/components/AgentInbox.test.tsx`.
+
+## Releases
+
+### A release ships the platforms that built
+The rule had been "complete or not at all", set after 1.3.2 and 1.3.3 left a
+public release without a whole Intel Mac build. Under it 1.3.9 was never
+published: GitHub had no Apple Silicon runner, twice, while every other build
+was finished ("The job was not acquired by Runner"; recorded in `RELEASING.md`
+and the commit that changed the rule, the run itself not re-read here). Its
+changes went out in 1.3.10. The unit is now the platform: each is attached
+whole or not at all, a missing one is named in the release notes, and
+re-running its job adds it to the published release. Tests and signing still
+gate everything. Guard: `scripts/check-release-assets.mjs` refuses a partial
+platform, pinned by `tests/server/releaseScripts.test.ts`.
+
+### The update archive is uploaded last
+Each platform's files went up archive first and every signature at the end. An
+installed copy takes the archive's NAME as "there is a build for me", so on a
+published release a platform added late read as an unsigned update for as long
+as the remaining uploads took, and until a re-run if the job died in between
+(read from `installBlocker` and `offerInstall`, December 2026; the same state
+1.3.3 shipped in). Checksum and signature now go first, per platform: until the
+archive lands the app says "no build for this computer yet". Guard:
+`tests/server/releaseScripts.test.ts`.

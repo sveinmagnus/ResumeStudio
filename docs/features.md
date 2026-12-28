@@ -3,6 +3,8 @@ title: "Features"
 description: "What Cartavio Resume Studio does: side-by-side multi-language editing, Resume Views, PDF/DOCX/ATS export, imports, and optional AI assist."
 ---
 
+[Home](index.html) · **Features** · [How-to](how-to.html) · [Download](download.html)
+
 # Features
 
 A tour of what Resume Studio does today. Most of these are visible the moment
@@ -18,6 +20,12 @@ you open the app — nothing here is buried behind config files.
   from primary** button (no network) and, when a translation provider is
   configured, a **Draft translation** button that pre-fills a machine
   translation for you to review. Drafts are always flagged as review-required.
+- **Drafts that keep your terms.** A draft reuses the wording you already have:
+  a skill, role, industry or title you have named in both languages is
+  translated the way you wrote it, and a name you wrote the same way in both
+  (a customer, an employer, a school) is left as it is. This works with DeepL,
+  Google and the AI-model option; LibreTranslate and Azure translate the text
+  as it stands.
 - **Multiple translation providers.** LibreTranslate (Docker-managed local
   instance with a pick-your-languages install, or a remote URL you host),
   DeepL, Google Cloud Translation, Microsoft Azure Translator — or the AI
@@ -322,7 +330,9 @@ has been followed.
   the body size still scales everything together. By default an item's content
   prints one step smaller than its heading and the details line two steps
   smaller, in the preview, the PDF and the Word file alike.
-- **The small wording choices.** How long each item lasted after its dates —
+- **The small wording choices.** How dates read — Mar 2021, March 2021,
+  03/2021, 03.2021, year first, or the year alone; how long each item lasted
+  after its dates —
   (3y 2m), 3 yrs 2 mths or 3 years 2 months, in the export language; how an
   ongoing end reads (Present, Today, Ongoing, an open dash, or your own words);
   how team size reads ("Team of 5", "5 people"…); and which separator goes
@@ -428,20 +438,23 @@ has been followed.
   skills with keywords included.
 - **AI-assisted import from PDF or Word.** Paste your CV's text and run the
   import with your configured model in one click — or download the
-  instruction template, run it in any LLM, and paste the JSON back. Either
-  way you preview the result before it becomes a resume.
+  [instruction template](ai-import-template.html), run it in any LLM, and
+  paste the JSON back. Either way you preview the result before it becomes a
+  resume.
 - **Per-section bulk add.** Paste raw source material (an old CV chapter, a
   course list, a project log) and turn it into many items in one reviewed
   batch — with the same one-click-or-manual AI choice, and duplicates
   detected against what the section already has.
-- **Portable JSON backup.** Per-resume export from the editor; versioned
-  format with a migration scaffold so older backups keep loading.
+- **Portable JSON backup.** "Save this resume to a file" in Settings → Sync &
+  backup; versioned format with a migration scaffold so older backups keep
+  loading.
 - **Export and import everything.** "Export all resumes" downloads one `.zip`
   of every CV; importing it (or a single file from a sync folder) on another
   instance merges by CV instead of creating copies.
 - **Server-side snapshot history.** Saves are snapshotted — one restore point
   per 10 minutes of editing, the last 50 per resume, plus up to 20 versions a
-  sync, a conflict or a restore replaced. The header's **History** button restores any
+  sync, a conflict or a restore replaced, and up to 20 saved by AI agents, which
+  never push yours out. The header's **History** button restores any
   version — and the restore itself is undoable.
 
 ## Persistence & offline tolerance
@@ -451,6 +464,10 @@ has been followed.
   work. Edits flush the moment the server returns.
 - **Status visible in the header** — Saving / Saved / Offline / Queued /
   Conflict, with a count of any resumes still waiting to sync.
+- **A warning before a CV gets too heavy.** The picker shows a CV's size, and
+  how much of it is images, once it passes 1 MB, and marks it more strongly
+  from 2.5 MB, where the browser's offline copy is at risk. A save over 10 MB
+  is refused and says why. The picker's footer shows the database size.
 - **Optimistic concurrency with a merge.** If two devices race on the same
   resume, edits that touch different values merge silently. Only a value both
   sides changed reaches the **Conflict** dialog, which lists just those values
@@ -475,6 +492,9 @@ has been followed.
   *after* the deletion counts as a revival and is kept.
 - **No real-time multi-writer.** Designed for one person hopping between
   computers, not for two people editing the same CV at once.
+
+## Updates and the desktop app
+
 - **Automatic updates.** The desktop app checks GitHub Releases daily (or on
   demand from the tray / Settings) and installs a new version in place with
   one click — no reinstall, your data untouched. The browser tab you had open
@@ -502,7 +522,7 @@ has been followed.
   assist at a remote provider — and the app says exactly where content goes
   before you run anything. Local options (Docker LibreTranslate, Ollama)
   keep everything on your computer.
-- **No account, no telemetry, no analytics.**
+- **No Cartavio account, no telemetry, no analytics.**
 - **Loopback-only on desktop.** The local server binds `127.0.0.1` — the app
   is never exposed to your network, including when you reach it under the
   friendly local name (`resumestudio.localhost`) instead of the IP.

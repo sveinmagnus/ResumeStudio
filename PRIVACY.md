@@ -25,13 +25,16 @@ somebody configured themselves.
 |---|---|---|
 | Résumés (all content and images) | SQLite database on the machine running the app | Desktop: the per-user OS data directory (`%APPDATA%\ResumeStudio`, `~/Library/Application Support/ResumeStudio`, `~/.local/share/resume-studio`). Self-hosted: `data/resume.db`. |
 | Snapshot history | Same database | Up to 50 per résumé (one per person per ten minutes), plus up to 20 versions a sync, conflict or restore replaced and up to 20 saved by AI agents, stored **image-free** — photos are re-attached from the live record on restore, so history never multiplies them. |
-| Who saved what | Same database | Each save and each snapshot carries a `saved_by` name: the signed-in user's display name, a service credential's label, or the name from Settings on a build without accounts. Attribution, shown in History and on the picker cards. |
+| Who saved what | Same database | Each save and each snapshot carries a `saved_by` name: the signed-in user's display name, a service credential's label, or the local identity (§2) on a build without accounts. Attribution, shown in History and on the picker cards. |
 | Accounts (a server with accounts only) | Same database | Username, display name, role, an optional email address and whether it has been confirmed, and the times the account was created, last signed in, and disabled. The password is stored only as a **scrypt hash** — never the password itself, and not recoverable from the hash. |
 | Sessions | Same database | One row per signed-in browser: the SHA-256 of the cookie value, never the value, so a copy of the database yields no usable session. Ends after 30 days without use — see §5. |
 | Invitations, reset and confirmation links | Same database | Hashed the same way, plus the address an invitation or confirmation was addressed to. Short-lived: 7 days for an invitation, 24 hours for an address confirmation, 30 minutes for a password reset, and single-use. |
 | Recovery codes | Same database | Ten per account, displayed once when they are generated and stored only as hashes. |
+| Agent tokens and connections (only if AI agents are on) | Same database | Each token is stored as a SHA-256 hash, with its name, what it may reach and when it expires. A tool that connects by URL also leaves a client registration. See §3.2a. |
+| Agent proposals | Same database | The changes an agent proposed, including the text it proposed, and what was decided. Deleted with the résumé they belong to. |
+| Agent activity log | Same database | One row per call: the tool, the résumé id, counts and the outcome. No CV text. Kept 90 days. |
 | Unsaved edits | Browser `localStorage` | One pending record per résumé, so an edit made offline is not lost. Held in plaintext; cleared once it reaches the server, and on sign-out (§5). |
-| Provider API keys, SMTP credentials | Desktop settings file / server environment | Write-only over the API: the settings screen reports whether a secret is *set*, never its value. |
+| Provider API keys, SMTP credentials | Desktop settings file / server environment (or the server's `settings.json`, for mail settings an owner saved through the settings API) | Write-only over the API: the settings screen reports whether a secret is *set*, never its value. |
 | Sync copies | The folder you choose, if you enable sync | One JSON file per résumé. See §4. |
 
 On a self-hosted server the database file is chmod'ed `0600` and its directory
@@ -67,8 +70,11 @@ instance.** Name them with that in mind.
 
 **The desktop build has no accounts and asks nobody to sign in.** One person,
 their own machine, a loopback address — a login screen there is friction and
-nothing else. It does carry a **local identity**: a username, display name and
-email address in Settings. That name is stamped on saves as `saved_by`, and it
+nothing else. It can carry a **local identity**: a username, display name and
+email address. There is no screen for it yet; it is set with
+`RESUME_USER_USERNAME`, `RESUME_USER_DISPLAY_NAME` and `RESUME_USER_EMAIL`, or
+in `settings.json`, and is empty otherwise. That name is stamped on saves as
+`saved_by`, and it
 travels with a synced or exported résumé as an `author` record, so a CV that
 later moves to a shared instance arrives knowing whose it is rather than
 arriving anonymous. It is descriptive only. Nothing in it authenticates anybody
@@ -84,7 +90,8 @@ Nothing, unless one of the following applies.
 The desktop build asks GitHub whether a newer release exists, and downloads it
 if you accept.
 
-- **Hosts:** `api.github.com`, `github.com`
+- **Hosts:** `api.github.com`, `github.com`, and for the download itself
+  GitHub's file hosts under `githubusercontent.com`
 - **Sent:** an ordinary HTTPS request for public release metadata. No résumé
   content, no identifiers, no account. GitHub will see your IP address, as any
   web request does.
@@ -158,6 +165,16 @@ Same shape: the field being translated is sent to the configured backend.
 | Google | `translation.googleapis.com` |
 | Azure | `api.cognitive.microsofttranslator.com` |
 | The configured LLM | as §3.2 |
+
+Along with the field, the app sends the few terms from your skill, role and
+industry lists and short title fields that occur in it, with the translation
+you already gave them, and the names in it that you wrote the same way in both
+languages (a customer, an employer, a school), so a draft keeps your wording
+and leaves those names alone. With DeepL those terms
+are saved as a glossary named `resume-studio-…` in your DeepL account. While
+it runs, the app removes the glossary it replaces when the terms change; one
+left from an earlier run stays in that account. LibreTranslate and Azure get
+the field only.
 
 The **Copy** button beside every secondary-language field is a local copy and
 uses no network at all.
@@ -288,4 +305,4 @@ answerable.
 Privacy questions: https://cartavio.no. Security issues: see
 [SECURITY.md](./SECURITY.md).
 
-*Last reviewed: 2026-08-20.*
+*Last reviewed: 2026-12-28.*

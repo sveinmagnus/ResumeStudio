@@ -3,6 +3,8 @@ title: "Download"
 description: "Download Cartavio Resume Studio, the portable self-updating desktop app for Windows, macOS and Linux."
 ---
 
+[Home](index.html) · [Features](features.html) · [How-to](how-to.html) · **Download**
+
 # Download
 
 Resume Studio is a portable, double-clickable folder — no installer, no admin
@@ -24,7 +26,7 @@ also start it quietly in the tray when you sign in.
 |---|---|---|
 | **Windows** (10 / 11, x64) | [ResumeStudio-windows-x64.zip]({{ site.repo_url }}/releases/latest/download/ResumeStudio-windows-x64.zip) | Unzip, then double-click **ResumeStudio-Windows.vbs** (no window; quit from the tray icon), or **Resume Studio.cmd** to keep a log window open. |
 | **macOS** (Apple Silicon — M1 and later) | [ResumeStudio-macos.zip]({{ site.repo_url }}/releases/latest/download/ResumeStudio-macos.zip) | Unzip, then double-click **Resume Studio.app** (or **Resume Studio.command**) in Finder. On first launch, right-click → Open to bypass Gatekeeper for unsigned apps. |
-| **macOS** (Intel) | [ResumeStudio-macos-x64.zip]({{ site.repo_url }}/releases/latest/download/ResumeStudio-macos-x64.zip) | Same as above. Choose this one if **&#63;** → About This Mac says *Intel*; the Apple Silicon build will not run on an Intel Mac. |
+| **macOS** (Intel) | [ResumeStudio-macos-x64.zip]({{ site.repo_url }}/releases/latest/download/ResumeStudio-macos-x64.zip) | Same as above. Choose this one if the Apple menu → **About This Mac** says *Intel*; the Apple Silicon build will not run on an Intel Mac. |
 | **Linux** (x64) | [ResumeStudio-linux-x64.tar.gz]({{ site.repo_url }}/releases/latest/download/ResumeStudio-linux-x64.tar.gz) | Extract, then run **`./resume-studio.sh`**. The first launch adds an application-menu entry with the app's icon. |
 
 Every download is a self-contained folder containing the bundled Node runtime,
@@ -78,8 +80,8 @@ releases keep behind a flag.)
 
 ```bash
 git clone {{ site.repo_url }}.git
-cd resumestudio
-npm install
+cd ResumeStudio
+npm ci
 npm run build:desktop
 ```
 

@@ -67,7 +67,7 @@ Plain text (imports, cover-letter bodies) goes through `plainParagraphs`, same r
 ## Shared registries
 
 - **`Skill`**: `data.skills`, referenced by `ProjectSkill.skill_id`. `countSkillReferences()`.
-- **`Role`**: `data.roles`, referenced by `ProjectRole` and `WorkExperience.role_id`.
+- **`Role`**: `data.roles`, referenced by `ProjectRole.role_id`, `WorkExperience.role_ids` and `Position.role_ids`.
   `countRoleReferences()`. Role categories are renamable (plain-string rename in
   `RegistryCategoryView`), like SkillCategory.
 - **`Industry`**: `data.industries`; a project references one or more via

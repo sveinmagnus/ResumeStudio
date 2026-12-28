@@ -9,14 +9,14 @@ It is the **same** Express + SQLite + React app as the server build — just
 packaged so a non-technical user can run it without installing Node, and wired
 to keep data in a stable per-user location with a safe sync story. The
 architecture is unchanged, so a future move to Electron is repackaging, not a
-rewrite (see CLAUDE.md §1 / the desktop notes there).
+rewrite (see the desktop notes in CLAUDE.md §14).
 
 ---
 
 ## 1. Building the portable folder
 
 ```
-npm install
+npm ci
 npm run build:desktop
 ```
 
@@ -46,7 +46,13 @@ release/
   resume-studio.png +            ← Linux: the brand mark plus a helper that
   create-desktop-entry.sh          installs a .desktop menu entry with it
                                    (icons attach to .desktop entries there)
+  mcp-bridge.mjs                 ← for AI tools that can only launch a command
+                                   (§6a)
+  docker-compose.yml             ← what the app starts LibreTranslate and
+                                   Ollama with when you choose the Docker
+                                   options in Settings
   README.txt                     ← end-user quick start
+  LICENSE, PRIVACY.md, THIRD-PARTY-LICENSES.md, THIRD-PARTY-NOTICES.txt
   app/
     launcher.cjs                 ← the whole server, bundled by esbuild
     dist/                        ← the built React client
@@ -193,21 +199,29 @@ immediately.
   - **Ollama — local (Docker-managed)** — the app runs an Ollama container and
     pulls your chosen model for you (Docker Desktop required; models are
     GB-scale downloads). Content never leaves your machine.
-  - **Ollama — remote URL**, **OpenAI** (API key), or **any OpenAI-compatible
-    endpoint** (URL + optional key — LM Studio, Groq, OpenRouter, …).
-  - The **model** field offers a curated shortlist of open-weight models plus
-    whatever your Ollama instance has already pulled (**Refresh** re-probes),
-    and stays free-text so any tag works. **Test** runs one tiny summary.
+  - **Ollama — remote URL**; **OpenAI**, **Anthropic**, **Google Gemini** or
+    **Mistral** (API key); or **any OpenAI-compatible endpoint** (URL +
+    optional key — LM Studio, Groq, OpenRouter, …).
+  - The **model** field lists what the provider offers right now. For Ollama
+    that is what your instance has already pulled plus a starting list of
+    open-weight models with their download sizes. **Refresh** reads the list
+    again, and the field stays free-text so any name works. **Test** runs one
+    tiny summary.
+  - Tick **This is a high-end model** to unlock the advanced advisors.
   - Every AI button in the app states whether content stays on this computer
     or is sent to the configured provider, based on where the endpoint
     actually is.
-- **Sync & backup** — the cloud-synced folder described in §5.
-- **Local address** — a readable name for this computer instead of the IP (§4a).
+- **AI agents** — lets AI tools connect over MCP, and issues their tokens (§6a).
 - **Appearance** — the app-wide default heading/body fonts that views with
   fonts set to "inherit" pick up.
+- **Sync & backup** — the cloud-synced folder described in §5, and **Back up
+  to a file**: export every resume as a zip, or save the open one.
+- **Local address** — a readable name for this computer instead of the IP (§4a).
+- **Start & menu** — the Start-menu entry and starting at sign-in (§2).
 
-> On a server (VPS) deployment the gear shows a read-only view instead: there,
-> these are controlled by environment variables, not the app.
+> On a server (VPS) deployment the gear shows these read-only instead: there,
+> they are controlled by environment variables, not the app. An owner can still
+> switch AI agents on, check for updates and export a backup from it.
 
 ## 4a. A name instead of `127.0.0.1`
 
@@ -258,9 +272,10 @@ Two caveats worth knowing:
 
 This is the recommended way to use one set of CVs on several machines.
 
-**How it works.** In **Settings → Backup & sync folder**, set a cloud-synced
-folder (Google Drive / Dropbox / OneDrive). Resume Studio then keeps **one JSON
-file per resume** in that folder, named after the resume and its permanent id:
+**How it works.** In **Settings → Sync & backup**, under **Sync folder**, set a
+cloud-synced folder (Google Drive / Dropbox / OneDrive). Resume Studio then
+keeps **one JSON file per resume** in that folder, named after the resume and
+its permanent id:
 
 ```
 …/Google Drive/ResumeStudio/
@@ -359,8 +374,8 @@ but the JSON route above is strongly preferred.)
 
 ### Manual / portable backups
 
-Independent of the sync folder, **Settings → Backup & export** offers two
-different things:
+Independent of the sync folder, **Settings → Sync & backup** has a **Back up to
+a file** section that offers two different things:
 
 - **Export all resumes (.zip)** — the backup. One archive holding exactly the
   same files the sync folder does: one JSON per resume, plus
@@ -370,8 +385,9 @@ different things:
   matched by their permanent id and **updated in place, never duplicated**, so
   re-importing the same backup twice is harmless. You can also drop a single
   resume file from the archive (or from the sync folder) on the picker.
-- **Save this resume to a file** — a copy. One resume's portable JSON with no
-  identity attached; loading it creates a *new* resume. That's the point: it's
+- **Save this resume to a file** — a copy, offered while a resume is open. One
+  resume's portable JSON with no identity attached; loading it creates a *new*
+  resume. That's the point: it's
   how you fork a CV or hand one to somebody, not how you back up.
 
 **History** keeps server-side snapshots per resume, independently of both.
@@ -639,9 +655,10 @@ your local network.
   are in `resume-studio.log` (§3). If an anti-virus blocks the swap helper
   script, download the new release manually instead. Set `RESUME_NO_UPDATE=1` to
   turn the feature off.
-- **"Update rejected: the download did not match its published checksum."**
-  The downloaded file isn't byte-for-byte what the release says it should be —
-  usually a corrupted or truncated download (a proxy, a flaky connection). It
+- **"Update rejected: the download did not match its signed checksum."**
+  The downloaded file isn't byte-for-byte what the release says it should be,
+  or the checksum's signature did not verify — usually a corrupted or
+  truncated download (a proxy, a flaky connection). It
   was discarded and nothing was installed; try again. If it keeps happening,
   download the release manually from GitHub rather than forcing the update.
 - **The update has "no build for this computer yet".** A release goes out with

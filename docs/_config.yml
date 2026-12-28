@@ -19,17 +19,6 @@ theme: jekyll-theme-cayman
 # All download/source links in the site read from {{ site.repo_url }}.
 repo_url: https://github.com/sveinmagnus/ResumeStudio
 
-# Navigation shown on every page (rendered in the layout's header).
-nav:
-  - title: Home
-    url: /
-  - title: Features
-    url: /features.html
-  - title: Download
-    url: /download.html
-  - title: How-to
-    url: /how-to.html
-
 defaults:
   - scope:
       path: ""

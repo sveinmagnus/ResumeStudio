@@ -25,11 +25,13 @@ eleven call sites. §7 spells out what each role can reach.
 **Its authentication mode is derived from the database, not declared.** Any user
 row and the instance is in `accounts` mode. No users but `RESUME_API_TOKEN` set
 and it is in `token` mode — the pre-accounts behaviour, kept so an existing
-server keeps running across the upgrade. Neither, and it is `open`: no
-authentication at all. The mode is derived because the alternative is a variable
-that can disagree with the database, and the failure of that disagreement is
-either a lockout or an open server. §4 is how you leave `open` and `token`
-behind.
+server keeps running across the upgrade. Neither, and a production server is in
+`setup`: it refuses every request until the owner account is created with the
+one-time code (§4). Only with `RESUME_REQUIRE_ACCOUNTS=0`, or in development, is
+it `open`: no authentication at all, listening on 127.0.0.1 unless `RESUME_HOST`
+says otherwise. The mode is derived because the alternative is a variable that
+can disagree with the database, and the failure of that disagreement is either a
+lockout or an open server. §4 is how you leave `setup` and `token` behind.
 
 **Accounts are an access-control boundary, not an encryption one.** Everything
 is one unencrypted SQLite file. The owner role reads every CV by design, and so
@@ -41,7 +43,7 @@ thing to your colleagues before you invite them.
 certificate handling, no HTTP-to-HTTPS redirect. See §5.
 
 **Run from source, it never updates itself, but it will tell you a release
-exists.** `/api/update` reports `supported: false` and its installing routes
+exists.** `GET /api/update/status` reports `supported: false` and the installing routes
 403 here — a service rewriting a git checkout while running is a different
 proposition from a desktop app doing it. (The **web-host package** is the
 exception: it is laid out for it, with a loader that rolls back a version that
@@ -53,11 +55,11 @@ by default, which is not what [PRIVACY.md](./PRIVACY.md) promises. Upgrading is
 §15.
 
 **Its settings live in the environment, with one narrow exception.** The gear
-icon is read-only except for the handful of keys a hosted owner genuinely cannot
-set any other way — mail, above all, because without it the password-reset email
-is unreachable on exactly the deployment that needs it. Those writes are kept in
-`settings.json` and re-applied at every start. §9 is the whole story; everything
-else is §14.
+icon shows them read-only. An owner can still change a handful of keys while
+the server runs: the AI agents switch, which is in the gear icon, and mail,
+which has no screen yet and goes through the settings API. Those writes are
+kept in `settings.json` and re-applied at every start. §9 is the whole story;
+everything else is §14.
 
 **It has no continuous sync folder.** `RESUME_BACKUP_DIR` drives the desktop
 build's cross-computer sync, and the scheduler and watcher behind it are started
@@ -78,8 +80,9 @@ rebuild after a Node upgrade. Password hashing is `node:crypto` scrypt and the
 SMTP client is hand-rolled over `node:net`/`node:tls`, so adding accounts and
 email added no dependencies to install either.
 
-**The server is not compiled.** `npm start` is
-`NODE_ENV=production tsx server/index.ts`, and `tsx` is a *devDependency*. So
+**The server is not compiled.** `npm start` runs `tsx scripts/start.mjs`, which
+sets `NODE_ENV=production` and loads `server/index.ts`, and `tsx` is a
+*devDependency*. So
 `npm ci --omit=dev` produces a tree that can neither build the client (`vite` is
 also a devDependency) nor start the server. Install the full dependency tree on
 the box.
@@ -99,10 +102,11 @@ npm run build        # → dist/
 npm start            # serves dist/ + /api from one Express process
 ```
 
-`npm start` listens on `PORT` (default `3001`). It passes **no host** to
-`app.listen`, so it listens on every interface — putting a proxy in front does
-not by itself stop anyone reaching the app port directly. Close it at the
-firewall, or bind the box's public interface to the proxy only.
+`npm start` listens on `PORT` (default `3001`). Unless `RESUME_HOST` is set, an
+instance that authenticates, or is still locked waiting for its owner, listens
+on every interface — putting a proxy in front does not by itself stop anyone
+reaching the app port directly. Close it at the firewall, or set
+`RESUME_HOST=127.0.0.1` when the proxy runs on the same machine.
 
 ### `NODE_ENV=production` serves the client — and does NOT decide `Secure`
 
@@ -139,10 +143,12 @@ For a supervised deployment prefer `EnvironmentFile=` (§13): it survives a
 `git pull`, it does not sit in the working tree, and it is the file you can keep
 at `0600` for a reason.
 
-Either way, a configuration that never arrived fails quietly in the direction of
-*less* security: on a database with no accounts yet, an unset
-`RESUME_API_TOKEN` means no authentication at all (§1), so the instance starts
-happily and serves everything.
+Either way, check what arrived. A production server with no accounts and no
+token starts locked (`setup`, §1), so a `.env` that never loaded does not leave
+the instance open. A missing `RESUME_TRUST_PROXY` or `RESUME_APP_BASE_URL` does
+not stop the server, though: behind a proxy the first costs the cookies their
+`Secure` flag (the startup warning above), and without the second no reset or
+confirmation email is sent (§9).
 
 **Check it after the first boot.** `GET /api/auth/status` names the mode, and it
 needs no credential:
@@ -267,9 +273,10 @@ server {
     ssl_certificate     /etc/letsencrypt/live/cv.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/cv.example.com/privkey.pem;
 
-    # The app accepts 2 MB of JSON per request and 64 MB on a backup import
-    # (a zip of every resume, images included). nginx's 1 MB default would
-    # reject a restore before Express ever saw it.
+    # The app accepts 2 MB of JSON per request, 10 MB on a resume save (its
+    # images are inline) and 64 MB on a backup import (a zip of every resume,
+    # images included). nginx's 1 MB default would reject a large save or a
+    # restore before Express ever saw it.
     client_max_body_size 64m;
 
     location / {
@@ -322,7 +329,7 @@ sensibly: it does not know whether it is behind TLS.
 ## 6. `RESUME_TRUST_PROXY` — set it whenever there is a proxy
 
 Behind a proxy, the socket peer of every connection is the proxy. `req.ip`
-collapses to a single address for the entire internet, and all three rate
+collapses to a single address for the entire internet, and the rate
 limiters (§10) key on `req.ip`. One attacker's failed-login flood then fills the
 one shared bucket and returns 429 to **everybody** — the brake becomes the
 denial of service it was meant to prevent.
@@ -396,12 +403,13 @@ so a copy of the database yields no way in. The client never reads the cookie
 and could not — page JavaScript, and therefore any XSS, cannot see an HttpOnly
 value.
 
-Sessions have **no expiry timer**. They end when something makes them
-untrustworthy: signing out, a password change, a password reset, or the account
-being disabled. A password change ends *every* session for that account,
-including the one that changed it. Revocation on those four events is a stronger
-guarantee than a clock, and it does not ask somebody mid-edit to sign in again
-for no reason.
+Sessions end when something makes them untrustworthy — signing out, a password
+change, a password reset, or the account being disabled — or after **30 days
+without use** (`RESUME_SESSION_IDLE_DAYS`; `0` turns the idle limit off). A
+password change ends *every* session for that account, including the one that
+changed it. Somebody who keeps using the app is never asked to sign in again
+for no reason; the idle limit only retires a sign-in left behind on a browser
+nobody opens.
 
 The pre-accounts `rs_token` cookie is cleared on login and logout and is never
 read. A browser holding a stale one gets a clean 401 rather than an ambiguous
@@ -473,8 +481,9 @@ action rather than a hand-edit of the users table.
 
 ## 9. Email — optional, and off until you configure it
 
-Mail exists for one thing: the self-service password reset in §8. **No CV
-content ever reaches it.** Leave it off and the "Forgot password?" link is
+Mail exists for two messages: the self-service password reset in §8, and the
+link that confirms an address reaches its owner. **No CV content ever reaches
+it.** Leave it off and the "Forgot password?" link is
 hidden rather than shown and broken — a disabled control advertises a feature
 while refusing it.
 
@@ -496,30 +505,37 @@ and failing there means failing *after* a user was offered the link.
 link has to be absolute, and one built from the request's `Host` header is a link
 whoever sent the request chooses — pointed at their own server, it collects the
 credential instead of delivering it. So the app refuses to guess: no base URL,
-no mail, and no emailed invitations either.
+no mail. Invitations and owner-minted reset links are never emailed — the owner
+copies them — and without a base URL the app shows each one as a path
+(`/accept?token=…`, `/reset?token=…`) to put after the site's address.
 
 `/forgot` only sends when the account exists, is enabled, has an address, **and
 that address is verified**. An owner may type a colleague's address into their
 profile, but only the colleague clicking the verification link proves it reaches
 them.
 
-### Configuring it from inside the app
+### Configuring it without a restart (settings API)
 
-Mail is what a hosted operator can set through the gear icon, because a server is
-exactly the deployment where the reset email matters and exactly the one where
-editing the environment means a restart. `GET /api/settings` reports
-`managed: false` here, plus an `editable_keys` list; an **owner** may write only
-those keys (`server/platform/settings.ts → OWNER_EDITABLE_KEYS`):
+Mail is what a hosted operator can change while the server runs, because a
+server is exactly the deployment where the reset email matters and exactly the
+one where editing the environment means a restart. **There is no settings screen
+for mail yet**: the gear icon shows no mail fields, and the only one of these
+keys it edits is the AI agents switch. The route is `PUT /api/settings`, signed
+in as an owner. `GET /api/settings` reports `managed: false` here, plus an
+`editable_keys` list; an **owner** may write only those keys
+(`server/platform/settings.ts → OWNER_EDITABLE_KEYS`):
 
 ```
 mail_transport  mail_from
 smtp_host  smtp_port  smtp_security  smtp_user  smtp_pass
 app_base_url
 user_username  user_display_name  user_email
+mcp_enabled
 ```
 
-The last three are the desktop build's local identity, writable here because the
-list is one list; on an instance with accounts they take effect nowhere (§14).
+The three `user_*` keys are the desktop build's local identity, writable here
+because the list is one list; on an instance with accounts they take effect
+nowhere (§14). `mcp_enabled` is the switch under Settings → AI agents (§9a).
 Anything else — the sync folder, the local hostname, ports, the AI and
 translation providers — is a property of the machine, and a web request that
 could move one is how an instance talks itself off the network. A patch touching
@@ -549,8 +565,8 @@ it from `settings.json` — or the whole file.
 The data directory is where that file goes: `RESUME_DATA_DIR`, or failing
 that a per-user OS folder such as `~/.local/share/resume-studio`. Under the
 hardened unit in §13 that folder is not writable, and the save fails with a 500.
-Point `RESUME_DATA_DIR` at a path listed in `ReadWritePaths` if you want the
-screen to work at all.
+Point `RESUME_DATA_DIR` at a path listed in `ReadWritePaths` if you want a save
+to work at all, the AI agents switch included.
 
 ---
 
@@ -591,7 +607,7 @@ can refuse agents on it altogether. CLAUDE.md §17 has the design.
 
 ## 10. Rate limiting
 
-Three limiters, keyed by IP (which is why §6 matters) — except that the API
+Five limiters, keyed by IP (which is why §6 matters) — except that the API
 limiter keys a request carrying a valid session by its user, so one person's
 failures never throttle a colleague behind the same office address.
 
@@ -613,14 +629,15 @@ either a real attack or a client generating errors — find out which.
 
 **The translate limiter** — `RESUME_TRANSLATE_RATE_LIMIT_MAX` (default `60`) per
 `RESUME_TRANSLATE_RATE_LIMIT_WINDOW_MS` (default `60000`, one minute) — applies
-additionally to `/api/translate`, `/api/summarize` and `/api/llm`, and counts
-**successful** calls too. A successful call against a paid DeepL, OpenAI or
-Azure key costs money, so without it a leaked credential could run up the
-provider bill at wire speed. The default sits far above human drafting pace.
+additionally to `/api/translate`, `/api/summarize` and `/api/llm`, and to the
+three settings routes that call a provider (`/api/settings/llm/test`,
+`/llm/models` and `/translate/test`), and counts **successful** calls too. A
+successful call against a paid DeepL, OpenAI or Azure key costs money, so
+without it a leaked credential could run up the provider bill at wire speed. The default sits far above human drafting pace.
 
 **The recovery limiter** — `RESUME_RECOVERY_RATE_LIMIT_MAX` (default `5`) per
 `RESUME_RECOVERY_RATE_LIMIT_WINDOW_MS` (default `900000`, 15 minutes) — covers
-`/api/users/forgot`, `/reset`, `/recover` and `/accept`, and also counts
+`/api/users/forgot`, `/reset`, `/recover` and `/me/verify-email`, and also counts
 successes. It exists because `/forgot` answers 200 in every case *by design*
 (§8), so under the failure-focused main limiter it would never spend its budget:
 the one endpoint that makes the server send email to an address of the caller's
@@ -629,6 +646,18 @@ a third party and a fast route to this server's IP landing on a blocklist.
 
 Deliberately tight. A human forgets a password a handful of times an hour, never
 fifty.
+
+**The invitation limiter** uses the recovery limiter's numbers on
+`/api/users/accept`, but counts **failures only**. Accepting an invitation is
+the one thing here that several different people do at once, often from one
+office address, so five colleagues joining must not lock out the sixth. A wrong
+token answers 400 and is counted, so guessing is braked as before.
+
+**The OAuth registration limiter** — `RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX`
+(default `20`) per `RESUME_OAUTH_REGISTER_RATE_LIMIT_WINDOW_MS` (default
+`3600000`, one hour) — covers `POST /oauth/register`, where an MCP client that
+connects by URL registers itself (§9a). Registration is public and succeeds, so
+the failure-focused limiter would never brake it; this one counts successes.
 
 ---
 
@@ -643,8 +672,9 @@ does **not** move it — on this build that variable decides only where
 One file holds everything: every résumé, its snapshot history in
 `resume_snapshots` (`ON DELETE CASCADE`; up to 50 ordinary entries per résumé,
 one per person per ten minutes, plus 20 versions something replaced and 20
-agent snapshots), and the four account tables — `users`,
-`sessions`, `grants` and `recovery_codes`. **The in-app History feature is not a
+agent snapshots), the four account tables — `users`, `sessions`, `grants` and
+`recovery_codes` — and the agent tables (`agent_tokens`, `agent_changesets`,
+`agent_audit`, `oauth_clients`, `oauth_codes`). **The in-app History feature is not a
 backup** — it lives inside the file you are trying to protect. That is what §12
 is about.
 
@@ -800,10 +830,15 @@ WantedBy=multi-user.target
 ```
 PORT=3001
 RESUME_API_TOKEN=<openssl rand -hex 32>
+RESUME_SETUP=1
 RESUME_TRUST_PROXY=1
 RESUME_APP_BASE_URL=https://cv.example.com
 RESUME_DATA_DIR=/srv/resume-studio/state
 ```
+
+`RESUME_SETUP=1` is for the first start only. With a token set and no accounts
+the server is in `token` mode and prints no setup code; this line makes it print
+one (§4). Remove it once the owner account exists.
 
 `ProtectSystem=strict` makes the whole filesystem read-only except what
 `ReadWritePaths` names, which is the useful shape here: the service writes
@@ -813,8 +848,8 @@ directory is under the service account's home, which this unit makes
 unreachable. Deployments (`git pull`, `npm ci`, `npm run build`) happen outside
 the unit, as a user who can write the checkout.
 
-The bootstrap code in §4 goes to stdout, so `journalctl -u resume-studio` is
-where you read it.
+With `RESUME_SETUP=1` in the file above, the bootstrap code in §4 goes to
+stdout, so `journalctl -u resume-studio` is where you read it.
 
 ---
 
@@ -832,14 +867,15 @@ AI-assist providers in more detail.
 | `RESUME_HOST` | Interface to listen on. Unset: every interface, or `127.0.0.1` while the instance is open (no accounts, no token) | unset |
 | `RESUME_SESSION_IDLE_DAYS` | Days a sign-in session may go unused before it ends; `0` = never | `30` |
 | `RESUME_BOOTSTRAP_CODE` | A bootstrap code you choose (at least 20 letters or digits) instead of the generated one — for hosts where you cannot read the console, or that run several processes. Remove it once the owner exists | unset |
-| `RESUME_API_TOKEN` | Service credential for scripts and cron: Bearer only, owner-level, owns nothing. **Empty means no authentication until the first account exists** (§1) | empty |
+| `RESUME_API_TOKEN` | Service credential for scripts and cron: Bearer only, owner-level, owns nothing. Empty on a server with no accounts means `setup` mode (locked until the owner exists), or `open` when `RESUME_REQUIRE_ACCOUNTS=0` (§1) | empty |
 | `RESUME_API_TOKENS` | Retired. Authenticates only until the first account exists; bootstrap converts each name into a locked account (§4) | empty |
 | `RESUME_MCP_ENABLED` | `1` turns on the MCP endpoint for AI agents (§9a); also switchable by the owner in Settings | off |
-| `RESUME_APP_BASE_URL` | Absolute public base URL. Required before any reset, invite or verification link can be sent (§9); also where `npm run recover` points its link (§8) | unset |
+| `RESUME_APP_BASE_URL` | Absolute public base URL. Required before a reset or confirmation email can be sent, and what makes invite and reset links absolute (§9); also where `npm run recover` points its link (§8) | unset |
 | `RESUME_TRUST_PROXY` | Trust the proxy's `X-Forwarded-*` headers: the rate-limiter key AND, behind TLS termination, the cookies' `Secure` flag. Hop count, `true`, or an Express preset (§6) | off |
 | `RESUME_RATE_LIMIT_MAX` / `_WINDOW_MS` | Failure-focused API limiter (§10) | `50` / `900000` |
 | `RESUME_TRANSLATE_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on translate / summarize / LLM (§10) | `60` / `60000` |
-| `RESUME_RECOVERY_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on the reset and invite routes (§10) | `5` / `900000` |
+| `RESUME_RECOVERY_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on the reset and address-confirmation routes; invitation acceptance uses the same numbers and counts failures only (§10) | `5` / `900000` |
+| `RESUME_OAUTH_REGISTER_RATE_LIMIT_MAX` / `_WINDOW_MS` | Success-inclusive limiter on MCP client registration, `POST /oauth/register` (§10) | `20` / `3600000` |
 | `RESUME_DB_PATH` | Exact database file | `<checkout>/data/resume.db` |
 | `RESUME_DB_JOURNAL` | SQLite journal mode; `TRUNCATE` is the synced-volume escape hatch (§11) | `WAL` |
 | `RESUME_DATA_DIR` | Where `settings.json` is written. **Not** the database on this build (§9, §11); on the desktop and the web-host package it is the database's folder too | per-user OS app-data folder |
@@ -888,7 +924,10 @@ upgrade needs no migration step; the account tables are created on demand by
 `CREATE TABLE IF NOT EXISTS`, so an instance that has never had accounts gains
 them without doing anything. Authentication behaviour does not change on
 restart either — a token instance stays a token instance until you deliberately
-run §4.
+run §4. One exception: a production server that ran before 1.3.4 with no
+accounts and no token. It now starts locked and prints a setup code; create the
+owner (§4), or set `RESUME_REQUIRE_ACCOUNTS=0` to keep it open on this computer
+only.
 
 **Rolling back is not symmetric.** Data saved by a newer build carries a newer
 `shape_version`, an older build loads it best-effort, and the stamp is never
@@ -899,7 +938,7 @@ does not consult them. Restore from a backup taken before the upgrade rather
 than assuming a downgrade is free.
 
 A server run from source never installs an update itself, by design —
-`/api/update` reports `supported: false` here (§1). `POST /api/update/check-only`
+`GET /api/update/status` reports `supported: false` here (§1). `POST /api/update/check-only`
 is how an owner finds out a release exists; the sequence above is how it gets
 applied. If you would rather have in-app updates, run the web-host package
 instead ([WEBHOSTING.md §8](./WEBHOSTING.md#8-upgrading)).

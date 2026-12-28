@@ -28,7 +28,7 @@ whole CV and make comparative judgements about it.
   thing on three screens. With a high-end model the caller's `defaultOpen` holds.
   Server: `POST /api/llm/complete` with
   `advanced: true` **403s** unless the flag is set, and only then grants the
-  bigger budget (240 k prompt chars / 16 k output tokens / 180 s vs 60 k / 4 k /
+  bigger budget (240 k prompt chars / 16 k output tokens / 180 s vs 60 k / 8 k /
   45 s). The server half is what a stale tab can't bypass.
 - Never a disabled Run button — a disabled control advertises a feature while
   refusing it, with the fix three screens away. Without a high-end model the
@@ -279,6 +279,9 @@ Read **`.claude/architecture/advanced-assists.md`** before adding or changing an
 - **Drafts never save**: review, tick, apply through `replaceData` as one undo step;
   re-check at apply time and skip a field edited since the run.
 - **No invented facts**: unknown references are dropped with a note; quotes are evidence.
+- **Findings never carry replacement text.** A finding's Suggest a fix is its own
+  writing pass (`lib/ai/advanced/findingFix.ts`): the model is shown only that item,
+  the reply is validated as proposals, and edits outside the finding are dropped.
 - Runs live in `store/useAdvisors.ts` (never saved, synced or undone), keep the RAW reply,
   and are read through `store/useAdvisorRun.ts`.
 - Registry hygiene is proposal-only by construction; the ATS audit's pass 1 needs no model.

@@ -19,20 +19,23 @@ Every release publishes two ways to run the same server:
 
 | | What | Where |
 |---|---|---|
-| **Upload package** | `resume-studio-webhost.zip` (+ `.sha256`) | The release's assets on GitHub |
+| **Upload package** | `resume-studio-webhost.zip` (+ `.sha256`, `.sha256.sig`) | The release's assets on GitHub |
 | **Container image** | `ghcr.io/sveinmagnus/resumestudio:<version>` and `:latest` | GitHub container registry |
 
 The zip unpacks to one folder:
 
 ```
 resume-studio/
-  app.js             ← the whole server in one file (no npm install needed)
-  dist/              ← the web app
+  app.js             ← the loader: starts the version named in current.json
+  current.json       ← which version runs
+  versions/<version>/
+    server.js        ← the whole server in one file (no npm install needed)
+    dist/            ← the web app
   public/            ← deliberately empty; the document root, if your host asks for one
   package.json       ← start command and the Node version it needs
   .env.example       ← the settings below, as a file you can copy to .env
   WEBHOSTING.md      ← this guide
-  README.txt, LICENSE, THIRD-PARTY-LICENSES.md, PRIVACY.md
+  README.txt, LICENSE, THIRD-PARTY-LICENSES.md, THIRD-PARTY-NOTICES.txt, PRIVACY.md
 ```
 
 To build either yourself from a checkout:
@@ -56,7 +59,7 @@ most cases.
 | **A long-running Node process** | The app is a server that keeps running. Hosting that only runs PHP, static sites, or serverless functions (Vercel, Netlify, Cloudflare Workers) cannot run it. |
 | **Persistent, writable disk outside the web root** | Every CV lives in one SQLite file. It must survive restarts and redeploys. On container platforms that means a mounted volume. Never put it on a network or synced drive. |
 | **One instance** | Do not scale it out to several machines or containers: the database is a single file on one disk. Several processes on the same machine (what Passenger may do under load) are safe. |
-| **HTTPS for your domain** | Sign-in cookies are marked Secure, and some browsers will not keep a sign-in over plain http. Every panel offers free Let's Encrypt certificates. |
+| **HTTPS for your domain** | Without it, passwords and the sign-in cookie travel unencrypted. The cookie is marked Secure only when the site is reached over HTTPS. Every panel offers free Let's Encrypt certificates. |
 | Memory: about 256 MB | More helps with large CVs and PDF export. |
 | Disk: 100 MB plus your data | The database grows mostly with profile photos. |
 | Outbound internet: optional | Only for the features you configure: AI assist, machine translation, email, and the "is there a newer version" check. |
@@ -129,9 +132,9 @@ on the next visit, so the first page after a quiet spell takes a few seconds.
 2. **Websites & Domains** → your domain → **Node.js**:
    - **Node.js version:** 24 or newer.
    - **Application root:** the extracted `resume-studio` folder.
-   - **Document root:** `resume-studio/public`. Not `dist`: if the web server
-     serves the files in `dist` itself, the pages go out without the app's
-     security headers.
+   - **Document root:** `resume-studio/public`. Not a version's `dist` folder:
+     if the web server serves those files itself, the pages go out without the
+     app's security headers.
    - **Application mode:** production.
    - **Application startup file:** `app.js`
 3. **Custom environment variables:** add `RESUME_BOOTSTRAP_CODE` and
@@ -231,7 +234,7 @@ or `.env` sets them. Precedence: the panel or container environment, then
 
 | Variable | Default here | Meaning |
 |---|---|---|
-| `NODE_ENV` | `production` | Required: serves the web app and marks cookies Secure over HTTPS. |
+| `NODE_ENV` | `production` | Required: serves the web app. (Cookies are marked Secure whenever a request arrives over HTTPS; that follows the connection and `RESUME_TRUST_PROXY`, not this variable.) |
 | `RESUME_DATA_DIR` | `~/resume-studio-data` (image: `/data`) | The database (`resume.db`) and the settings an owner saves in the app. Outside the app folder, so uploading a new version never touches it. |
 | `RESUME_DB_PATH` | `<RESUME_DATA_DIR>/resume.db` | The exact database file, if you want it somewhere else. |
 | `RESUME_TRUST_PROXY` | `1` | Trust one proxy in front of the app, which every host has. Set it empty only when nothing sits between the internet and the app. |
@@ -249,8 +252,8 @@ Two more that only matter for updates (section 8):
 Everything else (mail, AI assist, translation, rate limits) is the same as on
 any server: [DEPLOYING.md §14](./DEPLOYING.md#14-configuration-reference) lists
 it all, and §9 covers email, which you will want for self-service password
-resets. The mail settings can also be entered in the app under **Settings**,
-once you are signed in as the owner.
+resets. Mail is set with the `MAIL_*` and `SMTP_*` variables; the app has no
+settings screen for it yet.
 
 ---
 
@@ -258,7 +261,7 @@ once you are signed in as the owner.
 
 Use both of these:
 
-- **From the app:** **Settings** → **Sync & backup** → **Export all resumes**
+- **From the app:** **Settings** → **Backup** → **Export all resumes**
   downloads a zip with one file per CV plus the shared registry. Importing it
   restores CVs in place rather than duplicating them.
 - **The data folder:** copy `resume-studio-data` (or the `/data` volume) while
@@ -336,10 +339,20 @@ one that runs; older version folders are cleared away by the app afterwards.
 | The site shows an error page and the log mentions `node:sqlite` or `ERR_UNKNOWN_BUILTIN_MODULE` | Node older than 24. Pick 24 or newer in the panel. |
 | "Cannot find module" in the log | The startup file is not `app.js`, or the application root is not the folder holding it. |
 | "That code is not valid" | The code variable has not reached the app (restart it after saving), or the value is shorter than 20 letters and digits, in which case the log says it was ignored. |
-| You sign in and are asked to sign in again | The site is on plain http. Turn on HTTPS and the redirect (section 4). |
 | Every redeploy shows the setup form again | No persistent volume at `/data` (containers), or `RESUME_DATA_DIR` points somewhere temporary. |
-| Pages load but look unstyled, or the browser console reports blocked content | The web server is serving `dist` itself. Point the document root at `public` (Plesk) and remove any custom static-file rule. |
+| Pages load but look unstyled, or the browser console reports blocked content | The web server is serving a version's `dist` folder itself. Point the document root at `public` (Plesk) and remove any custom static-file rule. |
 | Invitation or reset links don't open | `RESUME_APP_BASE_URL` is unset or wrong. |
 | Settings → Version says "Nothing here would start the app again" | The app could not tell that a host or service manager restarts it. See section 8, or update by hand. |
 | An update was installed and Settings → Version says it "did not start" | `app.js` went back to the previous version. The new one's error is in the app's log. Report it, and update by hand once a fixed release is out. |
-| Forgot the owner password and lost the recovery codes | DEPLOYING.md §8 lists every way back in, including `npm run recover` from a shell on the server. |
+| Forgot the owner password and lost the recovery codes | DEPLOYING.md §8 lists every way back in. Its last one, `npm run recover`, belongs to a server run from source: this package and the container image do not include it. See the note below the table. |
+
+**`npm run recover` and this package.** The command is `scripts/recover.mjs` in
+the source repository. It opens the database that `RESUME_DB_PATH` names, lists
+the accounts, and mints a one-time reset link for one of them, printed against
+`RESUME_APP_BASE_URL`. So the route for a web-host install is a source checkout
+of the version you run, somewhere with shell access to the live database file
+(`resume-studio-data/resume.db`, or `/data/resume.db` in a container), with
+both variables set in the shell, since the script does not read `.env`. The
+link is a row written into that database, so it has to be the file the app
+uses, not a copy. This follows from the script and the path rules; it has not
+been rehearsed against a web-host install, so take a backup first (section 7).

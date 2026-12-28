@@ -115,8 +115,9 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
 - **Short descriptions fit one printed line** — the field is a text area that
   starts at one line and grows to show the whole text, still refusing line
   breaks. Under each language column a counter (`LineFitCounter`) shows the
-  characters used against a budget for one printed line at the master font,
-  body size and margins on A4 (`lib/editor/lineFit.ts`, measured with a canvas),
+  characters used against a budget for one printed line at the master font and
+  margins on A4, at the size a full item's Content group prints in, the largest
+  a short description gets (`lib/editor/lineFit.ts`, measured with a canvas),
   and warns with the estimated line count once it would wrap. A hint, never a
   limit: a view may print another font or size.
 
@@ -210,7 +211,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   reference and deletes the source, via the generic descriptor-table
   `mergeRegistry(store, kind, source, target)` in `lib/core/merge.ts` (skills,
   roles, industries; the named wrappers stay for readability). Role merges also
-  rewrite linked employments (`WorkExperience.role_id`) alongside
+  rewrite the role links on employments and other roles (`role_ids`) alongside
   `project.roles[].role_id`. **Industries** are the third registry kind: a
   project links to one or MORE via `Project.industries[]` (ProjectIndustry
   snapshots; shape v4 — a single `industry_id` pre-v4), edited as chips like
@@ -279,8 +280,9 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   (`key_qualifications`: tag line + long/short summary). A view presents exactly
   ONE (`viewFilter.selectedViewProfile`); the presented profile's **tag line is
   the resume title** in that view (header/DOCX/PDF/Europass/text + Overview all
-  resolve it, falling back to the legacy master title), with a per-view "Hide tag
-  line" toggle (default on). Each profile **owns an ordered bundle** of
+  resolve it, falling back to the legacy master title); the profile BODY repeats
+  it only when the view shows the profile section's Title part (off by default).
+  Each profile **owns an ordered bundle** of
   competencies — `KeyQualification.competency_ids` (shape v12) — and a view
   renders **exactly that bundle, in bundle order** (strict scoping in
   `applyView`). Key Competencies themselves are a **shared library** (title +
@@ -354,8 +356,8 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   completeness via the shared `collectTrackedFields` (add a field once, both
   reports see it), and each finding carries the completeness `MissingField`
   locator so a click navigates to the item. Only shown with a second language
-  selected. A semantic (LLM/AssistRun) pass is the natural third signal, not
-  yet built.
+  selected. The semantic third signal is the advanced assist's cross-language
+  meaning check (`lib/ai/advanced/semanticDrift.ts`, CLAUDE.md §15).
 
 ## Resume Views and exports
 
@@ -417,7 +419,7 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   navigates and closes; the other flags wait). The view editor button shows
   the outstanding count.
 - **Item bullets** (opt-in, `viewStyle.item_bullets` + `bullet_style`): a glyph
-  (• – › ▪) before each item heading with the item's content **hang-indented**
+  (• – › ■) before each item heading with the item's content **hang-indented**
   to line up under the heading, not the bullet. View-wide default + per-section
   override (inherit / off / glyph), resolved like `item_divider`. Off by default
   so existing exports are byte-identical. Implemented in all four adapters —
@@ -457,6 +459,46 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   above / below it on its own. Composed once in `footerLines` and consumed by
   all three render paths, so a note can't sit beside the copyright in the PDF
   and above it in the preview. Absent = 'after' (how it always rendered).
+- **Date format, ongoing wording and duration** — set on the Dates part's row,
+  in the view-wide default part list or a section's own. Seven date formats
+  (`DateFormat`: Mar 2021, March 2021, 2021 Mar, 03/2021, 03.2021, 2021/03,
+  2021; the full month and 03.2021 came in 1.3.10). An ongoing end date reads
+  Present, Today or Ongoing in the export language, is left open ("2021 –"), or
+  takes the user's own text (`ongoing_label`); an optional duration follows the
+  dates as (3y 2m), (3 yrs 2 mths) or in full (`lib/views/duration.ts`, words
+  from `Intl`).
+- **Fonts and colours per view** — heading and body font from one catalog
+  (`lib/views/fonts.ts`; `'inherit'` = the app-wide default), a heading colour
+  apart from the accent (`heading_color`), and an "install this font" link
+  shown only for a font this computer lacks (`lib/views/fontDetect.ts`). The PDF
+  maps every choice onto a standard-14 font or Roboto; Word names the font.
+- **Optional facts per section** — team size and allocation, links, contact
+  details and the like are parts that start hidden (`PartDef.group`, the groups
+  declared in `lib/views/sectionExtras.ts`); a view shows them in the section's
+  part list, and every export then prints them. `SectionStyle.extras` is the
+  older switch, still read to derive the list of a section nobody arranged.
+- **Section heading and note** — a section can hide its heading or print its
+  own localized one (`heading_text`), and carry a localized note (`note_text`)
+  below the heading, beside it or after the items, with its own bold, italic,
+  alignment and spacing.
+- **Summary columns, section icons, item dividers** — a plain Summary can flow
+  into 1–3 columns (`summary_columns`; the ATS text stays one list); a section
+  can show its icon before the heading (`section_icons` / `show_icon`,
+  `lib/export/sectionIcon.ts`); the rule between items is on or off and one of
+  seven styles (`DividerStyle`). The three hold in the preview, PDF and Word.
+- **Start a section on a new page** (`page_break_before`), in the PDF, Word and
+  printed HTML; with it on, the **spill fit** tightens the spacing of the
+  sections before the break so they do not end on a page of stray lines
+  (`lib/views/pageBreaks.ts`, measured on the real PDF layout; `spill_fit: false`
+  turns it off).
+- **A view's own item order** — sort mode "Custom (this view)" drags a
+  section's items into an order only that view has (`ViewSection.order`,
+  `lib/views/viewOrder.ts`, `ViewOrderList`); the master `sort_order` is untouched.
+- **Section-row chips** — a collapsed section row lists its non-default choices
+  (`ViewSectionRow.sectionConfigChips`): "Arranged parts", "Arranged groups"
+  (stored groups), "Details group first" (an unarranged section still seeded by
+  the retired `details_first` switch), "New page", "Custom heading", "Note", the
+  date format and the rest.
 - **Cover letters** (shape v10, `lib/export/coverLetter.ts` + `CoverLettersEditor`) —
   their OWN entity (`data.cover_letters[]`), a document-builder sibling of
   Resume Views in the "Tailored CVs" sidebar group (internal key `export`). A letter is per-APPLICATION and
@@ -692,14 +734,19 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   setting up a second computer clone the whole list. `server/sync/backupFiles.ts`,
   `server/sync/backupZip.ts`, `POST /api/backup/import`.
 - **Automatic updates (desktop build)** — the system-tray "Check for updates"
-  item (plus an in-app picker banner + Settings → Updates) checks GitHub
+  item (plus an in-app picker banner + Settings → Version) checks GitHub
   Releases daily / on demand, toggles to "Install update (vX.Y.Z)" when a newer
   release exists, and on click downloads the per-platform `.tar.gz` and swaps
   the build in place via a detached per-OS script, then relaunches.
   `isUpdateSupported()`-gated (a source checkout or a container reports
   `supported:false`). No Electron, no code signing of the binaries — but every
   update's checksum must carry an Ed25519 release signature
-  (`server/update/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. The open
+  (`server/update/releaseSignature.ts`). See CLAUDE.md §14 and `DESKTOP.md` §6. A
+  release may not hold this computer's build yet (a platform is added when its
+  job is re-run): the banner and the Version tab then say so (`buildMissing`),
+  offer no download of it (the banner links the release notes), and still offer
+  the newest version before it that has a build
+  (`update/releases.ts → findFallback`). The open
   tab **follows the restart** and reloads onto the new build
   (`lib/core/updateReload.ts` + `store/useUpdateReload.ts`); the relaunched launcher
   opens a browser only when no tab checks in within 15 s

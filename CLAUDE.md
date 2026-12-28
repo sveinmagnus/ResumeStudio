@@ -192,13 +192,19 @@ by side**, primary left, secondary right.
 5. Wire the editor into `App.tsx`'s `EditorRoute` switch; new modules need their map bullet (§3).
 6. Sortable by `sort_order`: wrap the cards in `<SortableList>`; otherwise pass
    `sortable={false}` to each `EditorCard`.
-7. Exportable: add **one descriptor** to `lib/views/sectionCatalog.ts`, returning **data
-   only**; adapters escape (`shared/plainText.ts`). What a section prints is decided once
+7. Exportable: add **one descriptor** to `lib/views/sectionCatalog.ts` (`partsDescriptor`:
+   part VALUES only, **data only**), declare its parts in `lib/views/itemParts.ts →
+   SECTION_PARTS` and its title in `lib/views/sectionTitles.ts`; adapters escape
+   (`shared/plainText.ts`). What a section prints is decided once
    (`lib/views/sectionBody.ts`); a synthetic section is declared once in
    `lib/views/viewSectionPlan.ts`. Read the export-pipeline and security skills.
 8. A configurable style/header field on a view is untrusted-import surface: sanitise it at
    the render boundary (`deriveTokens`, `withHeaderDefaults`) and add a breakout test.
 9. Sortable by something other than `sort_order`: wire it into `lib/editor/sectionSort.ts`.
+10. Offer it to agents (§17): text fields in `shared/cvFields.ts`, plain fields in
+    `server/mcp/scalars.ts`, the empty item in `server/mcp/itemSpecs.ts`, part keys in
+    `server/mcp/viewFormat.ts → PART_KEYS`; `tests/mcpMirrors.test.ts` fails on a field or
+    part offered nowhere.
 
 ### Exports: one set of facts, one set of looks
 Optional facts are chosen per VIEW, never per target; a style control reaches every target
@@ -374,7 +380,14 @@ Read **`.claude/architecture/mcp-agents.md`** before touching `server/mcp/`,
   pins the tool list.
 - **Every tool description stays under 2,048 characters**: Claude Code cuts the rest silently, and
   an op past the cut does not exist for the agent. A new op is one entry in `server/mcp/opDocs.ts`.
+- **Every field the editor shows is offered to agents**; `tests/mcpMirrors.test.ts` fails on a
+  template field, part key or view setting offered nowhere.
 - No whole-document writes; every patch is compare-and-swap (`shared/agentPatches.ts`);
   plain text in, never markup.
 - `/mcp` takes agent tokens only, off unless `mcp_enabled`; a grant narrows, never widens.
 - Applied-but-unreviewed additions stay flagged until a person looks.
+- **Every inbox change can be decided by itself**; one that builds on an undecided earlier
+  change waits, never goes stale. A decision lands only after the server's list is re-read,
+  and an acceptance the server refuses is taken out of the resume again.
+- **A view-scoped token reads what the view shows, never the owner's notes on it** (purpose,
+  exclusions, style, header, footer).
