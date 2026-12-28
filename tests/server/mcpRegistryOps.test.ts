@@ -228,3 +228,36 @@ describe('registry ops — refusals', () => {
     expect(err(ctx(), op)).toContain(message)
   })
 })
+
+describe('registry ops — what they leave alone', () => {
+  it('keeps every other link of the project, damaged ones included', () => {
+    const c = ctx()
+    const p2 = (c.data.projects as Rec[])[1]
+    const others = [null, 'a', 'b', makeProjectSkill({ id: 'l6', skill_id: 's-unused' }), makeProjectSkill({ id: 'l7', skill_id: 's-other' })]
+    p2.skills = [...others, ...(p2.skills as unknown[])]
+    const after = (op: Rec) => {
+      const patch = ok(c, op).patches.find((p) => p.kind === 'set_value' && p.itemId === 'p2')
+      return patch?.kind === 'set_value' ? patch.after : undefined
+    }
+    expect(after({ op: 'remove_registry_entry', kind: 'skill', entry_id: 's-js', why: WHY })).toEqual(others)
+    expect(after({ op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why: WHY }))
+      .toEqual([...others, { id: 'l5', skill_id: 's-javascript', name: { en: 'JavaScript', no: 'JavaScript' }, sort_order: 0 }])
+  })
+
+  it('names the entry in the primary language wherever it stands, past a name that is not text', () => {
+    const c = ctx()
+    ;(c.data.skills as Rec[]).push({ ...makeSkill({ id: 's-a' }), name: { no: 'Gå', en: 'Go' } }, { ...makeSkill({ id: 's-b' }), name: { en: 7, no: 'Lønn' } })
+    const label = (entry_id: string) => ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id, why: WHY }).label
+    expect(label('s-a')).toBe('Remove skill: Go (unused)')
+    expect(label('s-b')).toBe('Remove skill: Lønn (unused)')
+  })
+
+  it('takes a reason of exactly ten characters, and never an entry that has no id', () => {
+    const c = ctx()
+    ;(c.data.skills as Rec[]).push({ ...makeSkill(), id: undefined }, { ...makeSkill(), id: '' })
+    const why = '1234567890'
+    expect(ok(c, { op: 'remove_registry_entry', kind: 'skill', entry_id: 's-unused', why }).cls).toBe('replace')
+    expect(ok(c, { op: 'merge_registry_entries', kind: 'skill', from_id: 's-js', into_id: 's-javascript', why }).cls).toBe('replace')
+    for (const entry_id of [undefined, '']) expect(err(c, { op: 'remove_registry_entry', kind: 'skill', entry_id, why })).toMatch(/no skill with id/)
+  })
+})

@@ -349,7 +349,7 @@ export function parseScalar(f: ScalarField, input: unknown, ctx: ScalarCtx): { v
     case 'date': {
       if (input === null || input === '') return none
       const d = typeof input === 'string' ? input.trim() : ''
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) return { error: `${f.key}: a date "YYYY-MM-DD" or null` }
+      if (!isCalendarDate(d)) return { error: `${f.key}: a date "YYYY-MM-DD" or null` }
       return { value: d }
     }
     case 'image': {
@@ -363,6 +363,13 @@ export function parseScalar(f: ScalarField, input: unknown, ctx: ScalarCtx): { v
       // Resolved by the op layer, which interns names into the registry.
       return { error: `${f.key}: a list of ${f.target} names or ids` }
   }
+}
+
+/** A real day: `Date` rolls 31 February over to March, so it has to read back as written. */
+function isCalendarDate(d: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false
+  const t = Date.parse(d)
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(d)
 }
 
 /** SVG is refused: it is a document that can carry script, not a picture. */

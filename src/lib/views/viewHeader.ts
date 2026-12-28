@@ -18,6 +18,7 @@ import type {
 import { resolve } from '../core/locales'
 import { lookup } from '../../../shared/lookup'
 import { socialSiteName } from './socialSite'
+import { FONT_CATALOG } from './fonts'
 
 // ─── Boundary validators ──────────────────────────────────────────────────────
 // View config can arrive from an untrusted backup / snapshot import, not just
@@ -29,7 +30,10 @@ import { socialSiteName } from './socialSite'
 const PHOTO_PLACEMENTS = new Set<PhotoPlacement>(['none', 'left', 'right', 'above', 'below', 'left_of_name', 'right_of_name'])
 const PROFILE_IMAGE_SHAPES = new Set<ProfileImageShape>(['square', 'rounded', 'circle'])
 const LOGO_PLACEMENTS = new Set<LogoPlacement>(['none', 'left', 'center', 'right'])
-const TEXT_FONTS = new Set<HeaderTextStyle['font']>(['condensed', 'sans', 'serif', 'body'])
+// Every font the editor's dropdown offers, plus 'body' (follow the view's body
+// font). The four ids the old enum had were all this accepted, so any other
+// choice was silently replaced by the default on the way to every renderer.
+const TEXT_FONTS = new Set<HeaderTextStyle['font']>(['body', ...FONT_CATALOG.map((f) => f.id)])
 
 function safePhotoPlacement(v: unknown): PhotoPlacement {
   return PHOTO_PLACEMENTS.has(v as PhotoPlacement) ? (v as PhotoPlacement) : 'none'

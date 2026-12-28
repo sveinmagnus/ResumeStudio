@@ -65,20 +65,23 @@ function isDistinctive(name: string): boolean {
     || /^\p{Lu}\S*\s+\p{Lu}/u.test(name)
 }
 
-/** A character that puts a short name inside another expression: R&D, C-level, Go-live, A/B. */
+/** A character that puts a short name inside another expression: R&D, C-level, Go-live. */
 const JOINER = /[-–&.'’]/
 
 function hitsFor(text: string, name: string): TermHit[] {
   const short = name.length <= 3
   const everyday = EVERYDAY_WORDS.has(name.toLowerCase())
   const exact = short || isAcronym(name) || everyday
-  return findTerm(text, name, exact).filter((h) => {
+  // A registry that writes "react" still means the name, never the verb.
+  const term = everyday ? name.charAt(0).toUpperCase() + name.slice(1) : name
+  // A sentence start makes "Go" of the verb, but never "REST" or "C#" of a word.
+  const capitalByPosition = (everyday || short) && name.length > 1 && !isAcronym(name) && !isDistinctive(name)
+  return findTerm(text, term, exact).filter((h) => {
     const next = text[h.end] ?? ''
     // "Node" is not named by "Node.js", nor "C" by "C.V.".
     if (next === '.' && /[\p{L}\p{N}]/u.test(text[h.end + 1] ?? '')) return false
     if (short && (JOINER.test(text[h.start - 1] ?? '') || (next !== '.' && JOINER.test(next)))) return false
-    if ((everyday || (short && !isAcronym(name))) && name.length > 1 && opensSentence(text, h.start)) return false
-    return true
+    return !(capitalByPosition && opensSentence(text, h.start))
   })
 }
 
@@ -131,7 +134,7 @@ function scanText(text: string, names: readonly SkillName[], organisations: read
   }
   // One letter names a skill only among other skills: "Vitamin C" and
   // "Series C" are neither, and "Python, R and SQL" is.
-  return found.filter((f) => f.name.length > 1 || found.some((o) => o !== f && o.name.length > 1 && (
+  return found.filter((f) => f.name.length > 1 || found.some((o) => o.name.length > 1 && (
     LIST_GAP.test(text.slice(o.hit.end, f.hit.start)) || LIST_GAP.test(text.slice(f.hit.end, o.hit.start)))))
 }
 

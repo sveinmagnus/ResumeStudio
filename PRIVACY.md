@@ -118,7 +118,8 @@ document.
 
 | Provider | Host |
 |---|---|
-| Ollama (local) | your own machine — **nothing leaves it** |
+| Ollama (local model) | the machine that runs Resume Studio — **nothing leaves it** |
+| Ollama (a `-cloud` model) | Ollama's hosted service, through your local Ollama |
 | OpenAI | `api.openai.com` |
 | Anthropic | `api.anthropic.com` |
 | Google Gemini | `generativelanguage.googleapis.com` |
@@ -126,8 +127,14 @@ document.
 | OpenAI-compatible | whatever endpoint you set |
 
 The request always goes through your own server, never from the browser
-directly, so keys stay server-side. **Ollama is the option that sends nothing
-anywhere** — it runs on your machine.
+directly, so keys stay server-side. **A local Ollama model is the option that
+sends nothing anywhere.** On the desktop app that machine is your computer; on a
+hosted server it is the server, which is why the app says "the machine that
+runs Resume Studio". A model whose name ends in `-cloud` is forwarded by Ollama
+to its own service, and the app describes it as a provider, not as local.
+
+A run can be cancelled while it works; the request to the provider is then
+stopped, though what it had already received was sent.
 
 Whatever you send is then governed by that provider's terms, including whether
 they retain it or train on it. Resume Studio cannot control that. If you handle
@@ -136,6 +143,11 @@ to think hardest about.
 
 The **copy-prompt / paste-result** import path sends nothing: it produces text
 for you to paste into whatever tool you choose.
+
+Three checks need no model and send nothing at all: **Check before sending**,
+the **unlinked skills** list and the **terminology check**. **Fill a language**
+uses the translation provider you configured (section 3.3), field by field, as
+the Draft button does.
 
 ### 3.2a External AI agents over MCP (off until you turn them on)
 

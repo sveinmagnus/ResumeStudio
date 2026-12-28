@@ -68,4 +68,35 @@ describe('webhostEnv — defaults a hosted bundle needs, under the environment a
     expect(process.env.RESUME_DATA_DIR).toBeUndefined()
     expect(process.env.RESUME_DB_PATH).toBe(path.join(root, 'mine', 'resume.db'))
   })
+
+  it('reads the root the loader names without the spaces a panel may leave round it', async () => {
+    process.env.RESUME_WEBHOST_ROOT = `  ${root}  `
+    process.env.RESUME_DATA_DIR = path.join(root, 'data')
+    await import('../../../server/webhost/webhostEnv')
+    expect(process.cwd()).toBe(root)
+  })
+
+  it('derives no database path from a data folder that is only spaces', async () => {
+    // A blank value is someone clearing the setting, not a folder named " ".
+    process.env.RESUME_DATA_DIR = '   '
+    await import('../../../server/webhost/webhostEnv')
+    expect(process.env.RESUME_DB_PATH).toBeUndefined()
+  })
+
+  it('creates every missing folder above an explicit database path', async () => {
+    // db.ts makes its default folder but not the parents of a path it is given.
+    const db = path.join(root, 'var', 'lib', 'studio', 'resume.db')
+    process.env.RESUME_DB_PATH = `  ${db} `
+    await import('../../../server/webhost/webhostEnv')
+    expect(fs.existsSync(path.join(root, 'var', 'lib', 'studio'))).toBe(true)
+    expect(fs.existsSync(db)).toBe(false)
+  })
+
+  it('creates nothing when no database path is set at all', async () => {
+    process.env.RESUME_DATA_DIR = ''
+    const made = vi.spyOn(fs, 'mkdirSync')
+    await import('../../../server/webhost/webhostEnv')
+    expect(process.env.RESUME_DB_PATH).toBeUndefined()
+    expect(made).not.toHaveBeenCalled()
+  })
 })

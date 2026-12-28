@@ -109,13 +109,22 @@ The full feature tour lives on the
   "Bulk summarize" for a whole section), skill suggestions from project prose, drafted
   project highlights, an anonymization leak check, and over-length page-fit
   advice. With a model you declare strong enough, the **AI advisors** side pane
-  adds a whole-CV review, a consistency pass and more; their findings become a
-  checklist, and each finding offers a suggested fix you review before it is
-  applied. Every button says honestly whether content stays on this machine
-  or leaves it based on your configuration; every result is a review-before-apply draft; and with no
-  model configured the buttons simply hide.
+  adds a whole-CV review, a consistency pass, an **interview brief** for a view
+  and a posting, and more; their findings become a checklist, and each finding
+  offers a suggested fix you review before it is applied. Sentences an advisor
+  quotes from your CV are checked against it, any run can be cancelled, and a
+  reply the model cut short says so. Every button says honestly whether content
+  stays on the machine that runs the app or leaves it, based on your
+  configuration; every result is a review-before-apply draft; and with no model
+  configured the buttons simply hide.
+- **Checks that need no AI.** **Check before sending** reads what a view will
+  print in the export language and lists text that would come out in another
+  language, client names that should be hidden, impossible dates and unreviewed
+  agent additions. The Skill Registry lists skills your text names but never
+  links, and Overview shows terms spelled or translated in more than one way.
 - **Translation assist.** Per-field optional **Draft translation**
-  proxied through your own server.
+  proxied through your own server, and **Fill a language** to draft everything
+  one language is missing in one go, reviewed before anything is written.
   Providers: Self-hosted [LibreTranslate](https://libretranslate.com/)
   (Docker-managed or remote, with a pick-your-languages install), DeepL,
   Google Cloud Translation, Azure Translator — or the same local/remote LLM
@@ -133,7 +142,7 @@ The full feature tour lives on the
   **live preview pane** with a page-count estimate, which you can widen and
   which follows the section or item you are configuring. The preview, the PDF, the
   Word file and the ATS text all state the same facts and honour the same style
-  controls; the optional extras (links, team/allocation metrics, referee
+  controls (the Word file uses Word's own styles, so it can be restyled there); the optional extras (links, team/allocation metrics, referee
   contact details, grades, expiry dates…) are switched on **per view** rather
   than differing per format, and every group starts off. Export as **PDF**
   (one-click vector download), **DOCX** (lazy-loaded

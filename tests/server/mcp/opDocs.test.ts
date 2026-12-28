@@ -5,7 +5,7 @@
  * tests/server/mcp.test.ts pins the short list and the description lengths.
  */
 import { describe, it, expect } from 'vitest'
-import { describeOps, OP_DOCS, plainFieldsDoc } from '../../../server/mcp/opDocs'
+import { describeOps, OP_DOCS, OPS_SUMMARY, plainFieldsDoc } from '../../../server/mcp/opDocs'
 import { AGENT_SECTIONS } from '../../../server/mcp/fields'
 import { SCALAR_FIELDS, scalarFieldOf, scalarFieldsOf } from '../../../server/mcp/scalars'
 import { PART_KEYS } from '../../../server/mcp/viewFormat'
@@ -66,5 +66,24 @@ describe('describeOps', () => {
   it('lists the part keys of every section for set_view_style', () => {
     const lines = describeOps(['set_view_style']).split('\n')
     for (const [section, keys] of Object.entries(PART_KEYS)) expect(lines).toContain(`  ${section}: ${keys.join(', ')}`)
+  })
+})
+
+describe('the reference and what the ops ask for', () => {
+  const taking = (word: string) => Object.entries(OP_DOCS).filter(([, d]) => new RegExp(`\\b${word}\\b(?!\\?)`).test(d.sig)).map(([op]) => op).sort()
+
+  it('gives every op its arguments and an explanation, in the short list and in full', () => {
+    for (const [op, d] of Object.entries(OP_DOCS)) {
+      expect(OPS_SUMMARY, op).toContain(`\n- ${op} {${d.sig}}`)
+      expect(describeOps([op]), op).toContain(`\n\n${op} {${d.sig}}\n${d.doc}`)
+      for (const text of [d.sig, d.doc]) expect(text, op).toMatch(/\w/)
+    }
+  })
+
+  it('asks for a reason exactly where the op refuses without one, and for a rev where it always does', () => {
+    // An argument the op refuses to go without, left out of its signature, is a call that always fails.
+    expect(taking('why')).toEqual(['merge_registry_entries', 'remove_highlight', 'remove_item', 'remove_registry_entry', 'remove_view', 'unlink'])
+    expect(taking('expect_rev')).toEqual(['remove_highlight', 'remove_view', 'reorder', 'reorder_highlights', 'set_view_style', 'update_view'])
+    for (const op of taking('why')) expect(OP_DOCS[op].doc, op).toContain('Always waits for the user')
   })
 })

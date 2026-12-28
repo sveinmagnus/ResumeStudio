@@ -348,3 +348,90 @@ describe('contacts', () => {
     expect(error(f, [one(), { name: '' }])).toBe('f[1].name: 1-200 characters')
   })
 })
+
+describe('email', () => {
+  const f = field('email')
+  it('takes one address, trimmed, or null', () => {
+    expect(value(f, ' kari@example.com ')).toBe('kari@example.com')
+    expect(value(f, null)).toBeNull()
+    expect(value(field('email', { empty: '' }), '')).toBe('')
+  })
+  it.each(['kari', 'kari@', '@example.com', 'kari@example', 'ka ri@example.com', 'x kari@example.com', 'kari@example.com x', 'a@b.no c@d.no', 5, {}])('refuses %j', (input) => {
+    expect(error(f, input)).toBe('f: an email address or null')
+  })
+  it('caps the address at 254 characters, for a contact too', () => {
+    const domain = '@example.com'
+    const longest = 'a'.repeat(254 - domain.length) + domain
+    expect(value(f, longest)).toBe(longest)
+    expect(error(f, `a${longest}`)).toBe('f: an email address or null')
+    const contacts = field('contacts')
+    expect(value(contacts, [{ name: 'Kari', email: longest }])).toMatchObject([{ email: longest }])
+    expect(error(contacts, [{ name: 'Kari', email: 'kari@example.com x' }])).toBe('f[0].email: an email address or null')
+  })
+})
+
+describe('number', () => {
+  const f = field('number', { min: -60, max: 60, empty: 0 })
+  it('takes the inclusive range with decimals, rounded to two, and an empty value as the field stores it', () => {
+    expect(value(f, -60)).toBe(-60)
+    expect(value(f, 60)).toBe(60)
+    expect(value(f, 1.236)).toBe(1.24)
+    expect(value(f, null)).toBe(0)
+  })
+  it.each([-60.1, 60.1, NaN, Infinity, '5', undefined, [5]])('refuses %j', (input) => {
+    expect(error(f, input)).toBe('f: a number -60 to 60 (decimals allowed) or null')
+  })
+  it('starts at zero where the field names no minimum, and has no ceiling where it names none', () => {
+    const g = field('number', { max: 5 })
+    expect(value(g, 0)).toBe(0)
+    expect(error(g, -0.5)).toBe('f: a number 0 to 5 (decimals allowed) or null')
+    expect(value(field('number'), 1e9)).toBe(1e9)
+  })
+})
+
+describe('date', () => {
+  const f = field('date')
+  it('takes a day of the calendar, trimmed, or null', () => {
+    expect(value(f, ' 1980-02-29 ')).toBe('1980-02-29')
+    expect(value(f, null)).toBeNull()
+    expect(value(f, '')).toBeNull()
+  })
+  // The engine reads 31 February as 2 March, so a day that does not exist passed for a date of birth.
+  it.each([
+    '1980-02-31', '1981-02-29', '1980-04-31', '1980-13-01', '1980-00-10', '1980-1-1', '80-01-01', 'x1980-01-01',
+    '1980-01-01T10:00', '1 May 1980', 19800101, {},
+  ])('refuses %j', (input) => {
+    expect(error(f, input)).toBe('f: a date "YYYY-MM-DD" or null')
+  })
+})
+
+describe('image', () => {
+  const f = field('image')
+  const url = (type: string, data = 'AAAA') => `data:image/${type};base64,${data}`
+  it('takes a base64 PNG, JPEG, WebP or GIF, or null', () => {
+    for (const type of ['png', 'jpeg', 'webp', 'gif']) expect(value(f, url(type))).toBe(url(type))
+    expect(value(f, url('png', 'AA+/Ag=='))).toBe(url('png', 'AA+/Ag=='))
+    expect(value(f, null)).toBeNull()
+    expect(value(f, '')).toBeNull()
+  })
+  it.each([
+    [url('svg+xml')], ['https://example.com/a.png'], [` ${url('png')}`], [`${url('png')}" onerror="x`], [url('png', '')],
+    ['data:image/png,AAAA'], [5], [[url('png')]],
+  ])('refuses %j', (input) => {
+    expect(error(f, input)).toMatch(/^f: a base64 data URL of a PNG, JPEG, WebP or GIF image \(at most 1\.5 MB as text\)/)
+  })
+  it('caps the picture under what one call may carry', () => {
+    const longest = url('png', 'A'.repeat(1_500_000 - url('png', '').length))
+    expect(value(f, longest) === longest).toBe(true)
+    expect(error(f, `${longest}A`)).toMatch(/at most 1\.5 MB/)
+  })
+})
+
+describe('links', () => {
+  it('are refused here: only the op layer turns names into registry entries', () => {
+    expect(error(field('links', { target: 'skills' }), ['Go'])).toBe('f: a list of skills names or ids')
+  })
+  it('are stored as an empty list on a project, never null', () => {
+    for (const key of ['skills', 'roles', 'industries']) expect(scalarFieldOf('projects', key)!.empty, key).toEqual([])
+  })
+})

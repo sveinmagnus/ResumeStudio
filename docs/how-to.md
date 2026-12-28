@@ -101,7 +101,10 @@ The two columns are independent — typing in the secondary input never touches
 the primary, and vice versa.
 
 > **Tip:** the **Overview** section shows your translation completeness as a
-> percentage per language, plus exactly which fields are missing.
+> percentage per language, plus exactly which fields are missing. **Fill a
+> language** there drafts everything a language lacks in one go: you read and
+> edit the drafts, tick the ones to use, and nothing you already wrote is
+> replaced.
 
 ## Build a Resume View
 
@@ -143,7 +146,11 @@ From inside the Resume View editor, pick the **export language**, open the
 - **PDF** — downloads a `.pdf` in one click. No print dialog, no pop-ups.
 - **Word (.docx)** — downloads a `.docx` file. The first export fetches the
   word-export library (cached afterward), so the very first click can feel a
-  touch slower.
+  touch slower. The file uses Word's own styles: section headings are
+  **Heading 1**, item titles **Heading 2**, text **Body Text**, and the rest
+  have styles named "CV …". To change the look of the whole document in Word,
+  change the style (right-click it in the Styles gallery → Modify) rather than
+  the text.
 - **HTML (single file)** — one standalone page with its fonts inside.
 - **Text (ATS)** and **Markdown** — ATS-friendly plain formats for application
   portals that mangle rich documents.
@@ -216,8 +223,8 @@ anonymization check, and page-fit advice — all run on **one model you
 configure** in **Settings → AI assist**:
 
 - **Local Ollama (Docker-managed)** — the app starts the container and pulls
-  your chosen model for you. Your CV never leaves the computer; the buttons
-  say so.
+  your chosen model for you. Your CV never leaves the machine the app runs on;
+  the buttons say so.
 - **A remote Ollama, OpenAI, Anthropic, Google Gemini, Mistral, or any
   OpenAI-compatible endpoint** (LM Studio, Groq, OpenRouter…) — paste a URL
   and/or key. The buttons then say content is sent to that provider, and
@@ -239,7 +246,16 @@ the cross-language meaning check, achievement mining, the job fit report and
 the ATS keyword audit. They open in the **AI advisors** side pane from the
 header, which stays open while you move between sections. Tick findings off as
 you fix them, or ask for a **suggested fix** and review it before it is
-applied. See the [feature list](features.html#the-advanced-assists).
+applied. A run can be cancelled while it works. See the
+[feature list](features.html#the-advanced-assists).
+
+Before you send a view, press **Check before sending** in its toolbar. It
+needs no AI: it reads what the view will print in the export language and lists
+anything that would come out in another language, client names that should be
+hidden, dates that cannot be right and agent additions nobody has reviewed. The
+same toolbar has **Interview brief** (what each claim invites an interviewer to
+ask, for a posting you paste) and **Re-tailor** (suggested changes to this view
+for a new posting; nothing changes until you tick and apply).
 
 ## Connect your own AI agent (MCP)
 

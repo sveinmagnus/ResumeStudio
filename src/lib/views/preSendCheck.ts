@@ -102,7 +102,7 @@ const PLAIN_NAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
 }
 
 function nameFindings(
-  store: ResumeStore, view: ResumeView, locale: string, printed: readonly PrintedText[], ids: ReadonlySet<string>, labelLocale: string,
+  store: ResumeStore, view: ResumeView, filtered: ResumeStore, locale: string, printed: readonly PrintedText[], ids: ReadonlySet<string>, labelLocale: string,
 ): PreSendFinding[] {
   const out: PreSendFinding[] = []
   const done = new Set<string>()
@@ -120,7 +120,8 @@ function nameFindings(
       else places.set(key, { ...base, key, ...place(t), detail: `${origin}, in ${t.field}` })
     }
     for (const [section, fields] of Object.entries(PLAIN_NAME_FIELDS)) {
-      for (const it of listOf(store, section)) {
+      // The view's own copies: an anonymised view has already reduced a referee to initials.
+      for (const it of listOf(filtered, section)) {
         const key = `names:${leak.text}:${section}:${String(it.id)}`
         if (places.has(key) || !ids.has(String(it.id))) continue
         if (!fields.some((f) => typeof it[f] === 'string' && findTerm(it[f], leak.text).length)) continue
@@ -265,7 +266,7 @@ export function preSendCheck(store: ResumeStore, view: ResumeView, locale: strin
     if (body.kind === 'matrix') for (const r of body.rows) ids.set(r.id, 'skills')
   }
 
-  out.push(...nameFindings(store, view, locale, printed, new Set(ids.keys()), labelLocale))
+  out.push(...nameFindings(store, view, filtered, locale, printed, new Set(ids.keys()), labelLocale))
   if (unreviewed.has(view.id)) {
     out.push({
       key: 'agent:view', group: 'agent', level: 'problem', section: null, itemId: null, where: 'This view',

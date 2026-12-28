@@ -80,6 +80,19 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   says so**, instead of waiting for approval with no reason shown.
 - **A Word file's document properties carry a title and the app's name**, with
   times written the way Word writes them.
+- **A font chosen for the name or title in a view's header is kept.** Only the
+  four oldest choices were, and any other pick from the list fell back to the
+  default in the preview and every export.
+- **Agents: two "add a language" changes in one batch no longer lose one of
+  them**, and a new view that lists items to include without naming sections now
+  reads the sections it copies.
+- **Agents: a date that does not exist (31 February) is refused** instead of
+  rolling over to the next month.
+- **Agent inbox: a link sent by registry id shows the entry's name**, not the id.
+- **A text field damaged by an old import is no longer offered for an AI
+  rewrite**, which could have replaced it with scattered characters.
+- **A drafted view introduction that begins and ends with quoted phrases keeps
+  its quote marks.**
 - **A recommendation's link now takes its lead-in, bold and italic.** The
   controls were there, but no export drew them: "LinkedIn:" and the emphasis
   appeared in neither the preview nor the PDF, Word or text.

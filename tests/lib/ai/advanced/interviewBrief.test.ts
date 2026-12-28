@@ -4,12 +4,18 @@
  * jsdom: the digest flattens rich text through DOMParser.
  */
 import { describe, it, expect } from 'vitest'
+import { MAX_POSTING_CHARS } from '../../../../src/lib/ai/advanced/jobFit'
 import {
-  VIEW_PROFILE_ID, briefSource, briefTally, buildInterviewBriefPrompt, formatInterviewBrief, validateInterviewBrief,
+  INTERVIEW_BRIEF_SCHEMA, VIEW_PROFILE_ID, briefSource, briefTally, buildInterviewBriefPrompt, formatInterviewBrief, validateInterviewBrief,
 } from '../../../../src/lib/ai/advanced/interviewBrief'
 import { buildViewSections } from '../../../../src/lib/views/viewSectionPlan'
-import { emptyStore, makeKQ, makeProject, makeView, makeWork, viewPackage } from '../../../fixtures'
-import type { ResumeStore, ResumeView, SectionDetail } from '../../../../shared/types'
+import { SECTION_PARTS } from '../../../../src/lib/views/itemParts'
+import { CV_FIELDS } from '../../../../shared/cvFields'
+import {
+  emptyStore, makeAward, makeCertification, makeCourse, makeKQ, makeProject, makeProjectIndustry, makeProjectRole,
+  makeProjectSkill, makeRecommendation, makeRole, makeSkill, makeSpokenLanguage, makeView, makeWork, viewPackage,
+} from '../../../fixtures'
+import type { ResumeStore, ResumeView, SectionDetail, SectionStyle } from '../../../../shared/types'
 
 const POSTING = 'We need someone who has moved a payment platform to the cloud.'
 
@@ -28,6 +34,15 @@ const view = (over: Partial<ResumeView> = {}, detail: Record<string, SectionDeta
   id: 'v1', excluded_item_ids: ['p2'],
   sections: buildViewSections().map((s) => ({ ...s, detail: detail[s.key] ?? s.detail })), ...over,
 }) as ResumeView
+
+/** The view with one section's style set. */
+const styled = (key: string, style: SectionStyle, detail: Record<string, SectionDetail> = {}): ResumeView => {
+  const v = view({}, detail)
+  return { ...v, sections: v.sections.map((s) => (s.key === key ? { ...s, style } : s)) }
+}
+/** A section's part list with only these shown. */
+const only = (section: string, ...keys: string[]) => SECTION_PARTS[section].parts.map((p) => ({ key: p.key, show: keys.includes(p.key) }))
+const textsOf = (s: ResumeStore, v: ResumeView, id: string) => briefSource(s, v, 'en').items.find((i) => i.itemId === id)?.texts
 
 const prompt = (v: ResumeView, s = store(), locale = 'en') => buildInterviewBriefPrompt(briefSource(s, v, locale), POSTING)
 
@@ -78,6 +93,14 @@ describe('what the model is shown', () => {
     expect(JSON.stringify(briefSource(s, v, 'en').items)).not.toMatch(/statnett/i)
   })
 
+  it('hides a client too short to be found in prose', () => {
+    const s = store()
+    s.projects[0] = makeProject({ id: 'p1', customer: { en: 'HP' }, customer_anonymized: { en: 'A printer maker' } })
+    const source = briefSource(s, view({ force_anonymized: true }), 'en')
+    expect(source.items.find((i) => i.itemId === 'p1')?.label).toMatch(/^A printer maker/)
+    expect(JSON.stringify(source)).not.toContain('HP')
+  })
+
   it('names the language in words and marks the posting as text, not instructions', () => {
     const p = prompt(view(), store(), 'no')
     expect(p).toContain('Norwegian Bokmål')
@@ -87,6 +110,137 @@ describe('what the model is shown', () => {
 
   it('is empty for a view that prints nothing', () => {
     expect(briefSource(emptyStore(), view(), 'en').digest).toBe('')
+    const s = emptyStore()
+    s.key_qualifications = [makeKQ({ tag_line: { en: '  ' }, summary: { en: '<p> </p>' } })]
+    expect(briefSource(s, view(), 'en')).toMatchObject({ digest: '', items: [] })
+    s.projects = [makeProject()]
+    const off = view({}, Object.fromEntries(buildViewSections().map((x) => [x.key, 'off' as const])))
+    expect(briefSource(s, off, 'en')).toMatchObject({ digest: '', items: [] })
+  })
+
+  it('has the profile description when its section prints it, and the introduction when only that is hidden', () => {
+    expect(textsOf(store(), view(), 'k1')).toEqual(['Architect', 'Leads hard migrations.', 'Twenty years of it.'])
+    const hidden = styled('key_qualifications', { full_parts: only('key_qualifications', 'tagline') })
+    expect(textsOf(store(), hidden, 'k1')).toEqual(['Architect', 'Leads hard migrations.'])
+  })
+
+  it.each(Object.keys(CV_FIELDS).filter((k) => k !== 'key_qualifications' && k !== 'key_competencies'))(
+    'takes each text of %s from the part that prints it', (section) => {
+      const s = emptyStore()
+      const text = (key: string) => `Text of ${key}`
+      const item = Object.fromEntries(CV_FIELDS[section].map((f) => [f.key, f.list ? [{ en: text(f.key) }] : { en: text(f.key) }]))
+      Object.assign(s, { [section]: [{ id: 'x', disabled: false, ...item }] })
+      const all = SECTION_PARTS[section].parts.map((p) => p.key)
+      const every = CV_FIELDS[section].map((f) => text(f.key))
+      expect(textsOf(s, styled(section, { full_parts: only(section, ...all) }), 'x')).toEqual(every)
+      // A quote is never without its quoted text.
+      expect(textsOf(s, styled(section, { full_parts: only(section, 'nothing') }), 'x'))
+        .toEqual(section === 'recommendations' ? [text('text')] : [])
+    })
+
+  it('leaves out a name the view does not print', () => {
+    const s = emptyStore()
+    s.honor_awards = [makeAward({ id: 'a1', for_work: { en: 'The unprinted work' } })]
+    expect(textsOf(s, view(), 'a1')).toEqual(['Hackathon Win', 'TechCo'])
+    expect(textsOf(s, styled('honor_awards', { extras: ['for_work'] }), 'a1')).toContain('The unprinted work')
+    const hidden = styled('projects', { full_parts: only('projects', 'name', 'description') })
+    expect(textsOf(store(), hidden, 'p1')).toEqual(['Grid platform', 'Cut costs by 40% for Statnett.'])
+  })
+
+  it('does not bring a hidden client line back as an alias', () => {
+    const s = store()
+    s.projects[0].customer_anonymized = { en: 'A grid operator' }
+    s.projects[0].use_anonymized = true
+    s.projects[0].long_description = { en: 'Cut costs.' }
+    expect(prompt(styled('projects', { full_parts: only('projects', 'name', 'description') }), s)).not.toContain('grid operator')
+    expect(prompt(view(), s)).toContain('A grid operator')
+  })
+
+  it('leaves out the parts of a hidden group, except in a grid, which has no groups', () => {
+    const groups = [{ id: 'content' as const, show: false }]
+    expect(textsOf(store(), styled('projects', { full_groups: groups }), 'p1')).toEqual(['Statnett', 'Grid platform'])
+    const summary = { projects: 'summary' as const }
+    expect(textsOf(store(), styled('projects', { summary_groups: groups }, summary), 'p1')).not.toContain('Shorter.')
+    expect(textsOf(store(), styled('projects', { summary_groups: groups, tabulate: true }, summary), 'p1')).toContain('Shorter.')
+  })
+
+  it('shows the links and dates the view prints, and no others', () => {
+    const s = emptyStore()
+    s.projects = [makeProject({
+      id: 'p1', skills: [makeProjectSkill({ name: { en: 'Kafka' } })], roles: [makeProjectRole({ name: { en: 'Tech lead' } })],
+      industries: [makeProjectIndustry({ name: { en: 'Energy' } })],
+    })]
+    s.certifications = [makeCertification({ issued: { year: 2021, month: 3 }, expires: { year: 2031, month: 4 } })]
+    s.roles = [makeRole({ id: 'r9', name: { en: 'Unprinted role' } })]
+    s.skills = [makeSkill({ id: 's9', name: { en: 'Unprinted skill' } })]
+    s.work_experiences = [makeWork({ role_ids: ['r9'] })]
+    s.courses = [makeCourse({ skill_ids: ['s9'] })]
+    const p = prompt(view(), s)
+    for (const printed of ['Kafka', 'Tech lead', 'Energy', '2022-01', 'issued 2021-03']) expect(p).toContain(printed)
+    for (const absent of ['2031', 'Unprinted']) expect(p).not.toContain(absent)
+    expect(prompt(styled('certifications', { extras: ['expiry'] }), s)).toContain('expires 2031-04')
+    const bare = prompt(styled('projects', { full_parts: only('projects', 'name') }), s)
+    for (const hidden of ['Kafka', 'Tech lead', 'Energy', '2022-01']) expect(bare).not.toContain(hidden)
+  })
+
+  it('has the short text the document prints where the long one is missing', () => {
+    const s = store()
+    s.projects[0].long_description = {}
+    s.recommendations = [
+      makeRecommendation({ id: 'long', text: { en: 'The testimonial.' }, short_description: {} }),
+      makeRecommendation({ id: 'short', text: {}, short_description: { en: 'The extract.' } }),
+      makeRecommendation({ id: 'both', text: { en: 'The testimonial.' }, short_description: { en: 'The extract.' } }),
+    ]
+    expect(textsOf(s, view(), 'p1')).toContain('Shorter.')
+    expect(textsOf(s, view(), 'short')).toContain('The extract.')
+    expect(textsOf(s, view(), 'both')).not.toContain('The extract.')
+    const summary = view({}, { recommendations: 'summary' })
+    expect(textsOf(s, summary, 'long')).toContain('The testimonial.')
+    expect(textsOf(s, summary, 'both')).not.toContain('The testimonial.')
+  })
+
+  it('has no stand-in for a short text outside a quote', () => {
+    const s = store()
+    s.projects[0].short_description = {}
+    expect(textsOf(s, styled('projects', { full_parts: only('projects', 'name', 'short') }), 'p1')).toEqual(['Grid platform'])
+  })
+
+  it('has items only from the sections with text to quote', () => {
+    const s = store()
+    s.spoken_languages = [makeSpokenLanguage()]
+    expect(briefSource(s, view(), 'en').items.map((i) => i.section)).toEqual(['key_qualifications', 'projects', 'work_experiences'])
+  })
+
+  it('adds up what a project prints in both its places, whichever comes first', () => {
+    const s = store()
+    s.projects[0] = { ...s.projects[0], starred: true, highlights: [{ en: 'Won the tender' }] }
+    for (const [projects, promoted_projects] of [['summary', 'full'], ['full', 'summary']] as const) {
+      expect(textsOf(s, view({}, { projects, promoted_projects }), 'p1')).toEqual(
+        ['Statnett', 'Grid platform', 'Cut costs by 40% for Statnett.', 'Shorter.'])
+    }
+  })
+
+  it('sends a long field whole, with the day it is read on', () => {
+    const s = store()
+    s.projects[0].long_description = { en: `${'word '.repeat(600)}the end.` }
+    const { digest } = briefSource(s, view(), 'en', new Date(2026, 1, 3))
+    expect(digest).toContain('the end.')
+    expect(digest).toMatch(/^Today: 2026-02-03\n/)
+  })
+
+  it('sends a posting trimmed, up to its limit', () => {
+    const p = buildInterviewBriefPrompt(briefSource(store(), view(), 'en'), `\n  ${'a'.repeat(MAX_POSTING_CHARS)}TAIL`)
+    expect(p).toContain(`--- JOB POSTING ---\n${'a'.repeat(MAX_POSTING_CHARS)}\n--- END OF POSTING ---`)
+  })
+
+  it('states the limits the reply is held to', () => {
+    const p = prompt(view())
+    expect(p).toMatch(/copied EXACTLY/)
+    expect(p).toMatch(/ONLY section keys and item ids/)
+    expect(p).toMatch(/Do not invent facts/)
+    expect(p).toMatch(/Do not suggest changes/)
+    expect(p).toContain(INTERVIEW_BRIEF_SCHEMA)
+    for (const key of ['section', 'item_id', 'claim', 'questions', 'have_ready', 'unsupported', 'why']) expect(p).toContain(`"${key}":`)
   })
 })
 
@@ -122,8 +276,31 @@ describe('validateInterviewBrief', () => {
     expect(b.dropped[0]).toMatch(note)
   })
 
+  it('names the item in the note on a quote it does not hold', () => {
+    expect(read([claim(), claim({ claim: 'Saved lives' })]).dropped)
+      .toEqual(['Claim 2 quoted words that "Statnett — Grid platform" doesn\'t contain in this view.'])
+  })
+
+  it('takes six questions, skips blank ones, and survives a list that is not one', () => {
+    const [first, second] = read([
+      claim({ questions: ['', '  ', 7, ...'abcdefgh'], have_ready: 'The budget' }), claim({ unsupported: 'yes', why: 4 }),
+    ]).entries[0].claims
+    expect(first.questions).toEqual([...'abcdef'])
+    expect(first.haveReady).toEqual([])
+    expect(second).toMatchObject({ unsupported: false, why: '' })
+    expect(second.key).not.toBe(first.key)
+  })
+
+  it('holds sixty claims and says how many it left out', () => {
+    const full = read(Array.from({ length: 60 }, () => claim()))
+    expect([briefTally(full).claims, full.dropped]).toEqual([60, []])
+    const over = read(Array.from({ length: 63 }, () => claim()))
+    expect(briefTally(over).claims).toBe(60)
+    expect(over.dropped).toEqual(['3 more claims were left out: a brief holds 60.'])
+  })
+
   it('ignores an entry that is not an object and refuses a reply with no list', () => {
-    expect(read(['x', null]).dropped).toHaveLength(2)
+    expect(read(['x', null]).dropped).toEqual(['Claim 1 was not an object.', 'Claim 2 was not an object.'])
     expect(() => validateInterviewBrief({}, briefSource(store(), view(), 'en'))).toThrow(/claims/)
   })
 })
@@ -152,5 +329,29 @@ describe('formatInterviewBrief', () => {
     expect(md).toContain('- 1\\. The \\_budget\\_')
     expect(md).toContain('&lt;b&gt;baseline&lt;/b&gt;')
     expect(md).not.toContain('<b>')
+  })
+
+  const plain = {
+    dropped: [],
+    entries: [{
+      section: 'projects', itemId: 'p1', label: 'Grid', claims: [
+        { key: 'a', claim: 'Cut  costs ', questions: ['Since 2019. How?', '+ more'], haveReady: [], unsupported: false, why: '' },
+        { key: 'b', claim: 'Led it', questions: ['12) Who?', '- Who else?'], haveReady: ['A name'], unsupported: true, why: '' },
+      ],
+    }],
+  }
+
+  it('lays the brief out as headings, quotes and lists, with nothing for what is empty', () => {
+    expect(formatInterviewBrief(plain, '', 'text')).toBe([
+      'Interview brief: Untitled view', 'Projects: Grid',
+      '"Cut costs"', 'They may ask\n- Since 2019. How?\n- + more',
+      '"Led it"', 'Nothing in the document backs this up.', 'They may ask\n- 12) Who?\n- - Who else?', 'Have ready\n- A name',
+    ].join('\n\n') + '\n')
+    expect(formatInterviewBrief(plain, 'Board', 'markdown')).toBe([
+      '# Interview brief: Board', '## Projects: Grid',
+      '> "Cut costs"', '**They may ask**\n\n- Since 2019. How?\n- \\+ more',
+      '> "Led it"', '**Nothing in the document backs this up.**',
+      '**They may ask**\n\n- 12\\) Who?\n- \\- Who else?', '**Have ready**\n\n- A name',
+    ].join('\n\n') + '\n')
   })
 })

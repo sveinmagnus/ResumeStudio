@@ -55,10 +55,12 @@ const fieldRef = (section: string, itemId: string, field: string) => `${section}
 
 const hasText = (stored: string) => richToPlain(stored).trim() !== ''
 
-/** Nothing in any language: a gap to fill, where text elsewhere makes it a translation to do. */
+/**
+ * Nothing in any language: a gap to fill, where text elsewhere makes it a translation to do.
+ * A malformed field that is a bare string holds text no run was shown, so it is not a gap.
+ */
 function emptyEverywhere(ls: unknown): boolean {
-  return !ls || typeof ls !== 'object'
-    || Object.values(ls).every((v) => typeof v !== 'string' || !hasText(v))
+  return !ls || (typeof ls === 'object' && Object.values(ls).every((v) => typeof v !== 'string' || !hasText(v)))
 }
 
 /**

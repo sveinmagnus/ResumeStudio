@@ -234,7 +234,7 @@ function internEntry(
 
 function linkPatch(
   ctx: OpContext, project: Rec, kind: LinkKind, rawName: unknown, created: Map<string, Rec>,
-): { patch: Patch } | { error: string } | { skip: true } {
+): { patch: Extract<Patch, { kind: 'add_link' }> } | { error: string } | { skip: true } {
   const spec = LINK_KINDS[kind]
   const interned = internEntry(ctx, kind, rawName, created)
   if ('error' in interned) return interned
@@ -489,7 +489,10 @@ function addLanguage(ctx: OpContext, op: Rec): OpResult {
   if (ctx.writableLocales && !ctx.writableLocales.includes(locale)) return { ok: false, error: localeError(ctx, locale) }
   const header = items(ctx.data, 'resume')[0]
   if (!header) return { ok: false, error: 'this resume has no header' }
-  if (ctx.locales.includes(locale)) return { ok: false, error: `the resume already has ${locale}` }
+  // Read from the document, not `ctx.locales`, which is fixed for the whole call: an earlier op may have added one.
+  const stored = Array.isArray(header.supported_locales) ? header.supported_locales.filter((l) => typeof l === 'string') : []
+  const current = stored.length ? stored : ctx.locales
+  if (current.includes(locale)) return { ok: false, error: `the resume already has ${locale}` }
   return {
     ok: true,
     resolved: {
@@ -499,7 +502,7 @@ function addLanguage(ctx: OpContext, op: Rec): OpResult {
       cls: 'replace',
       patches: [{
         kind: 'set_value', section: 'resume', itemId: String(header.id), field: 'supported_locales',
-        before: header.supported_locales ?? null, after: [...ctx.locales, locale],
+        before: header.supported_locales ?? null, after: [...current, locale],
       }],
     },
   }
@@ -607,7 +610,7 @@ function addItem(ctx: OpContext, op: Rec): OpResult {
       for (const n of names) {
         const r = linkPatch(ctx, item, kind, n, created)
         if ('error' in r) return { ok: false, error: r.error }
-        if (!('patch' in r) || r.patch.kind !== 'add_link') continue
+        if ('skip' in r) continue
         const entryId = r.patch.link[LINK_KINDS[kind].idKey]
         if (linked.has(entryId)) continue
         linked.add(entryId)
@@ -659,16 +662,23 @@ function link(ctx: OpContext, op: Rec): OpResult {
   const r = linkPatch(ctx, project, kind, op.name, new Map())
   if ('error' in r) return { ok: false, error: r.error }
   if ('skip' in r) return { ok: false, error: `the project already has that ${kind}` }
+  const added = r.patch.link
   return {
     ok: true,
     resolved: {
       op: 'link',
-      label: `Link ${kind} "${str(op.name).trim()}" — ${itemLabel('projects', project, ctx.primary)}`,
+      label: `Link ${kind} "${linkedName(ctx, op, { id: added[LINK_KINDS[kind].idKey], name: added.name })}" — ${itemLabel('projects', project, ctx.primary)}`,
       why: why(op),
       cls: 'add',
       patches: [r.patch],
     },
   }
+}
+
+/** What a person reads as the thing linked: the name the agent wrote, or the entry's when it sent an id. */
+function linkedName(ctx: OpContext, op: Rec, entry: Rec): string {
+  const sent = str(op.name).replace(/\s+/g, ' ').trim()
+  return sent === entry.id ? registryName(entry, ctx.primary) : sent
 }
 
 function linkToIdList(ctx: OpContext, op: Rec, kind: LinkKind, section: string, field: string): OpResult {
@@ -684,7 +694,7 @@ function linkToIdList(ctx: OpContext, op: Rec, kind: LinkKind, section: string, 
     ok: true,
     resolved: {
       op: 'link',
-      label: `Link ${kind} "${str(op.name).replace(/\s+/g, ' ').trim()}" — ${itemLabel(section, item, ctx.primary)}`,
+      label: `Link ${kind} "${linkedName(ctx, op, r.entry)}" — ${itemLabel(section, item, ctx.primary)}`,
       why: why(op),
       cls: 'add',
       patches,
@@ -1005,7 +1015,7 @@ function viewFields(ctx: OpContext, op: Rec, current: Rec | null, base: Rec | nu
     if (p !== null && !(typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 20)) return { error: 'page_limit must be 1-20 or null' }
     out.page_limit = p
   }
-  const sections = (out.sections ?? current?.sections ?? []) as Rec[]
+  const sections = (out.sections ?? base?.sections ?? []) as Rec[]
   const shown = sections.filter((s) => s.detail !== 'off').map((s) => String(s.key))
   if ('include_item_ids' in op || 'profile_id' in op) {
     const include = 'include_item_ids' in op ? op.include_item_ids : null
@@ -1084,16 +1094,18 @@ function createView(ctx: OpContext, op: Rec): OpResult {
   if (!str(op.name).trim()) return { ok: false, error: 'create_view needs a name' }
   const base = 'base_view_id' in op ? views.find((v) => v.id === op.base_view_id) : views[0]
   if ('base_view_id' in op && !base) return { ok: false, error: `no view with id ${JSON.stringify(op.base_view_id)}` }
-  const r = viewFields(ctx, op, null, base ?? null)
+  const defaults = viewSections(VIEW_SECTION_KEYS.filter((k) => k !== 'promoted_projects' && k !== 'skill_matrix'))
+  // The items an op picks are picked from the sections the view will have.
+  const sections = base?.sections ?? ('value' in defaults ? defaults.value : [])
+  const r = viewFields(ctx, op, null, { sections })
   if ('error' in r) return { ok: false, error: r.error }
   const now = new Date().toISOString()
-  const defaults = viewSections(VIEW_SECTION_KEYS.filter((k) => k !== 'promoted_projects' && k !== 'skill_matrix'))
   const view: Rec = {
     ...newViewBase(randomUUID(), now),
     // At the top of the list, where a view the person creates lands too.
     sort_order: Math.min(0, ...views.map((v) => (typeof v.sort_order === 'number' ? v.sort_order : 0))) - 1,
     purpose: '',
-    sections: base?.sections ?? ('value' in defaults ? defaults.value : []),
+    sections,
     force_anonymized: base?.force_anonymized ?? false,
     template_id: base?.template_id ?? null,
     export_locale: base?.export_locale ?? null,

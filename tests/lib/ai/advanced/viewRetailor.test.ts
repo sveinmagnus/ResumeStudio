@@ -66,6 +66,12 @@ describe('buildRetailorPrompt', () => {
     expect(p).not.toContain('HP')
   })
 
+  it('offers no competencies where the view presents no profile', () => {
+    const p = buildRetailorPrompt(store(), view({ excluded_item_ids: ['k1', 'k2'] }), POSTING, 'en')
+    expect(p).toContain('"w1"')
+    expect(p).not.toContain('"c1"')
+  })
+
   it('offers neither the other profiles nor competencies outside the view’s bundle', () => {
     const p = buildRetailorPrompt(store(), view(), POSTING, 'en')
     expect(p).toContain('"c1"')
@@ -84,6 +90,7 @@ describe('proposeViewChanges', () => {
       ['include:p2', 'They ask for this.'], ['exclude:w1', ''], ['detail:educations', 'Not asked for.'],
     ])
     expect(gaps).toEqual(['Kubernetes'])
+    expect(propose({ gaps: ['', 'Kubernetes', 5] })).toEqual({ changes: [], gaps: ['Kubernetes', '5'], dropped: [] })
   })
 
   it('says which of the person’s own choices each change would reverse', () => {
@@ -97,6 +104,26 @@ describe('proposeViewChanges', () => {
       'detail:courses': 'You set this section to Summary.',
       'detail:educations': '',
     })
+  })
+
+  it.each([['off', 'full', 'Off'], ['summary', 'off', 'Summary'], ['full', 'off', 'Full']] as const)(
+    'names a section the person set to %s', (from, to, word) => {
+      // Promoted Projects is off until someone turns it on; every other section starts in full.
+      const key = from === 'full' ? 'promoted_projects' : 'courses'
+      const v = view({ sections: buildViewSections().map((s) => (s.key === key ? { ...s, detail: from } : s)) })
+      expect(propose({ section_detail: { [key]: to } }, v).changes[0]).toMatchObject({
+        from, to, reverses: `You set this section to ${word}.`, caveat: '',
+      })
+    })
+
+  it('says in the note what was dropped, cut short when it is long', () => {
+    const long = 'x'.repeat(80)
+    const { dropped } = propose({ include_item_ids: ['invented'], exclude_item_ids: [long], section_detail: { [long]: 'full' } })
+    expect(dropped).toEqual([
+      `A change to "${'x'.repeat(60)}", which is not a section of a view.`,
+      'An item to include that this view cannot show (invented).',
+      `An item to exclude that this view cannot show (${'x'.repeat(60)}).`,
+    ])
   })
 
   it('drops what the view cannot show, with a note', () => {
@@ -115,7 +142,7 @@ describe('proposeViewChanges', () => {
   it('leaves an item alone when the reply both adds and removes it', () => {
     const { changes, dropped } = propose({ include_item_ids: ['p2'], exclude_item_ids: ['p2'] })
     expect(changes).toEqual([])
-    expect(dropped).toHaveLength(1)
+    expect(dropped).toEqual([expect.stringMatching(/^"Beta.*" was both added and taken out/)])
   })
 
   it('warns that adding an item will not show it', () => {
@@ -123,6 +150,7 @@ describe('proposeViewChanges', () => {
     expect(propose({ include_item_ids: ['p2'] }, off).changes[0].caveat).toMatch(/section is off/)
     expect(propose({ include_item_ids: ['p2'] }, view({ starred_only: true })).changes[0].caveat).toMatch(/starred items only/)
     expect(propose({ include_item_ids: ['p2'] }).changes[0].caveat).toBe('')
+    expect(propose({ exclude_item_ids: ['p1'] }, off).changes[0].caveat).toBe('')
   })
 
   it('carries no text from the reply, whatever it sends', () => {

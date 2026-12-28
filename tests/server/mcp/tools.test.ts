@@ -15,7 +15,7 @@ import { TOOLS, toolsFor, type ToolContext } from '../../../server/mcp/tools'
 import { MAX_OPS_PER_CALL } from '../../../server/mcp/submit'
 import { OP_NAMES } from '../../../server/mcp/ops'
 import { rev } from '../../../server/mcp/digest'
-import { agentFieldsOf } from '../../../server/mcp/fields'
+import { AGENT_SECTIONS, agentFieldsOf } from '../../../server/mcp/fields'
 import type { AgentGrant, UserRow, Viewer } from '../../../server/auth/accounts'
 import {
   emptyStore, makeProject, makeProjectSkill, makeCourse, makeKQ, makePosition, makeResume, makeRole, makeSkill, makeView, makeWork,
@@ -249,6 +249,30 @@ describe('what a client is told about each tool', () => {
       expect(ops, name).toMatchObject({ type: 'array', minItems: 1, maxItems: MAX_OPS_PER_CALL })
       expect(ops.items, name).toMatchObject({ type: 'object', required: ['op'], properties: { op: { enum: OP_NAMES } } })
     }
+  })
+})
+
+describe('the arguments a model may choose from', () => {
+  const props = (name: string) => toolsFor(agent(kari, { tier: 'apply' })).find((t) => t.name === name)!.inputSchema.properties as Record<string, Rec>
+  const list = { type: 'array', items: { type: 'string' } }
+
+  it('offers the sections and kinds that exist, wherever one is asked for', () => {
+    const section = { type: 'string', enum: [...AGENT_SECTIONS] }
+    expect(props('get_items').section).toEqual(section)
+    expect(props('describe_ops').section).toMatchObject(section)
+    expect(props('get_registry').kind).toEqual({ type: 'string', enum: ['skill', 'role', 'industry'] })
+    expect(props('describe_ops').ops).toMatchObject({ type: 'array', items: { type: 'string', enum: OP_NAMES } })
+    const op = ((props('apply_changes').ops.items as Rec).properties) as Record<string, Rec>
+    expect(op.section).toEqual(section)
+    expect(op.kind).toMatchObject({ type: 'string', enum: ['skill', 'role', 'industry'] })
+    expect(op.item_ids).toEqual(list)
+    for (const k of ['item_id', 'field', 'locale', 'expect_rev', 'entry_id', 'view_id', 'why']) expect(op[k], k).toMatchObject({ type: 'string' })
+    expect(op.index).toEqual({ type: 'integer' })
+  })
+
+  it('takes ids, fields and languages as lists of text, and a whole offset', () => {
+    for (const k of ['ids', 'fields', 'locales']) expect(props('get_items')[k], k).toMatchObject(list)
+    expect(props('get_items').offset).toMatchObject({ type: 'integer', minimum: 0 })
   })
 })
 

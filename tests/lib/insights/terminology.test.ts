@@ -47,6 +47,92 @@ describe('terminology: spelling', () => {
     expect(forms(texts('Please READ this.', 'On Read replicas.'))).toEqual([])
   })
 
+  it('leaves a registry name written small alone', () => {
+    const s = { ...texts('Ran it on kubernetes.', 'More Kubernetes.'), skills: [makeSkill({ name: { en: 'Kubernetes' } })] }
+    expect(forms(s)).toEqual([])
+  })
+
+  it('holds the shortest terms it judges, and none shorter', () => {
+    const held = (name: string, text: string) => forms({ ...texts(text), skills: [makeSkill({ name: { en: name } })] })
+    expect(forms(texts('Sent an email.', 'Sent an e-mail.'))).toEqual([['e-mail', 'email']])
+    expect(forms(texts('An xray.', 'An x-ray.'))).toEqual([])
+    expect(forms(texts('An iOS app.', 'An IOS app.'))).toEqual([['IOS', 'iOS']])
+    expect(forms(texts('A pH test.', 'A PH test.'))).toEqual([])
+    expect(held('SAP', 'Moved the Sap module.')).toEqual([['SAP', 'Sap']])
+    expect(held('AI', 'Moved the Ai module.')).toEqual([])
+  })
+
+  it('reads a one-word field in capitals, but not a heading of several', () => {
+    const s = (title: string) => ({ ...emptyStore(), skills: [makeSkill({ name: { en: 'Scrum' } })], projects: [makeProject({ description: { en: title } })] })
+    expect(forms(s('SCRUM'))).toEqual([['SCRUM', 'Scrum']])
+    expect(forms(s('SCRUM DELIVERY'))).toEqual([])
+  })
+
+  it('takes the plural of an acronym for no name of its own', () => {
+    expect(forms(texts('Built APIs.', 'The apis held.'))).toEqual([])
+  })
+
+  it('compares words of at most two halves, both of them words', () => {
+    expect(forms(texts('The back-end-team.', 'The backend-team.'))).toEqual([])
+    expect(forms(texts('Certified to ISO-9001.', 'Certified to ISO9001.'))).toEqual([])
+  })
+
+  it('joins only words that stand side by side', () => {
+    const s = { ...texts('At the front, end users wait.'), skills: [makeSkill({ name: { en: 'Frontend' } })] }
+    expect(forms(s)).toEqual([])
+  })
+
+  it('lists a place once per field, however often the word is there', () => {
+    const s = {
+      ...emptyStore(), skills: [makeSkill({ id: 'gh', name: { en: 'GitHub' } })],
+      projects: [makeProject({ id: 'p', description: { en: 'Billing' }, long_description: { en: 'On Github, and Github again.' }, short_description: { en: 'With Github.' } })],
+    }
+    const [f] = run(s)
+    expect(f).toMatchObject({ locale: 'en', term: '' })
+    expect(f.forms).toEqual([
+      { text: 'Github', places: [
+        { section: 'projects', itemId: 'p', itemLabel: 'Acme', fieldLabel: 'Description' },
+        { section: 'projects', itemId: 'p', itemLabel: 'Acme', fieldLabel: 'Short description' },
+      ] },
+      { text: 'GitHub', places: [{ section: 'skills', itemId: 'gh', itemLabel: 'GitHub', fieldLabel: 'Registry name' }] },
+    ])
+  })
+
+  it('tells items of two sections with one id apart', () => {
+    const s = {
+      ...texts('On Github.'), courses: [makeCourse({ id: 'p0', description: { en: 'On Github.' } })],
+      work_experiences: [makeWork({ long_description: { en: 'On GitHub.' } })],
+    }
+    expect(run(s)[0].forms.find((x) => x.text === 'Github')!.places.map((p) => p.section)).toEqual(['projects', 'courses'])
+  })
+
+  it.each([
+    ['Setup', 'We Set Up the room.'], ['Login', 'They log in daily.'], ['Addon', 'We add on more.'], ['Timeout', 'We time out early.'],
+    ['Kickoff', 'We kick off soon.'], ['Handover', 'We hand over work.'], ['Breakdown', 'We break down work.'], ['Standby', 'We stand by you.'],
+    ['Howto', 'We show how to sell.'], ['Feedback', 'We feed back results.'], ['Walkthrough', 'We walk through plans.'],
+    ['Takeaway', 'We take away cost.'], ['Turnaround', 'We turn around cases.'], ['Anyone', 'Pick any one of them.'],
+    ['Realtime', 'In real time it ran.'], ['Sometimes', 'At some times it ran.'], ['Everyday', 'It ran every day.'], ['Anywhere', 'Is there any where clause?'],
+  ])('lets the phrase stand beside the registry’s %s: %s', (name, text) => {
+    expect(forms({ ...texts(text), skills: [makeSkill({ name: { en: name } })] })).toEqual([])
+  })
+
+  it.each([
+    ['Opplæring', 'Vi tok opp læring.'], ['Innsyn', 'Vi tok inn syn og lyd.'], ['Uttak', 'Vi byttet ut tak.'], ['Avtale', 'En rekke av tale.'],
+    ['Påvirkning', 'Vi så på virkning.'], ['Nedbemanning', 'Vi tok ned bemanning.'], ['Tilbud', 'Vi gikk til bud.'], ['Fravær', 'Fri fra vær og vind.'],
+    ['Omstilling', 'Vi spurte om stilling.'], ['Forprosjekt', 'Ansvar for prosjekt og drift.'], ['Medarbeider', 'Vi snakket med arbeider.'],
+    ['Anlage', 'Er war an Lage interessiert.'], ['Aufbau', 'Er setzte auf Bau.'], ['Abbau', 'Gut ab Bau.'], ['Einkauf', 'Es war ein Kauf.'],
+    ['Ausbau', 'Er kam aus Bau.'], ['Zugriff', 'Er kam zu Griff.'],
+  ])('lets a preposition stand before the rest of %s: %s', (name, text) => {
+    const s = { ...emptyStore(), skills: [makeSkill({ name: { no: name } })], projects: [makeProject({ customer: {}, description: {}, long_description: { no: text } })] }
+    expect(terminologyReport(s, 'no', null).findings).toEqual([])
+  })
+
+  it.each([
+    'github.com', 'See github.com/x/github for it.', 'Mail github@example.com now.', 'Log on to root@github now.', 'See http://intranet/github now.',
+  ])('reads no spelling out of an address: %s', (text) => {
+    expect(forms(texts('On GitHub.', text))).toEqual([])
+  })
+
   it('ignores ordinary grammar', () => {
     expect(forms(texts(
       'We set up the setup. Log in at the login. A long-term plan in the long term.',
@@ -94,6 +180,57 @@ describe('terminology: translations', () => {
     expect(run({ ...s, work_experiences: [] }, 'no')).toEqual([])
   })
 
+  const roles = [makeRole({ id: 'r', name: { en: 'Delivery manager', no: 'Leveranseansvarlig' } })]
+
+  it('accepts an item that follows the registry, and leaves it out when another does not', () => {
+    const s = { ...emptyStore(), roles, work_experiences: [work('a', 'Delivery manager', 'leveranseansvarlig')] }
+    expect(run(s, 'no')).toEqual([])
+    const both = run({ ...s, work_experiences: [...s.work_experiences, work('b', 'Delivery manager', 'Leveransesjef ')] }, 'no')
+    expect(both.map((f) => f.forms.map((x) => [x.text, x.places.map((p) => p.itemId)]))).toEqual([[['Leveranseansvarlig', ['r']], ['Leveransesjef', ['b']]]])
+    expect(terminologyTitle(both[0])).toBe('“Delivery manager” is not translated as in your registry (Norsk)')
+  })
+
+  it('reports a term once, the registry’s own form first, however many others there are', () => {
+    const s = {
+      ...emptyStore(), roles,
+      work_experiences: [work('a', 'Delivery manager', 'Leveransesjef'), work('b', 'Delivery manager', 'Prosjektsjef'), work('c', 'Delivery manager', 'Prosjektsjef')],
+    }
+    expect(run(s, 'no').map((f) => [f.kind, f.forms.map((x) => x.text)])).toEqual([['registry', ['Leveranseansvarlig', 'Prosjektsjef', 'Leveransesjef']]])
+  })
+
+  it('follows no registry entry that is hidden, or that another entry contradicts', () => {
+    const s = { ...emptyStore(), work_experiences: [work('w', 'Delivery manager', 'Leveransesjef')] }
+    expect(run({ ...s, roles: [{ ...roles[0], disabled: true }] }, 'no')).toEqual([])
+    expect(run({ ...s, roles, skills: [makeSkill({ name: { en: 'Delivery manager', no: 'Leveranseleder' } })] }, 'no')).toEqual([])
+  })
+
+  it('adds only prose written in both languages to a registry finding', () => {
+    const p = (id: string, long_description: Record<string, string>) => makeProject({ id, description: {}, long_description })
+    const s = {
+      ...emptyStore(), roles, work_experiences: [work('w', 'Delivery manager', 'Leveransesjef')],
+      projects: [p('p1', { en: 'As delivery manager.' }), p('p2', { no: 'Som leveransesjef.' }), p('p3', { en: 'As a lead.', no: 'Som leveransesjef.' })],
+      courses: [makeCourse({ name: { en: 'Delivery manager training', no: 'Kurs for leveransesjef' } })],
+    }
+    expect(run(s, 'no')[0].forms[1].places.map((x) => x.itemId)).toEqual(['w'])
+  })
+
+  it.each([
+    ['a profile title', (no: string) => ({ key_qualifications: [makeKQ({ tag_line: { en: 'Tech lead', no } })] })],
+    ['a competency', (no: string) => ({ key_competencies: [makeKeyCompetency({ title: { en: 'Tech lead', no } })] })],
+    ['a project name', (no: string) => ({ projects: [makeProject({ description: { en: 'Tech lead', no } })] })],
+  ])('compares %s with the other titles', (_what, items) => {
+    const s = (no: string) => ({ ...emptyStore(), work_experiences: [work('a', 'Tech lead', 'Teknisk leder')], ...items(no) })
+    expect(run(s('Fagleder'), 'no').map((f) => [f.kind, f.forms.map((x) => x.text)])).toEqual([['translation', ['Fagleder', 'Teknisk leder']]])
+    expect(run(s('Teknisk leder'), 'no')).toEqual([])
+  })
+
+  it('takes a hyphen or a space for no other translation, and a digit for one', () => {
+    const s = (a: string, b: string) => ({ ...emptyStore(), work_experiences: [work('a', 'Tech lead', a), work('b', 'Tech-Lead', b)] })
+    expect(run(s('Teknisk leder', 'Teknisk-leder'), 'no')).toEqual([])
+    expect(run(s('Teknisk leder', 'Tekniskleder'), 'no')).toEqual([])
+    expect(run(s('Leder nivå 1', 'Leder nivå 2'), 'no')).toHaveLength(1)
+  })
+
   it('finds one title or organisation translated two ways', () => {
     const s = {
       ...emptyStore(), work_experiences: [work('a', 'Tech lead', 'Teknisk leder')], positions: [makePosition({ name: { en: 'Tech Lead', no: 'Fagleder' }, organisation: {} })],
@@ -126,6 +263,29 @@ describe('terminology: the report', () => {
     const at = (until: string) => terminologyReport(s, 'en', null, { [key]: until }, new Date('2026-06-01')).findings
     expect(at('2027-01-01')).toEqual([])
     expect(at('2026-01-01')).toHaveLength(1)
+    expect(at('2026-06-01')).toHaveLength(1)
+    expect(at('not a date')).toHaveLength(1)
+  })
+
+  it('keeps a dismissal to the forms it was made for, in whatever order they come', () => {
+    const until = (s: ResumeStore) => ({ [run(s)[0].dismissKey]: '2027-01-01' })
+    const left = (s: ResumeStore, d: Record<string, string>) =>
+      terminologyReport(s, 'en', null, d, new Date('2026-06-01')).findings.map((f) => f.forms.map((x) => x.text).sort())
+    const dismissed = until(texts('On GitHub.', 'On Github.'))
+    expect(left(texts('Elsewhere.', 'On Github.', 'On GitHub.'), dismissed)).toEqual([])
+    expect(left(texts('On GitHub.', 'On Github.', 'In DevOps.', 'In Devops.'), dismissed)).toEqual([['DevOps', 'Devops']])
+    expect(left(texts('On GitHub.', 'On Github.', 'On github.'), dismissed)).toHaveLength(1)
+  })
+
+  it('counts the texts it read, once per language on screen', () => {
+    const s = { ...emptyStore(), projects: [makeProject({ customer: { en: 'Acme' }, description: { en: 'Billing', no: 'Faktura', de: 'Rechnung' }, long_description: { en: ' ' } })] }
+    expect(terminologyReport(s, 'en', 'no').checked).toBe(3)
+    expect(terminologyReport(s, 'en', null).checked).toBe(2)
+  })
+
+  it('reads one language once when both columns show it', () => {
+    const s = texts('On GitHub.', 'On Github.')
+    expect(terminologyReport(s, 'en', 'en')).toEqual(terminologyReport(s, 'en', null))
   })
 
   it('is quiet on the ordinary fixtures', () => {

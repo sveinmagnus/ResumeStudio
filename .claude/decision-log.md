@@ -133,8 +133,12 @@ colour of blank runs and the intended additions (keep-with-next on headings,
 capitals moved into the style). The suites that assert a look read the
 effective document for the same reason. List markers are still text, not Word
 numbering: real lists would drop the markers from the text every parity suite
-compares, and are a separate change. Not opened in Word itself: there is none
-in the development environment.
+compares, and are a separate change. Opened in Word 16 the same day, through
+automation (invisible, read-only): a full view, a tabulated summary view and a
+letter open with no repair prompt; Word reports Title, Subtitle, Heading 1/2,
+Body Text, List Bullet, List Number, Quote, Date, Salutation, Closing and
+Signature as its own built-in styles; and setting Heading 1 to 30 pt without
+capitals changed all nine section headings of the document at once.
 
 ### A mutation score is only as good as the suites it was taken with
 `server/mcp/ops` read 48% with 753 mutants uncovered on 2026-12-28 while its
@@ -296,6 +300,23 @@ Superseded advisor runs were told apart by `startedAt`, so two starts in the
 same millisecond could accept the older reply. The abort controller's identity
 decides now; a test with a frozen clock pins it.
 
+### What the first mutation pass found in a day-old feature set
+The six features added on 2026-12-28 were measured the same day (53% to 91%)
+and their survivors read. Fourteen real defects came out of the reading, none
+of them visible in the suites that shipped with the features:
+- **The interview brief did not match the document.** Only prose and the
+  customer line followed the view's part list, so hidden names, links, dates
+  and an anonymised client's alias reached the model, and the short description
+  an export prints for an empty long one did not (15 of 43 new tests failed on
+  the original).
+- **The pre-send check shared one marker between any two fields of an item
+  with the same text**, so it could name the wrong field, miss an unreviewed
+  registry entry, or report an English fallback that was not one.
+- **The unlinked-skill scan dropped acronyms at a sentence start** ("REST
+  services…") and matched a lower-case registry name against the ordinary word.
+Lesson kept: a new module gets a same-name suite and one measurement before it
+is called done; the feature's own tests proved the happy path and little else.
+
 ## External agents (MCP)
 
 ### Every editor field is offered, under the same safeguards
@@ -368,6 +389,16 @@ agent's: the addition then stayed in the resume with no marker and no revert on
 offer (read from the handler in the December 2026 review, not seen in the
 field; the owner chose the stricter rule). The route now takes the reverted
 indexes only. Guard: `tests/server/agentsRoutes.test.ts`.
+
+### A batch of ops reads the document, not the call's first snapshot
+Two `add_language` ops in one call each built the language list from the
+languages at the start of the call, so accepting both left only the second
+(found reading `server/mcp/ops` survivors, 2026-12-28; the new test failed
+before the fix). The op now reads the document it is applied to. The same pass
+found `create_view` checking `include_item_ids` against an empty section list
+when no sections were sent, a date check that let JavaScript roll 31 February
+into March, and `withHeaderDefaults` accepting only the four fonts of an old
+enum, which dropped any other name or title font in every renderer.
 
 ### A held-back new view says why
 A `create_view` that drops its base's anonymisation is classed `replace` and

@@ -13,9 +13,10 @@
  * is dropped with a note.
  */
 
-import type { KeyQualification, LocalizedString, ResumeStore, ResumeView } from '../../../../shared/types'
-import { fieldsOf } from '../../../../shared/cvFields'
+import type { KeyQualification, LocalizedString, Project, ResumeStore, ResumeView } from '../../../../shared/types'
+import { fieldsOf, type CvField } from '../../../../shared/cvFields'
 import { languageName } from '../../../../shared/languageNames'
+import { lookup } from '../../../../shared/lookup'
 import { escapeText } from '../../../../shared/plainText'
 import { resolveViewPackage } from '../../../../shared/viewProfile'
 import { newItem } from '../../../../shared/itemTemplates'
@@ -24,6 +25,7 @@ import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
 import { sectionLabel } from '../../core/sections'
 import { hiddenCustomerMask, withExportedCustomers } from '../../export/coverLetter'
+import { SECTION_CATALOG, sectionShape } from '../../views/sectionCatalog'
 import { applyView, selectedViewProfile } from '../../views/viewFilter'
 import { planViewSections, renderKeyFor, sectionItems, type PlannedSection } from '../../views/viewSectionPlan'
 import { resolveSectionStyle, withDefaults } from '../../views/viewStyle'
@@ -61,28 +63,55 @@ export interface BriefSource {
 
 /** The keys of the parts a planned section prints. */
 function printedParts(view: ResumeView, section: PlannedSection): ReadonlySet<string> {
-  const style = resolveSectionStyle(withDefaults(view.style), section.sectionStyle, renderKeyFor(section.key))
+  const renderKey = renderKeyFor(section.key)
+  const style = resolveSectionStyle(withDefaults(view.style), section.sectionStyle, renderKey)
   const layout = section.detail === 'summary' ? style.summary_parts : style.full_parts
-  const groupOff = new Set((layout?.groups ?? []).filter((g) => !g.show).map((g) => g.id))
+  // A grid draws every shown part as a column, whatever its group is set to.
+  const grid = sectionShape(SECTION_CATALOG[renderKey], section.detail, style.tabulate) === 'tabulated'
+  const groupOff = new Set((grid ? [] : layout?.groups ?? []).filter((g) => !g.show).map((g) => g.id))
   return new Set((layout?.parts ?? [])
     .filter((p) => p.show && !(p.group && groupOff.has(p.group)))
     .map((p) => p.key))
 }
 
-/** Which part of the layout prints a prose field. */
-function partOf(section: string, field: string): string {
-  if (field === 'short_description') return 'short'
-  if (field === 'highlights') return 'highlights'
-  return section === 'key_qualifications' ? 'text' : 'description'
+/** Names whose part in the layout is not called what the field is. */
+const NAME_PART: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  projects: { description: 'name' },
+  work_experiences: { role_title: 'title' },
+  recommendations: { recommender_title: 'title_company' },
 }
 
-/** The item with every text blanked that the view does not print. */
+/** The facts beside the text fields that the digest shows, and the part that prints each. */
+const FACT_PART: Readonly<Record<string, string>> = {
+  start: 'dates', end: 'dates', date: 'date', issued: 'date', expires: 'expiry',
+  skills: 'skills', roles: 'roles', industries: 'industries',
+}
+
+/** Which part of the layout prints a text field. */
+function partOf(section: string, field: CvField): string {
+  if (field.key === 'short_description') return 'short'
+  if (field.list) return field.key
+  return field.prose ? 'description' : lookup(lookup(NAME_PART, section, {}), field.key, field.key)
+}
+
+/**
+ * The parts one item prints: where the text a section is set to show is empty,
+ * the exports let the other one stand in (lib/views/itemParts).
+ */
+function partsWithStandIn(section: string, item: Item, parts: ReadonlySet<string>, locale: string): ReadonlySet<string> {
+  const written = (part: string) => fieldsOf(section)
+    .some((f) => partOf(section, f) === part && resolve(item[f.key] as LocalizedString | undefined, locale) !== '')
+  const body = parts.has('description')
+  if (body && !written('description')) return new Set([...parts, 'short'])
+  if (!body && section === 'recommendations' && !written('short')) return new Set([...parts, 'description'])
+  return parts
+}
+
+/** The item with everything blanked that the view does not print. */
 function asPrinted(section: string, item: Item, parts: ReadonlySet<string>): Item {
   const out: Item = { ...item }
-  for (const f of fieldsOf(section)) {
-    if (f.prose && !parts.has(partOf(section, f.key))) out[f.key] = f.list ? [] : {}
-  }
-  if (section === 'projects' && !parts.has('customer')) out.customer = {}
+  for (const f of fieldsOf(section)) if (!parts.has(partOf(section, f))) out[f.key] = f.list ? [] : {}
+  for (const [key, part] of Object.entries(FACT_PART)) if (!parts.has(part)) out[key] = null
   return out
 }
 
@@ -105,34 +134,33 @@ function openingProfile(store: ResumeStore, view: ResumeView, plan: readonly Pla
 export function briefSource(store: ResumeStore, view: ResumeView, locale: string, today: Date = new Date()): BriefSource {
   const filtered = applyView(store, view)
   const plan = planViewSections(view)
-  const shown = new Map<string, Map<string, Item>>()
+  const shown = new Map<string, Item[]>()
 
   const profile = openingProfile(store, view, plan)
-  if (profile) shown.set('key_qualifications', new Map([[profile.id, profile as unknown as Item]]))
+  if (profile) shown.set('key_qualifications', [profile as unknown as Item])
 
+  // A promoted project can print twice, in two shapes: what each prints adds up.
+  const printed = new Map<string, Map<string, { item: Item; parts: ReadonlySet<string> }>>()
   for (const section of plan) {
     const key = section.storeKey
     if (!key || section.key === 'key_qualifications' || !fieldsOf(key).length) continue
     const parts = printedParts(view, section)
-    const items = shown.get(key) ?? new Map<string, Item>()
-    for (const raw of sectionItems(store, view, filtered, section, locale) as Item[]) {
-      const id = String(raw.id)
-      const printed = asPrinted(key, raw, parts)
-      // A promoted project can print twice, in two shapes: the texts add up.
-      const earlier = items.get(id)
-      if (earlier) {
-        for (const f of fieldsOf(key)) if (hasContent(earlier[f.key])) printed[f.key] = earlier[f.key]
-      }
-      items.set(id, printed)
+    const items = printed.get(key) ?? new Map<string, { item: Item; parts: ReadonlySet<string> }>()
+    for (const item of sectionItems(store, view, filtered, section, locale) as Item[]) {
+      const id = String(item.id)
+      const own = partsWithStandIn(key, item, parts, locale)
+      items.set(id, { item, parts: new Set([...(items.get(id)?.parts ?? []), ...own]) })
     }
-    if (items.size) shown.set(key, items)
+    printed.set(key, items)
   }
 
-  const empty = Object.fromEntries([...planKeys(plan), 'key_qualifications'].map((k) => [k, []]))
-  const content = withExportedCustomers({
-    ...filtered, ...empty,
-    ...Object.fromEntries([...shown].map(([key, items]) => [key, [...items.values()]])),
-  } as ResumeStore, locale)
+  // The alias goes in before the blanking: a client line the view leaves out has no alias either.
+  const exported = (key: string, item: Item): Item => (key !== 'projects' ? item
+    : withExportedCustomers({ ...filtered, projects: [item as unknown as Project] }, locale).projects[0] as unknown as Item)
+  for (const [key, items] of printed) {
+    shown.set(key, [...items.values()].map(({ item, parts }) => asPrinted(key, exported(key, item), parts)))
+  }
+  const content = { ...filtered, ...Object.fromEntries(shown) } as ResumeStore
 
   const mask = hiddenCustomerMask(store, view, locale)
   const sections = [...shown.keys()]
@@ -140,22 +168,13 @@ export function briefSource(store: ResumeStore, view: ResumeView, locale: string
     locale,
     digest: sections.length ? mask(buildCvDigest(content, { locale, sections, maxFieldChars: FIELD_CHARS, today, printedOnly: true })) : '',
     items: sections.flatMap((section) =>
-      (content[section as keyof ResumeStore] as unknown as Item[]).map((item) => ({
+      shown.get(section)!.map((item) => ({
         section,
         itemId: String(item.id),
         label: mask(itemLabel(section, item, locale)),
         texts: itemTexts(section, item, locale).map(mask),
       }))),
   }
-}
-
-function planKeys(plan: readonly PlannedSection[]): string[] {
-  return plan.flatMap((s) => (s.storeKey && fieldsOf(s.storeKey).length ? [s.storeKey] : []))
-}
-
-function hasContent(value: unknown): boolean {
-  return Array.isArray(value) ? value.length > 0
-    : !!value && typeof value === 'object' && Object.values(value).some((v) => typeof v === 'string' && v.trim() !== '')
 }
 
 function itemTexts(section: string, item: Item, locale: string): string[] {

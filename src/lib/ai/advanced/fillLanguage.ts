@@ -126,7 +126,6 @@ const hasText = (stored: string) => /[\p{L}\p{N}]/u.test(richToPlain(stored))
 
 /** The fields to draft: text in `source`, nothing in `target`. */
 export function missingIn(data: ResumeStore, source: string, target: string): FillSlot[] {
-  if (source === target) return []
   return fillSlots(data).filter((s) => hasText(slotOf(s.value, source)) && !hasText(slotOf(s.value, target)))
 }
 

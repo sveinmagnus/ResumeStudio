@@ -120,7 +120,11 @@ Three checks sit beside them and need **no model at all**: Check before sending
 
 **B3 reads the document, not the CV.** `briefSource` builds the digest and the
 texts its quotes are checked against together, from the parts each planned
-section prints, with hidden clients masked. The run's language is kept in
+section prints, with hidden clients masked. Every field and fact is mapped to
+the part that prints it: a name, a link, a date or an alias whose part is
+hidden is left out, and the short description an export prints in place of an
+empty long one is included. Where a project prints in both Projects and
+Promoted Projects, what each prints is combined. The run's language is kept in
 `baseline.locale`, so changing the export language later does not void the
 quotes. A claim edited out of the document drops out of the brief. It never
 proposes a text change.

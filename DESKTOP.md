@@ -208,9 +208,10 @@ immediately.
     again, and the field stays free-text so any name works. **Test** runs one
     tiny summary.
   - Tick **This is a high-end model** to unlock the advanced advisors.
-  - Every AI button in the app states whether content stays on this computer
-    or is sent to the configured provider, based on where the endpoint
-    actually is.
+  - Every AI button in the app states whether content stays on the machine
+    that runs Resume Studio (on the desktop app, this computer) or is sent to
+    the configured provider, based on where the endpoint actually is. A model
+    Ollama serves from its cloud counts as a provider.
 - **AI agents** — lets AI tools connect over MCP, and issues their tokens (§6a).
 - **Appearance** — the app-wide default heading/body fonts that views with
   fonts set to "inherit" pick up.

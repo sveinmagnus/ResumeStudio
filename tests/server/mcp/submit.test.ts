@@ -16,6 +16,7 @@ import {
   localesOf, submitChanges, MAX_OPS_PER_CALL, MAX_OPS_PER_DAY, type SubmitMode, type SubmitResult,
 } from '../../../server/mcp/submit'
 import { rev } from '../../../server/mcp/digest'
+import { applyEntries } from '../../../shared/agentPatches'
 import type { AgentGrant, Viewer } from '../../../server/auth/accounts'
 import { emptyStore, makeCourse, makeProject, makeResume } from '../../fixtures'
 
@@ -189,6 +190,46 @@ describe('what lands and what waits', () => {
     expect((data.projects as Rec[])[0].skills).toEqual([])
   })
 
+  it('holds back an addition only a queued removal makes room for, and queues the ops in the order they were sent', () => {
+    const v = agent()
+    send(v, [highlight('A')])
+    const read = rev((stored().data.projects as Rec[])[0].highlights)
+    const r = send(agent(), [
+      { op: 'remove_highlight', item_id: 'p1', index: 0, expect_rev: read, why: 'To be said again last' },
+      highlight('A'),
+      rename,
+      highlight('B'),
+    ])
+    expect(r.applied!.ops.map((o) => o.index)).toEqual([3])
+    expect(r.queued!.ops.map((o) => o.index)).toEqual([0, 1, 2])
+    expect(db.agents.getChangeset(r.queued!.changeset_id)!.entries.map((e) => e.op)).toEqual(['remove_highlight', 'add_highlight', 'set_text'])
+    expect((stored().data.projects as Rec[])[0].highlights).toEqual([{ en: 'A' }, { en: 'B' }])
+  })
+
+  it('holds back a link to a skill that a held-back project creates', () => {
+    // Op 1 waits for the role op 0 creates, so the skill op 1 creates waits too, and op 2 with it.
+    const r = send(agent(), [
+      { op: 'set_field', section: 'projects', item_id: 'p1', field: 'roles', value: ['Lead'] },
+      { op: 'add_item', section: 'projects', fields: { customer: 'Globex', roles: ['Lead'], skills: ['Zig'] } },
+      { op: 'link', item_id: 'p1', kind: 'skill', name: 'Zig' },
+      highlight('Unrelated'),
+    ])
+    expect(r.applied!.ops.map((o) => o.index)).toEqual([3])
+    expect(r.queued!.ops.map((o) => o.index)).toEqual([0, 1, 2])
+    expect(stored().data.skills).toEqual([])
+    expect((stored().data.projects as Rec[])[0].skills).toEqual([])
+  })
+
+  it('proposes two languages in one call as two, so accepting both adds both', () => {
+    const r = send(agent(), [{ op: 'add_language', locale: 'de' }, { op: 'add_language', locale: 'fr' }])
+    const { entries } = db.agents.getChangeset(r.queued!.changeset_id)!
+    const out = applyEntries(stored().data, entries.map((e) => e.patches))
+    expect(out.stale).toEqual([])
+    expect((out.data.resume as Rec).supported_locales).toEqual(['en', 'no', 'de', 'fr'])
+    expect(send(agent(), [{ op: 'add_language', locale: 'de' }, { op: 'add_language', locale: 'de' }]).op_errors)
+      .toEqual([{ index: 1, error: 'the resume already has de' }])
+  })
+
   it('writes nothing over a save that landed while it was applying', () => {
     // The person's save arrives between the agent's read of the resume and its write.
     const racing: ResumeDb = {
@@ -204,6 +245,27 @@ describe('what lands and what waits', () => {
     expect(course('c1').name).toEqual({ en: 'By hand' })
     expect((stored().data.projects as Rec[])[0].highlights).toEqual([])
     expect(db.agents.listChangesets(resumeId)).toEqual([])
+  })
+})
+
+describe('the audit trail of a write', () => {
+  const trail = (v: Viewer) => db.agents.listAudit(v.grant!.tokenId)
+
+  it('counts what was applied and queued, by the tool that was called, and never quotes the text', () => {
+    const v = agent()
+    send(v, [highlight('Secret client'), { op: 'set_dates', section: 'courses', item_id: 'c1', dates: { start: '2020' } }])
+    expect(trail(v)).toMatchObject([{ tool: 'apply_changes', resume_id: resumeId, outcome: 'ok', ops: 2, detail: '1 applied, 1 queued' }])
+    expect(JSON.stringify(trail(v))).not.toContain('Secret')
+    const p = agent()
+    send(p, [highlight('B')], 'propose')
+    expect(trail(p)).toMatchObject([{ tool: 'propose_changes', outcome: 'ok', ops: 1, detail: '0 applied, 1 queued' }])
+  })
+
+  it('records a refused call as an error that spent none of the day\'s ops', () => {
+    const v = agent()
+    expect(send(v, [highlight('A'), { op: 'nope' }])).toMatchObject({ ok: false, op_errors: [{ index: 1 }] })
+    expect(trail(v)).toMatchObject([{ tool: 'apply_changes', outcome: 'error', ops: 0, detail: '1 invalid of 2' }])
+    expect((stored().data.projects as Rec[])[0].highlights).toEqual([])
   })
 })
 

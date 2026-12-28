@@ -143,3 +143,64 @@ describe('how long a rewrite may be', () => {
     expect(buildVoicePassPrompt(s, 'en')).toContain(text)
   })
 })
+
+describe('what counts as a gap a rewrite may fill', () => {
+  const offered = (long: LocalizedString, short: unknown) =>
+    Object.keys(rewriteBaseline(store(long, short as LocalizedString), 'en').fields)
+
+  it('is a field with no words in any language, whatever is left in its slots', () => {
+    const both = ['projects:p1:long_description', 'projects:p1:short_description']
+    expect(offered({ en: 'Ran it.' }, { en: '', no: '<p></p>', se: null })).toEqual(both)
+    expect(offered({ en: 'Ran it.' }, { no: 'Kort.' })).toEqual(['projects:p1:long_description'])
+  })
+
+  it('is not a malformed field that holds bare text, which a fill would destroy', () => {
+    expect(offered({ en: 'Ran it.' }, 'bare text')).toEqual(['projects:p1:long_description'])
+  })
+
+  it('needs an entry with words in it: spaces are not text the model was shown', () => {
+    expect(offered({ en: '   ' }, {})).toEqual([])
+  })
+})
+
+describe('what the person is told', () => {
+  it('shows the original without the padding it is stored with', () => {
+    const s = store({ en: '  Ran it.  ' })
+    const [p] = validateProposals(edit('Led it.'), s, rewriteBaseline(s, 'en')).proposals
+    expect(p).toMatchObject({ current: 'Ran it.', base: '  Ran it.  ' })
+  })
+
+  it('numbers a refused testimonial, and says when an edit named no field', () => {
+    const s = { ...store({ en: 'Ran it.' }), recommendations: [makeRecommendation({ id: 'r1', text: { en: 'She is great.' } })] }
+    const { dropped } = validateProposals(
+      { edits: [...edit('x', 'text', 'recommendations', 'r1').edits, ...edit('x', '').edits] }, s, rewriteBaseline(s, 'en'))
+    expect(dropped).toEqual([
+      'Edit 1 tried to rewrite "Testimonial", which is someone else\'s words.',
+      'Edit 2 named an unknown field ("—").',
+    ])
+  })
+})
+
+describe('proposalsResponseSpec: what a reply is told to be', () => {
+  const spec = proposalsResponseSpec()
+
+  it('shows the very shape the validator reads', () => {
+    const example = JSON.parse(spec.slice(spec.indexOf('{'), spec.indexOf(']}') + 2)) as { edits: Array<Record<string, string>> }
+    const filled = Object.fromEntries(Object.keys(example.edits[0]).map((key) => [key, `the ${key}`]))
+    const s = store({ en: 'Ran it.' })
+    const reply = { edits: [{ ...filled, section: 'projects', item_id: 'p1', field: 'long_description' }] }
+    expect(Object.keys(reply.edits[0])).toHaveLength(5)
+    expect(validateProposals(reply, s, rewriteBaseline(s, 'en')).proposals)
+      .toMatchObject([{ proposed: 'the proposed', why: 'the why' }])
+  })
+
+  it('states what the validator and the write-back rely on', () => {
+    const oneLine = spec.replace(/\s+/g, ' ')
+    expect(oneLine).toMatch(/ONLY section keys, item ids and field keys that appear above/)
+    expect(oneLine).toMatch(/ONLY for text you actually changed/)
+    expect(oneLine).toMatch(/plain text only: no markdown, no HTML/i)
+    expect(oneLine).toMatch(/keep the paragraphs: put \\n between them/i)
+    expect(oneLine).toMatch(/replaces the WHOLE field/)
+    expect(oneLine).toMatch(/empty edits list is a valid answer/i)
+  })
+})

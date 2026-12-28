@@ -84,10 +84,14 @@ function isLocalized(v: Rec): v is LocalizedString {
 /**
  * The slot a value prints from: the export language, then English, then the
  * first that holds anything (`resolve()` in core/locales). A view's own section
- * headings and notes skip the English step (viewStyle's resolver).
+ * headings and notes skip the English step and pass over a slot of nothing but
+ * spaces (viewStyle's resolver).
  */
 function slotOf(ls: LocalizedString, locale: string, englishFirst: boolean): string | null {
-  const has = (l: string) => lookup(ls, l, '') !== ''
+  const has = (l: string) => {
+    const v = lookup(ls, l, '')
+    return (englishFirst ? v : v.trim()) !== ''
+  }
   if (has(locale)) return locale
   if (englishFirst && has('en')) return 'en'
   return Object.keys(ls).find(has) ?? null
@@ -112,10 +116,19 @@ function marked(store: ResumeStore, view: ResumeView, locale: string, labelLocal
     const from = slotOf(value, locale, opts.englishFirst ?? true)
     const raw = from ? value[from] : ''
     if (!from || isBlank(raw)) return value
-    let n = tokens.get(raw)
+    const ref = { ...at, from, raw, isName: !!opts.isName, ...(opts.linkId ? { linkId: opts.linkId } : {}) }
+    // Two descriptions with one text share a marker, so the renderer still sees
+    // them as equal. A name or a registry link keeps its own: sharing one would
+    // report the wrong field, or miss the registry entry.
+    const token = [ref.isName, opts.linkId ?? '', raw].join(':')
+    let n = tokens.get(token)
     if (n === undefined) {
-      n = refs.push({ ...at, from, raw, isName: !!opts.isName, ...(opts.linkId ? { linkId: opts.linkId } : {}) }) - 1
-      tokens.set(raw, n)
+      n = refs.push(ref) - 1
+      tokens.set(token, n)
+    } else if (from === locale) {
+      // The same words stand in the export language's own slot, so what prints
+      // is not a fallback, whichever of the two fields it came from.
+      refs[n] = ref
     }
     return { ...value, [locale]: `${OPEN}${n}${CLOSE}${raw}` }
   }

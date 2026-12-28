@@ -127,7 +127,7 @@ export function isoDay(d: Date): string {
 /** Flatten + trim one localized value for the prompt. */
 function textOf(ls: unknown, locale: string, cap: number): string {
   if (!ls || typeof ls !== 'object') return ''
-  const text = richToPlain(resolve(ls as LocalizedString, locale) ?? '').replace(/\s+/g, ' ').trim()
+  const text = richToPlain(resolve(ls as LocalizedString, locale)).replace(/\s+/g, ' ').trim()
   return text.length > cap ? `${text.slice(0, cap)}…` : text
 }
 
@@ -313,11 +313,9 @@ export function buildBilingualDigest(
   const out: string[] = []
 
   for (const section of sections) {
-    const items = itemsOf(data, section)
-    if (!items.length) continue
     const rendered: string[] = []
 
-    for (const item of items) {
+    for (const item of itemsOf(data, section)) {
       const id = typeof item.id === 'string' ? item.id : ''
       if (!id) continue
       const lines: string[] = []
@@ -353,7 +351,6 @@ export function buildBilingualDigest(
 
 /** One locale slot, flattened — no fallback chain. See buildBilingualDigest. */
 function raw(ls: unknown, locale: string, cap: number): string {
-  if (!ls || typeof ls !== 'object') return ''
-  const text = richToPlain((ls as LocalizedString)[locale] ?? '').replace(/\s+/g, ' ').trim()
+  const text = richToPlain(slotOf(ls, locale)).replace(/\s+/g, ' ').trim()
   return text.length > cap ? `${text.slice(0, cap)}…` : text
 }

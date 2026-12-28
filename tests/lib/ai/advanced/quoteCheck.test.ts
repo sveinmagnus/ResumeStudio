@@ -21,6 +21,7 @@ describe('quoteOccurs — what it forgives', () => {
     const typeset = `The client${c(0x2019)}s ${c(0x201c)}cloud first${c(0x201d)} plan ${c(0x2013)} delivered`
     expect(occurs('The client\'s "cloud first" plan - delivered', typeset)).toBe(true)
     expect(occurs(typeset, 'The client\'s "cloud first" plan - delivered')).toBe(true)
+    for (const dash of [c(0x2014), '--', ` ${c(0x2014)} `]) expect(occurs(`from weekly${dash}to daily`, 'from weekly - to daily'), dash).toBe(true)
   })
 
   it('accepts trimmed ends, with or without the marks that say so', () => {
@@ -29,6 +30,7 @@ describe('quoteOccurs — what it forgives', () => {
     // A full stop where the source goes on is the model closing its sentence.
     expect(occurs('Took the platform from weekly to daily releases.')).toBe(true)
     expect(occurs('"Led a team of 12"')).toBe(true)
+    expect(occurs('("Led a team of 12").')).toBe(true)
   })
 
   it('accepts an elided middle, however the gap is written', () => {
@@ -39,6 +41,9 @@ describe('quoteOccurs — what it forgives', () => {
 
   it('looks past list markers, which a copied list rarely keeps', () => {
     expect(occurs('Ran the platform team Owned the budget', '- Ran the platform team\n- Owned the budget')).toBe(true)
+    for (const [a, b] of [['  - ', `\t${c(0x2022)} `], ['1. ', '2) '], ['11. ', '12. ']]) {
+      expect(occurs('Ran the team Owned the budget', `${a}Ran the team\n${b}Owned the budget`), a).toBe(true)
+    }
   })
 
   it('keeps the letters of other alphabets', () => {
@@ -51,6 +56,23 @@ describe('quoteOccurs — what it refuses', () => {
   it('refuses words that are not there, however plausible', () => {
     expect(occurs('Led a team of 20 through the migration.')).toBe(false)
     expect(occurs('Reduced the hosting bill by 40%')).toBe(false)
+  })
+
+  it('refuses a wrong word written against a dash or a gap', () => {
+    expect(occurs(`paper${c(0x2014)}first plan`, `cloud${c(0x2014)}first plan`)).toBe(false)
+    expect(occurs(`cloud${c(0x2014)}last plan`, `cloud${c(0x2014)}first plan`)).toBe(false)
+    expect(occurs('Led a team of 99...cut the hosting bill')).toBe(false)
+    expect(occurs('Led a team of 12...slashed the hosting bill')).toBe(false)
+  })
+
+  it('refuses sentences run together with nothing to say one was skipped', () => {
+    expect(occurs('Led a team of 12 through the migration. Cut the hosting bill by 40%.')).toBe(false)
+  })
+
+  it('refuses a dash or an apostrophe that was dropped', () => {
+    expect(occurs('Grew it by 4050%', 'Grew it by 40-50%')).toBe(false)
+    expect(occurs('the plan delivered', 'the plan - delivered')).toBe(false)
+    expect(occurs('Ran the clients plan', 'Ran the client\'s plan')).toBe(false)
   })
 
   it('refuses pieces in another order', () => {

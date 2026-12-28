@@ -200,3 +200,31 @@ describe('findingFixTokens', () => {
     expect(tokens(400_000)).toBe(16_000)
   })
 })
+
+describe('buildFindingFixPrompt: the rules it carries', () => {
+  const promptFor = (over: Partial<Finding> = {}) => buildFindingFixPrompt(store(), { ...finding, ...over }, 'en')
+  const oneLine = promptFor().replace(/\s+/g, ' ')
+
+  it('says where the problem is: the entry, or the section as a whole', () => {
+    expect(promptFor()).toMatch(/^Where: Projects \/ Acme$/m)
+    expect(promptFor({ itemId: null })).toMatch(/^Where: Projects \(the section as a whole\)$/m)
+  })
+
+  it('puts no item limit, and nothing in its place, on a section-level finding', () => {
+    expect(promptFor({ itemId: null })).toMatch(/fields of section "projects": .*\n\nReply with/)
+  })
+
+  it('asks the person for a missing fact instead of writing one', () => {
+    expect(oneLine).toMatch(/fact that is NOT in the text below, do not write it/)
+    expect(oneLine).toMatch(/return an empty edits list and put the question the person must answer in "note"/i)
+    expect(oneLine).toMatch(/beside "edits", add "note"/i)
+  })
+
+  it('keeps the facts, the language and everything the finding is not about', () => {
+    expect(oneLine).toMatch(/same facts\. no new numbers, metrics, team sizes, technologies, dates, clients or outcomes/i)
+    expect(oneLine).toMatch(/never upgrade "helped" to "led", or "improved" to a percentage/i)
+    expect(oneLine).toMatch(/do not remove a fact/i)
+    expect(oneLine).toMatch(/same language as the text[^-]*never translate/i)
+    expect(oneLine).toMatch(/fix THIS problem only/i)
+  })
+})

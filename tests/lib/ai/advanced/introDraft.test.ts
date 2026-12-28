@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildIntroPrompt, tidyIntro, DEFAULT_INTRO_FOCUS } from '../../../../src/lib/ai/advanced/introDraft'
 import { buildViewSections } from '../../../../src/lib/views/viewSectionPlan'
-import { emptyStore, makeKQ, makeProject, makeView, makeResume } from '../../../fixtures'
+import { emptyStore, makeKQ, makeProject, makeRole, makeView, makeResume, makeWork } from '../../../fixtures'
 import type { Project, ResumeStore } from '../../../../shared/types'
 
 describe('buildIntroPrompt — what it puts in front of the model', () => {
@@ -283,5 +283,43 @@ describe('tidyIntro: a pasted reply that thinks first', () => {
   it('drops the reasoning, closed or cut off', () => {
     expect(tidyIntro('<think>Who reads this?</think>\n"The introduction."')).toBe('The introduction.')
     expect(tidyIntro('<thinking>Ran out of room')).toBe('')
+  })
+})
+
+describe('buildIntroPrompt: the rules it carries', () => {
+  const promptIn = (locale: string, s = emptyStore()) =>
+    buildIntroPrompt(s, makeView({ sections: buildViewSections() }), locale, DEFAULT_INTRO_FOCUS)
+  const oneLine = promptIn('no').replace(/\s+/g, ' ')
+
+  it('promises only what the document shows, and invents nothing', () => {
+    expect(oneLine).toMatch(/strongest evidence BELOW, and only what is below/)
+    expect(oneLine).toMatch(/invent facts, numbers, years of experience, seniority or outcomes/i)
+    expect(oneLine).toMatch(/repeat the profile paragraph below/i)
+  })
+
+  it('names its language in words', () => {
+    expect(oneLine).toContain('Write in Norwegian Bokmål')
+  })
+
+  it('leaves out an employment\'s role types, which no export prints', () => {
+    const s = emptyStore()
+    s.roles = [makeRole({ id: 'r1', name: { en: 'Unprinted role type' } })]
+    s.work_experiences = [makeWork({ id: 'w1', employer: { en: 'BigCo' }, role_ids: ['r1'] })]
+    const prompt = promptIn('en', s)
+    expect(prompt).toContain('BigCo')
+    expect(prompt).not.toContain('Unprinted role type')
+  })
+
+  it('starts from no stated reader and a paragraph', () => {
+    expect(DEFAULT_INTRO_FOCUS).toEqual({ audience: '', length: 'paragraph' })
+  })
+})
+
+describe('tidyIntro: quotes at both ends that are not a pair', () => {
+  it('keeps them, and still unwraps an answer that quotes something inside', () => {
+    expect(tidyIntro('"Cloud first" is how clients sum up "the fixer"')).toBe('"Cloud first" is how clients sum up "the fixer"')
+    expect(tidyIntro('“Cloud first” is how clients sum up “the fixer”')).toBe('“Cloud first” is how clients sum up “the fixer”')
+    expect(tidyIntro('"Known as "the fixer" in two ministries."')).toBe('Known as "the fixer" in two ministries.')
+    expect(tidyIntro('“Known as “the fixer” in two ministries.”')).toBe('Known as “the fixer” in two ministries.')
   })
 })

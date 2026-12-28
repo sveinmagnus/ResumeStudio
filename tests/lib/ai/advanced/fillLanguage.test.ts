@@ -4,12 +4,14 @@
  * jsdom: rich fields are split and rebuilt through DOMParser.
  */
 import { describe, it, expect, vi } from 'vitest'
+import { MAX_QUOTA_WAIT_MS, QUOTA_BACKOFF_MS } from '../../../../src/lib/ai/summarizeBatch'
 import {
-  applyFill, defaultPair, draftAsText, draftFromText, draftSlot, fillBaseline, fillSlots, groupSlots, missingIn,
+  UNPICKED_GROUPS, applyFill, defaultPair, draftAsText, draftFromText, draftSlot, fillBaseline, fillSlots, groupSlots, missingIn,
   parseFillReply, reviewFill, runFill, withDraft, type FillHooks, type FillReply,
 } from '../../../../src/lib/ai/advanced/fillLanguage'
 import {
-  emptyStore, makeKQ, makeProject, makeProjectSkill, makeReference, makeResume, makeSkill, makeSpokenLanguage, makeWork,
+  emptyStore, makeIndustry, makeKQ, makeProject, makeProjectIndustry, makeProjectRole, makeProjectSkill, makeReference,
+  makeResume, makeRole, makeSkill, makeSkillCategory, makeSpokenLanguage, makeWork,
 } from '../../../fixtures'
 import type { ResumeStore } from '../../../../shared/types'
 
@@ -77,10 +79,66 @@ describe('missingIn', () => {
     ])
   })
 
-  it('survives a stored value of the wrong shape', () => {
+  it('skips a stored value of the wrong shape', () => {
     const s = emptyStore()
-    s.projects = [{ ...makeProject({ id: 'p1' }), description: 'text', highlights: [null] } as never]
-    expect(() => fillSlots(s)).not.toThrow()
+    s.resume = null
+    s.projects = [
+      { ...makeProject({ id: 'p1', long_description: {} }), customer_anonymized: null, description: 'text', highlights: [null, { en: 'Kept' }] } as never,
+      { ...makeProject(), id: undefined } as never,
+    ]
+    s.references = 'gone' as never
+    s.spoken_languages = [null, makeSpokenLanguage({ id: 'l1', level: {} })] as never
+    delete (s as Partial<ResumeStore>).skill_categories
+    expect(keys(s)).toEqual(['projects:p1:highlights#1', 'spoken_languages:l1:name'])
+    expect(fillSlots(s).map((x) => x.key)).not.toContain('projects:p1:description')
+  })
+
+  it('offers no language or referee that is switched off', () => {
+    const s = emptyStore()
+    s.spoken_languages = [makeSpokenLanguage({ disabled: true })]
+    s.references = [{ ...makeReference(), disabled: true } as never]
+    expect(keys(s)).toEqual([])
+  })
+
+  it('finds nothing to fill from a language into itself', () => {
+    expect(missingIn(store(), 'en', 'en')).toEqual([])
+  })
+
+  it('says where each slot is, in the editor’s words', () => {
+    const s = emptyStore()
+    s.resume = makeResume({ title: { en: 'Consultant' } })
+    s.projects = [makeProject({
+      id: 'p1', customer: { en: 'Acme' }, description: { en: 'Billing' }, long_description: {}, customer_anonymized: { en: 'A bank' },
+      highlights: [{ en: 'One' }, { en: 'Two' }],
+    })]
+    s.spoken_languages = [makeSpokenLanguage()]
+    s.references = [makeReference()]
+    const slots = missingIn(s, 'en', 'no')
+    expect(slots.map((x) => [x.group, x.fieldLabel])).toEqual([
+      ['Personal Details', 'Title'],
+      ['Projects', 'Project name'], ['Projects', 'Highlights 1'], ['Projects', 'Highlights 2'], ['Projects', 'Anonymized customer'],
+      ['Languages', 'Language'], ['Languages', 'Level'], ['References', 'Relationship'],
+    ])
+    expect(slots[1].itemLabel).toBe('Acme')
+  })
+
+  it('offers the registry names in use, each registry a group, with skill names not picked', () => {
+    const s = emptyStore()
+    s.skill_categories = [makeSkillCategory({ id: 'c' })]
+    s.skills = [makeSkill({ id: 's', category_id: 'c' })]
+    s.roles = [makeRole({ id: 'r' })]
+    s.industries = [makeIndustry({ id: 'i' })]
+    s.projects = [makeProject({
+      description: {}, long_description: {}, skills: [makeProjectSkill({ skill_id: 's' })],
+      roles: [makeProjectRole({ role_id: 'r' })], industries: [makeProjectIndustry({ industry_id: 'i' })],
+    })]
+    expect(missingIn(s, 'en', 'no').map((x) => [x.key, x.group, x.itemLabel, x.fieldLabel])).toEqual([
+      ['skills:s:name', 'Skill names', 'TypeScript', 'Name'],
+      ['skill_categories:c:name', 'Skill categories', 'Frontend', 'Name'],
+      ['roles:r:name', 'Role names', 'Developer', 'Name'],
+      ['industries:i:name', 'Industries', 'Finance', 'Name'],
+    ])
+    expect([...UNPICKED_GROUPS]).toEqual(['Skill names'])
   })
 
   it('counts the groups for picking', () => {
@@ -104,6 +162,14 @@ describe('draftSlot', () => {
     const out = await draftSlot(s, slot(s, 'projects:p1:long_description'), 'en', 'no', translate)
     expect(translate.mock.calls.map((c) => c[0])).toEqual(['First.', 'One', 'Two'])
     expect(out).toBe('<p>no:First.</p><ul><li>no:One</li><li>no:Two</li></ul>')
+  })
+
+  it('keeps a plain field plain, without the spaces around it', async () => {
+    const s = store()
+    s.projects[0].description = { en: '  R&D <core>  ' }
+    const translate = vi.fn(async (t: string) => ` ${t} `)
+    expect(await draftSlot(s, slot(s, 'projects:p1:description'), 'en', 'no', translate)).toBe('R&D <core>')
+    expect(translate.mock.calls[0][0]).toBe('R&D <core>')
   })
 
   it('sends the glossary the field’s own Draft button sends', async () => {
@@ -191,6 +257,129 @@ describe('runFill', () => {
     expect(slept).toEqual([7000])
     expect(reply.drafts).toHaveLength(1)
   })
+
+  const many = (n: number) => {
+    const s = emptyStore()
+    s.projects = Array.from({ length: n }, (_, i) => makeProject({ id: `p${i}`, description: { en: `t${i}` }, long_description: {} }))
+    return s
+  }
+  const fill = (s: ResumeStore, over: Partial<FillHooks>) => runFill(s, missingIn(s, 'en', 'no'), 'en', 'no', hooks(over))
+  const limited = (over: object = {}) => Object.assign(new Error('slow down'), { status: 429, ...over })
+
+  it('stops at the third failure in a row, and keeps what was already on its way', async () => {
+    const asked: string[] = []
+    const reply = await fill(many(12), {
+      translate: async (t) => {
+        asked.push(t)
+        if (['t0', 't1', 't2'].includes(t)) throw new Error('down')
+        await new Promise((r) => setTimeout(r, 1))
+        return 'x'
+      },
+    })
+    expect(asked).toEqual(['t0', 't1', 't2', 't3', 't4'])
+    expect(reply.drafts.map((d) => d.key)).toEqual(['projects:p3:description', 'projects:p4:description'])
+    expect(reply).toMatchObject({ stopped: 'failed', asked: 12 })
+    expect(reply.failed).toHaveLength(3)
+  })
+
+  it('goes on through failures with a success between them', async () => {
+    let turn: Promise<unknown> = Promise.resolve()
+    const reply = await fill(many(9), {
+      // One answer at a time, so "in a row" is the order of the fields.
+      translate: (t) => {
+        const mine = turn.then(() => new Promise((r) => setTimeout(r, 0))).then(() => {
+          if (Number(t.slice(1)) % 3 !== 2) throw new Error('hard')
+          return 'x'
+        })
+        turn = mine.catch(() => {})
+        return mine
+      },
+    })
+    expect(reply).toMatchObject({ stopped: null, asked: 9 })
+    expect([reply.drafts.length, reply.failed.length]).toEqual([3, 6])
+  })
+
+  it('counts an empty translation as a failure, and one with no message as one', async () => {
+    const reply = await fill(many(3), {
+      translate: async (t) => { if (t === 't1') throw undefined; return t === 't0' ? ' ' : 'x' },
+    })
+    expect(reply.failed).toEqual(expect.arrayContaining([
+      { key: 'projects:p0:description', reason: 'The translation came back empty.' },
+      { key: 'projects:p1:description', reason: 'Translation failed' },
+    ]))
+    expect(reply.drafts).toEqual([{ key: 'projects:p2:description', text: 'x' }])
+  })
+
+  it('fails with the reason when the only fields asked for failed', async () => {
+    await expect(fill(many(1), { translate: async () => { throw new Error('too hard') } })).rejects.toThrow('too hard')
+  })
+
+  it('reports each field as it is done, and each wait as it starts and ends', async () => {
+    const done: number[] = []
+    const waits: number[] = []
+    let refused = false
+    await fill(many(4), {
+      translate: async () => { if (!refused) { refused = true; throw limited({ retryAfterMs: 5 }) } return 'x' },
+      onProgress: (n) => done.push(n), onWait: (ms) => waits.push(ms),
+    })
+    expect(done).toEqual([1, 2, 3, 4])
+    expect(waits).toEqual([5, 0])
+  })
+
+  it('waits longer each time a limit names no wait, then gives up', async () => {
+    const slept: number[] = []
+    let calls = 0
+    await expect(fill(many(1), {
+      translate: async () => { calls++; throw limited() }, sleep: async (ms) => { slept.push(ms) },
+    })).rejects.toThrow('slow down')
+    expect(slept).toEqual([...QUOTA_BACKOFF_MS])
+    expect(calls).toBe(QUOTA_BACKOFF_MS.length + 1)
+  })
+
+  it('waits as long as the limit allows and no longer', async () => {
+    const run = async (retryAfterMs: number) => {
+      const slept: number[] = []
+      let calls = 0
+      const reply = await fill(many(5), {
+        translate: async (t) => { calls++; if (t === 't3' && !slept.length) throw limited({ retryAfterMs, message: '' }); return 'x' },
+        sleep: async (ms) => { slept.push(ms) },
+      })
+      return { slept, calls, reply }
+    }
+    const longest = await run(MAX_QUOTA_WAIT_MS)
+    expect(longest.slept).toEqual([MAX_QUOTA_WAIT_MS])
+    expect(longest.reply).toMatchObject({ failed: [], stopped: null })
+    const over = await run(MAX_QUOTA_WAIT_MS + 1)
+    expect(over.slept).toEqual([])
+    expect(over.reply.stopped).toBe('failed')
+    expect(over.reply.failed[0]).toEqual({ key: 'projects:p3:description', reason: 'Translation failed' })
+  })
+
+  it('says a refused service refused, when the service does not', async () => {
+    await expect(fill(many(1), {
+      translate: async () => { throw limited({ retryAfterMs: MAX_QUOTA_WAIT_MS + 1, message: '' }) },
+    })).rejects.toThrow('The translation service refused more requests.')
+  })
+
+  it('asks for nothing more when it is cancelled during a wait, and calls no field failed for it', async () => {
+    let cancelled = false
+    const asked: string[] = []
+    const reply = await fill(many(4), {
+      translate: async (t) => { asked.push(t); if (t === 't0') throw limited({ retryAfterMs: 5 }); return 'x' },
+      sleep: async () => { cancelled = true }, cancelled: () => cancelled,
+    })
+    expect(asked.filter((t) => t === 't0')).toHaveLength(1)
+    expect(reply).toMatchObject({ stopped: 'cancelled', failed: [], asked: 4 })
+    expect(reply.drafts.map((d) => d.key)).not.toContain('projects:p0:description')
+  })
+
+  it('does not throw when it is cancelled with nothing drafted', async () => {
+    let cancelled = false
+    const reply = await fill(many(4), {
+      translate: async () => { cancelled = true; throw new Error('hard') }, cancelled: () => cancelled,
+    })
+    expect(reply).toMatchObject({ drafts: [], stopped: 'cancelled' })
+  })
 })
 
 describe('the review and the apply', () => {
@@ -254,6 +443,27 @@ describe('the review and the apply', () => {
     const { data, baseline, reply } = setup()
     const review = reviewFill({ ...reply, asked: 8 }, { ...data, projects: [] }, baseline, 'no')
     expect(review).toMatchObject({ rows: [], gone: 3, notReached: 5 })
+    expect(applyFill({ ...data, projects: [] }, reviewFill(reply, data, baseline, 'no').rows, baseline, 'no').skipped).toHaveLength(3)
+  })
+
+  it('names what failed, counts it as reached, and passes on why the run stopped', () => {
+    const { data, baseline, reply } = setup()
+    const failed = [{ key: 'projects:p1:highlights#1', reason: 'hard' }, { key: 'projects:nope:description', reason: 'down' }]
+    const review = reviewFill({ drafts: reply.drafts.slice(0, 1), failed, asked: 8, stopped: 'failed' }, data, baseline, 'no')
+    expect(review).toMatchObject({ gone: 0, notReached: 5, stopped: 'failed' })
+    expect(review.failed).toEqual([
+      { label: expect.stringMatching(/ · Highlights 2$/), reason: 'hard' }, { label: 'A field that is gone', reason: 'down' },
+    ])
+  })
+
+  it('writes to the one item, skips a draft edited down to nothing, and returns the same store when nothing is written', () => {
+    const { data, baseline, reply } = setup()
+    data.projects.push(makeProject({ id: 'p2', description: { en: 'Billing' } }))
+    const { rows } = reviewFill(reply, data, baseline, 'no')
+    expect(applyFill(data, rows, baseline, 'no').data.projects[1]).toBe(data.projects[1])
+    const emptied = applyFill(data, rows.map((r) => ({ ...r, draft: '<p> </p>' })), baseline, 'no')
+    expect(emptied).toMatchObject({ applied: [], skipped: rows.map((r) => r.slot.key) })
+    expect(emptied.data).toBe(data)
   })
 
   it('refuses a run that did not record what it was sent', () => {
@@ -278,12 +488,42 @@ describe('the review and the apply', () => {
   })
 })
 
+describe('a filled registry name', () => {
+  it.each([
+    ['skills', 'skill_id', makeSkill, makeProjectSkill], ['roles', 'role_id', makeRole, makeProjectRole],
+    ['industries', 'industry_id', makeIndustry, makeProjectIndustry],
+  ] as const)('of %s reaches the links to that entry only', (list, idKey, entry, link) => {
+    const data = emptyStore()
+    const name = { en: 'Same name' }
+    Object.assign(data, { [list]: [entry({ id: 'mine', name })] })
+    data.projects = [
+      makeProject({ description: {}, long_description: {}, [list]: [link({ [idKey]: 'mine', name }), link({ [idKey]: 'other', name })] }),
+      makeProject({ description: {}, long_description: {} }),
+    ]
+    const baseline = fillBaseline(missingIn(data, 'en', 'no'), 'en')
+    const { rows } = reviewFill({ drafts: [{ key: `${list}:mine:name`, text: 'Samme navn' }], failed: [], asked: 1, stopped: null }, data, baseline, 'no')
+    const out = applyFill(data, rows, baseline, 'no').data
+    expect(out.projects[0][list].map((l) => l.name)).toEqual([{ en: 'Same name', no: 'Samme navn' }, name])
+    expect(out.projects[1]).toBe(data.projects[1])
+  })
+})
+
 describe('the stored reply', () => {
   it('reads back, dropping what is not a draft, and takes an edit', () => {
     const raw = JSON.stringify({ drafts: [{ key: 'a', text: 'x' }, { key: 1 }, null], failed: 'no', asked: 3, stopped: 'odd' })
     expect(parseFillReply(raw)).toEqual({ drafts: [{ key: 'a', text: 'x' }], failed: [], asked: 3, stopped: null })
     expect(parseFillReply(withDraft(raw, 'a', 'mine')).drafts).toEqual([{ key: 'a', text: 'mine' }])
-    expect(() => parseFillReply('{}')).toThrow()
+    for (const bad of ['{}', 'null', '[]']) expect(() => parseFillReply(bad), bad).toThrow('The stored drafts could not be read.')
+  })
+
+  it('keeps every part of a whole reply, and counts the drafts where the number asked for is missing', () => {
+    for (const stopped of ['cancelled', 'failed', null] as const) {
+      const reply: FillReply = { drafts: [{ key: 'a', text: 'x' }, { key: 'b', text: 'y' }], failed: [{ key: 'c', reason: 'hard' }], asked: 9, stopped }
+      expect(parseFillReply(JSON.stringify(reply))).toEqual(reply)
+      expect(parseFillReply(withDraft(JSON.stringify(reply), 'a', 'mine'))).toEqual({ ...reply, drafts: [{ key: 'a', text: 'mine' }, reply.drafts[1]] })
+    }
+    expect(parseFillReply(JSON.stringify({ drafts: [{ key: 'a', text: 'x' }, { key: 'b' }] }))).toEqual(
+      { drafts: [{ key: 'a', text: 'x' }], failed: [], asked: 2, stopped: null })
   })
 
   it('edits a rich draft as lines, keeping the list while the line count holds', () => {
@@ -292,6 +532,13 @@ describe('the stored reply', () => {
     expect(draftAsText(slot, stored)).toBe('En\nTo')
     expect(draftFromText(slot, stored, 'En\nTre <b>')).toBe('<p>En</p><ul><li>Tre &lt;b&gt;</li></ul>')
     expect(draftFromText(slot, stored, 'Alt i ett')).toBe('<p>Alt i ett</p>')
+    expect(draftFromText(slot, stored, '\n En \n  \n Tre \n')).toBe('<p>En</p><ul><li>Tre</li></ul>')
+  })
+
+  it('edits a plain draft as it stands, trimmed', () => {
+    const slot = fillSlots(store()).find((s) => s.key === 'projects:p1:description')!
+    expect(draftAsText(slot, 'R&D')).toBe('R&D')
+    expect(draftFromText(slot, 'R&D', ' R&D <x> ')).toBe('R&D <x>')
   })
 })
 

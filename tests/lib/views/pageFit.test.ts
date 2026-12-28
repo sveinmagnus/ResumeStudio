@@ -190,3 +190,37 @@ describe('page fit reads the VIEW, not the master CV (E8)', () => {
     expect(p).not.toContain('Globex')
   })
 })
+
+describe('buildPageFitPrompt: what the model is shown and told', () => {
+  const promptOf = (s: ResumeStore, over: Partial<ResumeView> = {}) => buildPageFitPrompt(s, view(over), 'en', 2, 1)
+  const items = (p: string) => (JSON.parse(p.slice(p.indexOf('--- ITEMS ---') + 13)) as Array<{ items: unknown[] }>)
+    .flatMap((x) => x.items)
+
+  it('marks the starred items it asks to keep, and only those', () => {
+    const s = store()
+    s.projects[1].starred = true
+    expect(items(promptOf(s))).toEqual([
+      { id: 'p1', title: 'Acme', dates: '2022-01 → 2023-06' },
+      { id: 'p2', title: 'Globex', dates: '2022-01 → 2023-06', starred: true },
+    ])
+  })
+
+  it('hides the client in a project name too, for a project that hides its own', () => {
+    const s = store()
+    s.projects[0] = { ...s.projects[0], customer: {}, description: { en: 'Acme payments' } }
+    s.projects[1] = { ...s.projects[1], customer: { en: 'Acme' }, customer_anonymized: { en: 'A bank' }, use_anonymized: true }
+    const p = promptOf(s)
+    expect(p).not.toContain('Acme')
+    expect(p).toContain('A bank payments')
+  })
+
+  it('asks for the ids it was given, a short reason, and the shape the validator reads', () => {
+    const p = promptOf(store())
+    expect(p).toMatch(/exact "id" values/)
+    expect(p).toMatch(/short reason/i)
+    const from = p.indexOf('{"$schema"')
+    const example = JSON.parse(p.slice(from, p.indexOf('\n', from))) as { cut: Array<Record<string, string>> }
+    const [cut] = validatePageFit({ cut: [{ ...example.cut[0], id: 'p1' }] }, store(), view(), 'en')
+    expect(cut).toMatchObject({ itemId: 'p1', why: '…' })
+  })
+})

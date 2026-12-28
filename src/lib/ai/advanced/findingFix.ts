@@ -128,6 +128,7 @@ export function validateFindingFix(
   const dropped = outside
     ? [...base.dropped, `${outside} edit(s) aimed outside this finding were left out.`]
     : base.dropped
-  const note = json && typeof json === 'object' ? capStr((json as Record<string, unknown>).note, 400) : ''
+  // validateProposals has already refused a reply that is not an object.
+  const note = capStr((json as Record<string, unknown>).note, 400)
   return { proposals, dropped, note }
 }

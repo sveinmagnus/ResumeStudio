@@ -5,6 +5,7 @@ import {
   buildLanguageSummary, buildHeaderLines, resolveHeaderFieldValue,
   buildCopyrightLine, footerLines, headerFieldLabel, defaultFieldLabels,
 } from '../../../src/lib/views/viewHeader'
+import { FONT_CATALOG } from '../../../src/lib/views/fonts'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
 import { emptyStore, makeResume, makeSpokenLanguage } from '../../fixtures'
 import type { ViewHeaderConfig, ViewFooterConfig, HeaderField, SpokenLanguage } from '../../../shared/types'
@@ -117,6 +118,24 @@ describe('withHeaderDefaults() — boundary validation', () => {
     }
     for (const v of ['condensed', 'sans', 'serif', 'body']) {
       expect(withHeaderDefaults({ name_style: { size_pt: null, font: v } } as never).name_style.font, v).toBe(v)
+    }
+  })
+
+  it('keeps every font the editor offers for the name and the title', () => {
+    // The list was the four ids of an older enum: any other choice in the
+    // dropdown was replaced by the default on its way to the preview and exports.
+    expect(FONT_CATALOG.length).toBeGreaterThan(4)
+    for (const { id } of FONT_CATALOG) {
+      expect(withHeaderDefaults({ name_style: { size_pt: null, font: id } }).name_style.font, id).toBe(id)
+      expect(withHeaderDefaults({ title_style: { size_pt: null, font: id } }).title_style.font, id).toBe(id)
+    }
+  })
+
+  it('still refuses a font that is not in the catalogue', () => {
+    // The value reaches a style attribute: an unknown one falls back, never through.
+    for (const bad of ['inherit', 'Comic Sans', 'x;color:red', 'toString', '']) {
+      expect(withHeaderDefaults({ name_style: { size_pt: null, font: bad } }).name_style.font, bad).toBe('condensed')
+      expect(withHeaderDefaults({ title_style: { size_pt: null, font: bad } }).title_style.font, bad).toBe('body')
     }
   })
 

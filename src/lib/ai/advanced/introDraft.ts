@@ -59,7 +59,7 @@ export function buildIntroPrompt(
   const profile = selectedViewProfile(filtered, view)
   const tagLine = profile ? resolve(profile.tag_line, locale) : ''
   const profileText = profile
-    ? richToPlain(resolve(profile.summary, locale) ?? '').replace(/\s+/g, ' ').trim().slice(0, 800)
+    ? richToPlain(resolve(profile.summary, locale)).replace(/\s+/g, ' ').trim().slice(0, 800)
     : ''
 
   return [
@@ -105,8 +105,9 @@ export function tidyIntro(raw: string): string {
   let s = stripReasoning(raw)
   s = s.replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim()
   // A leading label line ("Introduction:", "Here is the introduction:").
-  s = s.replace(/^(?:here(?:'s| is)[^\n:]*|introduction)\s*:\s*/i, '').trim()
-  // Wrapping quotes, only when they wrap the WHOLE thing.
-  if (/^["“][\s\S]*["”]$/.test(s)) s = s.slice(1, -1).trim()
+  s = s.replace(/^(?:here(?:'s| is)[^\n:]*|introduction)\s*:\s*/i, '')
+  // Wrapping quotes, only when they wrap the WHOLE thing: in `"One" and "two"`
+  // the opening quote is closed after its first word.
+  if (/^["“][\s\S]*["”]$/.test(s) && !/^["“][^"“”]*[^\s"“”]["”]./s.test(s)) s = s.slice(1, -1).trim()
   return s.slice(0, MAX_INTRO_CHARS)
 }

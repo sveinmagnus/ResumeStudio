@@ -30,6 +30,5 @@ export function snippetAt(text: string, hit: TermHit, reach = 40): string {
 
 /** Whether a position opens a sentence, where a capital letter says nothing. */
 export function opensSentence(text: string, at: number): boolean {
-  return /(?:^|[.!?:•\n]|\d\.)[\s"'“”«»(–—-]*$/u.test(text.slice(Math.max(0, at - 12), at))
-    || text.slice(0, at).trim() === ''
+  return /(?:^|[.!?:•\n])[\s"'“”«»(–—-]*$/u.test(text.slice(Math.max(0, at - 12), at))
 }

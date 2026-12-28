@@ -353,6 +353,16 @@ const NOTHING_TO_MEASURE = new Set(['server/index', 'server/desktop/launcher', '
  * SEVERAL others (so it inherits no parent's suites) and exercised only through
  * them. Each entry names the suites that assert on its behaviour.
  */
+/**
+ * Modules measured against their own suite alone, never their one importer's.
+ *
+ * A data module behind a heavy parent inherits that parent's suites: the Word
+ * style sheet has one importer, the exporter, whose suites build whole
+ * documents. Every one of its 400 mutants then ran them all, and the module
+ * timed out after an hour with a complete suite of its own sitting unused.
+ */
+const OWN_SUITE_ONLY = new Set(['lib/export/docxStyles'])
+
 const EXERCISED_BY = {
   // What each section prints, decided once and serialised by every adapter.
   'lib/views/sectionBody': ['tests/exportParity.test.ts', 'tests/exportIntegrity.test.ts', 'tests/exportCapabilities.test.ts'],
@@ -558,7 +568,7 @@ function testsFor(key) {
    * the recovery-budget suites, none of which touch /api/agents.
    */
   const parents = sourceImporters(key)
-  const parentSpec = parents.length === 1 && !APP_ENTRIES.has(parents[0])
+  const parentSpec = parents.length === 1 && !APP_ENTRIES.has(parents[0]) && !OWN_SUITE_ONLY.has(key)
     ? new RegExp(`['"][^'"]*${parents[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`)
     : null
   // tests/ mirrors the source tree, so a suite in the module's own folder

@@ -5,10 +5,10 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  buildCvDigest, buildBilingualDigest, itemDates, itemLabel, shownText, shownTextOf, type DigestOptions,
+  buildCvDigest, buildBilingualDigest, isDigestSection, isoDay, itemDates, itemLabel, shownText, shownTextOf, type DigestOptions,
 } from '../../../../src/lib/ai/advanced/cvDigest'
 import {
-  emptyStore, makeCertification, makeCourse, makeProject, makeProjectIndustry, makeProjectRole, makeProjectSkill,
+  emptyStore, makeCertification, makeCourse, makeIndustry, makeProject, makeProjectIndustry, makeProjectRole, makeProjectSkill,
   makeRole, makeSkill, makeSpokenLanguage, makeWork,
 } from '../../../fixtures'
 import type { ResumeStore } from '../../../../shared/types'
@@ -553,5 +553,124 @@ describe('buildBilingualDigest — titles', () => {
     expect(out).not.toContain('w2')
     expect(out).not.toContain('w3')
     expect(out).not.toContain('employer')
+  })
+})
+
+describe('buildCvDigest: exact, for a pass that replaces what it reads', () => {
+  const exact = (long_description: unknown, over: Record<string, unknown> = {}) => buildCvDigest({
+    ...emptyStore(), projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, description: {}, start: null, long_description, ...over } as never)],
+  }, { locale: 'en', exact: true })
+  const HEAD = '## projects (Projects)\n- id: p1\n  title: Acme  [? → 2023-06]'
+
+  it('puts each paragraph and list item on its own line under the key, and no blank ones', () => {
+    expect(exact({ en: '<p>First.</p><p>Second.</p><ul><li>One<ul><li>Nested</li></ul></li></ul>' }))
+      .toBe(`${HEAD}\n  long_description:\n    First.\n    Second.\n    • One\n      • Nested`)
+    expect(exact({ en: 'First.  \n\n  Second.' })).toBe(`${HEAD}\n  long_description:\n    First.\n      Second.`)
+  })
+
+  it('keeps a single line beside its key, without its padding', () => {
+    expect(exact({ en: '  Ran it. ' })).toBe(`${HEAD}\n  long_description: Ran it.`)
+  })
+
+  it('shows nothing for a slot that holds no text of its own', () => {
+    for (const none of [null, {}, { en: '' }, { en: 42 }, { no: 'Bare på norsk.' }]) {
+      expect(exact(none), JSON.stringify(none)).toBe(HEAD)
+    }
+  })
+
+  it('leaves out a highlight written only in another language', () => {
+    expect(exact({}, { highlights: [{ no: 'Bare på norsk.' }, { en: 'In English.' }] }))
+      .toBe(`${HEAD}\n  highlights:\n    - In English.`)
+  })
+})
+
+describe('buildCvDigest: links and levels at their edges', () => {
+  const digest = (over: Partial<ResumeStore>) => buildCvDigest({ ...emptyStore(), ...over }, { locale: 'en' })
+
+  it('finds a link by its own id in each registry when the link has no name', () => {
+    const out = digest({
+      projects: [makeProject({
+        id: 'p1',
+        skills: [makeProjectSkill({ skill_id: 's2', name: {} })],
+        roles: [makeProjectRole({ role_id: 'r2', name: {} })],
+        industries: [makeProjectIndustry({ industry_id: 'i2', name: {} })],
+      })],
+      skills: [makeSkill({ id: 's1', name: { en: 'Go' } }), makeSkill({ id: 's2', name: { en: 'Rust' } })],
+      roles: [makeRole({ id: 'r1', name: { en: 'Tester' } }), makeRole({ id: 'r2', name: { en: 'Architect' } })],
+      industries: [makeIndustry({ id: 'i1', name: { en: 'Health' } }), makeIndustry({ id: 'i2', name: { en: 'Energy' } })],
+    })
+    expect(out).toContain('  skills: Rust\n  roles: Architect\n  industries: Energy')
+  })
+
+  it('names a link once however it is padded, and not at all when it is blank', () => {
+    const skills = ['Go', ' Go ', '   '].map((en, i) => makeProjectSkill({ skill_id: `s${i}`, name: { en } }))
+    expect(digest({ projects: [makeProject({ id: 'p1', skills })] })).toMatch(/^ {2}skills: Go$/m)
+  })
+
+  it('lists only the CEFR skills that have a level, and says when a language has no name', () => {
+    const out = digest({ spoken_languages: [
+      makeSpokenLanguage({ id: 'l1', name: {}, level: {}, cefr: { listening: 'C1', reading: null } as never }),
+    ] })
+    expect(out).toBe('## spoken_languages (Languages)\n- id: l1\n  title: (untitled)\n  cefr: listening C1')
+  })
+
+  it('sets the sections apart with one blank line', () => {
+    const out = digest({
+      projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, description: {}, long_description: {}, start: null, end: null })],
+      courses: [makeCourse({ id: 'c1', name: { en: 'Kubernetes' } })],
+    })
+    expect(out).toBe('## projects (Projects)\n- id: p1\n  title: Acme\n\n## courses (Courses)\n- id: c1\n  title: Kubernetes')
+  })
+})
+
+describe('dates in a prompt', () => {
+  it('pads a day and a month, so they read as a date', () => {
+    expect(isoDay(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+
+  it('says an end is unknown, not ongoing, when it cannot be read', () => {
+    expect(itemDates('projects', { start: { year: 2019, month: null }, end: { year: 'nope', month: null } })).toBe('2019 → ?')
+  })
+})
+
+describe('shownText: what a quote may be found in', () => {
+  const data: ResumeStore = { ...emptyStore(), projects: [makeProject({
+    id: 'p1', customer: { en: 'Acme' }, description: {}, long_description: { en: 'Ran it.' },
+    skills: [makeProjectSkill({ name: { en: 'Go' } })], highlights: [{ en: 'One' }, { en: 'Two' }],
+  })] }
+
+  it('files every shown text under its own item: the names and links too, unless only prose is asked for', () => {
+    const shown = shownText(data, { locale: 'en' })
+    expect(shownTextOf(shown, 'projects', 'p1')).toEqual(['Acme', '2022-01 → 2023-06', 'Go', 'Ran it.', 'One', 'Two'])
+    expect(shownTextOf(shown, 'projects', 'p1', true)).toEqual(['Ran it.', 'One', 'Two'])
+    expect(shownTextOf(shown, 'projects', 'p')).toEqual([])
+  })
+
+  it('holds nothing for an item the prompt leaves out for want of an id', () => {
+    const noId = { ...data, projects: [{ ...data.projects[0], id: 42 } as never] }
+    expect(shownText(noId, { locale: 'en' })).toEqual({})
+  })
+})
+
+describe('isDigestSection', () => {
+  it('takes the content sections and the languages, and nothing else', () => {
+    const data = emptyStore()
+    expect(['projects', 'spoken_languages', 'skills', 'toString'].map((s) => isDigestSection(s, data)))
+      .toEqual([true, true, false, false])
+    expect(isDigestSection('spoken_languages', { ...data, spoken_languages: undefined } as never)).toBe(false)
+  })
+})
+
+describe('buildBilingualDigest: the layout', () => {
+  it('sets the sections apart with one blank line, and reads only text as text', () => {
+    const out = buildBilingualDigest({
+      ...emptyStore(),
+      projects: [makeProject({ id: 'p1', customer: { en: 'Acme' }, description: {}, long_description: { en: 'Ran it.', no: 42 } as never })],
+      courses: [makeCourse({ id: 'c1', name: { en: 'Go' }, description: { en: 'A course.', no: 'Et kurs.' }, short_description: null as never })],
+    }, 'en', 'no')
+    expect(out).toBe([
+      '## projects (Projects)', '- id: p1', '  title: Acme', '  long_description:', '    en: Ran it.', '    no: (empty)', '',
+      '## courses (Courses)', '- id: c1', '  title: Go', '  description:', '    en: A course.', '    no: Et kurs.',
+    ].join('\n'))
   })
 })
