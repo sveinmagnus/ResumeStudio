@@ -35,7 +35,7 @@ export function LineFitCounter({ id, text }: { id: string; text: string }) {
   const budget = useMemo(() => defaultLineBudget(fonts), [fonts])
   const fit = lineFit(text, budget, measureWithCanvas)
   const fontLabel = fontById(fonts.body).label.replace(/ \(brand\)$/, '')
-  const basis = `One line at ${fontLabel} ${budget.sizePt} pt across an A4 page with normal margins, the master style. A view with another font, size or margin fits a different amount.`
+  const basis = `One line at ${fontLabel} ${budget.sizePt} pt, the size a full item's description prints in, across an A4 page with normal margins. A view with another font, size or margin fits a different amount.`
 
   return (
     <div id={id} className={`lf-count${fit.over ? ' lf-over' : ''}`} title={basis}>

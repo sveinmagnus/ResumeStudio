@@ -186,7 +186,10 @@ export const TOOLS: readonly ToolDef[] = [
           tag_line: isRec(p.tag_line) ? p.tag_line : {},
           competency_ids: Array.isArray(p.competency_ids) ? p.competency_ids : [],
         })),
-        views: items(r.data, 'views').map((v) => ({ id: v.id, name: v.name, purpose: v.purpose ?? '', rev: rev(v) })),
+        // A view's purpose is a note to self, never exported: not through a grant bound to that view.
+        views: items(r.data, 'views').map((v) => ({
+          id: v.id, name: v.name, ...(ctx.viewer.grant?.viewId ? {} : { purpose: v.purpose ?? '' }), rev: rev(v),
+        })),
         views_order_rev: orderRev(r.data, 'views'),
       }
     },
@@ -344,7 +347,9 @@ export const TOOLS: readonly ToolDef[] = [
       return {
         id: view.id,
         name: view.name,
-        purpose: view.purpose ?? '',
+        // The note to self and what the view leaves out are the owner's working
+        // notes on this audience, not part of what the view shows.
+        ...(settings ? { purpose: view.purpose ?? '', excluded_item_ids: view.excluded_item_ids ?? [] } : {}),
         ...(() => {
           const pkg = resolveViewPackage(r.data, view)
           return { title: pkg.tag_line, introduction: pkg.summary_short }
@@ -361,7 +366,6 @@ export const TOOLS: readonly ToolDef[] = [
         export_locale: view.export_locale ?? null,
         starred_only: view.starred_only === true,
         page_limit: view.page_limit ?? null,
-        excluded_item_ids: view.excluded_item_ids ?? [],
         shown_items: shown,
         section_keys: VIEW_SECTION_KEYS,
         rev: rev(view),

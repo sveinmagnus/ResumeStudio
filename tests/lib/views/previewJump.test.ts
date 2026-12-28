@@ -42,6 +42,10 @@ describe('sectionAnchorTop', () => {
     const doc = docWithSection('courses', 300)
     const spy = vi.spyOn(doc, 'querySelector')
     expect(sectionAnchorTop(doc, 'courses"],body,[x="')).toBeNull()
+    // The whole key must be a section key: one that only starts or only ends like one is refused too.
+    expect(sectionAnchorTop(doc, 'courses"],body,[x')).toBeNull()
+    expect(sectionAnchorTop(doc, '"],body,[x="courses')).toBeNull()
+    expect(sectionAnchorTop(doc, '')).toBeNull()
     expect(spy).not.toHaveBeenCalled()
   })
 })
@@ -121,7 +125,13 @@ describe('scrollPreviewToItem', () => {
     const doc = docWithItems([['a', 0, 10]])
     const spy = vi.spyOn(doc.querySelector('section')!, 'querySelector')
     expect(scrollPreviewToItem(win(doc) as unknown as Window, 'courses', ['x"],body,[y="'], true)).toBeNull()
+    // Anchored at both ends, and bounded: an id that only starts or ends like one is not looked up.
+    for (const odd of ['a"],body,[y', '"],body,[y="a', '', 'a'.repeat(81)]) {
+      expect(scrollPreviewToItem(win(doc) as unknown as Window, 'courses', [odd], true), odd).toBeNull()
+    }
     expect(spy).not.toHaveBeenCalled()
+    expect(scrollPreviewToItem(win(doc) as unknown as Window, 'courses', ['a'.repeat(80)], true)).toBeNull()
+    expect(spy).toHaveBeenCalledTimes(1)
   })
 
   it('finds a promoted project in the section it was changed in, whichever prints first', () => {

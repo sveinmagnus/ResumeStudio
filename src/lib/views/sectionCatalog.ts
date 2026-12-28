@@ -332,6 +332,9 @@ export interface SummaryView {
  * inventing an emptiness rule.
  */
 export function isEmptyItemView(v: ItemView): boolean {
+  // A grouped item is drawn from its rows alone: none left means nothing to draw,
+  // whatever the slots the rows were built from still hold.
+  if (v.rows && !v.rows.length) return true
   return !v.title && !v.date && !v.body && !v.plainBody && !v.attribution
     && !v.meta.some(Boolean) && !v.extraLines.some(Boolean) && !v.links.length && !v.tags.length
     && !v.points.some((p) => p.label || p.body) && !v.attributionMeta.some(Boolean)

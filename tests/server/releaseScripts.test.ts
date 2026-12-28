@@ -66,7 +66,13 @@ describe('check-release-assets.mjs', () => {
     const built = expected.filter((n) => !isArm(n))
     const first = lines(run('check-release-assets.mjs', ['--upload', folder(built), list([])]))
     expect([...first].sort()).toEqual([...built].sort())
-    expect(first.slice(-4).every((n) => n.endsWith('.sig'))).toBe(true)
+    // Platform by platform, and within each the update archive last: an
+    // installed copy must never see an archive whose signature is still on its way.
+    for (const archive of first.filter((n) => /^resume-studio-.*\.(tar\.gz|zip)$/.test(n))) {
+      const at = first.indexOf(archive)
+      expect(first.slice(at - 2, at), archive).toEqual([`${archive}.sha256`, `${archive}.sha256.sig`])
+    }
+    expect(first[first.length - 1]).toBe('resume-studio-webhost.zip')
     expect(run('check-release-assets.mjs', ['--names', list(built), folder(built)]).status).toBe(0)
 
     const second = lines(run('check-release-assets.mjs', ['--upload', folder(expected), list(built)]))

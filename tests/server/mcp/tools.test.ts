@@ -141,6 +141,43 @@ describe('get_outline — where every agent session starts', () => {
   })
 })
 
+describe('a view-scoped token — the owner\'s working notes stay with the owner', () => {
+  // A token bound to one view is what gets handed to somebody else's agent
+  // (a recruiter's, a client's). The view's purpose is a note to self and its
+  // exclusions say what was left out for this audience: neither is part of
+  // what the view shows.
+  const store = () => {
+    const data = emptyStore()
+    data.resume = makeResume({ full_name: 'Kari Nordmann' })
+    data.projects = [makeProject({ id: 'p1' }), makeProject({ id: 'p2' })]
+    data.views = [makeView({ id: 'v1', name: 'Bid', purpose: 'Play down the migration', excluded_item_ids: ['p2'] })]
+    return data as unknown as Rec
+  }
+
+  it('get_view gives a whole-resume token the note and the exclusions', () => {
+    const id = db.createResume(person(kari), { name: 'Kari CV', data: store() }).id
+    const out = run('get_view', agent(kari, { tier: 'read' }), { resume_id: id, view_id: 'v1' })
+    expect(out).toMatchObject({ id: 'v1', name: 'Bid', purpose: 'Play down the migration', excluded_item_ids: ['p2'] })
+    expect(out).toHaveProperty('style')
+  })
+
+  it('get_view gives a view-scoped token neither, nor the settings', () => {
+    const id = db.createResume(person(kari), { name: 'Kari CV', data: store() }).id
+    const out = run('get_view', agent(kari, { tier: 'read', resumeIds: [id], viewId: 'v1' }), { resume_id: id, view_id: 'v1' })
+    expect(out).toMatchObject({ id: 'v1', name: 'Bid' })
+    for (const k of ['purpose', 'excluded_item_ids', 'style', 'header', 'footer']) expect(out, k).not.toHaveProperty(k)
+    expect(JSON.stringify(out)).not.toContain('Play down')
+    expect((out.shown_items as { projects: Rec[] }).projects.map((p) => p.id)).toEqual(['p1'])
+  })
+
+  it('get_outline names the view to a view-scoped token without its note', () => {
+    const id = db.createResume(person(kari), { name: 'Kari CV', data: store() }).id
+    const out = run('get_outline', agent(kari, { tier: 'read', resumeIds: [id], viewId: 'v1' }), { resume_id: id })
+    expect(out.views).toEqual([{ id: 'v1', name: 'Bid', rev: expect.any(String) }])
+    expect(JSON.stringify(out)).not.toContain('Play down')
+  })
+})
+
 describe('list_changesets — what became of an agent\'s proposals', () => {
   it('summarises each one, with whether a person has reviewed it', () => {
     const id = db.createResume(person(kari), { name: 'Kari CV' }).id

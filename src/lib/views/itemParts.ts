@@ -30,6 +30,7 @@ import type { SectionStyle, ViewStyle, SummaryLayout, SummarySlot, FullGroupId, 
 import type { ItemView, ItemPoint, ItemLink, ItemRow, SummaryView, SummaryPart, SummaryRow, TextRun } from './sectionCatalog'
 import { slotsFor, DEFAULT_HEADING_SEPARATOR } from './itemLayout'
 import { lookup } from '../../../shared/lookup'
+import { DEFAULT_GROUP_SIZE, SUMMARY_GROUP_SIZE } from './styleScales'
 import { hasPart } from '../../../shared/viewProfile'
 import { plainToRich } from '../../../shared/plainText'
 
@@ -348,11 +349,7 @@ export const FULL_GROUP_LABELS: Record<FullGroupId, string> = {
   heading: 'Heading', details: 'Details', details2: 'More details', content: 'Content',
 }
 
-/** Each group's default text size, in steps from the body size (the preview's long-standing sizes). */
-export const DEFAULT_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: 0, details: -2, details2: -2, content: -1 }
-
-/** A summary's: line one a step under the body, whatever follows it two. */
-export const SUMMARY_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: -1, details: -2, details2: -2, content: -2 }
+export { DEFAULT_GROUP_SIZE, SUMMARY_GROUP_SIZE }
 
 /**
  * Which groups a section's list has in a mode. `item` = a full item (heading
@@ -1122,7 +1119,7 @@ export function buildFull(
     const cand = sp.fullAnchor.chain
       .map((k) => a.order.find((p) => p.key === k))
       .find((p) => p?.show && hasValue(a.values[p.key]))
-    if (cand) a.order = a.order.map((p) => (p.key === cand.key ? { ...p, head: true, bold: true, ...(p.group ? { group: 'heading' as const } : {}) } : p))
+    if (cand) a.order = a.order.map((p) => (p.key === cand.key ? { ...p, head: true, bold: true, italic: false, ...(p.group ? { group: 'heading' as const } : {}) } : p))
   }
   const headParts = a.order.filter((p) => p.head)
   const belowParts = a.order.filter((p) => !p.head)

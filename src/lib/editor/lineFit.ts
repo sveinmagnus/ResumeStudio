@@ -3,16 +3,18 @@
  * length hint in the editor.
  *
  * The budget is the app-wide master style: the default body font (Settings)
- * at the default body size, across the A4 content width between the default
- * page margins, which is where a short description prints. A view may pick
- * another font, size or margin; this is the line most exports start from, so
- * the hint is a target, never a limit.
+ * at the size a full item's Content group prints in, across the A4 content
+ * width between the default page margins. That is the LARGEST a short
+ * description prints at on a line of its own (a summary's is a step smaller),
+ * so text that fits here fits in both. A view may pick another font, size or
+ * margin; this is the line most exports start from, so the hint is a target,
+ * never a limit.
  *
  * Width is measured when the caller can (a canvas in the browser) and
  * estimated from the font's category otherwise (jsdom, no canvas).
  */
 
-import { DEFAULT_VIEW_STYLE, BODY_SCALE, PAGE_MARGIN_MAP } from '../views/styleScales'
+import { DEFAULT_VIEW_STYLE, BODY_SCALE, PAGE_MARGIN_MAP, DEFAULT_GROUP_SIZE } from '../views/styleScales'
 import { CATALOG_DEFAULT_FONTS, DEFAULT_BODY_FONT, fontById, resolveFontId, type FontCategory, type GlobalFonts } from '../views/fonts'
 import { lookup } from '../../../shared/lookup'
 
@@ -47,7 +49,7 @@ export function defaultLineBudget(fonts: GlobalFonts = CATALOG_DEFAULT_FONTS): L
   return {
     fontCss: font.cssStack,
     category: font.category,
-    sizePt: lookup(BODY_SCALE, DEFAULT_VIEW_STYLE.body_size, BODY_SCALE.normal).bodyPt,
+    sizePt: lookup(BODY_SCALE, DEFAULT_VIEW_STYLE.body_size, BODY_SCALE.normal).bodyPt + DEFAULT_GROUP_SIZE.content,
     widthPt: A4_WIDTH_PT - (m.left + m.right) / TWIPS_PER_PT,
   }
 }

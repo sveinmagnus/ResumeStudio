@@ -32,7 +32,7 @@
     "test:mutation": "node scripts/mutation-run.mjs",
     "test:e2e": "npm run build && playwright test",
     "test:mutation:report": "node scripts/mutation-run.mjs --report",
-    "verify": "npm run lint && npm run check:text && npm run check:arch && npm run check:env && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle"
+    "verify": "npm run lint && npm run check:text && npm run check:arch && npm run typecheck && npm run check:env && npm run test:coverage && npm run build && npm run check:bundle"
   },
   "engines": {
     "node": ">=24"

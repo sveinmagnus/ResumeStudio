@@ -108,6 +108,9 @@ function slot(item: Rec, field: string, locale: string, index?: number): string 
   return typeof v === 'string' ? v : ''
 }
 
+/** The registries `registryReferenced` knows how to search. */
+const LINKED_REGISTRIES = new Set(['skills', 'roles', 'industries'])
+
 /** Every place a registry entry id can be referenced from inside one resume. */
 function registryReferenced(data: Rec, section: string, id: string): boolean {
   const linkField = section === 'skills' ? 'skills' : section === 'roles' ? 'roles' : 'industries'
@@ -180,8 +183,10 @@ function applyOne(data: Rec, p: Patch): boolean {
         if (entries.some((e) => sameValue(e, p.value))) return false
         entries.splice(p.at ?? entries.length, 0, { ...p.value })
       } else {
-        let at = -1
-        for (let i = entries.length - 1; i >= 0; i--) if (sameValue(entries[i], p.value)) { at = i; break }
+        // The one the op named when it is still there (two entries can say the
+        // same thing); else the last that matches, for a list reordered since.
+        let at = p.at !== undefined && p.at >= 0 && p.at < entries.length && sameValue(entries[p.at], p.value) ? p.at : -1
+        for (let i = entries.length - 1; at < 0 && i >= 0; i--) if (sameValue(entries[i], p.value)) at = i
         if (at < 0) return false
         entries.splice(at, 1)
       }
@@ -211,6 +216,9 @@ function applyOne(data: Rec, p: Patch): boolean {
         ? sameValue(without(current, 'sort_order'), without(p.before, 'sort_order'))
         : sameValue(current, p.before)
       if (!match) return false
+      // Undoing the insert of a registry entry: another item may have linked to
+      // it since, and removing it would leave that link pointing at nothing.
+      if (p.loose && LINKED_REGISTRIES.has(p.section) && registryReferenced(data, p.section, p.itemId)) return true
       data[p.section] = list.filter((_, i) => i !== idx)
       return true
     }
@@ -373,5 +381,10 @@ export function applyEntries(data: Rec, groups: readonly Patch[][]): { data: Rec
 
 /** The patches that undo one entry, in reverse order. */
 export function invertEntry(patches: readonly Patch[]): Patch[] {
-  return [...patches].reverse().map(invertPatch)
+  const undo = [...patches].reverse().map(invertPatch)
+  // A registry entry this entry created goes last. It stays while anything
+  // links to it, and the entry's own links must be undone before that is asked,
+  // whichever order the op wrote them in.
+  const created = (p: Patch): boolean => p.kind === 'remove_item' && p.loose === true && LINKED_REGISTRIES.has(p.section)
+  return [...undo.filter((p) => !created(p)), ...undo.filter(created)]
 }

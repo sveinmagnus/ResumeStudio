@@ -162,6 +162,25 @@ export const HEADER_ROWS: readonly string[] = [
   'phone', 'email', 'location', 'nationality', 'date_of_birth', 'linkedin', 'website', 'personal_website', 'twitter', 'languages',
 ]
 
+/**
+ * The rows a view with none stored prints, in order: the client's defaults
+ * (`lib/views/viewHeader → defaultHeaderFields`; tests/mcpMirrors.test.ts pins
+ * the two equal). A header that stores only the row an agent named would have
+ * every other row read as hidden.
+ */
+export const DEFAULT_HEADER_ROWS: ReadonlyArray<{ key: string; show: boolean; same_line: boolean }> = [
+  { key: 'phone', show: true, same_line: false },
+  { key: 'email', show: true, same_line: true },
+  { key: 'location', show: true, same_line: false },
+  { key: 'languages', show: true, same_line: false },
+  { key: 'nationality', show: false, same_line: false },
+  { key: 'date_of_birth', show: false, same_line: false },
+  { key: 'linkedin', show: false, same_line: false },
+  { key: 'website', show: false, same_line: true },
+  { key: 'personal_website', show: false, same_line: true },
+  { key: 'twitter', show: false, same_line: true },
+]
+
 export const FOOTER_FIELDS: Readonly<Record<keyof ViewFooterConfig, FormatField>> = {
   separator: oneOf('none', 'line', 'double', 'dotted', 'dashed', 'thick'),
   copyright: oneOf('none', 'person', 'company', 'custom'),
@@ -292,7 +311,9 @@ export function patchFormat(
  * given, the places they hold now; the rest stay where they are.
  */
 export function patchHeaderRows(current: unknown, input: unknown, ctx: ScalarCtx): Parsed<Rec[]> {
-  const rows = (Array.isArray(current) ? current.filter(isRec) : []).slice()
+  const stored = Array.isArray(current) ? current.filter(isRec) : []
+  // A view that stores no rows prints the defaults, so those are what "the rest stay" means.
+  const rows = (stored.length ? stored.slice() : DEFAULT_HEADER_ROWS.map((r, i): Rec => ({ ...r, label: {}, sort_order: i })))
     .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))
   const shape = `header.fields: a list of {key: ${HEADER_ROWS.join('|')}, show?, same_line?, label?: {locale: text}}`
   if (!Array.isArray(input) || !input.length) return { error: shape }

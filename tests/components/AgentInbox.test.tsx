@@ -36,6 +36,9 @@ function seed(changesets: Changeset[], canWrite = true) {
     state: { agents: 'allowed', can_write: canWrite, changesets },
     attention: changesets.length, unreviewed: new Set(),
   })
+  // What the server holds when the person decides: the same list, read once
+  // more before anything lands. The refresh after it reads the default (empty).
+  vi.mocked(agentApi.resumeState).mockResolvedValueOnce({ agents: 'allowed', can_write: canWrite, changesets })
 }
 
 describe('<AgentInbox>', () => {
@@ -65,6 +68,40 @@ describe('<AgentInbox>', () => {
     expect(useStore.getState().mutationCount).toBe(before + 1)
     expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built the whole thing.</p>', no: '<p>Bygde det.</p>' })
     expect(useStore.getState().data.projects).toHaveLength(1)
+  })
+
+  it('lands nothing from a changeset the agent withdrew since the list was read', async () => {
+    // The list on screen is up to a poll old. Accepting a withdrawn changeset
+    // would put its text in the resume with nothing recording where it came from.
+    seed([pending()])
+    vi.mocked(agentApi.resumeState).mockReset().mockResolvedValue({ agents: 'allowed', can_write: true, changesets: [{ ...pending(), status: 'withdrawn' as Changeset['status'] }] })
+    const resolve = vi.spyOn(agentApi, 'resolve').mockResolvedValue({})
+    const before = useStore.getState().mutationCount
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Apply 1 selected/ }))
+    expect(await screen.findByText(/1 no longer waiting/)).toBeInTheDocument()
+    expect(resolve).not.toHaveBeenCalled()
+    expect(useStore.getState().mutationCount).toBe(before)
+    expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built it.</p>' })
+  })
+
+  it('takes an accepted change out again when the server will not record it', async () => {
+    seed([pending()])
+    vi.spyOn(agentApi, 'resolve').mockRejectedValue(new Error('Changeset is withdrawn.'))
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Apply 1 selected/ }))
+    expect(await screen.findByText(/Changeset is withdrawn\. What could not be recorded was taken out of the resume again\./)).toBeInTheDocument()
+    expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built it.</p>' })
+  })
+
+  it('a refused rejection changes nothing and says only what the server said', async () => {
+    seed([pending()])
+    vi.spyOn(agentApi, 'resolve').mockRejectedValue(new Error('Changeset is withdrawn.'))
+    const before = useStore.getState().mutationCount
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Reject all' }))
+    expect(await screen.findByText('Changeset is withdrawn.')).toBeInTheDocument()
+    expect(useStore.getState().mutationCount).toBe(before)
   })
 
   it('rejects all without touching the resume', async () => {

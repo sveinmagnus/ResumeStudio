@@ -28,7 +28,8 @@ function sectionOf(view: Rec, key: string): Rec | null {
   return secs.find((s) => isRec(s) && s.key === key) ?? null
 }
 
-function detailOf(view: Rec, key: string): string {
+/** A section's detail in a view; one the view does not list prints in full, unless it is one that starts off. */
+export function detailOf(view: Rec, key: string): string {
   const d = sectionOf(view, key)?.detail
   return typeof d === 'string' ? d : DEFAULT_OFF.has(key) ? 'off' : 'full'
 }

@@ -31,6 +31,7 @@ import {
   AGENT_LOCALES, FOOTER_FIELDS, HEADER_FIELDS, patchFormat, patchHeaderRows, SECTION_STYLE_FIELDS, VIEW_STYLE_FIELDS,
 } from './viewFormat.js'
 import { isRec, str, items, why, SINGLE_SECTIONS, type Rec } from './rec.js'
+import { detailOf } from './viewScope.js'
 
 export type OpClass = 'add' | 'replace'
 
@@ -1216,7 +1217,9 @@ function styledSections(ctx: OpContext, op: Rec, view: Rec): { value: Rec[] } | 
   const key = str(op.section)
   if (!VIEW_SECTION_KEYS.includes(key)) return { error: `unknown view section ${JSON.stringify(op.section)}; one of ${VIEW_SECTION_KEYS.join(', ')}` }
   const list = Array.isArray(view.sections) ? view.sections.filter(isRec) : []
-  const current = list.find((s) => s.key === key) ?? { key, detail: 'off', sort_order: list.length }
+  // A section the view does not list still prints (in full, for most): styling
+  // it must not be what switches it off.
+  const current = list.find((s) => s.key === key) ?? { key, detail: detailOf(view, key), sort_order: list.length }
   const section: Rec = { ...current }
   if ('section_style' in op) {
     const r = patchFormat('section_style', SECTION_STYLE_FIELDS, current.style, op.section_style, scalarCtx(ctx), key)

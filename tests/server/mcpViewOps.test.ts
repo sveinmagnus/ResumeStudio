@@ -10,7 +10,7 @@ import { resolveOp, orderRev, type OpContext } from '../../server/mcp/ops'
 import { rev } from '../../server/mcp/digest'
 import { applyEntries, invertEntry } from '../../shared/agentPatches'
 import { entryAction, entryPreview } from '../../src/lib/agents/agentInbox'
-import { DEFAULT_VIEW_HEADER } from '../../src/lib/views/viewHeader'
+import { DEFAULT_VIEW_HEADER, withHeaderDefaults } from '../../src/lib/views/viewHeader'
 import { buildViewHtml } from '../../src/lib/export/viewHtml'
 import type { ChangesetEntry } from '../../src/lib/agents/agentApi'
 import type { ResumeStore, ResumeView } from '../../shared/types'
@@ -183,6 +183,31 @@ describe('views', () => {
     expect(row).toMatchObject({ show: true, label: { en: 'LinkedIn: ' } })
     expect(header.photo_shape).toBe('circle')
     expect((header.fields as Rec[]).map((f) => f.key)).toEqual(DEFAULT_VIEW_HEADER.fields.map((f) => f.key))
+  })
+
+  it('styling a section the view does not list leaves it printing as it did', () => {
+    // An unlisted section prints in full (a view saved before the section
+    // existed); only the two that start off stay off.
+    const c = ctx()
+    const style = (section: string) => (view(applyEntries(c.data, [ok(c, {
+      op: 'set_view_style', view_id: 'v1', expect_rev: viewRev(c), section, section_style: { density: 'compact' },
+    }).patches]).data).sections as Rec[]).find((s) => s.key === section)!
+    expect(style('educations')).toMatchObject({ detail: 'full', style: { density: 'compact' } })
+    expect(style('skill_matrix')).toMatchObject({ detail: 'off' })
+  })
+
+  it('on a view that stores no header, changing one row leaves the default rows showing', () => {
+    // A view an agent just created has no header: it prints the default rows.
+    // Storing only the row the agent named would hide phone, email and location.
+    const c = ctx()
+    delete view(c.data).header
+    const op = { op: 'set_view_style', view_id: 'v1', expect_rev: viewRev(c), header: { fields: [{ key: 'linkedin', show: true }] } }
+    const data = applyEntries(c.data, [ok(c, op).patches]).data
+    const rows = (view(data).header as Rec).fields as Rec[]
+    expect(rows.map((f) => f.key)).toEqual(DEFAULT_VIEW_HEADER.fields.map((f) => f.key))
+    const shown = withHeaderDefaults(view(data).header as never).fields.filter((f) => f.show).map((f) => f.key)
+    expect(shown).toEqual(['phone', 'email', 'location', 'languages', 'linkedin'])
+    expect(rows.find((f) => f.key === 'email')).toMatchObject({ same_line: true, sort_order: 1 })
   })
 
   it('words the description and competencies for one view, and takes them from the profile again', () => {

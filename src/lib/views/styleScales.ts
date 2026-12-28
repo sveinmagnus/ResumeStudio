@@ -5,7 +5,7 @@
  * which needs these numbers on first paint but none of the renderers.
  */
 
-import type { ViewStyle, BodySize, PageMargin } from '../../../shared/types'
+import type { ViewStyle, BodySize, PageMargin, FullGroupId, SizeStep } from '../../../shared/types'
 
 /**
  * Cartavio brand defaults — what every view inherits unless the user changed
@@ -35,6 +35,12 @@ export const BODY_SCALE: Record<BodySize, { bodyPt: number; h1Pt: number; h2Pt: 
   normal: { bodyPt: 11, h1Pt: 30, h2Pt: 15, h3Pt: 11 },
   large:  { bodyPt: 12, h1Pt: 34, h2Pt: 17, h3Pt: 12 },
 }
+
+/** Each group's default text size in a full item, in steps from the body size (the preview's long-standing sizes). */
+export const DEFAULT_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: 0, details: -2, details2: -2, content: -1 }
+
+/** A summary's: line one a step under the body, whatever follows it two. */
+export const SUMMARY_GROUP_SIZE: Record<FullGroupId, SizeStep> = { heading: -1, details: -2, details2: -2, content: -2 }
 
 /** Page margins per choice: the preview's CSS padding and the paged exports' twips. */
 export const PAGE_MARGIN_MAP: Record<PageMargin, {

@@ -35,6 +35,21 @@ describe('buildFindingFixPrompt', () => {
     expect(prompt).toMatch(/fields of section "projects": long_description, short_description/)
   })
 
+  it('states the detail and the reviewer\'s question only when the finding has them', () => {
+    const full = buildFindingFixPrompt(store(), finding, 'en')
+    expect(full).toContain('Detail: No outcome.')
+    const bare = buildFindingFixPrompt(store(), { ...finding, detail: '', ask: '' }, 'en')
+    expect(bare).not.toContain('Detail:')
+    expect(bare).not.toContain('question for the person')
+    expect(bare).not.toContain('Stryker')
+  })
+
+  it('shows the short description too: it is one of the fields a fix may rewrite', () => {
+    const data = store()
+    data.projects[0].short_description = { en: 'Billing rebuild in brief.' }
+    expect(buildFindingFixPrompt(data, finding, 'en')).toContain('Billing rebuild in brief.')
+  })
+
   it('a section-level finding shows the whole section', () => {
     const prompt = buildFindingFixPrompt(store(), { ...finding, itemId: null }, 'en')
     expect(prompt).toContain('Secret neighbour text.')
@@ -60,6 +75,35 @@ describe('validateFindingFix', () => {
     ]), store(), 'en', finding)
     expect(r.proposals).toEqual([])
     expect(r.dropped.join(' ')).toMatch(/outside this finding/)
+  })
+
+  it('keeps the edits inside the finding and counts the ones outside it', () => {
+    const edit = (item: string) => ({ section: 'projects', item_id: item, field: 'long_description', proposed: `New text for ${item}.`, why: '' })
+    const r = validateFindingFix(reply([edit('p1'), edit('p2')]), store(), 'en', finding)
+    expect(r.proposals.map((p) => p.itemId)).toEqual(['p1'])
+    expect(r.dropped).toContain('1 edit(s) aimed outside this finding were left out.')
+  })
+
+  it('a section-level finding takes edits to any item of that section, and says nothing was dropped', () => {
+    const edit = (item: string) => ({ section: 'projects', item_id: item, field: 'long_description', proposed: `New text for ${item}.`, why: '' })
+    const r = validateFindingFix(reply([edit('p1'), edit('p2')]), store(), 'en', { section: 'projects', itemId: null })
+    expect(r.proposals.map((p) => p.itemId)).toEqual(['p1', 'p2'])
+    expect(r.dropped.join(' ')).not.toMatch(/outside this finding/)
+  })
+
+  it('drops an edit to another section even when the item id matches', () => {
+    const data = store()
+    data.work_experiences = [{ ...data.projects[0], id: 'p1', employer: { en: 'Acme' }, long_description: { en: 'Did things.' } } as never]
+    const r = validateFindingFix(reply([
+      { section: 'work_experiences', item_id: 'p1', field: 'long_description', proposed: 'Did other things.', why: '' },
+    ]), data, 'en', finding)
+    expect(r.proposals).toEqual([])
+  })
+
+  it('refuses a reply that is not an object, and reads a note that is not text as none', () => {
+    expect(() => validateFindingFix('nonsense', store(), 'en', finding)).toThrow('The reply was not a JSON object.')
+    expect(() => validateFindingFix(null, store(), 'en', finding)).toThrow()
+    expect(validateFindingFix(reply([], 42 as never), store(), 'en', finding).note).toBe('')
   })
 
   it('still refuses identity fields (the proposals validator runs first)', () => {

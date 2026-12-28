@@ -30,7 +30,7 @@ import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
   type ItemView, type ItemRow,
-  type SummaryView, type ItemLink, type TextRun as SummaryRun,
+  type SummaryView, type ItemLink, type LinkLine, type TextRun as SummaryRun,
 } from '../views/sectionCatalog'
 import {
   headingSep,
@@ -270,7 +270,7 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
     const attrib = (bottom: number): PdfNode => ({
       text: [
         ...(name.length ? mergeRuns([{ text: dash, bold: false }, ...name]).map((r) => ({ text: r.text, ...em(r) })) : []),
-        ...v.links.flatMap((l, i) => [{ text: name.length || i ? ' · ' : dash }, linkNode(l)]),
+        ...v.links.flatMap((l, i) => [{ text: name.length || i ? ' · ' : dash }, ...linkLineRuns(l, v.linkLine)]),
       ],
       color: SUBTLE, fontSize: fs, margin: [0, 0, 0, bottom] as Margin,
     })
@@ -389,7 +389,7 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
           case 'lead': if (v.plainBody) out.push({ ...(para(v.plainBody, at, { bottom: 5 }) as Record<string, unknown>), ...em(v.blockLook?.lead) }); break
           case 'body': if (v.body) out.push(...richToPdf(v.body, at, { bottom: 6 })); break
           case 'points': out.push(...pointNodes(v, at, v.blockLook?.points)); break
-          case 'tags': out.push(...tagNodes(v, tokens).map((n) => ({ ...(n as Record<string, unknown>), ...em(v.blockLook?.tags) }))); break
+          case 'tags': out.push(...tagNodes(v, tokens, stepPt(tokens, r.small)).map((n) => ({ ...(n as Record<string, unknown>), ...em(v.blockLook?.tags) }))); break
           case 'lines':
             v.extraLines.forEach((line, i) => {
               if (r.lines && (i < r.lines[0] || i >= r.lines[1])) return
@@ -405,14 +405,18 @@ function rowsPdf(v: ItemView, rows: readonly ItemRow[], tokens: StyleTokens): Pd
   return out
 }
 
+/** One link as the view words it: its lead-in, then the link, each with its own emphasis. */
+function linkLineRuns(l: ItemLink, line: LinkLine | undefined): PdfNode[] {
+  return [
+    ...(line?.lead ? [{ text: `${line.lead} `, bold: !!line.leadBold, italics: !!line.leadItalic, color: SUBTLE }] : []),
+    { ...(linkNode(l) as Record<string, unknown>), ...em(line) },
+  ]
+}
+
 /** An item's link lines: the view's lead-in, then the link, spaced by the density. */
 function linkNodes(v: ItemView, size: number, tokens: StyleTokens): PdfNode[] {
-  const line = v.linkLine
   return v.links.map((l) => ({
-    text: [
-      ...(line?.lead ? [{ text: `${line.lead} `, bold: !!line.leadBold, italics: !!line.leadItalic }] : []),
-      { ...(linkNode(l) as Record<string, unknown>), ...em(line) },
-    ],
+    text: linkLineRuns(l, v.linkLine),
     fontSize: size, margin: [0, tokens.paraGapPt, 0, tokens.paraGapPt / 2] as Margin,
   }))
 }
@@ -439,7 +443,7 @@ function pointNodes(v: ItemView, tokens: StyleTokens, look?: { bold: boolean; it
 }
 
 /** A full item's tags: filled chips, or the labelled inline list. */
-function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
+function tagNodes(v: ItemView, tokens: StyleTokens, size = tokens.metaFontSizePt): PdfNode[] {
   const out: PdfNode[] = []
   if (v.tags.length) {
     // Chips carry the affordance visually, so they drop the label the inline
@@ -451,7 +455,7 @@ function tagNodes(v: ItemView, tokens: StyleTokens): PdfNode[] {
         ...(v.tagsLabel ? [{ text: v.tagsLabel, italics: true }] : []),
         { text: v.tags.join(', ') },
       ]
-    out.push({ text: runs, color: SUBTLE, fontSize: tokens.metaFontSizePt, margin: [0, 3, 0, 6] as Margin })
+    out.push({ text: runs, color: SUBTLE, fontSize: size, margin: [0, 3, 0, 6] as Margin })
   }
   return out
 }

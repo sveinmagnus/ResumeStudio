@@ -28,7 +28,7 @@ import { buildPdfDocDefinition } from '../src/lib/export/pdfExporter'
 import { exportDocx } from '../src/lib/export/exporter'
 import { unzipSync, strFromU8 } from 'fflate'
 import {
-  emptyStore, makeResume, makeProject, makeProjectRole, makeView, makeCertification, makeEducation,
+  emptyStore, makeResume, makeProject, makeProjectRole, makeView, makeCertification, makeEducation, makeRecommendation,
 } from './fixtures'
 import type { ResumeStore, ResumeView, SectionStyle } from '../shared/types'
 import { resolveSectionStyle, withDefaults, deriveTokens } from '../src/lib/views/viewStyle'
@@ -191,7 +191,7 @@ describe('export parity — every adapter states the same facts', () => {
     for (const adapter of ['ATS text', 'Markdown', 'PDF', 'DOCX']) {
       expect(out[adapter], `${adapter} lost the skills label`).toContain('Skills:')
     }
-    expect(out['HTML preview']).toContain('Skills: Kotlin')
+    expect(out['HTML preview']).toContain('Skills: </span>Kotlin')
   })
 
   it('labels the preview tags too when the view renders them inline', async () => {
@@ -204,7 +204,7 @@ describe('export parity — every adapter states the same facts', () => {
     }) as ResumeView
     const html = buildViewHtml(populatedStore(), inlineView, 'en')
     expect(html).not.toContain('ve-tag"')
-    expect(html).toContain('Skills: Kotlin')
+    expect(html).toContain('<span class="ve-tags-label">Skills: </span>Kotlin')
   })
 
   it('carries every core fact into all five outputs', async () => {
@@ -278,7 +278,7 @@ describe('links are real links in every format that can hold one', () => {
       ? { ...sec, style: { ...sec.style, link_lead: '{read_more}', link_bold: true, link_italic: true } } : sec) }
     const out = await renderAll(store('https://case.example/acme', 'The case study'), view)
     for (const [adapter, text] of Object.entries(out)) {
-      expect(text, adapter).toMatch(/Read more:(<\/span>)?\s*(<a[^>]*>|\[)?The case study/)
+      expect(text, adapter).toMatch(/Read more:(<\/span>)?\s*(#666666\s*)?(<a[^>]*>|\**\[)?The case study/)
     }
     expect(out['HTML preview']).toContain('<div class="ve-extra ve-linkline ve-b ve-i"><span class="ve-link-lead">Read more:</span> <a')
     // The lead-in takes its own look, whatever the link's.
@@ -287,10 +287,40 @@ describe('links are real links in every format that can hold one', () => {
     expect(buildViewHtml(store('https://case.example/acme', 'The case study'), leadView, 'en'))
       .toContain('<div class="ve-extra ve-linkline"><span class="ve-link-lead ve-b">Read more:</span> <a')
     const leadPdf = await buildPdfDocDefinition(store('https://case.example/acme'), leadView, 'en')
-    expect(JSON.stringify(leadPdf.content)).toContain('{"text":"Read more: ","bold":true,"italics":false}')
+    expect(JSON.stringify(leadPdf.content)).toMatch(/\{"text":"Read more: ","bold":true,"italics":false,"color":"#[0-9A-Fa-f]{6}"\}/)
     // The link takes the link's emphasis; the lead-in keeps its own (plain here).
     const dd = await buildPdfDocDefinition(store('https://case.example/acme'), view, 'en')
-    expect(JSON.stringify(dd.content)).toMatch(/\{"text":\[\{"text":"Read more: ","bold":false,"italics":false\},\{[^}]*"link":"https:\/\/case\.example\/acme"[^}]*"bold":true,"italics":true\}\]/)
+    expect(JSON.stringify(dd.content)).toMatch(/\{"text":\[\{"text":"Read more: ","bold":false,"italics":false,"color":"#[0-9A-Fa-f]{6}"\},\{[^}]*"link":"https:\/\/case\.example\/acme"[^}]*"bold":true,"italics":true\}\]/)
+  })
+
+  it('words a recommendation\'s link as the view asks, in every format', async () => {
+    // The quote layout prints its link on the attribution line, not on a link
+    // line of its own, and so read none of the link's wording or emphasis.
+    const s = populatedStore()
+    s.recommendations = [makeRecommendation({ id: 'rec1', recommender_name: 'Jane Colleague', contact_url: 'https://www.linkedin.com/in/jane' })]
+    const base = viewWith(true)
+    const styled = (style: SectionStyle): ResumeView => ({
+      ...base,
+      sections: [...base.sections, { key: 'recommendations', detail: 'full', sort_order: 9, style: { extras: ['links'], ...style } }],
+    } as ResumeView)
+    const view = styled({ link_lead: '{linkedin}', link_bold: true })
+    const out = await renderAll(s, view)
+    for (const [adapter, text] of Object.entries(out)) expect(text, adapter).toContain('LinkedIn:')
+    expect(out['HTML preview']).toContain('<span class="ve-linkline ve-b"><span class="ve-link-lead">LinkedIn:</span> <a')
+    expect(out.Markdown).toMatch(/Jane Colleague.* · LinkedIn: \*\*\[[^\]]+\]\(https:\/\/www\.linkedin\.com\/in\/jane\)\*\*/)
+    const dd = await buildPdfDocDefinition(s, view, 'en')
+    expect(JSON.stringify(dd.content)).toMatch(/\{"text":"LinkedIn: ","bold":false,"italics":false,"color":"#666666"\},\{[^}]*"link":"https:\/\/www\.linkedin\.com\/in\/jane"[^}]*"bold":true\}/)
+    lastBlob = null
+    await exportDocx(s, view, 'en')
+    const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
+    const link = [...xml.matchAll(/<w:hyperlink[^>]*>(.*?)<\/w:hyperlink>/g)].map((m) => m[1]).find((h) => h.includes('linkedin.com/in/jane'))!
+    expect(link).toContain('<w:b/>')
+    expect(xml.indexOf('LinkedIn: ')).toBeGreaterThan(-1)
+    expect(xml.indexOf('LinkedIn: ')).toBeLessThan(xml.indexOf('linkedin.com/in/jane'))
+    // Nothing asked for: the link alone, as before.
+    const plain = await renderAll(s, styled({}))
+    for (const [adapter, text] of Object.entries(plain)) expect(text, adapter).not.toContain('LinkedIn:')
+    expect(plain['HTML preview']).not.toContain('<span class="ve-linkline')
   })
 
   it('escapes a crafted lead-in and keeps it to one capped line', () => {
@@ -729,6 +759,22 @@ describe('export parity — part groups and their sizes', () => {
     const html = buildViewHtml(populatedStore(), view, 'en')
     expect(html).toContain(`.ve-sec-projects .ve-lead, .ve-sec-projects .ve-desc, .ve-sec-projects .ve-points, .ve-sec-projects .ve-points-lead { font-size: ${t.bodyFontSizePt + 1}pt; }`)
     expect(html).toContain(`.ve-sec-projects .ve-meta:not(.ve-meta2):not(.ve-facts) { font-size: ${t.bodyFontSizePt - 1}pt; }`)
+  })
+
+  it('sizes the skill chips with their group in the PDF, Word and the preview', async () => {
+    const t = deriveTokens(withDefaults({}))
+    const chipSize = async (view: ResumeView) => {
+      const dd = await buildPdfDocDefinition(populatedStore(), view, 'en')
+      const pdf = Number(pdfNodesWith(dd.content, ' Kotlin ')[0].fontSize)
+      const word = Number(/<w:sz w:val="(\d+)"\/>(?:(?!<\/w:r>).)*> Kotlin </.exec(await docxXml(view))![1]) / 2
+      return { pdf, word }
+    }
+    // Content's small print sits a step under the group: the default is the meta size.
+    expect(await chipSize(viewWith(true))).toEqual({ pdf: t.metaFontSizePt, word: t.metaFontSizePt })
+    const bigger = withProjects({ full_groups: [{ id: 'heading' }, { id: 'details' }, { id: 'content', size: 1 }] })
+    expect(await chipSize(bigger)).toEqual({ pdf: t.bodyFontSizePt, word: t.bodyFontSizePt })
+    expect(buildViewHtml(populatedStore(), bigger, 'en'))
+      .toContain(`.ve-sec-projects .ve-extra, .ve-sec-projects .ve-tag, .ve-sec-projects .ve-tags-inline, .ve-sec-projects .ve-facts { font-size: ${t.bodyFontSizePt}pt; }`)
   })
 
   it('prints content smaller than its heading by default, in the PDF as in the preview', async () => {

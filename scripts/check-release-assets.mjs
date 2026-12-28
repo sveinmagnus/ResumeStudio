@@ -45,9 +45,15 @@ export const PLATFORMS = [
   { label: 'the web-host package', download: null, archive: 'resume-studio-webhost.zip' },
 ]
 
-/** A platform's files, the signature last: the updater needs it, so an upload cut short is never installable. */
+/**
+ * A platform's files in upload order, the update archive LAST. Its name is what
+ * tells an installed copy there is a build for it, so until it arrives the app
+ * reads "no build for this computer yet" and stays on what it has. Sent first,
+ * every copy that checked while the checksum and signature were still on their
+ * way reported an unsigned update (as did a release whose upload was cut short).
+ */
 export function filesOf(p) {
-  return [...(p.download ? [p.download] : []), p.archive, `${p.archive}.sha256`, `${p.archive}.sha256.sig`]
+  return [...(p.download ? [p.download] : []), `${p.archive}.sha256`, `${p.archive}.sha256.sig`, p.archive]
 }
 
 export function expectedAssets() {
@@ -104,9 +110,7 @@ function checkDir(dir) {
 /** A platform attached whole is never sent again: installs may be downloading it. */
 function printUpload(dir, namesFile) {
   const attached = readNames(namesFile)
-  const files = builtIn(dir).filter((p) => !isWhole(p, attached)).flatMap(filesOf)
-  const signature = (n) => n.endsWith('.sig')
-  for (const n of [...files.filter((n) => !signature(n)), ...files.filter(signature)]) console.log(n)
+  for (const n of builtIn(dir).filter((p) => !isWhole(p, attached)).flatMap(filesOf)) console.log(n)
 }
 
 function checkNames(namesFile, dir) {

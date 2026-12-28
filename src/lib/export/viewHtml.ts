@@ -104,7 +104,8 @@ export function isDataImage(src: string | null | undefined): src is string {
 
 
 /**
- * Skills are either chips (default) or an inline italic comma list.
+ * Skills are either chips (default) or an inline comma list behind an italic
+ * label, as the paged exports print it.
  * `names` are plain text from the catalog; escaping happens here.
  *
  * The INLINE form carries the label, the chips do not. A chip is a visual
@@ -117,7 +118,8 @@ export function isDataImage(src: string | null | undefined): src is string {
 function renderTagsHtml(names: string[], label: string, style: ResolvedSectionStyle, look = ''): string {
   if (!names.length) return ''
   if (style.tag_style === 'inline') {
-    return `<div class="ve-tags-inline${look}">${escapeHtml(label)}${escapeHtml(names.join(', '))}</div>`
+    const lead = label ? `<span class="ve-tags-label">${escapeHtml(label)}</span>` : ''
+    return `<div class="ve-tags-inline${look}">${lead}${escapeHtml(names.join(', '))}</div>`
   }
   return `<div class="ve-tags${look}">${names.map((n) => `<span class="ve-tag">${escapeHtml(n)}</span>`).join('')}</div>`
 }
@@ -134,8 +136,12 @@ function linkHtml(l: ItemLink): string {
   return `<a class="ve-link" href="${escapeHtml(l.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.text)}</a>`
 }
 
-function linksInlineHtml(links: readonly ItemLink[]): string {
-  return links.map(linkHtml).join(' · ')
+function linksInlineHtml(links: readonly ItemLink[], line?: LinkLine): string {
+  if (!line || (!line.lead && !line.bold && !line.italic)) return links.map(linkHtml).join(' · ')
+  const lead = line.lead
+    ? `<span class="ve-link-lead${lookCls({ bold: !!line.leadBold, italic: line.leadItalic })}">${escapeHtml(line.lead)}</span> `
+    : ''
+  return links.map((l) => `<span class="ve-linkline${lookCls(line)}">${lead}${linkHtml(l)}</span>`).join(' · ')
 }
 
 /** A run of text, escaped, in bold and/or italics when it is. */
@@ -280,7 +286,7 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
   if (v.layout === 'quote') {
     const name = attributionRuns(v)
     const linkTail = v.links.length
-      ? `${name.length ? ' · ' : ''}<span class="ve-meta-inline">${linksInlineHtml(v.links)}</span>` : ''
+      ? `${name.length ? ' · ' : ''}<span class="ve-meta-inline">${linksInlineHtml(v.links, v.linkLine)}</span>` : ''
     const quoted = quoteRich(v)
     const quoteHtml = quoted ? `<div class="ve-rec-quote">${renderRichHtml(quoted, escapeHtml)}</div>` : ''
     // An attribution after the quote is signed with a dash; one that leads
@@ -409,7 +415,7 @@ function sectionSizeCss(secKey: string, layout: PartLayout | null, asLine: boole
     else if (g.id === 'details2') rule(`${sec} .ve-meta2`, stepPt(tokens, g.size))
     else {
       rule(`${sec} .ve-lead, ${sec} .ve-desc, ${sec} .ve-points, ${sec} .ve-points-lead`, stepPt(tokens, g.size))
-      rule(`${sec} .ve-extra, ${sec} .ve-tag, ${sec} .ve-facts`, stepPt(tokens, g.size - 1))
+      rule(`${sec} .ve-extra, ${sec} .ve-tag, ${sec} .ve-tags-inline, ${sec} .ve-facts`, stepPt(tokens, g.size - 1))
     }
   }
   return rules.join('\n    ')
@@ -843,7 +849,10 @@ export function buildViewHtml(
     .ve-tags.ve-tags-run { display: inline-flex; margin-top: 0; vertical-align: baseline; }
     .ve-tag { background: ${tokens.accentCss}14; color: ${tokens.accentCss}; font-size: ${tokens.metaFontSizePt}pt;
               padding: 2px 8px; border-radius: 10px; }
-    .ve-tags-inline { font-style: italic; color: #6B7280; font-size: ${tokens.metaFontSizePt}pt; margin-top: 6px; }
+    .ve-tags-inline { color: #6B7280; font-size: ${tokens.metaFontSizePt}pt; margin-top: 6px; }
+    .ve-tags-label { font-style: italic; }
+    /* In a summary line the chips are the line's size, as the paged exports draw them. */
+    .ve-item-line .ve-tags-run .ve-tag { font-size: inherit; }
     .ve-rec-quote { font-style: italic; color: #374151; font-size: ${tokens.smallFontSizePt}pt;
                     border-left: 3px solid ${tokens.accentCss}33; padding-left: 12px; }
     .ve-rec-attrib { font-size: ${tokens.metaFontSizePt}pt; color: #6B7280; margin-top: 5px; padding-left: 12px; }

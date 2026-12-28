@@ -164,11 +164,74 @@ describe('the rows of a grouped full item', () => {
   })
 })
 
+describe('a heading with nothing to say', () => {
+  // The client is the heading and the project name a detail: every fact off
+  // the heading is italic, so the name that stands in must not bring that along.
+  const l = resolve()
+  const clientLeads: SectionStyle = {
+    full_parts: l.parts.map((p) => (p.key === 'customer' ? { ...p, group: 'heading', head: true, bold: true, italic: false }
+      : p.key === 'name' ? { ...p, group: 'details', head: false, bold: false, italic: true } : p)),
+  }
+
+  it('prints the stand-in as every other heading is printed: bold and upright', () => {
+    const withClient = rows(clientLeads).find((r) => r.kind === 'heading')!
+    expect(text(withClient)).toBe('Acme')
+    const without = rows(clientLeads, { ...projectValues, customer: '' }).find((r) => r.kind === 'heading')!
+    expect(text(without)).toBe('Payments platform')
+    const run = without.kind === 'heading' ? without.lines[0][0] : null
+    expect(run?.bold).toBe(true)
+    expect(run?.italic ?? false).toBe(false)
+  })
+
+  it('takes the stand-in out of the details it came from', () => {
+    const r = rows(clientLeads, { ...projectValues, customer: '' })
+    expect(text(r.find((x) => x.kind === 'details')!)).not.toContain('Payments platform')
+  })
+})
+
 describe('moving in the grouped list', () => {
   const l = resolve()
   const groups = l.groups!
   const block = (k: string) => ['short', 'description', 'highlights', 'skills', 'link', 'contact', 'other_contacts'].includes(k)
   const move = (a: string, o: string, gs: ResolvedGroup[] = groups) => moveInGroups(l.parts, gs, a, o, block)
+
+  it('a drop that moves nothing stores nothing', () => {
+    // The first part of the first group, dragged up onto its own group's header.
+    const first = l.parts.find((p) => p.group === groups[0].id)!
+    expect(move(first.key, groupRowId(groups[0].id))).toBeNull()
+  })
+
+  it('refuses a drop on itself, or one that names something not in the list', () => {
+    expect(move('customer', 'customer')).toBeNull()
+    expect(move('customer', 'nope')).toBeNull()
+    expect(move('nope', 'customer')).toBeNull()
+    // The very first row is a real position: index 0 is not "not found".
+    expect(move('customer', groupRowId(groups[0].id))).not.toBeNull()
+  })
+
+  it('moves the first group like any other, and a group dropped inside itself stays', () => {
+    const first = groups[0].id
+    const m = move(groupRowId(first), 'customer')!
+    expect(m.groups.map((g) => g.id).indexOf(first)).toBe(1)
+    expect(m.entries).toEqual(l.parts)
+    expect(move(groupRowId('details'), 'customer')).toBeNull()
+  })
+
+  it('turns on only the group the part landed in', () => {
+    const hidden = groups.map((g) => (g.id === 'details2' || g.id === 'content' ? { ...g, show: false } : g))
+    const m = move('industries', groupRowId('details2'), hidden)!
+    expect(m.groups.map((g) => [g.id, g.show])).toEqual([['heading', true], ['details', true], ['details2', true], ['content', false]])
+    // A move inside a shown group leaves every group as it was.
+    const within = move('dates', 'customer')!
+    expect(within.groups).toEqual(groups)
+    expect(within.entries.map((p) => p.key).indexOf('dates')).toBeLessThan(within.entries.map((p) => p.key).indexOf('customer'))
+  })
+
+  it('a drop that only turns a hidden group on is still a change', () => {
+    const hidden = groups.map((g) => (g.id === 'details2' ? { ...g, show: false } : g))
+    const m = move('industries', groupRowId('details2'), hidden)
+    expect(m?.groups.find((g) => g.id === 'details2')!.show).toBe(true)
+  })
 
   it('moves a group and its parts together', () => {
     const m = move(groupRowId('details'), groupRowId('heading'))!
@@ -216,6 +279,52 @@ describe('the view-wide role list\u2019s groups', () => {
     expect(roles.find((r) => r.role === 'title')!.group).toBe('heading')
     expect(roles.find((r) => r.role === 'org')!.group).toBe('details')
     expect(roles.find((r) => r.role === 'body')!.group).toBe('content')
+  })
+
+  it('gives each role the look of its group unless the view set one', () => {
+    const roles = assignRoleGroups([
+      { role: 'title', show: true, bold: true, head: true },
+      { role: 'org', show: true, bold: false, head: false },
+      { role: 'date', show: true, bold: false, head: false, italic: false },
+      { role: 'body', show: true, bold: false, head: false },
+      { role: 'other', show: true, bold: false, head: false },
+    ])
+    const look = (r: string) => { const x = roles.find((y) => y.role === r)!; return [x.group, x.head, x.italic] }
+    // A heading is upright, a fact italic, a block upright; a stored choice stands.
+    expect(look('title')).toEqual(['heading', true, false])
+    expect(look('org')).toEqual(['details', false, true])
+    expect(look('date')).toEqual(['details', false, false])
+    expect(look('body')).toEqual(['content', false, false])
+    // A fact listed after a shown block is a content line, as it printed.
+    expect(look('other')).toEqual(['content', false, true])
+  })
+
+  it('a hidden block does not push the facts after it into Content', () => {
+    const roles = assignRoleGroups([
+      { role: 'title', show: true, bold: true, head: true },
+      { role: 'body', show: false, bold: false, head: false },
+      { role: 'org', show: true, bold: false, head: false },
+    ])
+    expect(roles.find((r) => r.role === 'org')!.group).toBe('details')
+  })
+
+  it('keeps a line break on a fact and drops one stored on a block', () => {
+    const roles = assignRoleGroups([
+      { role: 'title', show: true, bold: true, head: true },
+      { role: 'org', show: true, bold: false, head: false, br: true },
+      { role: 'body', show: true, bold: false, head: false, br: true },
+    ])
+    expect(roles.find((r) => r.role === 'org')!.br).toBe(true)
+    expect(roles.find((r) => r.role === 'body')).not.toHaveProperty('br')
+    expect(roles.find((r) => r.role === 'title')).not.toHaveProperty('br')
+  })
+
+  it('in a summary, puts facts on line two only when one besides the optional ones is shown', () => {
+    const base = defaultRoles('summary', DEFAULT_VIEW_STYLE)
+    const only = (shown: readonly string[]) => assignRoleGroups(base.map((r) => (r.head ? r : { ...r, show: shown.includes(r.role) })), 'summary')
+    const groupOf = (roles: ReturnType<typeof only>, r: string) => roles.find((x) => x.role === r)!.group
+    expect(groupOf(only(['other', 'short']), 'short')).toBe(groupOf(assignRoleGroups(base, 'summary'), 'short'))
+    expect(only([]).every((r) => r.group !== undefined)).toBe(true)
   })
 
   it('carries a stored group and break into the sections that take the role list', () => {

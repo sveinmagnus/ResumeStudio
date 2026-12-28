@@ -226,8 +226,16 @@ export function safeUrl(v: unknown): string | null | undefined {
   }
 }
 
+/**
+ * Control characters never belong in a CV, and a NUL in a header value is one
+ * an export writes into a Word file. Tab and line breaks are left for the
+ * caller to fold or keep, as the prose reader does (digest.ts).
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the whole point of this line
+const CONTROL_CHARS = new RegExp('[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]', 'g')
+
 function oneLine(v: string): string {
-  return v.replace(/\s+/g, ' ').trim()
+  return v.replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim()
 }
 
 export interface ScalarCtx {
@@ -252,7 +260,7 @@ export function parseScalar(f: ScalarField, input: unknown, ctx: ScalarCtx): { v
     case 'notes': {
       if (input === null || input === '') return none
       if (typeof input !== 'string') return { error: `${f.key}: text or null` }
-      const t = input.replace(/\r\n?/g, '\n').trim()
+      const t = input.replace(/\r\n?/g, '\n').replace(CONTROL_CHARS, '').trim()
       if (t.length > MAX_NOTES) return { error: `${f.key}: at most ${MAX_NOTES} characters` }
       return t ? { value: t } : none
     }

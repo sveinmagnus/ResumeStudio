@@ -77,6 +77,10 @@ export function moveInGroups<E extends GroupedEntry>(
   })
   if (next.some((p) => isBlock(p.key) && p.group === 'heading')) return null
   const landed = next.find((p) => p.key === activeId)?.group
+  // A drop that leaves every part where it was stores nothing: writing the lists
+  // would stop a section following the view's defaults for no change.
+  const shown = groups.find((g) => g.id === landed)?.show !== false
+  if (shown && next.length === entries.length && next.every((p, i) => p === entries[i])) return null
   return { entries: next, groups: groups.map((g) => (g.id === landed && !g.show ? { ...g, show: true } : g)) }
 }
 

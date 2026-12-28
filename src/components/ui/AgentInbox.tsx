@@ -7,7 +7,7 @@ import { useAgentInbox } from '../../store/useAgentInbox'
 import { agentApi, type Changeset, type ChangesetEntry } from '../../lib/agents/agentApi'
 import {
   revertEntries, entryPreview, isLive, isPending, isRemoval, isUnreviewed, groupPending, groupRefs, localeOrder,
-  entryLocale, refKey, decideAcross, type ItemGroup, type PendingRef, type PreviewContext,
+  entryLocale, refKey, decideAcross, stillWaiting, undoAccepted, type ItemGroup, type PendingRef, type PreviewContext,
   entryAction, acceptWarning, type EntryPreview,
 } from '../../lib/agents/agentInbox'
 import { SECTIONS } from '../../lib/core/sections'
@@ -93,13 +93,29 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
    * the accepted ones land in the resume as ONE store change, and each
    * changeset is told only about its own entries.
    */
-  const decide = (key: string, accept: PendingRef[], reject: PendingRef[]) => run(key, async () => {
+  const decide = (key: string, asked: PendingRef[], refused: PendingRef[]) => run(key, async () => {
+    // The list on screen is up to a poll old: decide only what the server still holds as waiting.
+    const live = resumeId ? (await agentApi.resumeState(resumeId)).changesets : changesets
+    const accept = stillWaiting(asked, live)
+    const reject = stillWaiting(refused, live)
+    const gone = asked.length + refused.length - accept.length - reject.length
     const { data, replaceData } = useStore.getState()
     const r = decideAcross(data, accept, reject)
     if (r.decisions.some((d) => d.accepted.length)) replaceData(r.data)
-    for (const d of r.decisions) {
-      if (!d.accepted.length && !d.rejected.length && !d.stale.length) continue
-      await agentApi.resolve(d.cs.id, { accepted: d.accepted, rejected: d.rejected, stale: d.stale })
+    const recorded = new Set<(typeof r.decisions)[number]>()
+    try {
+      for (const d of r.decisions) {
+        if (d.accepted.length || d.rejected.length || d.stale.length) {
+          await agentApi.resolve(d.cs.id, { accepted: d.accepted, rejected: d.rejected, stale: d.stale })
+        }
+        recorded.add(d)
+      }
+    } catch (err) {
+      const lost = r.decisions.filter((d) => !recorded.has(d) && d.accepted.length)
+      if (!lost.length) throw err
+      replaceData(undoAccepted(useStore.getState().data, lost))
+      if (err instanceof Error) err.message = `${err.message} What could not be recorded was taken out of the resume again.`
+      throw err
     }
     const applied = r.decisions.reduce((n, d) => n + d.accepted.length, 0)
     const stale = r.decisions.reduce((n, d) => n + d.stale.length, 0)
@@ -109,6 +125,7 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     if (stale) parts.push(`${stale} skipped — it changed since the agent read it.`)
     if (waiting) parts.push(`${waiting} still waiting: it builds on an earlier change in the same submission, so decide that one first.`)
     if (reject.length) parts.push(`Rejected ${reject.length}; the agent will see that.`)
+    if (gone) parts.push(`${gone} no longer waiting: withdrawn by the agent or already decided.`)
     return parts.join(' ')
   })
 

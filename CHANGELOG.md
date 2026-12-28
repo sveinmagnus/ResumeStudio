@@ -6,6 +6,40 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Fixed
+
+- **A recommendation's link now takes its lead-in, bold and italic.** The
+  controls were there, but no export drew them: "LinkedIn:" and the emphasis
+  appeared in neither the preview nor the PDF, Word or text.
+- **Skill chips follow their group's text size in PDF and Word**, as they did
+  in the preview only. The inline skill list resizes too, and reads the same in
+  the preview as in the exports (the label italic, the names upright).
+- **A project with no customer no longer gets an italic heading** when the view
+  uses the customer as the heading and the project name stands in.
+- **An item with nothing left to show leaves no empty box in the preview.**
+- **The custom separator field stays put while you retype it**, instead of
+  vanishing when emptied.
+- **Dragging a part onto its own place changes nothing**, so a section that
+  follows the view's defaults keeps following them.
+- **The short-description length hint counts at the size the text prints in**
+  (it measured a larger size and warned too early).
+- **Closing a side pane returns keyboard focus** to where it was opened from.
+- **Agent inbox: accepting a change the agent has since withdrawn no longer puts
+  it in the resume.** The inbox checks what is still waiting first, and takes an
+  accepted change out again if the server will not record it.
+- **Agent inbox: reverting one of an agent's additions keeps a skill, role or
+  industry it created** while another item still uses it.
+- **Agents: a token limited to one view no longer reads that view's private
+  note or the list of items it leaves out.**
+- **Agents: setting one header row on a new view no longer hides phone, email,
+  location and languages**, and styling a section the view does not list no
+  longer switches it off. Removing one of two identical highlights removes the
+  one that was named. Control characters are dropped from one-line fields.
+- **Releases: a platform added after publication is never seen as an unsigned
+  update** while its files are still uploading.
+
 ## 1.3.10 — 2026-12-22
 
 1.3.9 was never published; its changes are included here.

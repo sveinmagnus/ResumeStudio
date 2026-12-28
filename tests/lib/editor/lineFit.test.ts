@@ -4,9 +4,9 @@ import { defaultLineBudget, lineFit, SAMPLE_TEXT, type LineBudget, type MeasureP
 const budget: LineBudget = { fontCss: 'Ubuntu', category: 'sans', sizePt: 10, widthPt: 500 }
 
 describe('defaultLineBudget', () => {
-  it('is the master style: brand body font, 11 pt, A4 between the normal margins', () => {
+  it('is the master style: brand body font at a full item\'s content size (10 pt), A4 between the normal margins', () => {
     const b = defaultLineBudget()
-    expect(b.sizePt).toBe(11)
+    expect(b.sizePt).toBe(10)
     expect(b.fontCss).toContain('Ubuntu')
     expect(b.category).toBe('sans')
     expect(b.widthPt).toBeCloseTo(595.28 - 2 * 61.2, 2)

@@ -141,6 +141,16 @@ describe('add_list_entry / remove_list_entry', () => {
     expect(one(store(), remove({ en: 'Nope' }))).toBeNull()
   })
 
+  it('removes the entry the op named when two say the same, falling back to the last match', () => {
+    const at = (i: number): Patch => ({ ...remove({ en: 'One' }), at: i } as Patch)
+    expect(project(one(store(), at(0))!).highlights).toEqual([{ en: 'Two' }, { en: 'One' }])
+    expect(project(one(store(), at(2))!).highlights).toEqual([{ en: 'One' }, { en: 'Two' }])
+    // The list moved since: index 1 now holds something else, so the last match goes.
+    expect(project(one(store(), at(1))!).highlights).toEqual([{ en: 'One' }, { en: 'Two' }])
+    expect(project(one(store(), at(9))!).highlights).toEqual([{ en: 'One' }, { en: 'Two' }])
+    expect(project(one(store(), at(-1))!).highlights).toEqual([{ en: 'One' }, { en: 'Two' }])
+  })
+
   it('is stale for an item that is gone', () => {
     expect(one(store(), { ...add({ en: 'x' }), itemId: 'ghost' } as Patch)).toBeNull()
     expect(one(store(), { ...remove({ en: 'One' }), itemId: 'ghost' } as Patch)).toBeNull()
@@ -179,6 +189,50 @@ describe('insert_item / remove_item', () => {
     expect(one(s, { kind: 'remove_item', section: 'projects', itemId: 'p1', before })).toBeNull()
     expect(one(s, { kind: 'remove_item', section: 'projects', itemId: 'p1', before, loose: true })).not.toBeNull()
     expect(one(s, { kind: 'remove_item', section: 'projects', itemId: 'p1', before: { ...before, team_size: 9 }, loose: true })).toBeNull()
+  })
+})
+
+describe('undoing the insert of a registry entry', () => {
+  // One agent call links a new role to two positions; the person reverts the
+  // first link only. The role must stay while the second still points at it.
+  const undo = (section: string, id: string): Patch => ({ kind: 'remove_item', section, itemId: id, before: { id }, loose: true })
+
+  it('keeps the entry while anything still links to it, and reports the undo as done', () => {
+    for (const [section, id] of [['skills', 's1'], ['roles', 'r1'], ['industries', 'i1']] as const) {
+      const r = applyPatches(store(), [undo(section, id)])
+      expect(r.applied, section).toEqual([0])
+      expect((r.data[section] as Rec[]).map((e) => e.id), section).toContain(id)
+    }
+    const s = store()
+    ;(s.work_experiences as Rec[])[0].role_ids = ['r2']
+    ;(s.roles as Rec[]).push({ id: 'r2' })
+    expect((applyPatches(s, [undo('roles', 'r2')]).data.roles as Rec[]).map((e) => e.id)).toEqual(['r1', 'r2'])
+  })
+
+  it('undoes a whole entry cleanly whichever order it wrote the link and the entry in', () => {
+    const insert: Patch = { kind: 'insert_item', section: 'roles', item: { id: 'r9' }, keepOrder: true }
+    const use: Patch = { kind: 'set_value', section: 'work_experiences', itemId: 'w1', field: 'role_ids', before: [], after: ['r9'] }
+    for (const entry of [[insert, use], [use, insert]]) {
+      const applied = applyPatches(store(), entry)
+      expect(applied.stale).toEqual([])
+      const undone = applyPatches(applied.data, invertEntry(entry))
+      expect(undone.stale).toEqual([])
+      expect(stableJson(undone.data)).toBe(stableJson(store()))
+    }
+  })
+
+  it('removes it once nothing does', () => {
+    expect((one(store(), undo('skills', 's2'))!.skills as Rec[]).map((e) => e.id)).toEqual(['s1'])
+  })
+
+  it('still removes an item of any other section, whatever shares its id', () => {
+    const s = store()
+    ;(s.courses as Rec[])[0] = { id: 's1', skill_ids: [] }
+    expect(one(s, { kind: 'remove_item', section: 'courses', itemId: 's1', before: { id: 's1', skill_ids: [] }, loose: true })!.courses).toEqual([])
+  })
+
+  it('a strict removal (a person-approved delete) is not held back by a reference', () => {
+    expect((one(store(), { kind: 'remove_item', section: 'skills', itemId: 's1', before: { id: 's1' } })!.skills as Rec[]).map((e) => e.id)).toEqual(['s2'])
   })
 })
 

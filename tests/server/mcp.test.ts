@@ -547,6 +547,61 @@ describe('applying (apply tier)', () => {
     expect((r2.applied as Rec).ops).toHaveLength(1)
   })
 
+  it('an addition a person marked as reviewed is theirs again: the agent\'s next rewrite of it waits', async () => {
+    const t = mint(kari, { tier: 'apply' })
+    await call(t, 'apply_changes', {
+      resume_id: karis, summary: 'add two',
+      ops: [
+        { op: 'add_item', section: 'courses', fields: { name: 'Go basics', start: '2024' } },
+        { op: 'add_item', section: 'courses', fields: { name: 'Rust basics', start: '2024' } },
+      ],
+    })
+    const cs = db.agents.listChangesets(karis)[0]
+    const reviewedAt = cs.entries.findIndex((e) => e.label.includes('Go basics'))
+    const res = await request(app).post(`/api/agents/changesets/${cs.id}/review`)
+      .set('Cookie', session(kari)).set('x-csrf-token', TEST_CSRF).send({ entries: [reviewedAt] })
+    expect(res.status).toBe(200)
+
+    const [, items] = await call(t, 'get_items', { resume_id: karis, section: 'courses' })
+    const rewrite = (name: string) => {
+      const it = (items.items as Rec[]).find((x) => String((((x.fields as Rec).name as Rec).en as Rec).text ?? '').startsWith(name))
+        ?? (items.items as Rec[]).find((x) => JSON.stringify(x).includes(name))!
+      const rev = ((it.fields as Rec).name as Record<string, { rev: string }>).en.rev
+      return { op: 'set_text', section: 'courses', item_id: it.id, field: 'name', locale: 'en', text: `${name} (2nd ed.)`, expect_rev: rev }
+    }
+    // The one nobody looked at is still the agent's own, and lands.
+    const [, mine] = await call(t, 'apply_changes', { resume_id: karis, summary: 'own', ops: [rewrite('Rust basics')] })
+    expect((mine.applied as Rec).ops).toHaveLength(1)
+    expect(mine.queued).toBeUndefined()
+    // The reviewed one is the person's text now: a rewrite is a replacement and waits.
+    const [, theirs] = await call(t, 'apply_changes', { resume_id: karis, summary: 'theirs', ops: [rewrite('Go basics')] })
+    expect(theirs.applied).toBeUndefined()
+    expect((theirs.queued as Rec).ops).toHaveLength(1)
+    const names = (db.getResume(viewerOf(kari), karis)!.data.courses as Rec[]).map((c) => (c.name as Rec).en)
+    expect(names).toContain('Go basics')
+    expect(names).toContain('Rust basics (2nd ed.)')
+  })
+
+  it('an apply token\'s view removal, view restyle, reorder and new language all wait for a person', async () => {
+    const t = mint(kari, { tier: 'apply' })
+    const [, v] = await call(t, 'get_view', { resume_id: karis, view_id: 'v1' })
+    const [, outline] = await call(t, 'get_outline', { resume_id: karis })
+    const ops = [
+      { op: 'set_view_style', view_id: 'v1', expect_rev: v.rev, style: { density: 'compact' } },
+      { op: 'reorder', section: 'projects', item_ids: ['p2', 'p1'], expect_rev: ((outline.sections as Rec).projects as Rec).order_rev },
+      { op: 'add_language', locale: 'de' },
+      { op: 'remove_view', view_id: 'v1', expect_rev: v.rev, why: 'No longer used' },
+    ]
+    const before = JSON.stringify(db.getResume(viewerOf(kari), karis)!.data)
+    for (const op of ops) {
+      const [ok, r] = await call(t, 'apply_changes', { resume_id: karis, summary: String(op.op), ops: [op] })
+      expect(ok, `${op.op}: ${JSON.stringify(r)}`).toBe(true)
+      expect(r.applied, op.op).toBeUndefined()
+      expect((r.queued as Rec).ops, op.op).toHaveLength(1)
+    }
+    expect(JSON.stringify(db.getResume(viewerOf(kari), karis)!.data)).toBe(before)
+  })
+
   it("a person's hand edit to its addition ends the claim: the agent's next rewrite waits for review", async () => {
     const t = mint(kari, { tier: 'apply' })
     await call(t, 'apply_changes', {

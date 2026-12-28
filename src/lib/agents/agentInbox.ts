@@ -671,3 +671,31 @@ export function decideAcross(
   }
   return { data: next, decisions }
 }
+
+/**
+ * The refs the server still holds as waiting, re-read from its current list.
+ * The inbox on screen is a poll old, and an agent can withdraw a changeset (or
+ * another tab decide it) in between; what is no longer waiting is dropped.
+ */
+export function stillWaiting(refs: readonly PendingRef[], live: readonly Changeset[]): PendingRef[] {
+  const byId = new Map(live.map((c) => [c.id, c]))
+  return refs.flatMap((r) => {
+    const cs = byId.get(r.cs.id)
+    const entry = cs?.entries[r.index]
+    return cs && isPending(cs) && entry?.state === 'pending' ? [{ cs, index: r.index, entry }] : []
+  })
+}
+
+/**
+ * Take back out what `decisions` accepted, newest first. For an acceptance the
+ * server did not record: the text must not stay in the resume with no
+ * changeset that says where it came from. Compare-and-swap like a revert, so
+ * anything the person edited meanwhile is left alone.
+ */
+export function undoAccepted(data: ResumeStore, decisions: readonly Decision[]): ResumeStore {
+  let next = data as unknown as Rec
+  for (const d of [...decisions].reverse()) {
+    next = applyEntries(next, [...d.accepted].reverse().map((i) => invertEntry(d.cs.entries[i].patches))).data
+  }
+  return next as unknown as ResumeStore
+}

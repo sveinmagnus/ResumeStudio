@@ -26,7 +26,8 @@ import { POSITION_TYPES } from '../src/lib/editor/positionTypes'
 import { EMPLOYMENT_TYPES } from '../src/lib/editor/employmentTypes'
 import { PUBLICATION_TYPES } from '../src/lib/editor/publicationTypes'
 import { VIEW_SECTION_KEYS } from '../server/mcp/ops'
-import { AGENT_LOCALES, FONT_IDS, PART_KEYS, PART_ROLE_KEYS } from '../server/mcp/viewFormat'
+import { AGENT_LOCALES, DEFAULT_HEADER_ROWS, FONT_IDS, HEADER_ROWS, PART_KEYS, PART_ROLE_KEYS } from '../server/mcp/viewFormat'
+import { defaultHeaderFields } from '../src/lib/views/viewHeader'
 import { LOCALE_CODES } from '../src/lib/core/locales'
 import { fontOptions } from '../src/lib/views/fonts'
 import { PART_ROLES, SECTION_PARTS } from '../src/lib/views/itemParts'
@@ -249,6 +250,11 @@ describe('view settings (server/mcp/viewFormat.ts ↔ the view editor)', () => {
     expect([...FONT_IDS].sort()).toEqual(fontOptions().map((f) => f.id).sort())
     expect(PART_KEYS).toEqual(Object.fromEntries(Object.entries(SECTION_PARTS).map(([k, v]) => [k, v.parts.map((p) => p.key)])))
     expect(PART_ROLE_KEYS).toEqual(PART_ROLES.map((r) => r.role))
+  })
+
+  it('knows the header rows a view prints before any are stored, in the editor\'s order', () => {
+    expect(DEFAULT_HEADER_ROWS).toEqual(defaultHeaderFields().map(({ key, show, same_line }) => ({ key, show, same_line })))
+    expect([...HEADER_ROWS].sort()).toEqual(DEFAULT_HEADER_ROWS.map((r) => r.key).sort())
   })
 })
 

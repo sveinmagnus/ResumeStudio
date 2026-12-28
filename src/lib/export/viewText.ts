@@ -16,7 +16,7 @@ import { localizedSectionHeading } from '../core/sections'
 import { applyView, viewIntroParagraphs, viewTitle } from '../views/viewFilter'
 import { planViewSections } from '../views/viewSectionPlan'
 import { planSectionBody, unhandledBody } from '../views/sectionBody'
-import type { ItemView, ItemLink, SummaryView } from '../views/sectionCatalog'
+import type { ItemView, ItemLink, LinkLine, SummaryView } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
 import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP, type DrawBlock } from '../views/itemLayout'
 import { matrixCells } from '../views/skillMatrix'
@@ -99,6 +99,12 @@ function linkText(l: ItemLink, fmt: Format): string {
   return l.text === shown ? shown : `${l.text}: ${shown}`
 }
 
+/** One link as the view words it: its lead-in, then the link, each emphasised in Markdown as it prints. */
+function linkLineText(l: ItemLink, line: LinkLine | undefined, fmt: Format): string {
+  const lead = line?.lead ? strong({ text: line.lead, bold: line.leadBold, italic: line.leadItalic }, fmt) : ''
+  return [lead, strong({ text: linkText(l, fmt), bold: line?.bold, italic: line?.italic }, fmt)].filter(Boolean).join(' ')
+}
+
 function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null): string[] {
   const md = fmt === 'markdown'
   const lines: string[] = []
@@ -117,7 +123,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
   if (v.layout === 'quote') {
     const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
     const name = attributionRuns(v).map((r) => (r.text.trim() ? strong(r, fmt) : r.text)).join('')
-    const tail = [name, ...v.links.map((l) => linkText(l, fmt))].filter(Boolean).join(' · ')
+    const tail = [name, ...v.links.map((l) => linkLineText(l, v.linkLine, fmt))].filter(Boolean).join(' · ')
     if (v.quoteFirst) {
       lines.push(...quote)
       if (tail) lines.push(`— ${tail}`)
@@ -152,7 +158,7 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
       case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
       case 'lines': v.extraLines.forEach((l, i) => { if (l && i >= from && i < to) lines.push(strong({ text: l, ...v.lineLooks?.[i] }, fmt)) }); break
       case 'links':
-        for (const l of v.links) lines.push([v.linkLine?.lead ?? '', linkText(l, fmt)].filter(Boolean).join(' '))
+        for (const l of v.links) lines.push(linkLineText(l, v.linkLine, fmt))
         break
     }
   }

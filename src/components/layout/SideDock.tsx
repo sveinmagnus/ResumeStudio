@@ -80,15 +80,35 @@ interface PaneProps {
 }
 
 /**
+ * What had focus, outside the dock, when a pane was last opened. Shared by the
+ * panes: switching from one to the other must not make the first pane's
+ * contents the place focus returns to.
+ */
+let opener: HTMLElement | null = null
+
+/**
  * One pane's frame: heading, close button, scrolling body. Not a dialog: the
  * point of an open pane is to edit beside it, so nothing behind is blocked.
- * Esc closes it while focus is inside, and opening it moves focus to it.
+ * Esc closes it while focus is inside, opening it moves focus to it, and
+ * closing it hands focus back to where it came from.
  */
 export function SidePane({ id, title, titleId, closeLabel, children }: PaneProps) {
   const open = useSidePane((s) => s.active === id)
   const close = useSidePane((s) => s.close)
   const [el, setEl] = useState<HTMLElement | null>(null)
-  useEffect(() => { if (open) el?.focus() }, [open, el])
+  useEffect(() => {
+    if (!el) return
+    const active = document.activeElement
+    if (open) {
+      if (active instanceof HTMLElement && !active.closest('.sd-pane')) opener = active
+      el.focus()
+      return
+    }
+    // Hiding the element that holds focus drops it to <body>, and the next Tab
+    // would start from the top of the page.
+    const lost = active === document.body || el.contains(active)
+    if (lost && opener?.isConnected && !opener.closest('[hidden]')) opener.focus()
+  }, [open, el])
   return (
     <section
       ref={setEl}

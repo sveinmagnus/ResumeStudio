@@ -676,15 +676,21 @@ function WordingOption({ label, name, title, value, presets, customSeed, default
   disabled?: boolean
   onChange: (v: string | undefined) => void
 }) {
-  const preset = value === undefined ? '' : presets.some(([v]) => v === value) ? value : 'custom'
+  // A value being typed can pass through empty (stored as "default") or through
+  // a preset's own text; the field stays until the typing is over.
+  const [typing, setTyping] = useState(false)
+  const stored = value === undefined ? '' : presets.some(([v]) => v === value) ? value : 'custom'
+  const preset = typing ? 'custom' : stored
   return (
     <>
       <OptionMenu label={label} name={name} title={title} value={preset} disabled={disabled}
         options={[['', defaultLabel], ...presets, ['custom', 'Custom…']]}
-        onChange={(v) => onChange(v === 'custom' ? customSeed : v === '' ? undefined : v)} />
+        onChange={(v) => { setTyping(false); onChange(v === 'custom' ? customSeed : v === '' ? undefined : v) }} />
       {preset === 'custom' && (
         <input type="text" disabled={disabled} className="rv-part-sep rv-part-wording" aria-label={`${name} custom text`} title={title}
-          maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+          maxLength={maxLength} value={value ?? ''}
+          onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+          onChange={(e) => onChange(e.target.value)} />
       )}
     </>
   )

@@ -32,7 +32,7 @@ import { localizedSectionHeading } from '../core/sections'
 import { resolve, type DateFormat } from '../core/locales'
 import {
   type ItemView, type ItemRow, type BlockLook,
-  type SummaryView, type ItemLink, type TextRun as SummaryRun,
+  type SummaryView, type ItemLink, type LinkLine, type TextRun as SummaryRun,
 } from '../views/sectionCatalog'
 import {
   headingSep,
@@ -893,7 +893,7 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
           : []),
         ...v.links.flatMap((l, i) => [
           new TextRun({ text: name.length || i ? ' · ' : dash, color: SUBTLE_HEX, font, size: sz }),
-          linkRun(l, ctx, sz),
+          ...linkLineRuns(l, v.linkLine, ctx, sz),
         ]),
       ],
     })
@@ -973,19 +973,22 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
   return out
 }
 
+/** One link as the view words it: its lead-in, then the link, each with its own emphasis. */
+function linkLineRuns(l: ItemLink, line: LinkLine | undefined, ctx: ExportCtx, size: number): Array<TextRun | ExternalHyperlink> {
+  return [
+    ...(line?.lead ? [new TextRun({
+      text: `${line.lead} `, color: SUBTLE_HEX, size, font: ctx.tokens.bodyFontDocx,
+      bold: line.leadBold || undefined, italics: line.leadItalic || undefined,
+    })] : []),
+    linkRun(l, ctx, size, { bold: line?.bold, italic: line?.italic }),
+  ]
+}
+
 /** An item's link lines: the view's lead-in, then the link, spaced by the density. */
 function linkParas(v: ItemView, ctx: ExportCtx, size: number, indent: { left: number } | undefined): Paragraph[] {
-  const line = v.linkLine
-  const emph = { bold: line?.bold, italic: line?.italic }
   return v.links.map((l) => new Paragraph({
     spacing: { before: ctx.tokens.paraGapTwips, after: Math.round(ctx.tokens.paraGapTwips / 2) }, indent,
-    children: [
-      ...(line?.lead ? [new TextRun({
-        text: `${line.lead} `, color: SUBTLE_HEX, size, font: ctx.tokens.bodyFontDocx,
-        bold: line.leadBold || undefined, italics: line.leadItalic || undefined,
-      })] : []),
-      linkRun(l, ctx, size, emph),
-    ],
+    children: linkLineRuns(l, v.linkLine, ctx, size),
   }))
 }
 
@@ -1046,7 +1049,7 @@ function rowsDocx(v: ItemView, rows: readonly ItemRow[], ctx: ExportCtx, bullet:
           case 'lead': if (v.plainBody) out.push(para(v.plainBody, at, { after: 80, indent: bodyIndent, ...lookOpts(v.blockLook?.lead) })); break
           case 'body': if (v.body) out.push(...richParagraphs(v.body, at, { after: 100, indent: bodyIndent })); break
           case 'points': out.push(...pointParas(v, at, bodyIndent, v.blockLook?.points)); break
-          case 'tags': out.push(...tagParas(v, ctx, bodyIndent, v.blockLook?.tags)); break
+          case 'tags': out.push(...tagParas(v, ctx, bodyIndent, v.blockLook?.tags, stepPt(ctx.tokens, r.small))); break
           case 'lines':
             v.extraLines.forEach((line, i) => {
               if (r.lines && (i < r.lines[0] || i >= r.lines[1])) return
@@ -1093,10 +1096,12 @@ function pointParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | 
 }
 
 /** A full item's tags: shaded chips, or the labelled inline list. */
-function tagParas(v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined, look?: BlockLook): Paragraph[] {
+function tagParas(
+  v: ItemView, ctx: ExportCtx, bodyIndent: { left: number } | undefined, look?: BlockLook, sizePt = ctx.tokens.metaFontSizePt,
+): Paragraph[] {
   const font = ctx.tokens.bodyFontDocx
   if (!v.tags.length) return []
-  const szm = ctx.tokens.metaFontSizePt * 2
+  const szm = sizePt * 2
   // Chips carry the affordance visually, so they drop the label the inline
   // list needs — the same trade the preview makes. Word shades a RUN rather
   // than drawing a box, so a chip is a shaded run padded with spaces.

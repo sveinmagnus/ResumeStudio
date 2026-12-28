@@ -436,8 +436,9 @@ jobs:
           fi
           node scripts/check-release-assets.mjs --upload assets attached.txt > upload.txt
           cat upload.txt
-          # One at a time and in order, so a signature is attached after the
-          # archive and checksum it vouches for.
+          # One at a time and in the order given: each platform's checksum and
+          # signature before the update archive they vouch for, so an install
+          # that checks mid-upload never sees an archive it cannot verify.
           while read -r name; do
             gh release upload "$TAG" "assets/$name" --clobber < /dev/null
           done < upload.txt

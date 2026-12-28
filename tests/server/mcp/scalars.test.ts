@@ -114,6 +114,22 @@ describe('line', () => {
   })
 })
 
+describe('control characters', () => {
+  // A NUL in a header value is written into the Word file as it stands; the
+  // prose reader already drops these, the plain fields did not.
+  const ctl = (code: number) => String.fromCharCode(code)
+
+  it('drops them from a one-line value, keeping the text around them', () => {
+    expect(value(field('line'), `+47 ${ctl(0)}123${ctl(7)} 45${ctl(127)}`)).toBe('+47 123 45')
+    expect(value(field('line'), `a${ctl(9)}b${ctl(10)}c`)).toBe('a b c')
+    expect(value(field('line', { empty: '' }), ctl(0))).toBe('')
+  })
+
+  it('drops them from notes, keeping line breaks and tabs', () => {
+    expect(value(field('notes'), `one${ctl(0)}${ctl(10)}two${ctl(9)}three${ctl(27)}`)).toBe(`one${ctl(10)}two${ctl(9)}three`)
+  })
+})
+
 describe('notes', () => {
   const f = field('notes')
   it('keeps line breaks, normalising CR and CRLF', () => {

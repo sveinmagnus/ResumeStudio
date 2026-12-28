@@ -2019,6 +2019,13 @@ describe('isEmptyItemView', () => {
     expect(isEmptyItemView({ ...blank(), tagsLabel: 'Skills: ' })).toBe(true)
   })
 
+  it('a grouped item with no row left is empty, whatever its slots still hold', () => {
+    // The heading group hidden and nothing in the shown ones: the paged exports
+    // draw nothing from an empty row list, so the preview must not keep a box.
+    expect(isEmptyItemView({ ...blank(), title: 'Acme', meta: ['Tech lead'], rows: [] })).toBe(true)
+    expect(isEmptyItemView({ ...blank(), title: 'Acme', rows: [{ kind: 'heading', lines: [[{ text: 'Acme', bold: true }]], sep: ' · ', size: 0 }] })).toBe(false)
+  })
+
   it('reads a list of empty strings as nothing, not as something', () => {
     // `meta` and `extraLines` routinely hold blanks for absent facts; a
     // length check instead of a content check would keep every item.

@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi } from 'vitest'
+import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PartsEditor, DefaultPartsEditor } from '../../src/components/editor/views/PartsEditor'
@@ -91,6 +92,31 @@ describe('<PartsEditor>', () => {
     await pick('Heading group separator', ' | ')
     const patch = onChange.mock.lastCall![0] as SectionStyle
     expect(patch.full_groups!.find((g) => g.id === 'heading')).toMatchObject({ sep: ' | ' })
+  })
+
+  it('keeps the custom separator field while it is being retyped, through empty', async () => {
+    // An emptied separator is stored as "default"; the field must not vanish
+    // under the cursor on the way to typing another one.
+    function Live() {
+      const [style, setStyle] = useState<SectionStyle>({})
+      return (
+        <PartsEditor renderKey="projects" mode="full" tabulated={false} style={style}
+          viewStyle={DEFAULT_VIEW_STYLE} onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))} />
+      )
+    }
+    render(<Live />)
+    await pick('Details group separator', 'custom')
+    const field = screen.getByLabelText('Details group separator custom text')
+    await userEvent.clear(field)
+    expect(screen.getByLabelText('Details group separator custom text')).toHaveFocus()
+    await userEvent.type(screen.getByLabelText('Details group separator custom text'), ' + ')
+    expect(screen.getByLabelText('Details group separator custom text')).toHaveValue(' + ')
+    expect(menu('Details group separator')).toHaveAccessibleName('Details group separator: Custom…')
+    // Left empty, it reads as the default once the typing is over.
+    await userEvent.clear(screen.getByLabelText('Details group separator custom text'))
+    await userEvent.tab()
+    expect(screen.queryByLabelText('Details group separator custom text')).toBeNull()
+    expect(menu('Details group separator')).toHaveAccessibleName('Details group separator: Default (·)')
   })
 
   it('offers the heading separator on a summary line too, but not where the section draws none', () => {

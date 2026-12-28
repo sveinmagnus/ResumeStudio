@@ -13,7 +13,7 @@ import { LOCALE_LABELS } from '../../../lib/core/locales'
 import { selectedMasterProfile, viewIntroduction } from '../../../lib/views/viewFilter'
 import { activeVariant, overrideField } from '../../../lib/views/viewProfile'
 import { normalizeViewSections, sectionPlacement } from '../../../lib/views/viewSectionPlan'
-import { DEFAULT_VIEW_STYLE } from '../../../lib/views/viewStyle'
+import { withDefaults } from '../../../lib/views/viewStyle'
 import { getDefaultFonts, onDefaultFontsChanged, getPaneWidth, setPaneWidth } from '../../../lib/core/appPrefs'
 import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewHeader'
 import { AnonCheckPanel } from './AnonCheckPanel'
@@ -151,7 +151,7 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
     }
   }
 
-  const viewStyle: ViewStyle = view.style ?? DEFAULT_VIEW_STYLE
+  const viewStyle: ViewStyle = withDefaults(view.style)
   const updateViewStyle = (patch: Partial<ViewStyle>) => {
     onUpdate({ style: { ...viewStyle, ...patch } })
   }
