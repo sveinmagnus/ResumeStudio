@@ -341,7 +341,11 @@ Read **`.claude/architecture/advanced-assists.md`** before adding or changing an
 - Build advisors on `shared/cvFields.ts` (identity is never rewritten) and
   `lib/ai/advanced/cvDigest.ts` (raw locale slots, never `resolve()`).
 - **Drafts never save**: review, tick, apply through `replaceData` as one undo step,
-  skipping a field edited since the run.
+  skipping a field edited since the run STARTED (the run's own baseline, never the live store).
+- **A rewrite is offered only for text the model saw in full**, in the language it is
+  working on; a recommendation's words are never rewritten.
+- **A prompt never names a client the document hides**, and names its language in words
+  (`shared/languageNames.ts`), never by a locale code.
 - **No invented facts**: unknown references are dropped with a note.
 - **Findings never carry replacement text**; a finding's Suggest a fix is its own writing pass,
   shown only that item and validated as proposals (`lib/ai/advanced/findingFix.ts`).

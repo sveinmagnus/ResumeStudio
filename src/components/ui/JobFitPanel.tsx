@@ -20,7 +20,7 @@ import { AssistRun } from './AssistRun'
 import { AdvancedAssistCard } from './AdvancedAssistCard'
 import { CollapsibleSection } from './CollapsibleSection'
 import {
-  buildJobFitPrompt, fitTally, hasPosting, validateJobFit,
+  buildJobFitPrompt, fitTally, hasPosting, postingCutNote, validateJobFit,
   type FitStatus, type JobFitResult,
 } from '../../lib/ai/advanced/jobFit'
 import { sectionLabel } from '../../lib/core/sections'
@@ -95,6 +95,8 @@ export function JobFitPanel() {
         <p className="jfp-hint">That&rsquo;s very short for a posting — paste the requirements too.</p>
       )}
       {error && <p className="jfp-err" role="alert">{error}</p>}
+      {/* Always mounted: a live region that appears with its text is not announced. */}
+      <p className="jfp-hint jfp-cut" role="status">{result ? postingCutNote(run?.input ?? '') : ''}</p>
 
       {result && (
         <div className="jfp-report">
@@ -166,6 +168,7 @@ export function JobFitPanel() {
         }
         .jfp-posting:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
         .jfp-hint { margin: 0; font-size: 12px; color: var(--warn-ink); }
+        .jfp-cut:empty { display: none; }
         .jfp-err { margin: 0; font-size: 12.5px; color: var(--err-ink); line-height: 1.45; }
         .jfp-report { display: flex; flex-direction: column; gap: 10px; }
         .jfp-report-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

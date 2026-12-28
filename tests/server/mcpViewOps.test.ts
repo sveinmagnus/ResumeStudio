@@ -84,6 +84,17 @@ describe('highlights', () => {
     expect(entryPreview(entry(r)).before).toBe('Two / To')
   })
 
+  it('removes one of two that say the same, and undo brings that one back', () => {
+    const c = ctx()
+    ;(c.data.projects as Rec[])[0].highlights = [{ en: 'Same' }, { en: 'Other' }, { en: 'Same' }]
+    const op = { op: 'remove_highlight', item_id: 'p1', index: 0, expect_rev: h(c), why: WHY }
+    // `applied` also undoes the op and checks the document is as it was.
+    expect((applied(c, op).projects as Rec[])[0].highlights).toEqual([{ en: 'Other' }, { en: 'Same' }])
+    expect(ok(c, op).patches[0]).toMatchObject({ kind: 'remove_list_entry', at: 0, others: 1 })
+    // A highlight nothing else repeats carries no count.
+    expect('others' in ok(c, { ...op, index: 1 }).patches[0]).toBe(false)
+  })
+
   it('needs the rev, a reason and an index that exists', () => {
     const c = ctx()
     expect(err(c, { op: 'remove_highlight', item_id: 'p1', index: 0, why: WHY })).toMatch(/expect_rev/)

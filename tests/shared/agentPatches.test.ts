@@ -151,6 +151,20 @@ describe('add_list_entry / remove_list_entry', () => {
     expect(project(one(store(), at(-1))!).highlights).toEqual([{ en: 'One' }, { en: 'Two' }])
   })
 
+  it('puts back one of several identical entries, once, in the place it was taken from', () => {
+    // The store holds 'One' twice. Removing the first and undoing that came
+    // back stale: the other 'One' made it look already there.
+    const removal: Patch = { ...remove({ en: 'One' }), at: 0, others: 1 } as Patch
+    const removed = one(store(), removal)!
+    expect(project(removed).highlights).toEqual([{ en: 'Two' }, { en: 'One' }])
+    const restored = one(removed, invertPatch(removal))!
+    expect(project(restored).highlights).toEqual([{ en: 'One' }, { en: 'Two' }, { en: 'One' }])
+    // Already back: undoing it a second time adds no third.
+    expect(one(restored, invertPatch(removal))).toBeNull()
+    // And not while the other one has gone too: that is no longer the list it was taken from.
+    expect(one(one(removed, remove({ en: 'One' }))!, invertPatch(removal))).toBeNull()
+  })
+
   it('is stale for an item that is gone', () => {
     expect(one(store(), { ...add({ en: 'x' }), itemId: 'ghost' } as Patch)).toBeNull()
     expect(one(store(), { ...remove({ en: 'One' }), itemId: 'ghost' } as Patch)).toBeNull()

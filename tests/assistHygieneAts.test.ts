@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   emptyStore, makeProject, makeRole, makeSkill, makeResume, makeView, makeSkillCategory,
-  makeIndustry, makeProjectSkill, makeProjectRole
+  makeIndustry, makeProjectSkill, makeProjectRole, makeWork,
 } from './fixtures'
 import type { ResumeStore, ResumeView } from '../shared/types'
 import { buildViewSections } from '../src/lib/views/viewSectionPlan'
@@ -14,9 +14,10 @@ import {
   validateHygiene, InvalidHygieneError,
 } from '../src/lib/ai/advanced/registryHygiene'
 import { countSkillReferences } from '../src/lib/core/merge'
+import { fieldOf } from '../shared/cvFields'
 import { resolve } from '../src/lib/core/locales'
 import {
-  buildGlossary, scopeGlossary, glossaryFor, mentions, toPayload, MAX_SCOPED_TERMS,
+  buildGlossary, scopeGlossary, glossaryFor, mentions, toPayload, MAX_SCOPED_TERMS, ORGANISATION_FIELDS,
 } from '../src/lib/ai/glossary'
 
 // ── B4: ATS audit ────────────────────────────────────────────────────────────
@@ -2039,5 +2040,72 @@ describe('buildGlossary — the size it will send', () => {
       makeProject({ id: `p${i}`, customer: { no: `Cartavio${i}`, en: `Cartavio${i}` } }))
     const g = buildGlossary(s, 'no', 'en')
     expect(g.keep).toHaveLength(400)
+  })
+})
+
+describe('glossary: an empty column is not a do-not-translate instruction', () => {
+  const work = (over: Record<string, unknown>) => ({ ...makeWork({ id: 'w1', employer: {}, role_title: {} }), ...over })
+  const withStore = (over: Partial<ResumeStore>): ResumeStore => ({ ...emptyStore(), ...over })
+
+  it('lets every title be translated while its other column is empty', () => {
+    const s = withStore({
+      work_experiences: [work({ role_title: { no: 'Løsningsarkitekt' } })],
+      projects: [makeProject({ id: 'p1', customer: {}, description: { no: 'Ny skyplattform' } })],
+    })
+    expect(buildGlossary(s, 'no', 'en').keep).toEqual([])
+    expect(glossaryFor(s, 'no', 'en', 'Løsningsarkitekt')).toBeUndefined()
+    expect(glossaryFor(s, 'no', 'en', 'Løsningsarkitekt på Ny skyplattform')).toBeUndefined()
+  })
+
+  it('still protects an organisation named inside a description', () => {
+    const s = withStore({ work_experiences: [work({ employer: { no: 'Statens vegvesen' } })] })
+    expect(glossaryFor(s, 'no', 'en', 'Jobbet for Statens vegvesen.')?.keep).toEqual(['Statens vegvesen'])
+  })
+
+  it('never lets the field being drafted pin its own text', () => {
+    const s = withStore({ work_experiences: [work({ employer: { no: 'Statens vegvesen' } })] })
+    expect(glossaryFor(s, 'no', 'en', 'Statens vegvesen')).toBeUndefined()
+    s.work_experiences = [work({ employer: { no: 'Statens vegvesen', en: 'Statens vegvesen' } })]
+    expect(glossaryFor(s, 'no', 'en', 'Statens vegvesen')).toBeUndefined()
+  })
+
+  it('honours the same name written identically on ANOTHER item', () => {
+    const s = withStore({
+      work_experiences: [work({ employer: { no: 'NAV' } })],
+      projects: [makeProject({ id: 'p1', customer: { no: 'NAV', en: 'NAV' } })],
+    })
+    expect(glossaryFor(s, 'no', 'en', 'NAV')?.keep).toEqual(['NAV'])
+  })
+
+  it('counts a registry name as the field being drafted', () => {
+    const s = withStore({
+      roles: [makeRole({ id: 'r1', name: { no: 'Scrum Master' } })],
+      work_experiences: [work({ role_title: { no: 'Scrum Master', en: 'Scrum Master' } })],
+    })
+    expect(glossaryFor(s, 'no', 'en', 'Scrum Master')?.keep).toEqual(['Scrum Master'])
+  })
+
+  it('prefers a translation written elsewhere over the organisation rule', () => {
+    const s = withStore({
+      work_experiences: [work({ employer: { no: 'Kystverket' } })],
+      projects: [makeProject({ id: 'p1', customer: { no: 'Kystverket', en: 'Norwegian Coastal Administration' } })],
+    })
+    const g = buildGlossary(s, 'no', 'en')
+    expect(g.keep).toEqual([])
+    expect(g.terms.map((t) => t.to)).toEqual(['Norwegian Coastal Administration'])
+  })
+
+  it('names only real, non-prose fields as organisations', () => {
+    for (const [section, keys] of Object.entries(ORGANISATION_FIELDS)) {
+      for (const key of keys) expect(fieldOf(section, key)?.prose, `${section}.${key}`).toBe(false)
+    }
+  })
+})
+
+describe('the ATS prompt names the CV language in words', () => {
+  it('never as a bare code', () => {
+    const prompt = buildAtsPrompt({ terms: [] } as never, 'CV', 'Posting', 'se')
+    expect(prompt).toContain('written in Swedish (svenska)')
+    expect(prompt).not.toContain('"se"')
   })
 })

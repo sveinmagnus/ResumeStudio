@@ -8,7 +8,7 @@
  * button that does nothing.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AtsAuditPanel } from '../../src/components/ui/AtsAuditPanel'
 import { useStore } from '../../src/store/useStore'
@@ -152,5 +152,24 @@ describe('<AtsAuditPanel>', () => {
     await userEvent.click(screen.getByRole('button', { name: /Set aside/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Put COBOL back on the list' }))
     expect(screen.queryByText('1 set aside')).toBeNull()
+  })
+})
+
+describe('<AtsAuditPanel> a posting longer than what is read', () => {
+  const check = async (text: string) => {
+    render(<AtsAuditPanel view={view} onUpdate={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Paste the job posting'), { target: { value: text } })
+    await userEvent.click(screen.getByRole('button', { name: /Check keywords/ }))
+    await screen.findByText('Kubernetes', { selector: '.ats-word' })
+  }
+
+  it('says the posting was cut, in a live region', async () => {
+    await check(`${POSTING} ${'filler '.repeat(3000)}`)
+    expect(screen.getByText(/only the first 20,000 were read/)).toHaveAttribute('role', 'status')
+  })
+
+  it('says nothing about a posting read whole', async () => {
+    await check(POSTING)
+    expect(screen.queryByText(/were read/)).toBeNull()
   })
 })

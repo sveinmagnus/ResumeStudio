@@ -204,6 +204,17 @@ describe('<WritingAssist>', () => {
     expect(onApply).not.toHaveBeenCalled()
   })
 
+  it('stores a one-line rewrite as a paragraph too, escaped once', async () => {
+    // Left unwrapped it was escaped here and again by every renderer: "R&amp;D" on the page.
+    backend(LOCAL)
+    vi.spyOn(api, 'llmComplete').mockResolvedValue(JSON.stringify({ rewrite: 'Led R&D for 12 services.', asks: [] }))
+    const { onApply } = setup()
+    await userEvent.click(await screen.findByRole('button', { name: /strengthen this description/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /use the suggestion/i }))
+    await waitFor(() => expect(onApply).toHaveBeenCalled())
+    expect(onApply.mock.calls[0][0]).toBe('<p>Led R&amp;D for 12 services.</p>')
+  })
+
   it('turns a multi-paragraph rewrite into paragraphs', async () => {
     backend(LOCAL)
     vi.spyOn(api, 'llmComplete').mockResolvedValue(

@@ -214,6 +214,28 @@ written in the target language, temperature 0, and one retry when
 language ("not Swedish") puts it in the context, the opposite of the goal. Details:
 `.claude/architecture/translation.md`.
 
+## AI assists
+
+### A rewrite is checked against the run, not against the store
+The advisors re-parse the raw reply on every render, and validation took a
+field's "original" from the live store. Edit field B after a run, apply the
+rewrite of field A, and the re-parse had already adopted the edited B as its
+original, so the stale check passed and the old rewrite of B could land on the
+edit; switching the primary language before applying wrote into the other
+column (traced by reading in the December 2026 assist review, then reproduced
+in `tests/components/AdvisorsPane.test.tsx`). A run now records its language
+and the text of every field it may replace when it starts, or when the prompt
+is copied for another AI.
+
+### A rewrite needs the whole text, and the document's own names
+Two findings of the same review. The writing passes were shown each field cut
+at 1,200 characters and flattened, and the reply replaced the whole field: a
+long description lost its tail and its paragraphs. And the introduction and
+cover-letter assists digested a view's store, where an anonymised project
+still holds the real customer, so the prompt named a client the attached CV
+hides. Guards: `tests/lib/ai/advanced/assistProposals.test.ts`,
+`tests/lib/ai/advanced/introDraft.test.ts`, `tests/letterPrompts.test.ts`.
+
 ## External agents (MCP)
 
 ### Every editor field is offered, under the same safeguards

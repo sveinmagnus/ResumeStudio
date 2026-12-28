@@ -375,9 +375,10 @@ function linkNodes(v: ItemView, size: number, tokens: StyleTokens): PdfNode[] {
 /** A full item's points, one bullet line each. */
 function pointNodes(v: ItemView, tokens: StyleTokens, look?: { bold: boolean; italic?: boolean }): PdfNode[] {
   const fs = tokens.bodyFontSizePt
-  const out: PdfNode[] = v.pointsLead
-    ? [{ text: v.pointsLead.text, ...em(v.pointsLead), fontSize: fs, color: INK, margin: [0, 0, 0, 3] as Margin }]
-    : []
+  const lead: PdfNode | null = v.pointsLead
+    ? { text: v.pointsLead.text, ...em(v.pointsLead), fontSize: fs, color: INK, margin: [0, 0, 0, 3] as Margin }
+    : null
+  const out: PdfNode[] = []
   for (const p of v.points) {
     // A point is one bullet line — flatten every paragraph of its body into it.
     const runs = parseRichBlocks(p.body).flatMap((b, i) => [
@@ -390,7 +391,10 @@ function pointNodes(v: ItemView, tokens: StyleTokens, look?: { bold: boolean; it
     line.push(...runs)
     out.push({ text: line, fontSize: fs, color: INK, margin: [0, 0, 0, 4] as Margin })
   }
-  return out
+  if (!lead) return out
+  // The lead-in stays with the first point, as Word's keep-with-next does:
+  // alone at the foot of a page it introduces nothing.
+  return out.length ? [{ stack: [lead, out[0]], unbreakable: true }, ...out.slice(1)] : [lead]
 }
 
 /** A full item's tags: filled chips, or the labelled inline list. */

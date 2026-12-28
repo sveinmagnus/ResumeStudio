@@ -105,6 +105,9 @@ entry in `OP_DOCS` and nothing in `tools.ts`.
   every item, so it stays in the app.
 - `get_registry` with `entry_id` lists the items using an entry (`used_in`): what an
   agent needs before it can unlink it.
+- `get_view` reads back every profile part an agent can set (title,
+  introduction, description, competencies) as the view prints them, and each
+  section's arranged item `order` beside its sort.
 - `get_view` returns these settings, but never through a view-scoped grant (a view's
   own email and phone are contact details); pictures read as "(image)". The view's
   `purpose` (a note to self) and `excluded_item_ids` are withheld from such a grant
@@ -211,6 +214,10 @@ pins the exact tool list: adding a tool is a deliberate test change.
   the text it rewrites again): accepted alone it is `waiting` in
   `agentInbox.acceptEntries`, left pending rather than marked stale, and never
   applied as a link to an entry that does not exist.
+- **One of several identical highlights can be removed and put back.** The
+  removal patch records how many say the same besides it (`others`), so its
+  undo tells "the one I took is missing" from "already back"; without the count
+  the other copy made the undo look applied.
 - **Skipped is not reviewed.** A whole revert leaves alone whatever was edited
   since, and that entry stays applied and unreviewed: the edit may be the
   agent's own, so the flag goes only on "Looks right". The `revert` route takes

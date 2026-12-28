@@ -578,8 +578,10 @@ go to its area below. Release history is `CHANGELOG.md` and git log, not this fi
   `skillKey` so React.js resolves to React and never duplicates it (no fuzzy
   matching: Spring Boot ≠ Spring); **anonymisation leak check** (pass 1 is free
   and needs no model — the store knows every real customer, so a literal scan of
-  the rendered view catches "Led the Acme migration"; pass 2 is an opt-in model
-  residual for names never recorded); **project highlights** drafted from the
+  the rendered view catches "Led the Acme migration"; it reads the view in the
+  language being exported, looks for a name as written in any language, and
+  also runs when only single projects anonymise their client; pass 2 is an
+  opt-in model residual for names never recorded, on a fully anonymised view); **project highlights** drafted from the
   description (reshaping, never invention); **page-limit fitting** (proposes whole
   items to cut through `excluded_item_ids` — never rewrites prose to fit);
   **cover-letter body** drafted from the posting + the linked view's filtered

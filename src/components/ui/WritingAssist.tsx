@@ -40,7 +40,8 @@ import {
 } from '../../lib/ai/writingCoach'
 import { itemFacts } from '../../lib/ai/advanced/cvDigest'
 import { sectionLabel } from '../../lib/core/sections'
-import { richToPlain, hasRichFormatting, plainToRichHtml } from '../../lib/core/richText'
+import { richToPlain, hasRichFormatting } from '../../lib/core/richText'
+import { plainToRich } from '../../../shared/plainText'
 import type { LocalizedString } from '../../../shared/types'
 
 interface Props {
@@ -89,7 +90,10 @@ export function WritingAssist({
   // whole contract.
   const apply = () => {
     if (!draft) return
-    onApply(plainToRichHtml(draft.rewrite))
+    // The stored shape, a paragraph element even for one line. The clipboard
+    // helper leaves one line unwrapped to splice at a caret; stored like that,
+    // "R&D" was escaped once here and again by every renderer.
+    onApply(plainToRich(draft.rewrite))
     clear()
   }
 

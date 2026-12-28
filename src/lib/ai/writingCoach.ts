@@ -40,6 +40,7 @@
 import type { LocalizedString } from '../../../shared/types'
 import { richToPlain } from '../core/richText'
 import { replyObject } from './replyShape'
+import { languageName } from '../../../shared/languageNames'
 
 export const WRITING_COACH_SCHEMA = 'resumestudio-rewrite/v1'
 
@@ -205,7 +206,7 @@ export function buildDraftPrompt(
     '   sentences only they can write. Never ask for dates, credential names,',
     '   issuers or organisations — the CV records those in dedicated fields.',
     '',
-    `   Write both in the language with code "${locale}".`,
+    `   Write both in ${languageName(locale)}.`,
     '',
     'Reply with ONLY this JSON, no prose:',
     `{"$schema":"${WRITING_COACH_SCHEMA}","rewrite":"the draft","asks":["What was your role?"]}`,

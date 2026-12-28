@@ -8,7 +8,7 @@ import { buildCvDigest, buildBilingualDigest, itemLabel, itemFacts } from '../sr
 import { CV_SECTIONS, fieldOf, fieldsOf, isAdvisorSection, itemsOf } from '../shared/cvFields'
 import { validateFindings, InvalidFindingsError, FINDINGS_SCHEMA } from '../src/lib/ai/advanced/assistFindings'
 import {
-  validateProposals, applyProposals, InvalidProposalsError,
+  validateProposals as validateAgainst, applyProposals, InvalidProposalsError, rewriteBaseline,
   proposalsResponseSpec, PROPOSALS_SCHEMA,
 } from '../src/lib/ai/advanced/assistProposals'
 import {
@@ -32,6 +32,10 @@ function storeWithProject(over: Partial<Parameters<typeof makeProject>[0]> = {})
   })]
   return s
 }
+
+/** Validate as a run started on this very store. */
+const validateProposals = (json: unknown, s: ResumeStore, locale: string) =>
+  validateAgainst(json, s, rewriteBaseline(s, locale))
 
 const pid = (s: ResumeStore) => s.projects[0].id
 
@@ -367,7 +371,7 @@ describe('applyProposals', () => {
     const { data, applied, skipped } = applyProposals(s, proposals)
     expect(applied).toBe(1)
     expect(skipped).toHaveLength(0)
-    expect(data.projects[0].long_description.en).toBe('Ran the work.')
+    expect(data.projects[0].long_description.en).toBe('<p>Ran the work.</p>')
     expect(data.projects[0].long_description.no).toBe('Ansvarlig for arbeid.')
     // The input store is untouched — replaceData takes the new one.
     expect(s.projects[0].long_description.en).toBe('Was responsible for various work.')
@@ -440,14 +444,19 @@ describe('applyProposals', () => {
     expect(proposals).toHaveLength(0)
   })
 
-  it('trims and caps the proposed text', () => {
+  it('trims the proposed text, and drops one past the limit instead of cutting it', () => {
     const s = storeWithProject()
-    const { proposals } = validateProposals({ edits: [{
+    const edit = (proposed: string) => validateProposals({ edits: [{
       section: 'projects', item_id: pid(s), field: 'long_description',
-      proposed: `  ${'p'.repeat(4500)}  `, why: `  ${'w'.repeat(250)}  `,
+      proposed, why: `  ${'w'.repeat(250)}  `,
     }] }, s, 'en')
-    expect(proposals[0].proposed).toBe('p'.repeat(4000))
-    expect(proposals[0].why).toBe('w'.repeat(200))
+    const kept = edit(`  ${'p'.repeat(4000)}  `)
+    expect(kept.proposals[0].proposed).toBe('p'.repeat(4000))
+    expect(kept.proposals[0].why).toBe('w'.repeat(200))
+
+    const long = edit('p'.repeat(4001))
+    expect(long.proposals).toHaveLength(0)
+    expect(long.dropped).toEqual(['Edit 1 was longer than 4000 characters, so it was left out.'])
   })
 
   it('skips a proposal for a section or item that has gone', () => {
@@ -1565,7 +1574,7 @@ describe('applyProposals — which item gets written', () => {
     }] }, s, 'en')
     const { data, applied } = applyProposals(s, proposals)
     expect(applied).toBe(1)
-    expect(data.projects[1].long_description.en).toBe('Rewritten.')
+    expect(data.projects[1].long_description.en).toBe('<p>Rewritten.</p>')
     expect(data.projects[0].long_description.en).toBe('First description.')
   })
 
@@ -1605,7 +1614,7 @@ describe('applyProposals — which item gets written', () => {
     const proposal = {
       key: 'k', section: 'projects', itemId: 'p1', field: 'short_description',
       fieldLabel: 'Short description', itemLabel: 'Acme', locale: 'en',
-      current: '', proposed: 'One line.', why: 'Filled it.',
+      base: '', current: '', losesFormatting: false, proposed: 'One line.', why: 'Filled it.',
     }
     const { data, applied } = applyProposals(s, [proposal])
     expect(applied).toBe(1)
@@ -1658,7 +1667,8 @@ describe('the two whole-CV prompts describe their own scope', () => {
       .split(/\r?\n/).filter((l) => /^ {2}\w+: /.test(l))
     expect(lines).toContain('  projects: long_description, short_description')
     expect(lines).toContain('  educations: description, short_description')
-    expect(lines.length).toBe(CV_SECTIONS.length)
+    // Every section but the recommendations, which are someone else's words.
+    expect(lines.length).toBe(CV_SECTIONS.length - 1)
   })
 
   it('voicePass drops a section with no prose field rather than listing a blank one', () => {
@@ -1951,7 +1961,7 @@ describe('a drafted profile, once applied', () => {
 describe('validateProposals / applyProposals — a field that holds no object', () => {
   const projectWithout = (id: string, shape: 'absent' | 'null'): ResumeStore => {
     const s = emptyStore()
-    s.projects = [makeProject({ id })]
+    s.projects = [makeProject({ id, long_description: { en: 'Ran the payments platform of a bank.' } })]
     const raw = s.projects[0] as unknown as Record<string, unknown>
     if (shape === 'absent') delete raw.short_description
     else raw.short_description = null

@@ -26,6 +26,7 @@ import {
   runLiteralAudit, validateAtsResponse,
   type AtsCoverage, type AtsEquivalence, type AtsModelResult, type TermStatus,
 } from '../../lib/ai/advanced/atsAudit'
+import { postingCutNote } from '../../lib/ai/advanced/jobFit'
 import { loadSkillTaxonomy } from '../../lib/skills/skillTaxonomy'
 import { buildViewText } from '../../lib/export/viewText'
 import type { ResumeView } from '../../../shared/types'
@@ -179,6 +180,9 @@ export function AtsAuditPanel({ view, onUpdate }: {
         </button>
         <span className="ats-free">No AI needed — this is a text search on your export.</span>
       </div>
+
+      {/* Always mounted: a live region that appears with its text is not announced. */}
+      <p className="ats-tip ats-cut" role="status">{coverage ? postingCutNote(checked) : ''}</p>
 
       {coverage && (
         <>
@@ -339,6 +343,7 @@ export function AtsAuditPanel({ view, onUpdate }: {
           display: flex; align-items: flex-start; gap: 6px; margin: 0;
           font-size: 12.5px; line-height: 1.5; color: var(--warn-ink);
         }
+        .ats-cut:empty { display: none; }
         .ats-tip svg { flex-shrink: 0; margin-top: 2px; }
         .ats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
         .ats-term {

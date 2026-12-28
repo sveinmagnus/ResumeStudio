@@ -16,12 +16,15 @@
  */
 
 import type { ResumeStore } from '../../../../shared/types'
-import { fieldsOf, itemsOf } from '../../../../shared/cvFields'
+import { itemsOf } from '../../../../shared/cvFields'
 import { capStr } from '../../core/coerce'
 import { sectionLabel } from '../../core/sections'
 import type { Finding } from './assistFindings'
 import { buildCvDigest } from './cvDigest'
-import { proposalsResponseSpec, validateProposals, type ProposalsResult } from './assistProposals'
+import {
+  proposalsResponseSpec, rewritableFields, rewriteBaseline, validateProposals,
+  type ProposalsResult, type RewriteBaseline,
+} from './assistProposals'
 
 export interface FindingFixResult extends ProposalsResult {
   /** What the model wants the person to know or answer; '' when nothing. */
@@ -29,10 +32,10 @@ export interface FindingFixResult extends ProposalsResult {
 }
 
 function rewritableKeys(section: string): string[] {
-  return fieldsOf(section).filter((f) => f.prose && !f.list).map((f) => f.key)
+  return rewritableFields(section).map((f) => f.key)
 }
 
-/** A finding can only be fixed by rewriting prose; a section with none has nothing to offer. */
+/** A finding can only be fixed by rewriting the person's own prose; a section with none has nothing to offer. */
 export function canSuggestFix(finding: Pick<Finding, 'section'>): boolean {
   return rewritableKeys(finding.section).length > 0
 }
@@ -52,6 +55,13 @@ function narrowed(data: ResumeStore, finding: Pick<Finding, 'section' | 'itemId'
   const items = itemsOf(data, finding.section)
   const kept = finding.itemId ? items.filter((it) => it.id === finding.itemId) : items
   return { ...data, [finding.section]: kept } as ResumeStore
+}
+
+/** What a fix for this finding is sent, and so all it may replace. */
+export function findingFixBaseline(
+  data: ResumeStore, finding: Pick<Finding, 'section' | 'itemId'>, locale: string,
+): RewriteBaseline {
+  return rewriteBaseline(narrowed(data, finding), locale, [finding.section])
 }
 
 export function buildFindingFixPrompt(data: ResumeStore, finding: Finding, locale: string): string {
@@ -85,7 +95,7 @@ export function buildFindingFixPrompt(data: ResumeStore, finding: Finding, local
     '  changed, or what you need from them to fix it properly. Plain text.',
     '',
     '--- CV extract ---',
-    buildCvDigest(narrowed(data, finding), { locale, sections: [finding.section], includeShort: true }),
+    buildCvDigest(narrowed(data, finding), { locale, sections: [finding.section], includeShort: true, exact: true }),
   ].join('\n')
 }
 
@@ -96,10 +106,10 @@ export function buildFindingFixPrompt(data: ResumeStore, finding: Finding, local
 export function validateFindingFix(
   json: unknown,
   data: ResumeStore,
-  locale: string,
+  baseline: RewriteBaseline | undefined,
   finding: Pick<Finding, 'section' | 'itemId'>,
 ): FindingFixResult {
-  const base = validateProposals(json, data, locale)
+  const base = validateProposals(json, data, baseline)
   const proposals = base.proposals.filter((p) =>
     p.section === finding.section && (finding.itemId === null || p.itemId === finding.itemId))
   const outside = base.proposals.length - proposals.length

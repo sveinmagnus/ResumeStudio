@@ -37,8 +37,26 @@
  */
 
 import type { LocalizedString, ResumeStore } from '../../../shared/types'
+import { lookup } from '../../../shared/lookup'
 import { CV_FIELDS, fieldsOf, itemsOf } from '../../../shared/cvFields'
 import { richToPlain } from '../core/richText'
+
+/**
+ * The identity fields that hold an ORGANISATION's name. Such a name is not
+ * translated, so it is protected even while the other column is still empty.
+ * Every other identity field (role title, degree, course, project name) is
+ * wording the person may simply not have translated yet.
+ */
+export const ORGANISATION_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  projects: ['customer'],
+  work_experiences: ['employer'],
+  positions: ['organisation'],
+  educations: ['school'],
+  courses: ['program'],
+  certifications: ['organiser'],
+  publications: ['publisher'],
+  honor_awards: ['issuer'],
+}
 
 /** One term pair: how `source` is written in the target language. */
 export interface GlossaryTerm {
@@ -118,20 +136,35 @@ function addPair(
  * Build the glossary for one language direction. Pure and cheap — derived from
  * the store on each call, so there is nothing to persist, migrate or keep in
  * sync with edits.
+ *
+ * `drafting` is the text about to be translated. When a name IS that whole
+ * text, the field holding it cannot be the reason it is left alone, or Draft
+ * hands the source straight back: some other field has to vouch for it.
  */
-export function buildGlossary(store: ResumeStore, source: string, target: string): Glossary {
+export function buildGlossary(store: ResumeStore, source: string, target: string, drafting = ''): Glossary {
   if (!source || !target || source === target) return EMPTY_GLOSSARY
 
   const terms = new Map<string, GlossaryTerm>()
 
+  const whole = clean(drafting).toLowerCase()
+  let sameInBoth = 0
+  let untranslated = 0
+  /** Count the fields that hold the drafted text, by what their target says. */
+  const tally = (from: string, to: string) => {
+    if (!whole || from.toLowerCase() !== whole) return
+    if (from === to) sameInBoth++
+    else if (!to) untranslated++
+  }
+
   // ── Tier 1: the registries ──
-  for (const s of store.skills) addPair(terms, s.name, source, target, 'registry')
-  for (const r of store.roles) addPair(terms, r.name, source, target, 'registry')
-  for (const i of store.industries) addPair(terms, i.name, source, target, 'registry')
-  for (const c of store.skill_categories ?? []) addPair(terms, c.name, source, target, 'registry')
+  for (const entry of [...store.skills, ...store.roles, ...store.industries, ...(store.skill_categories ?? [])]) {
+    addPair(terms, entry.name, source, target, 'registry')
+    tally(clean(entry.name?.[source]), clean(entry.name?.[target]))
+  }
 
   // ── Tier 2 + `keep`: short identity fields, both-locale ──
   const keep = new Map<string, string>()
+  const organisations = new Map<string, string>()
   for (const section of Object.keys(CV_FIELDS)) {
     for (const item of itemsOf(store, section)) {
       for (const f of fieldsOf(section)) {
@@ -145,10 +178,18 @@ export function buildGlossary(store: ResumeStore, source: string, target: string
         // That is a do-not-translate instruction they already gave us.
         const a = clean(ls[source])
         const b = clean(ls[target])
-        if (usable(a) && (a === b || (!b && usable(a)))) keep.set(a.toLowerCase(), a)
+        tally(a, b)
+        if (!usable(a)) continue
+        if (a === b) keep.set(a.toLowerCase(), a)
+        else if (!b && lookup(ORGANISATION_FIELDS, section, []).includes(f.key)) organisations.set(a.toLowerCase(), a)
       }
     }
   }
+  // A translation the person wrote for the name elsewhere outranks the guess.
+  for (const [key, name] of organisations) if (!terms.has(key) && !keep.has(key)) keep.set(key, name)
+  // The drafted field is one of those counted, so one identical pair vouches
+  // for it only when another, untranslated field is the one being drafted.
+  if (sameInBoth < 2 && !(sameInBoth === 1 && untranslated > 0)) keep.delete(whole)
 
   return {
     terms: [...terms.values()].slice(0, MAX_TERMS),
@@ -208,5 +249,5 @@ export function glossaryFor(
   target: string,
   text: string,
 ): GlossaryPayload | undefined {
-  return toPayload(scopeGlossary(buildGlossary(store, source, target), text))
+  return toPayload(scopeGlossary(buildGlossary(store, source, target, text), text))
 }

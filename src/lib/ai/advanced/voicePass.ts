@@ -25,17 +25,13 @@
 
 import type { ResumeStore } from '../../../../shared/types'
 import { buildCvDigest } from './cvDigest'
-import { proposalsResponseSpec } from './assistProposals'
-import { CV_SECTIONS, fieldsOf } from '../../../../shared/cvFields'
+import { proposalsResponseSpec, rewritableFields } from './assistProposals'
+import { CV_SECTIONS } from '../../../../shared/cvFields'
 
 /** The prose fields a rewrite may touch, spelled out so the model can't guess. */
 function editableFields(sections: readonly string[]): string {
   return sections
-    .map((s) => {
-      const keys = fieldsOf(s).filter((f) => f.prose && !f.list).map((f) => f.key)
-      return keys.length ? `  ${s}: ${keys.join(', ')}` : ''
-    })
-    .filter(Boolean)
+    .map((s) => `  ${s}: ${rewritableFields(s).map((f) => f.key).join(', ')}`)
     .join('\n')
 }
 
@@ -49,7 +45,10 @@ export function buildVoicePassPrompt(
   locale: string,
   opts: VoicePassOptions = {},
 ): string {
-  const sections = opts.sections?.length ? opts.sections : CV_SECTIONS
+  // A section with nothing to rewrite is not shown either: a testimonial's voice
+  // is not evidence of how this person writes.
+  const sections = (opts.sections?.length ? opts.sections : CV_SECTIONS)
+    .filter((s) => rewritableFields(s).length > 0)
   return [
     'You are making one person\'s CV read as though it were written in one sitting.',
     '',
@@ -83,6 +82,6 @@ export function buildVoicePassPrompt(
     proposalsResponseSpec(),
     '',
     '--- CV ---',
-    buildCvDigest(data, { locale, sections, includeShort: true }),
+    buildCvDigest(data, { locale, sections, includeShort: true, exact: true }),
   ].join('\n')
 }

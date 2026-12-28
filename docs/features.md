@@ -159,8 +159,9 @@ answer back — so nothing requires an API key.
   when you come back, a finished suggestion waits until you accept or discard
   it (ticks and all), and a notice tells you the moment it's ready wherever you
   happen to be.
-- **Anonymization check.** Scan an anonymized view for real client names
-  that leaked through in prose.
+- **Anonymization check.** Scan a view for real client names that leaked
+  through in prose, in the language you are exporting. It runs for a view that
+  anonymizes every client and for single projects set to anonymize theirs.
 - **Cover-letter draft.** Turn a job posting plus the CV you're sending into a
   drafted letter body — grounded in your real experience, never invented.
 - **Page-fit advice.** When a view runs over its page limit, get concrete

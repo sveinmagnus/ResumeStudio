@@ -18,6 +18,8 @@
  *    for both columns explicitly.
  *  - **Rich text is flattened** (`richToPlain`), so the model never sees markup
  *    it would echo back into a field that then has to be re-sanitised.
+ *  - **A pass that REWRITES asks for `exact`**: it may only replace text it was
+ *    shown whole, and only in the language it is writing.
  *  - **Disabled items are excluded**, exactly as they are from every export —
  *    advice about content that never ships is noise.
  */
@@ -27,6 +29,7 @@ import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
 import { CV_SECTIONS, fieldsOf, itemsOf } from '../../../../shared/cvFields'
 import { sectionLabel } from '../../core/sections'
+import { lookup } from '../../../../shared/lookup'
 
 /** Cap per field, so one enormous description can't crowd out the whole CV. */
 const DEFAULT_FIELD_CHARS = 1200
@@ -40,6 +43,26 @@ export interface DigestOptions {
   maxFieldChars?: number
   /** Include the short_description fields (off for passes that ignore them). */
   includeShort?: boolean
+  /**
+   * For a pass whose reply REPLACES fields: every field whole, its paragraphs
+   * and list items on lines of their own, and only what is stored in `locale`.
+   * The fallback chain would show another language's text for an empty slot, and
+   * the "rewrite" of it would land in that slot.
+   */
+  exact?: boolean
+}
+
+/** What one locale slot stores, verbatim; '' when it holds no text of its own. */
+export function slotOf(ls: unknown, locale: string): string {
+  if (!ls || typeof ls !== 'object') return ''
+  const v: unknown = lookup<unknown>(ls as LocalizedString, locale, '')
+  return typeof v === 'string' ? v : ''
+}
+
+/** One slot as an `exact` digest shows it: indented under its key when it has several lines. */
+function exactText(ls: unknown, locale: string): string {
+  const lines = richToPlain(slotOf(ls, locale)).split('\n').map((l) => l.trimEnd()).filter(Boolean)
+  return lines.length > 1 ? lines.map((l) => `\n    ${l}`).join('') : (lines[0] ?? '').trim()
 }
 
 /** "2021-03", "2021", or '' — month precision is optional in the model. */
@@ -109,7 +132,7 @@ export function itemFacts(
  * items carry their real id, and each non-empty field is one `key: text` line.
  */
 export function buildCvDigest(data: ResumeStore, opts: DigestOptions): string {
-  const { locale, maxFieldChars = DEFAULT_FIELD_CHARS, includeShort = true } = opts
+  const { locale, maxFieldChars = DEFAULT_FIELD_CHARS, includeShort = true, exact = false } = opts
   const sections = opts.sections?.length ? opts.sections : CV_SECTIONS
   const out: string[] = []
 
@@ -131,12 +154,12 @@ export function buildCvDigest(data: ResumeStore, opts: DigestOptions): string {
         if (!includeShort && f.key === 'short_description') continue
         if (f.list) {
           const list = Array.isArray(item[f.key]) ? (item[f.key] as LocalizedString[]) : []
-          const lines = list.map((v) => textOf(v, locale, 300)).filter(Boolean)
+          const lines = list.map((v) => (exact ? raw(v, locale, 300) : textOf(v, locale, 300))).filter(Boolean)
           if (lines.length) out.push(`  ${f.key}:${lines.map((l) => `\n    - ${l}`).join('')}`)
           continue
         }
-        const text = textOf(item[f.key], locale, maxFieldChars)
-        if (text) out.push(`  ${f.key}: ${text}`)
+        const text = exact ? exactText(item[f.key], locale) : textOf(item[f.key], locale, maxFieldChars)
+        if (text) out.push(`  ${f.key}:${text.startsWith('\n') ? '' : ' '}${text}`)
       }
     }
     out.push('')

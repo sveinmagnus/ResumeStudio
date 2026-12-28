@@ -449,6 +449,19 @@ describe('get_view — one view in full', () => {
     expect(label({ tier: 'read', viewId: 'v2' })).toBe('A grid operator')
   })
 
+  it('reads back the description, the competencies and an arranged item order, which an agent can set', () => {
+    const id = stored({
+      projects: [makeProject({ id: 'p1' }), makeProject({ id: 'p2' })],
+      key_qualifications: [makeKQ({ id: 'kq1', summary: { en: '<p>Long form.</p>' }, competency_ids: ['kc1', 'kc2'] })],
+      views: [{ ...makeView({ id: 'v2', name: 'Bid' }), sections: [{ key: 'projects', detail: 'full', sort_order: 0, sort: 'view', order: ['p2', 'p1'] }] }],
+    })
+    const out = read(id)
+    expect(out).toMatchObject({ description: { en: '<p>Long form.</p>' }, competency_ids: ['kc1', 'kc2'] })
+    expect(out.sections).toEqual([{ key: 'projects', detail: 'full', sort: 'view', order: ['p2', 'p1'] }])
+    // The arrangement is the owner's working setting, like the sort: not for a token bound to the view.
+    expect(read(id, { tier: 'read', viewId: 'v2' }).sections).toEqual([{ key: 'projects', detail: 'full' }])
+  })
+
   it('keeps the styling and sort from a token bound to the view', () => {
     expect(read(withView({}), { tier: 'read', viewId: 'v2' }).sections).toEqual([
       { key: 'projects', detail: 'full' }, { key: 'courses', detail: 'summary' },

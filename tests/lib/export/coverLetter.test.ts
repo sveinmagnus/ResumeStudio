@@ -156,7 +156,7 @@ describe('buildCoverLetterPrompt()', () => {
     expect(prompt).toContain('Ada Lovelace')
     // Instructs body-only prose in the target locale.
     expect(prompt).toMatch(/ONLY the letter body/i)
-    expect(prompt).toContain('"en"')
+    expect(prompt).toContain('Write it in English.')
   })
 
   it('narrows the evidence to the linked view when one is set', () => {

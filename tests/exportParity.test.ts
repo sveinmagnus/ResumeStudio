@@ -582,6 +582,21 @@ describe('export parity — part groups and their sizes', () => {
     return strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
   }
 
+  it('carries the bold and italic a view puts on highlights and skills into Markdown, and no marks into plain text', async () => {
+    const s = populatedStore()
+    s.projects[0].highlights = [{ en: 'Halved the lead time' }]
+    const shown = projectParts().map((p) => (
+      p.key === 'highlights' ? { ...p, show: true, bold: true }
+        : p.key === 'skills' ? { ...p, show: true, italic: true } : p))
+    const out = await renderAll(s, withProjects({ full_parts: shown }))
+    expect(out.Markdown).toContain('- **Halved the lead time**')
+    expect(out.Markdown).toMatch(/^\*Skills: [^*\n]+\*$/m)
+    expect(out['ATS text']).toContain('- Halved the lead time')
+    expect(out['ATS text']).toMatch(/^Skills: [^*\n]+$/m)
+    const plain = await renderAll(s, withProjects({ full_parts: projectParts().map((p) => (p.key === 'highlights' ? { ...p, show: true } : p)) }))
+    expect(plain.Markdown).toContain('- Halved the lead time')
+  })
+
   it('prints the highlights\u2019 lead-in on a line above the list, with its own look, in every format', async () => {
     const lead = { highlights_lead: '{results}', highlights_lead_bold: true, highlights_lead_italic: true }
     const s = populatedStore()
@@ -604,6 +619,19 @@ describe('export parity — part groups and their sizes', () => {
     await exportDocx(s, view, 'en')
     const xml = strFromU8(unzipSync(new Uint8Array(await lastBlob!.arrayBuffer()))['word/document.xml'])
     expect(xml).toMatch(/<w:keepNext\/>(?:(?!<\/w:p>).)*<w:b\/>(?:(?!<\/w:p>).)*<w:i\/>(?:(?!<\/w:p>).)*Results:/)
+    // The PDF keeps it with the first point too: alone at the foot of a page it introduces nothing.
+    const kept: Array<Record<string, unknown>> = []
+    const walk = (n: unknown): void => {
+      if (Array.isArray(n)) { n.forEach(walk); return }
+      if (!n || typeof n !== 'object') return
+      const rec = n as Record<string, unknown>
+      if (rec.unbreakable === true && Array.isArray(rec.stack)) kept.push(rec)
+      Object.values(rec).forEach(walk)
+    }
+    walk(dd.content)
+    const together = kept.find((k) => pdfNodesWith(k.stack, 'Results:').length > 0)
+    expect(together, 'lead-in kept with a point').toBeDefined()
+    expect(pdfNodesWith(together!.stack, 'Halved the lead time').length).toBeGreaterThan(0)
 
     // No highlights, or highlights hidden: no line over nothing.
     s.projects[0].highlights = []

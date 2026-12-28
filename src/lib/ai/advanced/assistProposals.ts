@@ -16,19 +16,73 @@
  *  - **Nothing is applied until ticked**, and the whole accepted batch goes
  *    through `replaceData` as ONE undo step (see CLAUDE.md §7) — a 40-field
  *    style pass that needs 40 undos is a trap.
- *  - **Stale proposals are dropped at apply time**, not just at parse time: the
- *    user can keep editing while the panel is open, and silently overwriting an
- *    edit they made after the run is the one unrecoverable outcome here.
+ *  - **A proposal answers the text the run was SENT** (`RewriteBaseline`), never
+ *    the text as it is now: the reply is re-parsed for as long as the panel
+ *    lives, so comparing with the live store would accept an old rewrite over an
+ *    edit made since. A field that moved on is skipped at apply time.
+ *  - **Someone else's words are not ours to improve**: a recommendation is read
+ *    by the reviews and rewritten by nothing.
  */
 
 import { capStr } from '../../core/coerce'
 import type { ResumeStore, LocalizedString } from '../../../../shared/types'
-import { fieldOf, isAdvisorSection, itemsOf } from '../../../../shared/cvFields'
-import { itemLabel as labelOf } from './cvDigest'
-import { richToPlain } from '../../core/richText'
+import { CV_SECTIONS, fieldOf, fieldsOf, isAdvisorSection, itemsOf, type CvField } from '../../../../shared/cvFields'
+import { lookup } from '../../../../shared/lookup'
+import { plainParagraphs, plainToRich } from '../../../../shared/plainText'
+import { itemLabel as labelOf, slotOf } from './cvDigest'
+import { hasRichFormatting, richToPlain } from '../../core/richText'
 import { replyArray } from '../replyShape'
 
 export const PROPOSALS_SCHEMA = 'resumestudio-edits/v1'
+
+/**
+ * What a rewriting run was sent, recorded when it starts: the language it works
+ * in, and each field it may replace exactly as stored.
+ */
+export interface RewriteBaseline {
+  locale: string
+  fields: Record<string, string>
+}
+
+const QUOTED_SECTIONS: ReadonlySet<string> = new Set(['recommendations'])
+
+/** The fields of a section a rewrite may replace: the person's own single-value prose. */
+export function rewritableFields(section: string): readonly CvField[] {
+  return QUOTED_SECTIONS.has(section) ? [] : fieldsOf(section).filter((f) => f.prose && !f.list)
+}
+
+const fieldRef = (section: string, itemId: string, field: string) => `${section}:${itemId}:${field}`
+
+const hasText = (stored: string) => richToPlain(stored).trim() !== ''
+
+/** Nothing in any language: a gap to fill, where text elsewhere makes it a translation to do. */
+function emptyEverywhere(ls: unknown): boolean {
+  return !ls || typeof ls !== 'object'
+    || Object.values(ls).every((v) => typeof v !== 'string' || !hasText(v))
+}
+
+/**
+ * Take the baseline for a run over `sections`. An empty field counts only as a
+ * true gap in an entry that does have text in this language; anything else the
+ * model was not shown, so a "rewrite" of it would be made up.
+ */
+export function rewriteBaseline(
+  data: ResumeStore, locale: string, sections: readonly string[] = CV_SECTIONS,
+): RewriteBaseline {
+  const fields: Record<string, string> = {}
+  for (const section of sections) {
+    for (const item of itemsOf(data, section)) {
+      if (typeof item.id !== 'string') continue
+      const own = rewritableFields(section)
+      if (!own.some((f) => hasText(slotOf(item[f.key], locale)))) continue
+      for (const f of own) {
+        const stored = slotOf(item[f.key], locale)
+        if (hasText(stored) || emptyEverywhere(item[f.key])) fields[fieldRef(section, item.id, f.key)] = stored
+      }
+    }
+  }
+  return { locale, fields }
+}
 
 export interface Proposal {
   /** Stable key for the list — ours, never the model's. */
@@ -41,8 +95,12 @@ export interface Proposal {
   itemLabel: string
   /** The locale slot this rewrites — always the one the run was given. */
   locale: string
-  /** Flattened current text, for the before/after view. */
+  /** The field as it was stored when the run started; applying requires it unchanged. */
+  base: string
+  /** `base` flattened, for the before/after view. */
   current: string
+  /** `base` has bold or lists, which a plain-text rewrite cannot carry over. */
+  losesFormatting: boolean
   /** The model's replacement. Plain text; never markup. */
   proposed: string
   /** One line on what changed and why. */
@@ -78,22 +136,32 @@ export function proposalsResponseSpec(): string {
     '- Use ONLY section keys, item ids and field keys that appear above.',
     '- Include an entry ONLY for text you actually changed. Unchanged is not an edit.',
     '- Plain text only: no markdown, no HTML, no bullet characters.',
+    '- Each line of a text above is its own paragraph. Keep the paragraphs: put \\n',
+    '  between them in "proposed".',
+    '- "proposed" replaces the WHOLE field, so always write out the complete text.',
+    `- At most ${MAX_PROPOSED_CHARS} characters in "proposed"; a longer one is discarded.`,
     '- An empty edits list is a valid answer when the writing is already consistent.',
   ].join('\n')
 }
 
-/** Flattened text of one locale slot — what the before/after compares. */
-function currentText(item: Record<string, unknown>, field: string, locale: string): string {
-  const ls = item[field]
-  if (!ls || typeof ls !== 'object') return ''
-  return richToPlain((ls as LocalizedString)[locale] ?? '').trim()
+/** Paragraph for paragraph the same words, however the breaks are written. */
+function sameText(a: string, b: string): boolean {
+  return plainParagraphs(a).join('\n') === plainParagraphs(b).join('\n')
 }
 
 /**
- * Validate a model reply into proposals, resolving every reference against the
- * live store and dropping anything unresolvable, non-prose, or a no-op.
+ * Validate a model reply into proposals, resolving every item against the live
+ * store and every text against the run's own baseline, and dropping anything
+ * unresolvable, not the person's prose, never shown, or a no-op.
  */
-export function validateProposals(json: unknown, data: ResumeStore, locale: string): ProposalsResult {
+export function validateProposals(
+  json: unknown, data: ResumeStore, baseline: RewriteBaseline | undefined,
+): ProposalsResult {
+  if (!baseline) {
+    throw new InvalidProposalsError(
+      'This run did not record the text it was written for, so it cannot be applied safely. Run it again.')
+  }
+  const { locale } = baseline
   const raw = replyArray(json, 'edits', InvalidProposalsError)
 
   const proposals: Proposal[] = []
@@ -135,22 +203,39 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
       continue
     }
 
-    const proposed = capStr(e.proposed, MAX_PROPOSED_CHARS)
-    if (!proposed) { dropped.push(`Edit ${i + 1} had no replacement text.`); continue }
+    if (!rewritableFields(section).includes(field)) {
+      dropped.push(`Edit ${i + 1} tried to rewrite "${field.label}", which is someone else's words.`)
+      continue
+    }
 
-    const current = currentText(item, fieldKey, locale)
-    // A proposal identical to the current text is not an edit.
-    if (current === proposed) continue
+    const proposed = capStr(e.proposed, Infinity)
+    if (!proposed) { dropped.push(`Edit ${i + 1} had no replacement text.`); continue }
+    if (proposed.length > MAX_PROPOSED_CHARS) {
+      dropped.push(`Edit ${i + 1} was longer than ${MAX_PROPOSED_CHARS} characters, so it was left out.`)
+      continue
+    }
+
+    const key = fieldRef(section, item.id as string, fieldKey)
+    const base = lookup<string | null>(baseline.fields, key, null)
+    if (base === null) {
+      dropped.push(`Edit ${i + 1} rewrote a "${field.label}" that had no text in this run's language.`)
+      continue
+    }
+    const current = richToPlain(base).trim()
+    // A proposal identical to the text it was given is not an edit.
+    if (sameText(current, proposed)) continue
 
     proposals.push({
-      key: `${section}:${item.id as string}:${fieldKey}`,
+      key,
       section,
       itemId: item.id as string,
       field: fieldKey,
       fieldLabel: field.label,
       itemLabel: labelOf(section, item, locale),
       locale,
+      base,
       current,
+      losesFormatting: hasRichFormatting(base),
       proposed,
       why: capStr(e.why, 200),
     })
@@ -162,11 +247,11 @@ export function validateProposals(json: unknown, data: ResumeStore, locale: stri
 /**
  * Apply accepted proposals, returning a NEW store for `replaceData`.
  *
- * Re-checks each proposal against the store it's about to write to: `current`
- * was captured when the run returned, and the user may have edited the field
- * since (the panel is non-blocking by design). A changed field means the
- * proposal was written against text that no longer exists, so it is skipped and
- * reported rather than applied over the newer edit.
+ * Re-checks each proposal against the store it's about to write to: `base` was
+ * captured when the run started, and the user may have edited the field since
+ * (the panel is non-blocking by design). A changed field means the proposal was
+ * written against text that no longer exists, so it is skipped and reported
+ * rather than applied over the newer edit.
  */
 export function applyProposals(
   data: ResumeStore,
@@ -195,9 +280,10 @@ export function applyProposals(
       const idx = copy.findIndex((it) => it.id === p.itemId)
       if (idx === -1) { skipped.push(p); continue }
       const item = copy[idx]
-      if (currentText(item, p.field, p.locale) !== p.current) { skipped.push(p); continue }
+      if (slotOf(item[p.field], p.locale) !== p.base) { skipped.push(p); continue }
       const ls = (item[p.field] ?? {}) as LocalizedString
-      copy[idx] = { ...item, [p.field]: { ...ls, [p.locale]: p.proposed } }
+      const stored = fieldOf(section, p.field)?.rich ? plainToRich(p.proposed) : p.proposed
+      copy[idx] = { ...item, [p.field]: { ...ls, [p.locale]: stored } }
       applied++
     }
     next[section] = copy

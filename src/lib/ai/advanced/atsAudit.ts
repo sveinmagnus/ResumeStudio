@@ -35,6 +35,7 @@ import { capStr } from '../../core/coerce'
 import type { LocalizedString, ResumeStore, ResumeView } from '../../../../shared/types'
 import { buildViewText } from '../../export/viewText'
 import { replyArray } from '../replyShape'
+import { languageName } from '../../../../shared/languageNames'
 import { lightStem, vocabularyFor, type PostingVocabulary } from './postingWords'
 import { itemLabel } from './cvDigest'
 
@@ -660,7 +661,7 @@ export function buildAtsPrompt(
     '- "covered": the document already says this, in different words. Quote the',
     '  exact wording from the CV that says it. Include synonyms, abbreviations',
     `  (K8s / Kubernetes, CI/CD / continuous integration) and CROSS-LANGUAGE`,
-    `  matches — this CV is written in "${locale}" and the posting may not be, so`,
+    `  matches — this CV is written in ${languageName(locale)} and the posting may not be, so`,
     '  a term answered in the other language still counts. Quote it. Another',
     '  form of the same word (a plural, a definite form, a compound containing',
     '  it) counts too.',

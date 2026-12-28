@@ -32,6 +32,7 @@ import { getItemTitle } from '../views/itemTitle'
 import { selectedMasterProfile } from '../views/viewFilter'
 import { overrideField } from '../views/viewProfile'
 import { plainToRich } from '../../../shared/plainText'
+import { languageName } from '../../../shared/languageNames'
 import { newView } from '../views/newView'
 import { resolve } from '../core/locales'
 import { isPlainObject, IssuesError, type ImportIssue } from '../core/coerce'
@@ -119,7 +120,7 @@ Decide which content best targets the posting:
 - a detail level per section: "off" (hide), "summary" (one-liners), "full"
 - which individual items to exclude as irrelevant (by their exact "id")
 - a short introduction paragraph (3–5 sentences) pitching the consultant FOR
-  THIS POSTING, written in the language with code "${locale}"
+  THIS POSTING, written in ${languageName(locale)}
 - a list of gaps: requirements in the posting the catalog shows no evidence for
 
 Rules:
@@ -128,7 +129,7 @@ Rules:
 {
   "$schema": "${TAILOR_SCHEMA}",
   "view_name": "string — short name for this tailored CV variant",
-  "introduction": "string — the drafted introduction in ${locale}",
+  "introduction": "string — the drafted introduction in ${languageName(locale)}",
   "section_detail": { "<section key>": "off" | "summary" | "full" },
   "exclude_item_ids": ["<item id>", "..."],
   "gaps": ["<requirement with no CV evidence>", "..."]

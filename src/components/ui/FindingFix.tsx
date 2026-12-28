@@ -16,7 +16,7 @@ import { selectRun, useAdvisors, type AdvisorId } from '../../store/useAdvisors'
 import { useAdvisorRun, jsonReply } from '../../store/useAdvisorRun'
 import type { Finding } from '../../lib/ai/advanced/assistFindings'
 import {
-  buildFindingFixPrompt, findingFixScope, validateFindingFix, type FindingFixResult,
+  buildFindingFixPrompt, findingFixBaseline, findingFixScope, validateFindingFix, type FindingFixResult,
 } from '../../lib/ai/advanced/findingFix'
 import { AssistRun } from './AssistRun'
 import { AssistProposalsPanel } from './AssistProposalsPanel'
@@ -67,7 +67,7 @@ function FindingFix({ finding, scope, onFixed }: { finding: Finding; scope: stri
   const locale = useStore((s) => s.primaryLocale)
   const { ref, run, result, parseError, resolveMany } = useAdvisorRun<FindingFixResult>(
     'fix',
-    jsonReply((json) => validateFindingFix(json, useStore.getState().data, locale, finding)),
+    jsonReply((json, r) => validateFindingFix(json, useStore.getState().data, r.baseline, finding)),
     scope,
   )
 
@@ -78,7 +78,7 @@ function FindingFix({ finding, scope, onFixed }: { finding: Finding; scope: stri
         label="Suggest a fix"
         maxTokens={3000}
         advanced
-        advisor={ref}
+        advisor={{ ...ref, takeBaseline: () => findingFixBaseline(useStore.getState().data, finding, locale) }}
         hasManualPath={false}
       />
       {parseError && <p className="ffx-err" role="alert">{parseError}</p>}

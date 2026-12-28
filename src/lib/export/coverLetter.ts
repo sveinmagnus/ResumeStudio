@@ -11,9 +11,10 @@
  * submission. See `shared/types/views.ts → CoverLetter`.
  */
 
-import type { CoverLetter, ResumeStore, ResumeView } from '../../../shared/types'
+import type { CoverLetter, LocalizedString, Project, ResumeStore, ResumeView } from '../../../shared/types'
 import { resolve, bcp47 } from '../core/locales'
 import { lookup } from '../../../shared/lookup'
+import { languageName } from '../../../shared/languageNames'
 import { buildTailorCatalog } from '../ai/viewTailor'
 import { applyView } from '../views/viewFilter'
 import { plainParagraphs } from '../core/richText'
@@ -27,11 +28,45 @@ import { viewContactValue } from '../views/viewHeader'
  * purpose — the consultant must recognise it there — so a letter drafted for
  * an anonymised view would otherwise be written from the names it hides.
  */
-function withExportedCustomers(store: ResumeStore, locale: string): ResumeStore {
+export function withExportedCustomers(store: ResumeStore, locale: string): ResumeStore {
   return {
     ...store,
     projects: store.projects.map((p) => (p.use_anonymized ? { ...p, customer: { [locale]: projectCustomer(p, locale) } } : p)),
   }
+}
+
+/**
+ * Replaces the clients this document hides wherever PROSE names them, for text
+ * that goes to a model: the customer field carries the alias by then, but a
+ * description can still say who it was. A name the document also prints openly
+ * (an employer, a client of a project that is not anonymised) is left alone.
+ */
+export function hiddenCustomerMask(store: ResumeStore, view: ResumeView | null, locale: string): (text: string) => string {
+  const isHidden = (p: Project) => p.use_anonymized || view?.force_anonymized === true
+  const namesOf = (value: LocalizedString | undefined) =>
+    Object.values(value ?? {}).map((v) => (v ?? '').trim()).filter((v) => v.length > 2)
+  const open = new Set([
+    ...store.projects.filter((p) => !isHidden(p)).flatMap((p) => namesOf(p.customer)),
+    ...store.work_experiences.flatMap((w) => namesOf(w.employer)),
+  ].map((n) => n.toLowerCase()))
+
+  const hidden = store.projects.filter(isHidden)
+    .flatMap((p) => namesOf(p.customer).map((name) => ({
+      name, alias: projectCustomer({ ...p, use_anonymized: true }, locale) || 'the client',
+    })))
+    .filter(({ name }) => !open.has(name.toLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)
+    .map(({ name, alias }) => {
+      const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+      // The trailing s is the Scandinavian genitive ("Statnetts").
+      return { alias, re: new RegExp(`(?<![\\p{L}\\p{N}])${literal}s?(?![\\p{L}\\p{N}])`, 'giu') }
+    })
+  return (text) => hidden.reduce((t, { re, alias }) => t.replace(re, () => alias), text)
+}
+
+/** The letter's body exactly as typed in one language: no fallback to another. */
+export function letterBodyIn(letter: Pick<CoverLetter, 'body'>, locale: string): string {
+  return letter.body?.[locale] ?? ''
 }
 
 /**
@@ -150,7 +185,7 @@ export function buildCoverLetterText(store: ResumeStore, letter: CoverLetter, lo
 /**
  * The prompt behind the "Draft the letter" AssistRun. Unlike view tailoring
  * (which returns structured JSON), a cover letter is prose — the model's reply
- * IS the body, used verbatim (the caller drops it into `body`). Grounds the
+ * IS the body once `tidyLetterBody` has unwrapped it. Grounds the
  * model in the posting + the CV content it should draw on: when the letter
  * references a view, the view's FILTERED catalog (so the letter pitches the same
  * story the tailored CV tells); otherwise the whole master CV.
@@ -162,7 +197,7 @@ export function buildCoverLetterPrompt(
 ): string {
   const r = store.resume
   const view = letter.view_id ? store.views.find((v) => v.id === letter.view_id) ?? null : null
-  const source = view ? withExportedCustomers(applyView(store, view), locale) : store
+  const source = withExportedCustomers(view ? applyView(store, view) : store, locale)
   const catalog = buildTailorCatalog(source, locale)
 
   const company = resolve(letter.company, locale).trim()
@@ -170,13 +205,13 @@ export function buildCoverLetterPrompt(
   const name = (r?.full_name ?? '').trim()
   const title = resolve(r?.title ?? {}, locale).trim()
 
-  const evidence = catalog.sections
+  const evidence = hiddenCustomerMask(store, view, locale)(catalog.sections
     .map((s) => `${s.label}: ${s.items.map((it) => it.title).join('; ')}`)
-    .join('\n')
+    .join('\n'))
   const skills = catalog.skills.slice(0, 40).join(', ')
 
   return `You are drafting a cover letter for a consultant applying for a role.
-Write it in the language with code "${locale}". Return ONLY the letter body —
+Write it in ${languageName(locale)}. Return ONLY the letter body —
 the paragraphs a reader would see between the greeting and the sign-off. No
 greeting line, no "Dear …", no closing, no signature, no subject line, no
 markdown, no preamble. Three to four tight paragraphs.
@@ -198,5 +233,5 @@ ${evidence || '(no CV content yet)'}
 
 KEY SKILLS: ${skills || '(none listed)'}
 
-Write the body now, in ${locale}.`
+Write the body now, in ${languageName(locale)}.`
 }

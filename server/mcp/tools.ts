@@ -323,7 +323,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'get_view',
     title: 'Read a view',
-    description: 'One Resume View (a targeted CV the user exports): its title and introduction (as the view prints them — its own, or its profile\'s), its sections and detail, which items it shows, its settings (style, header, footer, per-section style) for set_view_style, and its rev.',
+    description: 'One Resume View (a targeted CV the user exports): its title, introduction, description and competencies (as the view prints them — its own, or its profile\'s), its sections with their detail and arranged item order, which items it shows, its settings (style, header, footer, per-section style) for set_view_style, and its rev.',
     inputSchema: {
       type: 'object',
       properties: { resume_id: RESUME_ID, view_id: { type: 'string' } },
@@ -354,13 +354,16 @@ export const TOOLS: readonly ToolDef[] = [
         // notes on this audience, not part of what the view shows.
         ...(settings ? { purpose: view.purpose ?? '', excluded_item_ids: view.excluded_item_ids ?? [] } : {}),
         ...(() => {
+          // Every part an agent can set on the view's profile reads back here,
+          // or it could not tell what its own change left behind.
           const pkg = resolveViewPackage(r.data, view)
-          return { title: pkg.tag_line, introduction: pkg.summary_short }
+          return { title: pkg.tag_line, introduction: pkg.summary_short, description: pkg.summary, competency_ids: pkg.competency_ids }
         })(),
         sections: Array.isArray(view.sections)
           ? (view.sections as Rec[]).map((s) => ({
               key: s.key, detail: s.detail,
               ...(settings && s.style ? { section_style: s.style } : {}), ...(settings && s.sort ? { sort: s.sort } : {}),
+              ...(settings && Array.isArray(s.order) ? { order: s.order } : {}),
             }))
           : [],
         // A view's own email and phone are contact details: never through a view-scoped grant.

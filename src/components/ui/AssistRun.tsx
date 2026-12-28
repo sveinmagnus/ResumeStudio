@@ -25,7 +25,8 @@ import { useAssistStatus, useExternalOnly } from './AdvancedAssistCard'
 import {
   providerBlurb, sizeHint, isRemote, backendName, looksWeakForWriting, MANUAL_BLURB,
 } from '../../lib/ai/llmAssist'
-import { selectRun, startAdvisor, useAdvisors, type AdvisorRef } from '../../store/useAdvisors'
+import { runKey, selectRun, startAdvisor, useAdvisors, type AdvisorRef } from '../../store/useAdvisors'
+import type { RewriteBaseline } from '../../lib/ai/advanced/assistProposals'
 import { confirmDialog } from './ConfirmDialog'
 import { useOnceOnScreen } from './useOnceOnScreen'
 import { openSettings } from '../../lib/core/settingsBus'
@@ -119,6 +120,8 @@ export function AssistRun({
   const externalOnly = useExternalOnly()
   const [localBusy, setLocalBusy] = useState(false)
   const [localErr, setLocalErr] = useState<string | null>(null)
+  /** The texts as they stood when the prompt was last copied out, for the run it was copied for. */
+  const copied = useRef<{ key: string; take: RewriteBaseline } | null>(null)
 
   // With an advisor, busy/error are properties of the RUN, not of this
   // component — that's the whole point: unmounting must not lose them.
@@ -272,9 +275,14 @@ export function AssistRun({
           openInitially={externalOnly || (!status.configured && !compact)}
           label={label}
           disabled={disabled}
+          onCopied={() => { copied.current = advisor?.takeBaseline ? { key: runKey(advisor), take: advisor.takeBaseline() } : null }}
           onReply={(text) => {
-            if (advisor) void useAdvisors.getState().start(advisor, () => Promise.resolve(text), advisorInput)
-            else onResult?.(text)
+            if (!advisor) { onResult?.(text); return }
+            // The reply answers the prompt as it was COPIED: an edit made while
+            // the other AI was writing must count as made since the run.
+            const kept = copied.current?.key === runKey(advisor) ? copied.current.take : null
+            copied.current = null
+            void useAdvisors.getState().start(kept ? { ...advisor, takeBaseline: () => kept } : advisor, () => Promise.resolve(text), advisorInput)
           }}
         />
       )}
@@ -391,8 +399,10 @@ export function AssistRun({
  * through the same channel a model reply uses, so nothing downstream can tell
  * (or needs to tell) where it came from.
  */
-function ExternalRun({ buildPrompt, onReply, openInitially, label, disabled }: {
+function ExternalRun({ buildPrompt, onReply, onCopied, openInitially, label, disabled }: {
   buildPrompt: () => string
+  /** The prompt has just been built to leave the app, by clipboard or by hand. */
+  onCopied?: () => void
   /** The assist's name, for the toggle's tooltip — the visible text stays
    *  "Use another AI" so it never reads as a second Run button. */
   label: string
@@ -412,6 +422,7 @@ function ExternalRun({ buildPrompt, onReply, openInitially, label, disabled }: {
   const copy = async () => {
     const prompt = buildPrompt()
     if (!prompt.trim()) return
+    onCopied?.()
     try {
       await navigator.clipboard.writeText(prompt)
       setCopied('ok')

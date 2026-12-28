@@ -30,7 +30,7 @@ import { JobFitPanel } from '../ui/JobFitPanel'
 import { backendName } from '../../lib/ai/llmAssist'
 import { openSettings } from '../../lib/core/settingsBus'
 import { validateFindings, type FindingsResult } from '../../lib/ai/advanced/assistFindings'
-import { validateProposals, type ProposalsResult } from '../../lib/ai/advanced/assistProposals'
+import { rewriteBaseline, validateProposals, type ProposalsResult } from '../../lib/ai/advanced/assistProposals'
 import { buildCvReviewPrompt } from '../../lib/ai/advanced/cvReview'
 import { buildVoicePassPrompt } from '../../lib/ai/advanced/voicePass'
 import { buildSemanticDriftPrompt } from '../../lib/ai/advanced/semanticDrift'
@@ -95,7 +95,7 @@ function VoicePass() {
   const locale = useStore((s) => s.primaryLocale)
   const {
     resumeId, run, result, parseError, resolveMany, collapsed, setCollapsed,
-  } = useAdvisorRun<ProposalsResult>('voice', jsonReply((json) => validateProposals(json, useStore.getState().data, locale)))
+  } = useAdvisorRun<ProposalsResult>('voice', jsonReply((json, r) => validateProposals(json, useStore.getState().data, r.baseline)))
 
   return (
     <AdvancedAssistCard
@@ -115,7 +115,7 @@ function VoicePass() {
         maxTokens={12000}
         advanced
         wholeCv
-        advisor={{ id: 'voice', resumeId }}
+        advisor={{ id: 'voice', resumeId, takeBaseline: () => rewriteBaseline(useStore.getState().data, locale) }}
         hasManualPath={false}
       />
       <ErrorLine error={parseError} />

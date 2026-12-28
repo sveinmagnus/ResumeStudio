@@ -53,10 +53,29 @@ whole CV and make comparative judgements about it.
 - **`lib/ai/advanced/assistFindings.ts`** — advisory results (A1/A3/D3). Findings carry NO
   replacement text; `ask` (a question back to the user) is the escape valve.
   Unknown references are **dropped with a note, not fatal** (viewTailor's rule).
-- **`lib/ai/advanced/assistProposals.ts`** — field rewrites (A2). Carries the original for
-  before/after, refuses non-prose fields, and **re-checks at apply time**: the
-  panel is non-blocking, so a field edited after the run is skipped rather than
-  overwritten. The batch applies through `replaceData` as ONE undo step.
+- **`lib/ai/advanced/assistProposals.ts`** — field rewrites (A2, Suggest a fix). Carries
+  the original for before/after, refuses non-prose fields, and checks against
+  the run's **baseline**: the language and the stored text of every field the
+  run could replace, taken when the run STARTS (`AdvisorRun.baseline`, through
+  `AdvisorRef.takeBaseline`; for copy-prompt / paste-reply, when the prompt is
+  copied). A field edited at any time since is skipped, and a rewrite lands in
+  the language it was written for. Checking against the live store held only
+  until the next re-parse, which made the edited text the "original". The batch
+  applies through `replaceData` as ONE undo step.
+- **A rewrite is offered only for text the model saw in full.** The writing
+  passes build the digest in `exact` mode: whole fields, raw locale slots, one
+  line per paragraph or list item. A rewrite made from the 1,200-character cut
+  replaced the whole field and lost its tail. The reply is stored in the rich
+  shape (`<p>` per paragraph); the panel warns where bold or lists would be
+  lost; one over 4,000 characters is dropped with a note, never cut.
+- **Someone else's words are never rewritten.** `rewritableFields()` leaves
+  out a recommendation's text and its key extract; reviews still read them.
+- **A prompt never names a client the document hides.** Every assist that
+  digests a view or a letter's evidence passes it through the export's own
+  alias (`coverLetter.hiddenCustomerMask`), in the customer field and in the
+  prose around it.
+- **A prompt names its language in words** (`shared/languageNames.ts`), never by
+  the app's locale code.
 
 ### The twelve
 
@@ -223,7 +242,12 @@ before.
 `lib/ai/glossary.ts` harvests term pairs from the data that already holds them —
 the **registries** (`Skill`/`Role`/`Industry`/`SkillCategory` names are curated
 `LocalizedString`s) and short **identity** fields filled in both locales — plus
-a do-not-translate list from names written identically in both columns. Prose is
+a do-not-translate list: names written identically in both columns, and the
+names of organisations (customer, employer, school, issuer, publisher; the list
+is `ORGANISATION_FIELDS`) whose other column is still empty. An empty column is
+never by itself a reason to leave a TITLE alone: that rule once pinned every
+untranslated role title and project name, and Draft handed the source back.
+The field being drafted never pins its own text. Prose is
 deliberately not mined: that needs a model and would put guesses into a
 mechanism whose value is being certain. `scopeGlossary` narrows it to terms
 present in the field being translated, so a 300-entry glossary becomes three
@@ -277,7 +301,10 @@ Read **`.claude/architecture/advanced-assists.md`** before adding or changing an
 - Build advisors on `shared/cvFields.ts` (prose vs identity; identity is never rewritten)
   and `lib/ai/advanced/cvDigest.ts` (raw locale slots, never `resolve()`).
 - **Drafts never save**: review, tick, apply through `replaceData` as one undo step;
-  re-check at apply time and skip a field edited since the run.
+  skip a field edited since the run STARTED (the run's baseline, never the live store).
+- **A rewrite is offered only for text the model saw in full**, in the language it is
+  working on; a recommendation's words are never rewritten.
+- **A prompt never names a client the document hides**, and names its language in words.
 - **No invented facts**: unknown references are dropped with a note; quotes are evidence.
 - **Findings never carry replacement text.** A finding's Suggest a fix is its own
   writing pass (`lib/ai/advanced/findingFix.ts`): the model is shown only that item,

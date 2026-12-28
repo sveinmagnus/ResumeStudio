@@ -6,7 +6,7 @@
  */
 import type { ResumeStore, ResumeView, SectionStyle, SortMode, ViewSection } from '../../../shared/types'
 import { VIEW_ORDER } from './viewOrder'
-import { planViewSections } from './viewSectionPlan'
+import { planViewSections, promotedProjectItems } from './viewSectionPlan'
 import { applyView } from './viewFilter'
 
 /**
@@ -64,11 +64,23 @@ export function toggledExclusion(excluded: readonly string[], id: string): strin
  * the exclusion list, which also subtracted ids that were disabled, deleted,
  * in a switched-off section or never in the view at all, and ignored the star
  * filter and the single-profile rule.
+ *
+ * Each item once: a promoted project also listed under Projects is one item.
+ * Promoted Projects counts by itself too, since a view can show it with
+ * Projects switched off, and then read "0 items" over a page of projects. The
+ * other synthetic sections print rows drawn from the skill registry, not items.
  */
 export function countPrintedItems(store: ResumeStore, view: ResumeView): number {
   const filtered = applyView(store, view)
-  return planViewSections(view).reduce((n, s) => {
-    if (!s.storeKey || s.virtual) return n
-    return n + ((filtered[s.storeKey] as unknown[] | undefined)?.length ?? 0)
-  }, 0)
+  const printed = new Set<unknown>()
+  for (const s of planViewSections(view)) {
+    if (!s.storeKey) continue
+    const items = s.key === 'promoted_projects' ? promotedProjectItems(store, view)
+      : s.virtual ? [] : (filtered[s.storeKey] as unknown[] | undefined) ?? []
+    for (const it of items) {
+      const id = (it as { id?: unknown } | null)?.id
+      printed.add(typeof id === 'string' ? `${s.storeKey}:${id}` : it)
+    }
+  }
+  return printed.size
 }

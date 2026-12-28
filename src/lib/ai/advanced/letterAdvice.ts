@@ -28,6 +28,9 @@ import { applyView } from '../../views/viewFilter'
 import { buildCvDigest } from './cvDigest'
 import { resolve } from '../../core/locales'
 import { replyArray, replyObject } from '../replyShape'
+import { hiddenCustomerMask, letterBodyIn, withExportedCustomers } from '../../export/coverLetter'
+import { languageName } from '../../../../shared/languageNames'
+import { stripReasoning } from '../../../../shared/llmReply'
 
 export const LETTER_ANGLES_SCHEMA = 'resumestudio-letter-angles/v1'
 export const LETTER_CRITIQUE_SCHEMA = 'resumestudio-letter-critique/v1'
@@ -75,7 +78,7 @@ function context(store: ResumeStore, letter: CoverLetter, locale: string): strin
   // The evidence is the CV THIS LETTER TRAVELS WITH, not the master CV: a letter
   // that pitches a project the attached view excluded reads as a different
   // person's application.
-  const source = view ? applyView(store, view) : store
+  const source = withExportedCustomers(view ? applyView(store, view) : store, locale)
 
   const company = resolve(letter.company, locale).trim()
   const role = resolve(letter.role_applied, locale).trim()
@@ -90,7 +93,9 @@ function context(store: ResumeStore, letter: CoverLetter, locale: string): strin
     (letter.posting ?? '').trim() || '(no posting text was provided — work from the role and evidence)',
     '',
     '--- CV EVIDENCE ---',
-    buildCvDigest(source, { locale, maxFieldChars: 400, includeShort: false }),
+    hiddenCustomerMask(store, view, locale)(
+      buildCvDigest(source, { locale, maxFieldChars: 400, includeShort: false }),
+    ),
   ].join('\n')
 }
 
@@ -130,7 +135,7 @@ export function buildLetterAnglesPrompt(
     '- If the posting asks for something the evidence does not show, do not claim',
     '  it. A letter that overstates is found out at interview.',
     '- Do not restate the CV. The reader has it; the letter says why it matters here.',
-    `- Write in the language with code "${locale}".`,
+    `- Write in ${languageName(locale)}.`,
     '',
     'Reply with ONLY this JSON, no prose before or after:',
     `{"$schema":"${LETTER_ANGLES_SCHEMA}","angles":[`,
@@ -146,7 +151,7 @@ export function buildLetterCritiquePrompt(
   letter: CoverLetter,
   locale: string,
 ): string {
-  const body = (letter.body?.[locale] ?? '').trim()
+  const body = letterBodyIn(letter, locale).trim()
   return [
     'Read this cover letter as the person who will decide whether to interview',
     'the applicant, and say what you notice. Be a useful second reader, not a',
@@ -185,9 +190,9 @@ export function buildLetterCritiquePrompt(
   ].join('\n')
 }
 
-/** Strip anything that would land a greeting or sign-off in the body field. */
-function tidyBody(raw: string): string {
-  let s = raw.trim()
+/** Strip anything that would land thinking, a greeting or a sign-off in the body field. */
+export function tidyLetterBody(raw: string): string {
+  let s = stripReasoning(raw)
   s = s.replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim()
   // A greeting the prompt forbids and the model writes anyway.
   s = s.replace(/^(?:dear|hi|hello|hei|kjære)\b[^\n]*\n+/i, '')
@@ -203,7 +208,7 @@ export function validateLetterAngles(json: unknown): LetterAngle[] {
   for (const [i, entry] of raw.slice(0, MAX_ANGLES).entries()) {
     if (!entry || typeof entry !== 'object') continue
     const e = entry as Record<string, unknown>
-    const body = tidyBody(capStr(e.body, 6000))
+    const body = tidyLetterBody(capStr(e.body, 6000))
     if (!body) continue
     angles.push({
       key: `angle:${i}`,

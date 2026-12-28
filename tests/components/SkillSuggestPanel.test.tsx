@@ -179,3 +179,32 @@ describe('<SkillSuggestPanel>', () => {
     expect(await screen.findByRole('button', { name: /suggest skills/i })).toBeDisabled()
   })
 })
+
+describe('<SkillSuggestPanel> applying several at once', () => {
+  beforeEach(() => {
+    resetStore()
+    vi.restoreAllMocks()
+    localStorage.clear()
+    useAdvisors.setState({ runs: {}, reveal: null })
+  })
+
+  it('links all of them, in one store change', async () => {
+    seed()
+    useStore.setState((s) => ({
+      data: { ...s.data, skills: [...s.data.skills, makeSkill({ id: 's-go', name: { en: 'Go' } }), makeSkill({ id: 's-aws', name: { en: 'AWS' } })] },
+    }))
+    vi.spyOn(api, 'llmComplete').mockResolvedValue(
+      JSON.stringify({ $schema: 'resumestudio-skills/v1', skills: ['React', 'Go', 'Rust'], likely: ['AWS'] }))
+    render(<ProjectsEditor />)
+    await userEvent.click(await screen.findByRole('button', { name: /suggest skills/i }))
+    await screen.findAllByRole('checkbox')
+    for (const name of ['Rust', 'AWS']) await userEvent.click(screen.getByRole('checkbox', { name: new RegExp(name) }))
+    await userEvent.click(screen.getByRole('button', { name: /add 4 skills/i }))
+
+    await waitFor(() => expect(project().skills).toHaveLength(4))
+    const rust = registry().find((s) => s.name.en === 'Rust')!
+    expect(project().skills.map((s) => s.skill_id)).toEqual(['s-react', 's-go', rust.id, 's-aws'])
+    expect(registry()).toHaveLength(4)
+    expect(useStore.getState().mutationCount).toBe(1)
+  })
+})

@@ -26,7 +26,6 @@
  */
 
 import type { ResumeStore, ResumeView, LocalizedString } from '../../../shared/types'
-import { resolve } from '../core/locales'
 import { buildViewText } from '../export/viewText'
 
 export const ANON_CHECK_SCHEMA = 'resumestudio-anon/v1'
@@ -54,18 +53,33 @@ const MIN_NAME_LEN = 3
  * NOT anonymised and render in full by design, so matching them would flag
  * "BigCorp appears in your CV" — which is true, intended, and pure noise. A
  * check that cries wolf about every employer is a check nobody reads.
+ *
+ * A name is taken as it is written in EVERY language, not only the one being
+ * exported: the client is "Statnett" in the English column whichever language
+ * the description that mentions it was typed in, and a name kept in one column
+ * only would otherwise never be looked for in the others.
+ *
+ * `scope` 'marked' is a view that is not anonymised as a whole: then only the
+ * customers of projects set to anonymise by themselves are meant to be hidden.
  */
-export function knownNames(store: ResumeStore, locale: string): Array<{ name: string; origin: string }> {
+export function knownNames(store: ResumeStore, scope: 'all' | 'marked' = 'all'): Array<{ name: string; origin: string }> {
   const out: Array<{ name: string; origin: string }> = []
+  const seen = new Set<string>()
   const push = (v: string | LocalizedString | null | undefined, origin: string) => {
-    const s = (typeof v === 'string' ? v : resolve(v ?? {}, locale)).trim()
-    if (s.length >= MIN_NAME_LEN) out.push({ name: s, origin })
+    for (const raw of typeof v === 'string' ? [v] : Object.values(v ?? {})) {
+      const s = typeof raw === 'string' ? raw.trim() : ''
+      if (s.length < MIN_NAME_LEN || seen.has(s.toLowerCase())) continue
+      seen.add(s.toLowerCase())
+      out.push({ name: s, origin })
+    }
   }
 
-  for (const p of store.projects) push(p.customer, 'Customer')
-  for (const r of store.references) {
-    push(r.company, 'Reference company')
-    push(r.name, 'Reference name')
+  for (const p of store.projects) if (scope === 'all' || p.use_anonymized === true) push(p.customer, 'Customer')
+  if (scope === 'all') {
+    for (const r of store.references) {
+      push(r.company, 'Reference company')
+      push(r.name, 'Reference name')
+    }
   }
 
   // Longest first: "Acme Corporation" should be reported over "Acme".
@@ -85,6 +99,15 @@ function contextAt(text: string, index: number, len: number): string {
 }
 
 /**
+ * Whether this view has names it is meant to hide: it anonymises every client,
+ * or a project is set to anonymise its own. The second went unchecked: the
+ * alias replaced the customer field, and the name stayed in the prose.
+ */
+export function hidesNames(store: ResumeStore, view: ResumeView): boolean {
+  return view.force_anonymized === true || store.projects.some((p) => p.use_anonymized === true)
+}
+
+/**
  * PASS 1 — no model, no network, no false positives.
  *
  * Renders the view exactly as it will export and looks for names the store knows
@@ -92,12 +115,12 @@ function contextAt(text: string, index: number, len: number): string {
  * "acmeism"; overlapping hits are reported once, longest name winning.
  */
 export function findKnownLeaks(store: ResumeStore, view: ResumeView, locale: string): AnonFinding[] {
-  if (!view.force_anonymized) return []
+  if (!hidesNames(store, view)) return []
   const text = buildViewText(store, view, locale)
   const findings: AnonFinding[] = []
   const claimed: Array<[number, number]> = []
 
-  for (const { name, origin } of knownNames(store, locale)) {
+  for (const { name, origin } of knownNames(store, view.force_anonymized ? 'all' : 'marked')) {
     const re = new RegExp(`(?<![\\p{L}\\d])${escapeRe(name)}(?![\\p{L}\\d])`, 'giu')
     for (const m of text.matchAll(re)) {
       const start = m.index ?? 0

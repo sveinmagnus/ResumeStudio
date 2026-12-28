@@ -66,7 +66,7 @@ describe('buildTailorPrompt', () => {
     const prompt = buildTailorPrompt(storeWithContent(), 'We need a TS dev', 'no')
     expect(prompt).toContain('We need a TS dev')
     expect(prompt).toContain(TAILOR_SCHEMA)
-    expect(prompt).toContain('"no"')
+    expect(prompt).toContain('Norwegian Bokmål (norsk bokmål)')
     expect(prompt).toContain('Acme')
     expect(prompt).toContain('TypeScript')
   })

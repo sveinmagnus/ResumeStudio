@@ -17,6 +17,7 @@ import { withDefaults } from '../../../lib/views/viewStyle'
 import { getDefaultFonts, onDefaultFontsChanged, getPaneWidth, setPaneWidth } from '../../../lib/core/appPrefs'
 import { withHeaderDefaults, withFooterDefaults } from '../../../lib/views/viewHeader'
 import { AnonCheckPanel } from './AnonCheckPanel'
+import { hidesNames } from '../../../lib/views/anonCheck'
 import { PageFitPanel } from './PageFitPanel'
 import { VIEW_TEMPLATES, getTemplate, applyTemplate } from '../../../lib/views/viewTemplates'
 import { useViewPreview } from './useViewPreview'
@@ -585,9 +586,10 @@ export function ViewEditor({ view, onBack, onDelete, onUpdate }: {
           </label>
         </div>
 
-        {/* Only meaningful once the view claims to be anonymised — and then it
-            matters a lot, because the alias only covers structured fields. */}
-        {view.force_anonymized && <AnonCheckPanel view={view} locale={primaryLocale} />}
+        {/* Only meaningful once something is anonymised, and then it matters a
+            lot, because the alias only covers structured fields. Checked in the
+            language being exported: that is the text the client reads. */}
+        {hidesNames(data, view) && <AnonCheckPanel view={view} locale={exportLocale} />}
 
         {/* Nothing to fit until the view is genuinely over its limit. `overLimit`
             is gated on the exact count, so this never asks the model to trim a

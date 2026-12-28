@@ -446,6 +446,7 @@ function removeHighlight(ctx: OpContext, op: Rec): OpResult {
   }
   const noWhy = needsWhy(op, 'remove_highlight')
   if (noWhy) return { ok: false, error: noWhy }
+  const others = h.list.filter((e) => sameValue(e, h.list[at])).length - 1
   return {
     ok: true,
     resolved: {
@@ -453,7 +454,7 @@ function removeHighlight(ctx: OpContext, op: Rec): OpResult {
       label: `Remove highlight #${at + 1} — ${itemLabel('projects', h.project, ctx.primary)}`,
       why: why(op),
       cls: agentOwns(ctx, h.project) ? 'add' : 'replace',
-      patches: [{ kind: 'remove_list_entry', section: 'projects', itemId: String(h.project.id), field: 'highlights', value: h.list[at], at }],
+      patches: [{ kind: 'remove_list_entry', section: 'projects', itemId: String(h.project.id), field: 'highlights', value: h.list[at], at, ...(others > 0 ? { others } : {}) }],
     },
   }
 }

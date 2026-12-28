@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { buildIntroPrompt, tidyIntro, DEFAULT_INTRO_FOCUS } from '../../../../src/lib/ai/advanced/introDraft'
 import { buildViewSections } from '../../../../src/lib/views/viewSectionPlan'
 import { emptyStore, makeKQ, makeProject, makeView, makeResume } from '../../../fixtures'
-import type { ResumeStore } from '../../../../shared/types'
+import type { Project, ResumeStore } from '../../../../shared/types'
 
 describe('buildIntroPrompt — what it puts in front of the model', () => {
   const viewOf = () => makeView({ sections: buildViewSections() })
@@ -242,5 +242,46 @@ describe('introDraft — what is left at the edges', () => {
     } as never)]
     const prompt = buildIntroPrompt(s, makeView({ sections: buildViewSections() }), 'en', DEFAULT_INTRO_FOCUS)
     expect(prompt).toMatch(/^Builds delivery platforms for regulated customers\.$/m)
+  })
+})
+
+describe('an anonymised client never reaches the prompt', () => {
+  const anonStore = (over: Partial<Project> = {}): ResumeStore => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Kari' })
+    s.projects = [makeProject({
+      id: 'p1', customer: { en: 'Statnett', no: 'Statnett SF' }, customer_anonymized: { en: 'A grid operator' },
+      description: { en: 'Statnett control room' },
+      long_description: { en: '<p>Moved Statnetts systems.</p>' }, ...over,
+    })]
+    s.key_qualifications = [makeKQ({ id: 'kq1', tag_line: { en: 'Statnett specialist' }, summary: { en: '<p>Known from Statnett SF.</p>' } })]
+    return s
+  }
+
+  it('for a view that anonymises every client', () => {
+    const view = makeView({ sections: buildViewSections(), force_anonymized: true })
+    const prompt = buildIntroPrompt(anonStore(), view, 'en', DEFAULT_INTRO_FOCUS)
+    expect(prompt).not.toMatch(/statnett/i)
+    expect(prompt).toContain('A grid operator')
+  })
+
+  it('for a single project that anonymises its own, with no alias written', () => {
+    const view = makeView({ sections: buildViewSections() })
+    const s = anonStore({ use_anonymized: true, customer_anonymized: {} })
+    const prompt = buildIntroPrompt(s, view, 'en', DEFAULT_INTRO_FOCUS)
+    expect(prompt).not.toMatch(/statnett/i)
+    expect(prompt).toContain('the client')
+  })
+
+  it('leaves the name in a view that prints it', () => {
+    const prompt = buildIntroPrompt(anonStore(), makeView({ sections: buildViewSections() }), 'en', DEFAULT_INTRO_FOCUS)
+    expect(prompt).toContain('Statnett')
+  })
+})
+
+describe('tidyIntro: a pasted reply that thinks first', () => {
+  it('drops the reasoning, closed or cut off', () => {
+    expect(tidyIntro('<think>Who reads this?</think>\n"The introduction."')).toBe('The introduction.')
+    expect(tidyIntro('<thinking>Ran out of room')).toBe('')
   })
 })

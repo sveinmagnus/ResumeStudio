@@ -34,6 +34,51 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
 - **Agent inbox: what "Revert all" has to leave alone stays flagged.** An
   addition edited since cannot be reverted, and it used to count as looked at;
   now it keeps its marker until you choose Looks right.
+- **AI drafts for an anonymized view or project no longer receive the client's
+  real name.** The introduction draft, the cover-letter draft, its angles and
+  its second opinion sent the recorded customer; they now get the alias the
+  export prints, in the evidence text too.
+- **Make the writing consistent and Suggest a fix read each text in full** and
+  keep its paragraphs; they warn where bold or lists would be lost. A long
+  description used to be rewritten from its first 1,200 characters and lose
+  the rest.
+- **A suggested rewrite never lands on text you edited after the run**, also
+  when the reply was pasted from another AI, and it goes to the language it was
+  written for. Results from before this update ask to be run again.
+- **These two assists no longer rewrite a recommendation**, or fill a field
+  from text that exists only in another language.
+- **Writing assist: a one-line rewrite with "&" or "<" shows correctly** (it
+  appeared as `&amp;`).
+- **Suggested skills: adding several links all of them**, as one undo step.
+  Only the last one was linked.
+- **Draft translation translates titles again.** A role title, degree, course
+  or project name whose other column was empty was treated as a name to leave
+  alone, so Draft returned the source unchanged. Only organisation names are
+  left alone now, and anything you wrote the same in both columns.
+- **Drafting a cover letter never replaces what you wrote without asking.** A
+  body that already has text gets the draft beside it, with Replace and
+  Discard; text typed while the draft was being written is kept.
+- **AI prompts name the language in words** ("Swedish (svenska)"), not by a
+  code a model can misread (`se`, `dk`, `uk`).
+- **Job fit and keyword check say when a long posting was cut** to its first
+  20,000 characters.
+- **A pasted introduction no longer includes the model's thinking.**
+- **The anonymization check reads the language you are exporting**, not the
+  one the editor happens to show, and looks for a client's name as written in
+  any language. It now also runs when single projects anonymize their client
+  in a view that does not anonymize everything.
+- **PDF: a highlights lead-in stays with its first highlight** instead of
+  being left alone at the foot of a page.
+- **Markdown export carries the bold and italic set on highlights and skills.**
+- **The view toolbar counts promoted projects** when the view shows them
+  without the Projects section (it read "0 items").
+- **Agent inbox: undoing the removal of one of two identical highlights puts
+  it back**; replacing a picture reads "The current picture → A new picture";
+  a section added to or taken out of a view is said once, in plain words.
+- **Agents: `get_view` reads back the description, the competencies and an
+  arranged item order**, which an agent could set but not read.
+- **The public site no longer loads a font from Google**; it uses your system
+  font.
 - **Agents: an addition that depends on a change still waiting for review now
   waits with it.** Applied on its own it could link an item to a skill that did
   not exist yet, and never would if you rejected the waiting change.

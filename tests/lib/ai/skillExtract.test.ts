@@ -6,10 +6,10 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary,
+  buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary, linkSuggestedSkills,
   InvalidSkillExtractError, SKILL_EXTRACT_SCHEMA,
 } from '../../../src/lib/ai/skillExtract'
-import { makeProject, makeSkill } from '../../fixtures'
+import { emptyStore, makeProject, makeSkill } from '../../fixtures'
 import type { Project, Skill } from '../../../shared/types'
 
 const reg: Skill[] = [
@@ -401,5 +401,33 @@ describe('the "likely used" half — extrapolated, never pre-ticked', () => {
     const r = resolveSuggestions(['Kotlin'], project, [tf, go], 'en', ['Kotlin', 'terraform', 'Go', 'Helm'])
     expect(r.novel.map((s) => s.label)).toEqual(['Kotlin'])
     expect(r.inferred.map((s) => [s.label, s.skillId])).toEqual([['Terraform', 'sk-tf'], ['Helm', null]])
+  })
+})
+
+describe('linkSuggestedSkills()', () => {
+  let n = 0
+  const makeId = () => `new-${++n}`
+  const pick = (label: string, skillId: string | null = null) => ({ label, skillId, alreadyLinked: false })
+  const data = (over: Partial<Project> = {}) => ({ ...emptyStore(), skills: reg, projects: [proj({ id: 'p1', ...over })] })
+
+  it('links every pick, creates a new name once, and leaves no orphan in the registry', () => {
+    const out = linkSuggestedSkills(
+      data(), 'p1', [pick('React', 's-react'), pick('Rust'), pick('rust'), pick('Kubernetes', 's-k8s')], 'en', makeId)!
+    expect(out.skills.map((s) => s.name.en)).toEqual(['React', 'TypeScript', 'Kubernetes', 'Rust'])
+    const rust = out.skills[3].id
+    expect(out.projects[0].skills.map((s) => s.skill_id)).toEqual(['s-react', rust, 's-k8s'])
+    expect(out.projects[0].skills.map((s) => s.sort_order)).toEqual([0, 1, 2])
+  })
+
+  it('keeps the links the project already has', () => {
+    const first = linkSuggestedSkills(data(), 'p1', [pick('React', 's-react')], 'en', makeId)!
+    const out = linkSuggestedSkills(first, 'p1', [pick('React', 's-react'), pick('TypeScript', 's-ts')], 'en', makeId)!
+    expect(out.projects[0].skills.map((s) => s.skill_id)).toEqual(['s-react', 's-ts'])
+  })
+
+  it('changes nothing when nothing new is picked, the project is gone, or the match was deleted', () => {
+    expect(linkSuggestedSkills(data(), 'p1', [], 'en', makeId)).toBeNull()
+    expect(linkSuggestedSkills(data(), 'gone', [pick('Rust')], 'en', makeId)).toBeNull()
+    expect(linkSuggestedSkills(data(), 'p1', [pick('Deleted', 's-gone')], 'en', makeId)).toBeNull()
   })
 })

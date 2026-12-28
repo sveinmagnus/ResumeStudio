@@ -222,6 +222,16 @@ describe('per-suggestion resolution', () => {
 })
 
 describe('persistence', () => {
+  it('takes the baseline once, as the run starts, and keeps it across a reload', async () => {
+    let text = 'as sent'
+    const ref = { id: 'voice' as const, resumeId: RESUME, takeBaseline: () => ({ locale: 'no', fields: { f: text } }) }
+    const running = useAdvisors.getState().start(ref, async () => 'x')
+    text = 'edited while it ran'
+    await running
+    const stored = JSON.parse(localStorage.getItem('rs-advisor-runs-v1') ?? '{}')
+    expect(stored[`${RESUME}::voice`].baseline).toEqual({ locale: 'no', fields: { f: 'as sent' } })
+  })
+
   it('survives a reload', async () => {
     await useAdvisors.getState().start({ id: 'review', resumeId: RESUME }, async () => 'KEEP ME')
     useAdvisors.getState().resolve({ id: 'review', resumeId: RESUME }, 'a', 'dismissed')

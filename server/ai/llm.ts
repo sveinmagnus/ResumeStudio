@@ -34,6 +34,7 @@
  * (settings.ts → applyToEnv). Output is a review-required draft.
  */
 
+import { LANGUAGE_NAMES, languageName } from '../../shared/languageNames.js'
 import { REASONING_TAGS, stripReasoning } from '../../shared/llmReply.js'
 import type { LlmProvider, LlmStatusResponse } from '../../shared/contracts.js'
 
@@ -239,77 +240,56 @@ export function llmInfo(config?: LlmConfig): LlmInfo {
 }
 
 /**
- * App locale code → how a prompt names that language. One entry per offered
- * locale (LOCALE_LABELS in src/lib/core/locales.ts) — an unlisted code degrades to
- * "the same language as the input", which is a sane fallback for summarising but
- * would silently no-op a TRANSLATION, so this table must track the offered set.
+ * The "answer in this language" instruction WRITTEN IN that language. One entry
+ * per offered locale; how a prompt NAMES a language is shared with the client's
+ * assists (`shared/languageNames.ts`).
  *
- * `name` is English (what models resolve most reliably) PLUS the native name in
- * parentheses. The native word is a strong anchor for smaller models, which
- * otherwise conflate close languages — the reported bug was English→Norwegian
- * coming back Swedish, because "Norwegian" alone doesn't distinguish Bokmål from
- * Swedish in a 3B model's representation. `no` is spelled out as Bokmål (the
- * app's `no` is Bokmål, per the CVpartner convention) so the target is
- * unmistakable.
- *
- * `directive` is the same instruction WRITTEN IN THAT LANGUAGE, and it is what
- * an all-English prompt cannot do however many times it names the target: every
- * token the model has read still points at English-adjacent output, leaving the
- * first generated token to a single content word. A sentence in the target
- * language moves that prior — the model is already "speaking" Bokmål before it
- * reaches the text. On 8B-class models the difference is the whole bug:
- * Norwegian requests answered in Swedish. It also separates bokmål from svenska
- * WITHOUT naming the wrong language, which would only prime it — never write
- * "not Swedish" into a prompt.
+ * It is what an all-English prompt cannot do however many times it names the
+ * target: every token the model has read still points at English-adjacent output,
+ * leaving the first generated token to a single content word. A sentence in the
+ * target language moves that prior — the model is already "speaking" Bokmål
+ * before it reaches the text. On 8B-class models the difference is the whole
+ * bug: Norwegian requests answered in Swedish. It also separates bokmål from
+ * svenska WITHOUT naming the wrong language, which would only prime it — never
+ * write "not Swedish" into a prompt.
  */
-interface LangEntry { name: string; directive: string }
-
-const LANGUAGES: Record<string, LangEntry> = {
-  en: { name: 'English', directive: 'Write your entire answer in English.' },
-  no: { name: 'Norwegian Bokmål (norsk bokmål)', directive: 'Skriv hele svaret på norsk bokmål.' },
-  se: { name: 'Swedish (svenska)', directive: 'Skriv hela svaret på svenska.' },
-  dk: { name: 'Danish (dansk)', directive: 'Skriv hele svaret på dansk.' },
-  de: { name: 'German (Deutsch)', directive: 'Schreibe die gesamte Antwort auf Deutsch.' },
-  fr: { name: 'French (français)', directive: 'Rédige toute ta réponse en français.' },
-  es: { name: 'Spanish (español)', directive: 'Escribe toda la respuesta en español.' },
-  it: { name: 'Italian (italiano)', directive: 'Scrivi tutta la risposta in italiano.' },
-  nl: { name: 'Dutch (Nederlands)', directive: 'Schrijf je volledige antwoord in het Nederlands.' },
-  pt: { name: 'Portuguese (português)', directive: 'Escreva toda a resposta em português.' },
-  pl: { name: 'Polish (polski)', directive: 'Napisz całą odpowiedź po polsku.' },
-  fi: { name: 'Finnish (suomi)', directive: 'Kirjoita koko vastaus suomeksi.' },
-  is: { name: 'Icelandic (íslenska)', directive: 'Skrifaðu allt svarið á íslensku.' },
-  ru: { name: 'Russian (русский)', directive: 'Напишите весь ответ на русском языке.' },
-  uk: { name: 'Ukrainian (українська)', directive: 'Напишіть усю відповідь українською мовою.' },
+const DIRECTIVES: Record<string, string> = {
+  en: 'Write your entire answer in English.',
+  no: 'Skriv hele svaret på norsk bokmål.',
+  se: 'Skriv hela svaret på svenska.',
+  dk: 'Skriv hele svaret på dansk.',
+  de: 'Schreibe die gesamte Antwort auf Deutsch.',
+  fr: 'Rédige toute ta réponse en français.',
+  es: 'Escribe toda la respuesta en español.',
+  it: 'Scrivi tutta la risposta in italiano.',
+  nl: 'Schrijf je volledige antwoord in het Nederlands.',
+  pt: 'Escreva toda a resposta em português.',
+  pl: 'Napisz całą odpowiedź po polsku.',
+  fi: 'Kirjoita koko vastaus suomeksi.',
+  is: 'Skrifaðu allt svarið á íslensku.',
+  ru: 'Напишите весь ответ на русском языке.',
+  uk: 'Напишіть усю відповідь українською мовою.',
 }
+
+export { languageName }
 
 /**
- * The entry for a locale, or null. `Object.hasOwn`, not `LANGUAGES[locale]` —
- * `locale` comes off the request body, and an inherited key reads a FUNCTION
- * out of the map: `LANGUAGES['toString'].name` is the string `'toString'`, so
- * the optional chain never fires and the prompt ends up instructing the model
- * to "translate into toString". The three readers below share this one guard.
+ * The name of a locale's language, or null when we don't know it. An unknown
+ * code is fine for a summary ("the same language as the input") but would
+ * silently no-op a TRANSLATION, so that caller has to be able to tell.
  */
-function langEntry(locale: string): LangEntry | null {
-  return Object.hasOwn(LANGUAGES, locale) ? LANGUAGES[locale] : null
-}
-
-/** The English name of a locale's language, or null when we don't know it. */
 export function languageNameOf(locale: string): string | null {
-  return langEntry(locale)?.name ?? null
-}
-
-/** The language name for a prompt, with a safe fallback for unknown codes. */
-export function languageName(locale: string): string {
-  return langEntry(locale)?.name ?? 'the same language as the input'
+  return Object.hasOwn(LANGUAGE_NAMES, locale) ? LANGUAGE_NAMES[locale] : null
 }
 
 /**
- * The "answer in this language" sentence, written in the language itself — the
- * closing anchor of every prompt whose output language matters. Empty for a
- * code we don't know, so callers can append it unconditionally.
+ * The "answer in this language" sentence — the closing anchor of every prompt
+ * whose output language matters. Empty for a code we don't know, so callers can
+ * append it unconditionally. `Object.hasOwn` because `locale` comes off the
+ * request body, and an inherited key reads a FUNCTION out of the map.
  */
 export function languageDirective(locale: string): string {
-  return langEntry(locale)?.directive ?? ''
+  return Object.hasOwn(DIRECTIVES, locale) ? DIRECTIVES[locale] : ''
 }
 
 /** Raised for any upstream/LLM failure; carries a safe HTTP status. */

@@ -153,6 +153,15 @@ function idDiff(field: string, before: unknown, after: unknown): { added: string
   return { added, removed, reordered: !added.length && !removed.length && a.join() !== b.join() }
 }
 
+const isPicture = (v: unknown): v is string => typeof v === 'string' && v.startsWith('data:image/')
+/**
+ * One picture replacing another, in words: both sides read "A picture", and a
+ * person approving that line could not tell it changed anything.
+ */
+function pictureSwap(a: unknown, b: unknown): { before: string; after: string } | null {
+  return isPicture(a) && isPicture(b) && a !== b ? { before: 'The current picture', after: 'A new picture' } : null
+}
+
 /** A plain field's value as a person reads it: names for linked ids, labels for codes. */
 function fieldLine(field: string, v: unknown, ctx: PreviewContext | undefined, created: readonly Rec[] = []): string {
   const ids = idList(field, v)
@@ -179,7 +188,8 @@ function previewOf(p: Patch, ctx: PreviewContext | undefined, created: readonly 
         const names = (ids: string[]) => ids.map((x) => nameForId(x, ctx, created)).join(', ')
         return { before: names(d.removed), after: names(d.added), diff: true }
       }
-      return { before: fieldLine(p.field, p.before, ctx, created), after: fieldLine(p.field, p.after, ctx, created) }
+      return pictureSwap(p.before, p.after)
+        ?? { before: fieldLine(p.field, p.before, ctx, created), after: fieldLine(p.field, p.after, ctx, created) }
     }
     case 'remove_link': return { before: text(Object.values((p.link.name ?? {}) as Rec)[0]), after: '' }
     case 'insert_view': return { before: '', after: String(p.view.name ?? '') }
@@ -213,13 +223,23 @@ function viewChanges(path: string, a: unknown, b: unknown, ctx: PreviewContext |
     const keys = [...new Set([...a, ...b].map((x) => entryKey(x)!))]
     const order = (l: Rec[]) => l.map((x) => entryKey(x)!)
     for (const k of keys) {
+      // Without the name the entry is listed under: "sections: courses key: courses" says nothing.
       const strip = (l: Rec[]) => {
         const hit = l.find((x) => entryKey(x) === k)
-        return hit && Object.fromEntries(Object.entries(hit).filter(([f]) => f !== 'sort_order'))
+        return hit && Object.fromEntries(Object.entries(hit).filter(([f, v]) => f !== 'sort_order' && v !== k))
       }
-      viewChanges(`${path}: ${words(k)}`, strip(a), strip(b), ctx, out)
+      const was = strip(a)
+      const now = strip(b)
+      const at = `${path}: ${words(k)}`
+      if (was && now) { viewChanges(at, was, now, ctx, out); continue }
+      // Added or taken away: said once, then what an added one is set to.
+      out.push({ path: at, before: was ? 'there' : '—', after: now ? 'added' : 'removed' })
+      if (now) viewChanges(at, {}, now, ctx, out)
     }
-    if (order(a).join() !== order(b).join()) {
+    // Moved means the entries both lists hold changed places; one added or
+    // taken away is said above and moves nothing.
+    const shared = (l: Rec[], other: Rec[]) => order(l).filter((k) => order(other).includes(k))
+    if (shared(a, b).join() !== shared(b, a).join()) {
       out.push({ path: `${path} order`, before: order(a).map(words).join(', '), after: order(b).map(words).join(', ') })
     }
     return
@@ -239,7 +259,7 @@ function viewChanges(path: string, a: unknown, b: unknown, ctx: PreviewContext |
     if (typeof v === 'string') return v.startsWith('data:image/') ? 'A picture' : text(v) || v
     return valueLine(v)
   }
-  out.push({ path, before: line(a) || '—', after: line(b) || '—' })
+  out.push({ path, ...(pictureSwap(a, b) ?? { before: line(a) || '—', after: line(b) || '—' }) })
 }
 
 function viewPreview(before: Rec, after: Rec, ctx: PreviewContext | undefined): EntryPreview {

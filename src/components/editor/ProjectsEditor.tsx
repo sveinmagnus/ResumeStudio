@@ -25,7 +25,7 @@ import { WritingAssist } from '../ui/WritingAssist'
 import { toHighlights } from '../../lib/ai/keyPoints'
 import { extractJson, ASSIST_MAX_TOKENS } from '../../lib/ai/llmAssist'
 import {
-  buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary,
+  buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary, linkSuggestedSkills,
   type ExtractionResult, type SkillSuggestion,
 } from '../../lib/ai/skillExtract'
 import { resolve, fmtRange } from '../../lib/core/locales'
@@ -512,7 +512,7 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
             )}
           />
         </div>
-        <SkillSuggestPanel project={project} onLink={linkExisting} onCreate={createAndLink} inline />
+        <SkillSuggestPanel project={project} inline />
       </div>
 
     </div>
@@ -528,10 +528,8 @@ function ProjectSkillsEditor({ project }: { project: Project }) {
  * reversible, so it's pre-ticked; creating a NEW registry entry grows a shared
  * resource every other project sees, so it isn't.
  */
-function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
+function SkillSuggestPanel({ project, inline = false }: {
   project: Project
-  onLink: (skillId: string) => void
-  onCreate: (name: string) => void
   /** Beside the skill search field rather than stacked above it. */
   inline?: boolean
 }) {
@@ -567,21 +565,19 @@ function SkillSuggestPanel({ project, onLink, onCreate, inline = false }: {
     const mark = run?.resolved[s.label]
     return mark ? mark === 'accepted' : !unticked
   }
-  const pickedCount = result
-    ? result.existing.filter((s) => isPicked(s, false)).length
-      + result.novel.filter((s) => isPicked(s, true)).length
-      + result.inferred.filter((s) => isPicked(s, true)).length
-    : 0
+  const picked = result
+    ? [
+        ...result.existing.filter((s) => isPicked(s, false)),
+        ...result.novel.filter((s) => isPicked(s, true)),
+        ...result.inferred.filter((s) => isPicked(s, true)),
+      ]
+    : []
+  const pickedCount = picked.length
 
   const apply = () => {
-    if (!result) return
-    for (const s of result.existing) if (isPicked(s, false) && s.skillId) onLink(s.skillId)
-    for (const s of result.novel) if (isPicked(s, true)) onCreate(s.label)
-    for (const s of result.inferred) {
-      if (!isPicked(s, true)) continue
-      if (s.skillId) onLink(s.skillId)
-      else onCreate(s.label)
-    }
+    const { data, replaceData } = useStore.getState()
+    const next = linkSuggestedSkills(data, project.id, picked, primaryLocale, newId)
+    if (next) replaceData(next)
     clear()
   }
 

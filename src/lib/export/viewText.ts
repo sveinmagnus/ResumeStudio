@@ -147,10 +147,10 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
           // collapse away when the body is folded into it.
           const body = richToLines(p.body, 'text').filter(Boolean).join(' ')
           const label = p.label ? (md ? `**${p.label}**${POINT_LABEL_SEP}` : `${p.label}${POINT_LABEL_SEP}`) : ''
-          lines.push(`- ${label}${body}`)
+          lines.push(`- ${label}${body ? strong({ text: body, ...v.blockLook?.points }, fmt) : ''}`)
         }
         break
-      case 'tags': if (v.tags.length) lines.push(`${v.tagsLabel || ''}${v.tags.join(', ')}`); break
+      case 'tags': if (v.tags.length) lines.push(strong({ text: `${v.tagsLabel || ''}${v.tags.join(', ')}`, ...v.blockLook?.tags }, fmt)); break
       case 'lines': v.extraLines.forEach((l, i) => { if (l && i >= from && i < to) lines.push(strong({ text: l, ...v.lineLooks?.[i] }, fmt)) }); break
       case 'links':
         for (const l of v.links) lines.push(linkLineText(l, v.linkLine, fmt))

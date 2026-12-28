@@ -4,9 +4,11 @@
  * jsdom: the letter prompts embed a CV digest, which flattens rich text.
  */
 import { describe, it, expect } from 'vitest'
-import { buildLetterAnglesPrompt, buildLetterCritiquePrompt } from '../src/lib/ai/advanced/letterAdvice'
-import { emptyStore, makeProject, makeResume, makeCoverLetter } from './fixtures'
-import type { ResumeStore } from '../shared/types'
+import { buildLetterAnglesPrompt, buildLetterCritiquePrompt, tidyLetterBody } from '../src/lib/ai/advanced/letterAdvice'
+import { buildCoverLetterPrompt } from '../src/lib/export/coverLetter'
+import { buildViewSections } from '../src/lib/views/viewSectionPlan'
+import { emptyStore, makeKQ, makeProject, makeResume, makeCoverLetter, makeView, makeWork } from './fixtures'
+import type { Project, ResumeStore } from '../shared/types'
 
 const makeLetter = makeCoverLetter
 
@@ -70,5 +72,59 @@ describe('buildLetterCritiquePrompt — a letter with nothing written yet', () =
     const letter = makeCoverLetter({ body: { en: 'English letter.', no: 'Norsk brev.' } })
     expect(buildLetterCritiquePrompt(s, letter, 'no')).toContain('Norsk brev.')
     expect(buildLetterCritiquePrompt(s, letter, 'no')).not.toContain('English letter.')
+  })
+})
+
+describe('an anonymised client never reaches the prompt', () => {
+  const anonStore = (over: Partial<Project> = {}): ResumeStore => {
+    const s = emptyStore()
+    s.resume = makeResume({ full_name: 'Kari' })
+    s.projects = [makeProject({
+      id: 'p1', customer: { en: 'Statnett', no: 'Statnett SF' }, customer_anonymized: { en: 'A grid operator' },
+      description: { en: 'Statnett control room' },
+      long_description: { en: '<p>Moved Statnetts systems.</p>' }, ...over,
+    })]
+    s.key_qualifications = [makeKQ({ id: 'kq1', tag_line: { en: 'Statnett specialist' }, summary: { en: '<p>Known from Statnett SF.</p>' } })]
+    return s
+  }
+
+  it.each([
+    ['a view that anonymises every client', 'v1', {}],
+    ['a project that anonymises its own, in a view', 'v2', { use_anonymized: true }],
+    ['a project that anonymises its own, with no view', null, { use_anonymized: true }],
+  ])('for %s', (_what, view_id, over) => {
+    const s = anonStore(over)
+    s.views = [
+      makeView({ id: 'v1', sections: buildViewSections(), force_anonymized: true }),
+      makeView({ id: 'v2', sections: buildViewSections() }),
+    ]
+    for (const build of [buildLetterAnglesPrompt, buildLetterCritiquePrompt, buildCoverLetterPrompt]) {
+      const prompt = build(s, makeLetter({ view_id, body: { en: 'My letter.' } }), 'en')
+      expect(prompt, build.name).not.toMatch(/statnett/i)
+      expect(prompt, build.name).toContain('A grid operator')
+    }
+  })
+
+  it('leaves a name the document also prints openly, such as an employer', () => {
+    const s = anonStore({ use_anonymized: true })
+    s.work_experiences = [makeWork({ id: 'w1', employer: { en: 'Statnett' } })]
+    expect(buildLetterAnglesPrompt(s, makeLetter(), 'en')).toContain('Statnett')
+  })
+})
+
+describe('the letter prompts name the language in words', () => {
+  it('never as a bare code', () => {
+    for (const build of [buildLetterAnglesPrompt, buildCoverLetterPrompt]) {
+      const prompt = build(emptyStore(), makeLetter(), 'dk')
+      expect(prompt, build.name).toContain('Danish (dansk)')
+      expect(prompt, build.name).not.toMatch(/"dk"|in dk\b/)
+    }
+  })
+})
+
+describe('tidyLetterBody', () => {
+  it('drops the reasoning, the fence, the greeting and the sign-off', () => {
+    expect(tidyLetterBody('<think>Which story?</think>\n```\nDear Kari,\n\nFirst.\n\nSecond.\n\nKind regards,\nAda\n```'))
+      .toBe('First.\n\nSecond.')
   })
 })

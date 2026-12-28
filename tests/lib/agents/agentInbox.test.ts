@@ -612,6 +612,13 @@ describe('a view change, spelled out setting by setting', () => {
     const added = change({ sections: [projects] }, { sections: [projects, work] })
     expect(added.before.split('\n')).toContain('sections: work experiences detail: —')
     expect(added.after.split('\n')).toContain('sections: work experiences detail: summary')
+    // Said once that it is new, and never as "key: work_experiences" under its own name.
+    expect(added.before.split('\n')[0]).toBe('sections: work experiences: —')
+    expect(added.after.split('\n')[0]).toBe('sections: work experiences: added')
+    expect(added.after).not.toMatch(/key/)
+    // One taken away is one line: its settings are no longer anything to read.
+    expect(change({ sections: [projects, work] }, { sections: [projects] }))
+      .toEqual({ before: 'sections: work experiences: there', after: 'sections: work experiences: removed' })
     expect(change({ sections: [] }, { sections: [projects, work] })).toEqual({ before: 'sections: —', after: 'sections: projects, work_experiences' })
   })
 
@@ -633,6 +640,19 @@ describe('a view change, spelled out setting by setting', () => {
   it('says "A picture" for one, never its data', () => {
     expect(change({ header: { photo: null } }, { header: { photo: 'data:image/png;base64,AAAA' } }))
       .toEqual({ before: 'header photo: —', after: 'header photo: A picture' })
+  })
+
+  it('says that one picture replaces another, where both sides would read the same', () => {
+    const a = 'data:image/png;base64,AAAA'
+    const b = 'data:image/png;base64,BBBB'
+    expect(change({ header: { photo: a } }, { header: { photo: b } }))
+      .toEqual({ before: 'header photo: The current picture', after: 'header photo: A new picture' })
+    const photo = (before: unknown, after: unknown) => entryPreview(entry({
+      cls: 'replace', patches: [{ kind: 'set_value', section: 'resume', itemId: 'r', field: 'photo', before, after }],
+    }))
+    expect(photo(a, b)).toEqual({ before: 'The current picture', after: 'A new picture' })
+    // Taking a picture away is not a swap.
+    expect(photo(a, null)).toEqual({ before: 'A picture', after: '' })
   })
 
   it('a removed view previews by its name', () => {

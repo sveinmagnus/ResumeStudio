@@ -125,10 +125,15 @@ export function AssistProposalsPanel({
                     <p className="app-text app-new">{p.proposed}</p>
                   </div>
                   <div className="app-side">
-                    <div className="app-side-label">Yours now</div>
+                    <div className="app-side-label">Your text</div>
                     <p className="app-text app-old">{p.current || <em>(empty)</em>}</p>
                   </div>
                 </div>
+                {p.losesFormatting && (
+                  <p className="app-note app-format">
+                    Your text has formatting (bold, lists). Applying replaces it with plain paragraphs.
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -195,6 +200,7 @@ export function AssistProposalsPanel({
         .app-new { border-color: var(--ok-ink); }
         .app-old { color: var(--ink-soft); }
         .app-note { margin: 0; font-size: 12.5px; color: var(--warn-ink); line-height: 1.45; }
+        .app-format { margin-left: 24px; }
         .app-actions { display: flex; gap: 8px; }
         .app-apply, .app-discard {
           display: inline-flex; align-items: center; gap: 5px;

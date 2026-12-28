@@ -31,6 +31,7 @@ import { create } from 'zustand'
 import { api } from '../lib/sync/api'
 import { lookup } from '../../shared/lookup'
 import { ADVISOR_RUNS_KEY } from '../lib/sync/localCache'
+import type { RewriteBaseline } from '../lib/ai/advanced/assistProposals'
 
 export type AdvisorId =
   | 'review' | 'voice' | 'drift' | 'achievements' | 'jobfit'
@@ -165,6 +166,12 @@ export interface AdvisorRun {
    * rebuilt from the live CV), just the part the user typed.
    */
   input?: string
+  /**
+   * For a run that proposes rewrites: the language and the texts it was sent.
+   * Taken once, when it starts. The reply is re-parsed on every visit, and only
+   * this can tell a field edited since from one that was not.
+   */
+  baseline?: RewriteBaseline
   error?: string
   /**
    * Suggestions the user has finished with, by the key the validator assigns.
@@ -190,6 +197,8 @@ export interface AdvisorRef {
   id: AdvisorId
   resumeId: string
   scope?: string
+  /** How to take `AdvisorRun.baseline`; read once, as the run starts. */
+  takeBaseline?: () => RewriteBaseline
 }
 
 interface AdvisorState {
@@ -227,7 +236,7 @@ interface AdvisorState {
  */
 export const REVEAL_FRESH_MS = 15_000
 
-const runKey = ({ id, resumeId, scope }: AdvisorRef) =>
+export const runKey = ({ id, resumeId, scope }: AdvisorRef) =>
   scope ? `${resumeId}::${id}::${scope}` : `${resumeId}::${id}`
 
 // ─── Persistence ─────────────────────────────────────────────────────────────
@@ -302,7 +311,7 @@ export const useAdvisors = create<AdvisorState>((set, get) => ({
   async start(ref, exec, input) {
     const key = runKey(ref)
     const started: AdvisorRun = {
-      id: ref.id, resumeId: ref.resumeId, scope: ref.scope, input,
+      id: ref.id, resumeId: ref.resumeId, scope: ref.scope, input, baseline: ref.takeBaseline?.(),
       status: 'running', startedAt: Date.now(), resolved: {}, seen: true,
     }
     set((s) => {

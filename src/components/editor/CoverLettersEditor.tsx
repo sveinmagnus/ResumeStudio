@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useStore, newId } from '../../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import type { CoverLetter } from '../../../shared/types'
-import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType } from 'lucide-react'
+import { Plus, Pencil, Trash2, Mail, ChevronDown, FileText, FileDown, FileType, Check, X } from 'lucide-react'
 import { DualField } from '../ui/DualField'
 import { AssistRun } from '../ui/AssistRun'
 import { useCopyFlash } from '../ui/useCopyFlash'
-import { buildCoverLetterPrompt, buildCoverLetterText } from '../../lib/export/coverLetter'
+import { buildCoverLetterPrompt, buildCoverLetterText, letterBodyIn } from '../../lib/export/coverLetter'
+import { tidyLetterBody } from '../../lib/ai/advanced/letterAdvice'
 import { LetterAdvicePanel } from '../ui/LetterAdvicePanel'
 import { getDefaultFonts } from '../../lib/core/appPrefs'
 import { exportFilename } from '../../lib/export/exportFilename'
@@ -121,7 +122,27 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
   const views = useStore((s) => s.data.views)
   const [editingName, setEditingName] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  /** A draft waiting for a decision, with the language it was written for. */
+  const [draft, setDraft] = useState<{ locale: string; text: string } | null>(null)
   const globalFonts = getDefaultFonts()
+
+  // The letter as it is NOW, not as it was when the run started: the body and
+  // its other languages stay editable while the model works.
+  const liveLetter = () => useStore.getState().data.cover_letters?.find((l) => l.id === letter.id)
+  const writeBody = (locale: string, text: string) => {
+    const live = liveLetter()
+    if (live) onUpdate({ body: { ...live.body, [locale]: text } })
+  }
+  const onDraft = (reply: string) => {
+    const text = tidyLetterBody(reply)
+    // AssistRun shows a thrown message in its own alert.
+    if (!text) throw new Error('The model returned nothing usable.')
+    const live = liveLetter()
+    if (!live) return
+    if (letterBodyIn(live, primaryLocale).trim()) setDraft({ locale: primaryLocale, text })
+    else writeBody(primaryLocale, text)
+  }
+  const currentBody = draft ? letterBodyIn(letter, draft.locale).trim() : ''
 
   const download = (content: string, ext: string, mime: string) => {
     downloadText(content, exportFilename(useStore.getState().data.resume?.full_name, letter.name || 'cover-letter', ext), mime)
@@ -221,7 +242,7 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
       <div className="cl-block cl-assist">
         <AssistRun
           buildPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)}
-          onResult={(text) => onUpdate({ body: { ...letter.body, [primaryLocale]: text.trim() } })}
+          onResult={onDraft}
           wholeCv
           label="Draft the letter body"
           maxTokens={1200}
@@ -229,6 +250,26 @@ function LetterEditor({ letter, onBack, onDelete, onUpdate, primaryLocale }: {
         >
           <CopyPromptButton getPrompt={() => buildCoverLetterPrompt(useStore.getState().data, letter, primaryLocale)} />
         </AssistRun>
+        {draft && (
+          <div className="cl-draft">
+            <div className="cl-label">Suggested</div>
+            <p className="cl-draft-text cl-draft-new">{draft.text}</p>
+            {currentBody && (
+              <>
+                <div className="cl-label">Yours now</div>
+                <p className="cl-draft-text">{currentBody}</p>
+              </>
+            )}
+            <div className="cl-draft-actions">
+              <button type="button" className="cl-draft-apply" onClick={() => { writeBody(draft.locale, draft.text); setDraft(null) }}>
+                <Check size={13} /> {currentBody ? 'Replace my letter with this' : 'Use this letter'}
+              </button>
+              <button type="button" className="cl-copy-btn" onClick={() => setDraft(null)}>
+                <X size={13} /> Discard
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Letter content */}
@@ -348,6 +389,19 @@ function Styles() {
       .cl-name-edit:hover { color: var(--accent); background: var(--accent-wash); }
       .cl-hint { margin-top: 6px; }
       .cl-assist { padding: 14px; background: var(--paper-sunken); border-radius: var(--r-md); border: 1px solid var(--line); }
+      .cl-draft { margin-top: 12px; }
+      .cl-draft-text {
+        margin: 0 0 10px; font-size: 13px; line-height: 1.55; white-space: pre-wrap;
+        padding: 8px 10px; border-radius: var(--r-sm); background: var(--paper);
+        border: 1px solid var(--line); color: var(--ink-soft);
+      }
+      .cl-draft-new { border-color: var(--ok-ink); color: var(--ink); }
+      .cl-draft-actions { display: flex; gap: 8px; }
+      .cl-draft-apply {
+        display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600;
+        padding: 7px 12px; border-radius: var(--r-sm); background: var(--accent); color: #fff;
+      }
+      .cl-draft-apply:hover { background: var(--accent-bright); }
       .cl-copy-btn {
         font-size: 13px; font-weight: 600; color: var(--accent); background: transparent;
         border: 1px solid var(--line); padding: 7px 12px; border-radius: var(--r-sm);

@@ -17,9 +17,10 @@
  * registry deserves a deliberate click).
  */
 
-import type { LocalizedString, Project, Skill } from '../../../shared/types'
+import type { LocalizedString, Project, ProjectSkill, ResumeStore, Skill } from '../../../shared/types'
 import { resolve } from '../core/locales'
 import { skillKey } from '../../../shared/skillKey'
+import { newSkill } from '../../../shared/itemTemplates'
 import { richToPlain } from '../core/richText'
 import { replyArray } from './replyShape'
 
@@ -206,6 +207,49 @@ export function resolveSuggestions(
     out.inferred.push({ label: hit ? resolve(hit.name, locale) : raw, skillId: hit?.id ?? null, alreadyLinked: false })
   }
   return out
+}
+
+/**
+ * The document with every picked suggestion linked to the project, new names
+ * added to the registry once each. One document, so the caller applies the
+ * batch through `replaceData` as one undo step. Null when nothing changes.
+ */
+export function linkSuggestedSkills(
+  data: ResumeStore,
+  projectId: string,
+  picked: readonly SkillSuggestion[],
+  locale: string,
+  makeId: () => string,
+  now: string = new Date().toISOString(),
+): ResumeStore | null {
+  const project = data.projects.find((p) => p.id === projectId)
+  if (!project) return null
+
+  const skills = [...data.skills]
+  const byName = registryIndex(skills)
+  const links: ProjectSkill[] = [...project.skills]
+
+  for (const s of picked) {
+    const key = skillKey(s.label)
+    let entry = s.skillId ? skills.find((x) => x.id === s.skillId) : byName.get(key)
+    if (!entry) {
+      // A matched entry deleted since the run is not re-created unasked.
+      if (s.skillId || !key) continue
+      entry = newSkill(makeId(), { [locale]: s.label }, now)
+      skills.push(entry)
+      byName.set(key, entry)
+    }
+    const { id: skillId, name } = entry
+    if (links.some((l) => l.skill_id === skillId)) continue
+    links.push({ id: makeId(), skill_id: skillId, name, sort_order: links.length })
+  }
+
+  if (links.length === project.skills.length) return null
+  return {
+    ...data,
+    skills,
+    projects: data.projects.map((p) => (p.id === projectId ? { ...p, skills: links } : p)),
+  }
 }
 
 /** The registry names to seed the prompt with (deduped, primary-locale spelling). */

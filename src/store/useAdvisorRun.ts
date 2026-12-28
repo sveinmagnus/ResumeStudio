@@ -15,6 +15,8 @@
  *  - **Parsing happens on render, from the raw reply.** Validators resolve ids
  *    against the LIVE CV, so a suggestion about something you have since
  *    deleted or fixed drops out on its own — there is no cache to invalidate.
+ *    What must NOT follow the live CV (the text and language a rewrite was
+ *    written for) is read from the run, which `parse` is handed.
  *  - **Resolution is per suggestion.** Accepting one of five leaves four.
  */
 
@@ -50,7 +52,7 @@ export interface AdvisorRunView<T> {
  */
 export function useAdvisorRun<T>(
   id: AdvisorId,
-  parse: (raw: string) => T,
+  parse: (raw: string, run: AdvisorRun) => T,
   scope?: string,
   /**
    * A key for anything `parse` closes over that is NOT the live CV.
@@ -86,7 +88,7 @@ export function useAdvisorRun<T>(
   const parsed = useMemo(() => {
     if (!run?.raw) return { result: null as T | null, error: null as string | null }
     try {
-      return { result: parse(run.raw), error: null }
+      return { result: parse(run.raw, run), error: null }
     } catch (e) {
       return { result: null, error: e instanceof Error ? e.message : 'The reply could not be read.' }
     }
@@ -115,6 +117,8 @@ export function useAdvisorRun<T>(
  * Wrap a JSON validator into a raw-reply parser: pull the JSON out of whatever
  * prose the model wrapped it in, then validate against the live CV.
  */
-export function jsonReply<T>(validate: (json: unknown) => T): (raw: string) => T {
-  return (raw) => validate(JSON.parse(extractJson(raw)))
+export function jsonReply<T>(
+  validate: (json: unknown, run: AdvisorRun) => T,
+): (raw: string, run: AdvisorRun) => T {
+  return (raw, run) => validate(JSON.parse(extractJson(raw)), run)
 }

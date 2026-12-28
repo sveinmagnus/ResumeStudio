@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  findKnownLeaks, knownNames, buildAnonCheckPrompt, validateAnonCheck, modelFindings,
+  findKnownLeaks, knownNames, hidesNames, buildAnonCheckPrompt, validateAnonCheck, modelFindings,
   InvalidAnonCheckError, ANON_CHECK_SCHEMA,
 } from '../../../src/lib/views/anonCheck'
 import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
@@ -34,7 +34,7 @@ const plainView = (): ResumeView => makeView({ sections: buildViewSections(), fo
 
 describe('knownNames()', () => {
   it('collects the customer names an anonymised view is meant to hide', () => {
-    const names = knownNames(store(), 'en')
+    const names = knownNames(store())
     expect(names.map((n) => n.name)).toContain('Acme Corporation')
     expect(names.find((n) => n.name === 'Acme Corporation')?.origin).toBe('Customer')
   })
@@ -44,7 +44,7 @@ describe('knownNames()', () => {
     // would be true, intended, and pure noise; a check that cries wolf about
     // every employer is a check nobody reads.
     const s = store({ work_experiences: [makeWork({ employer: { en: 'BigCorp' } })] })
-    expect(knownNames(s, 'en').map((n) => n.name)).not.toContain('BigCorp')
+    expect(knownNames(s).map((n) => n.name)).not.toContain('BigCorp')
   })
 
   it('orders longest first so the fullest name is reported', () => {
@@ -57,7 +57,7 @@ describe('knownNames()', () => {
         makeProject({ customer: { en: 'Delta Ltd' }, customer_anonymized: { en: 'R3' } }),
       ],
     })
-    expect(knownNames(s, 'en').map((n) => n.name)).toEqual(['Acme Corporation', 'Delta Ltd', 'Bee'])
+    expect(knownNames(s).map((n) => n.name)).toEqual(['Acme Corporation', 'Delta Ltd', 'Bee'])
   })
 
   it('trims a name before measuring or matching it', () => {
@@ -66,12 +66,12 @@ describe('knownNames()', () => {
     const s = store({
       projects: [makeProject({ customer: { en: '  Acme Corporation  ' }, customer_anonymized: { en: 'R' } })],
     })
-    expect(knownNames(s, 'en')[0].name).toBe('Acme Corporation')
+    expect(knownNames(s)[0].name).toBe('Acme Corporation')
   })
 
   it('ignores names too short to match safely', () => {
     const s = store({ projects: [makeProject({ customer: { en: 'X' }, customer_anonymized: { en: 'R' } })] })
-    expect(knownNames(s, 'en').map((n) => n.name)).not.toContain('X')
+    expect(knownNames(s).map((n) => n.name)).not.toContain('X')
   })
 })
 
@@ -88,6 +88,42 @@ describe('findKnownLeaks() — pass 1, no model', () => {
   it('does nothing on a view that is not anonymised', () => {
     // The real name is supposed to be there.
     expect(findKnownLeaks(store(), plainView(), 'en')).toEqual([])
+    expect(hidesNames(store(), plainView())).toBe(false)
+  })
+
+  it('checks the language being exported, not another one', () => {
+    // The check ran in the editor's language: a name left in the English text
+    // of a view exported in English was reported clean from a Norwegian editor.
+    const s = store()
+    s.projects[0].long_description = { en: '<p>Led the Acme Corporation migration.</p>', no: '<p>Ledet migreringen.</p>' }
+    expect(findKnownLeaks(s, anonView(), 'no')).toEqual([])
+    expect(findKnownLeaks(s, anonView(), 'en').map((f) => f.text)).toEqual(['Acme Corporation'])
+  })
+
+  it('looks for a name as written in any language, wherever it turns up', () => {
+    const s = store()
+    s.projects[0].customer = { en: 'Acme Corporation', no: 'Acme Norge' }
+    s.projects[0].long_description = { en: '<p>Worked with Acme Norge on site.</p>' }
+    expect(knownNames(s).map((n) => n.name)).toEqual(['Acme Corporation', 'Acme Norge'])
+    expect(findKnownLeaks(s, anonView(), 'en').map((f) => f.text)).toEqual(['Acme Norge'])
+  })
+
+  it('checks a project anonymised on its own in a view that is not, and only that project\'s client', () => {
+    // The alias replaced the customer field and the prose went unchecked.
+    const s = store({
+      projects: [
+        makeProject({
+          id: 'p1', use_anonymized: true,
+          customer: { en: 'Acme Corporation' }, customer_anonymized: { en: 'A large retailer' },
+          long_description: { en: '<p>Led the Acme Corporation migration.</p>' },
+        }),
+        makeProject({ id: 'p2', customer: { en: 'Open Client' }, long_description: { en: '<p>Built it for Open Client.</p>' } }),
+      ],
+      references: [makeReference({ name: 'Rita Referee', company: 'Open Client' })],
+    })
+    expect(hidesNames(s, plainView())).toBe(true)
+    expect(knownNames(s, 'marked').map((n) => n.name)).toEqual(['Acme Corporation'])
+    expect(findKnownLeaks(s, plainView(), 'en').map((f) => f.text)).toEqual(['Acme Corporation'])
   })
 
   it('is silent when the prose uses no real names', () => {
@@ -240,12 +276,12 @@ describe('reference identities — the other thing anonymising hides', () => {
   })
 
   it('collects a reference company, labelled as such', () => {
-    const names = knownNames(withReference(), 'en')
+    const names = knownNames(withReference())
     expect(names.find((n) => n.name === 'Globex Industries')?.origin).toBe('Reference company')
   })
 
   it('collects a reference person, labelled as such', () => {
-    const names = knownNames(withReference(), 'en')
+    const names = knownNames(withReference())
     expect(names.find((n) => n.name === 'Jane Doe')?.origin).toBe('Reference name')
   })
 })
@@ -257,14 +293,14 @@ describe('the minimum-name-length boundary', () => {
     const s = store({
       projects: [makeProject({ customer: { en: 'IBM' }, customer_anonymized: { en: 'A vendor' } })],
     })
-    expect(knownNames(s, 'en').map((n) => n.name)).toContain('IBM')
+    expect(knownNames(s).map((n) => n.name)).toContain('IBM')
   })
 
   it('drops a name one character shorter', () => {
     const s = store({
       projects: [makeProject({ customer: { en: 'BP' }, customer_anonymized: { en: 'An energy firm' } })],
     })
-    expect(knownNames(s, 'en').map((n) => n.name)).not.toContain('BP')
+    expect(knownNames(s).map((n) => n.name)).not.toContain('BP')
   })
 })
 

@@ -1,9 +1,21 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * jsdom: stored rich text is flattened via richToPlain (DOMParser).
+ */
 import { describe, it, expect } from 'vitest'
-import { emptyStore, makeProject, makeWork } from '../../../fixtures'
+import { emptyStore, makeProject, makeRecommendation, makeWork } from '../../../fixtures'
 import {
-  buildFindingFixPrompt, validateFindingFix, canSuggestFix, findingFixScope,
+  buildFindingFixPrompt, validateFindingFix as validateAgainst, canSuggestFix, findingFixScope, findingFixBaseline,
 } from '../../../../src/lib/ai/advanced/findingFix'
 import type { Finding } from '../../../../src/lib/ai/advanced/assistFindings'
+import { rewriteBaseline } from '../../../../src/lib/ai/advanced/assistProposals'
+import type { ResumeStore } from '../../../../shared/types'
+
+/** Validate as a run that was sent the whole CV, so the finding's own narrowing is what is tested. */
+const validateFindingFix = (
+  json: unknown, data: ResumeStore, locale: string, about: Pick<Finding, 'section' | 'itemId'>,
+) => validateAgainst(json, data, rewriteBaseline(data, locale), about)
 
 function store() {
   const data = emptyStore()
@@ -130,6 +142,41 @@ describe('validateFindingFix', () => {
   it('an empty edit list with a question is a valid answer', () => {
     const r = validateFindingFix(reply([], 'How many invoices a month?'), store(), 'en', finding)
     expect(r).toMatchObject({ proposals: [], note: 'How many invoices a month?' })
+  })
+})
+
+describe('what a fix may replace', () => {
+  const edit = (item: string, field = 'long_description') => ({ edits: [
+    { section: 'projects', item_id: item, field, proposed: 'Rewritten.', why: '' },
+  ] })
+
+  it('records only the finding\'s own item, so a neighbour never shown cannot be rewritten', () => {
+    const baseline = findingFixBaseline(store(), finding, 'en')
+    expect(baseline.locale).toBe('en')
+    expect(Object.keys(baseline.fields)).toEqual(['projects:p1:long_description', 'projects:p1:short_description'])
+    expect(validateAgainst(edit('p2'), store(), baseline, { ...finding, itemId: null }).proposals).toEqual([])
+  })
+
+  it('shows the whole text, past the length the reviews are cut at', () => {
+    const data = store()
+    data.projects[0].long_description = { en: `<p>${'word '.repeat(600)}</p><p>THE TAIL.</p>` }
+    expect(buildFindingFixPrompt(data, finding, 'en')).toContain('THE TAIL.')
+  })
+
+  it('neither shows nor rewrites text that exists only in another language', () => {
+    const data = store()
+    data.projects[0].short_description = { no: 'Kort.' }
+    expect(buildFindingFixPrompt(data, finding, 'no')).not.toContain('Worked on the billing system.')
+    const r = validateAgainst(edit('p1'), data, findingFixBaseline(data, finding, 'no'), finding)
+    expect(r.proposals).toEqual([])
+    expect(r.dropped[0]).toMatch(/no text in this run's language/)
+  })
+
+  it('offers no fix on a recommendation', () => {
+    const data = store()
+    data.recommendations = [makeRecommendation({ id: 'r1', text: { en: 'She is great.' } })]
+    expect(canSuggestFix({ section: 'recommendations' })).toBe(false)
+    expect(findingFixBaseline(data, { section: 'recommendations', itemId: 'r1' }, 'en').fields).toEqual({})
   })
 })
 

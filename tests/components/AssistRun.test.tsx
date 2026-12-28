@@ -9,6 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AssistRun, resetAssistConsent } from '../../src/components/ui/AssistRun'
 import { resetLlmAvailability } from '../../src/lib/ai/llmClient'
+import { selectRun, useAdvisors, type AdvisorRef } from '../../src/store/useAdvisors'
 import { api } from '../../src/lib/sync/api'
 import { onOpenSettings } from '../../src/lib/core/settingsBus'
 
@@ -268,6 +269,26 @@ describe('<AssistRun> — the built-in copy-prompt / paste-reply path', () => {
     await user.type(screen.getByLabelText(/the ai reply/i), 'REPLY')
     await user.click(screen.getByRole('button', { name: /use this reply/i }))
     expect(onResult).toHaveBeenCalledWith('REPLY')
+  })
+
+  it('checks a pasted reply against the texts as they stood when the prompt was copied', async () => {
+    // The other AI answers the prompt it was given. An edit made while it was
+    // writing has to count as made since the run, or the rewrite lands on it.
+    backend(OFF)
+    let text = 'as copied'
+    const takeBaseline = vi.fn(() => ({ locale: 'en', fields: { 'projects/p1/long_description': text } }))
+    const advisor: AdvisorRef = { id: 'voice', resumeId: 'r-copy', takeBaseline }
+    render(<AssistRun buildPrompt={() => 'PROMPT'} hasManualPath={false} advanced advisor={advisor} />)
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
+    await user.click(await screen.findByRole('button', { name: /copy prompt/i }))
+    text = 'edited while the other AI was writing'
+    await user.type(screen.getByLabelText(/the ai reply/i), 'REPLY')
+    await user.click(screen.getByRole('button', { name: /use this reply/i }))
+    await waitFor(() => expect(selectRun(useAdvisors.getState().runs, 'voice', 'r-copy')?.status).toBe('done'))
+    expect(selectRun(useAdvisors.getState().runs, 'voice', 'r-copy')?.baseline?.fields).toEqual({ 'projects/p1/long_description': 'as copied' })
+    expect(takeBaseline).toHaveBeenCalledTimes(1)
+    useAdvisors.getState().clear(advisor)
   })
 
   it('shows the prompt for copying by hand when the clipboard is unavailable', async () => {

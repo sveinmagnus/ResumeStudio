@@ -20,8 +20,13 @@ type Rec = Record<string, unknown>
 export type Patch =
   | { kind: 'set_text'; section: string; itemId: string; field: string; locale: string; index?: number; before: string; after: string }
   /** `at`: where the entry stood, so undoing a removal puts it back in its place. */
-  | { kind: 'add_list_entry'; section: string; itemId: string; field: string; value: LocalizedString; at?: number }
-  | { kind: 'remove_list_entry'; section: string; itemId: string; field: string; value: LocalizedString; at?: number }
+  /**
+   * `others`: how many entries saying exactly this the list holds BESIDES this
+   * one. Set when one of several identical entries is removed, so that undoing
+   * the removal can tell "the one I took is missing" from "already back".
+   */
+  | { kind: 'add_list_entry'; section: string; itemId: string; field: string; value: LocalizedString; at?: number; others?: number }
+  | { kind: 'remove_list_entry'; section: string; itemId: string; field: string; value: LocalizedString; at?: number; others?: number }
   | { kind: 'insert_item'; section: string; item: Rec; keepOrder?: boolean }
   | { kind: 'remove_item'; section: string; itemId: string; before: Rec; loose?: boolean }
   | { kind: 'add_link'; section: string; itemId: string; field: string; link: Rec; registry?: { section: string; entry: Rec } }
@@ -179,8 +184,10 @@ function applyOne(data: Rec, p: Patch): boolean {
       const { idx, item } = hit
       const entries = Array.isArray(item[p.field]) ? [...(item[p.field] as Rec[])] : []
       if (p.kind === 'add_list_entry') {
-        // Already there means already applied (a retried accept): stale, not a duplicate.
-        if (entries.some((e) => sameValue(e, p.value))) return false
+        // Already there means already applied (a retried accept): stale, not a
+        // duplicate. Restoring one of several identical entries, "there" is one
+        // more than the others that were left.
+        if (entries.filter((e) => sameValue(e, p.value)).length !== (p.others ?? 0)) return false
         entries.splice(p.at ?? entries.length, 0, { ...p.value })
       } else {
         // The one the op named when it is still there (two entries can say the

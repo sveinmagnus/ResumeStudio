@@ -78,6 +78,17 @@ const MAX_REQUIREMENTS = 40
 /** Longest posting we'll send. Past this it's a brochure, not a spec. */
 export const MAX_POSTING_CHARS = 20_000
 
+/**
+ * What the user is told when a posting was longer than what gets read, or ''.
+ * A requirement past the cut appears nowhere in the result, not even as a gap.
+ */
+export function postingCutNote(posting: string): string {
+  const { length } = posting.trim()
+  return length > MAX_POSTING_CHARS
+    ? `This posting is ${length.toLocaleString('en')} characters long and only the first ${MAX_POSTING_CHARS.toLocaleString('en')} were read. Anything it asks for after that point is not in this result: paste the rest on its own to check it.`
+    : ''
+}
+
 /** True when there's a posting worth analysing (the Run button needs this). */
 export function hasPosting(posting: string): boolean {
   return posting.trim().length > 40

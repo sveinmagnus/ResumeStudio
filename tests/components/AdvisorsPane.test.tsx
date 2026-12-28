@@ -13,6 +13,7 @@ import { SideDock } from '../../src/components/layout/SideDock'
 import { AdvisorsPane } from '../../src/components/editor/AdvisorsPane'
 import { AdvisorToast } from '../../src/components/ui/AdvisorToast'
 import { findingFixScope } from '../../src/lib/ai/advanced/findingFix'
+import { rewriteBaseline } from '../../src/lib/ai/advanced/assistProposals'
 
 const RESUME = 'r1'
 
@@ -41,6 +42,8 @@ function seed() {
     configured: true, provider: 'anthropic', model: 'claude-opus-4-5', local: false, highEnd: true,
   } as never)
 }
+
+const takeBaseline = () => rewriteBaseline(useStore.getState().data, 'en')
 
 async function seedReview() {
   await useAdvisors.getState().start({ id: 'review', resumeId: RESUME }, async () => REVIEW)
@@ -87,7 +90,7 @@ describe('the AI advisors pane', () => {
     await seedReview()
     const review = selectRun(useAdvisors.getState().runs, 'review', RESUME)!
     const scope = findingFixScope('review', review.startedAt, 'projects:p1:0')
-    await useAdvisors.getState().start({ id: 'fix', resumeId: RESUME, scope }, async () => JSON.stringify({
+    await useAdvisors.getState().start({ id: 'fix', resumeId: RESUME, scope, takeBaseline }, async () => JSON.stringify({
       edits: [{ section: 'projects', item_id: 'p1', field: 'long_description', proposed: 'Rebuilt billing.', why: 'Verb' }],
       note: 'Add a number if you have one.',
     }))
@@ -100,9 +103,79 @@ describe('the AI advisors pane', () => {
     await user.click(screen.getByRole('checkbox', { name: /description/i }))
     await user.click(screen.getByRole('button', { name: /apply 1 selected/i }))
 
-    expect(useStore.getState().data.projects[0].long_description.en).toBe('Rebuilt billing.')
+    expect(useStore.getState().data.projects[0].long_description.en).toBe('<p>Rebuilt billing.</p>')
     expect(useStore.getState().mutationCount).toBe(before + 1)
     expect(selectRun(useAdvisors.getState().runs, 'review', RESUME)!.resolved['projects:p1:0']).toBe('accepted')
+  })
+
+  const describeAll = (ids: string[]) => JSON.stringify({ edits: ids.map((id) => (
+    { section: 'projects', item_id: id, field: 'long_description', proposed: `Rewrite of ${id}.`, why: '' })) })
+  const replyWith = (reply: string) => vi.spyOn(api, 'llmComplete').mockResolvedValue(reply)
+  /** A model on this machine, so Run sends without the remote-provider question. */
+  const localModel = () => vi.spyOn(api, 'llmStatus').mockResolvedValue({
+    configured: true, provider: 'ollama', model: 'llama3.3:70b', local: true, highEnd: true,
+  } as never)
+  const writeInto = (id: string, text: string) =>
+    act(() => useStore.getState().updateItem('projects', id, { long_description: { en: text } }))
+  const textOf = (id: string) =>
+    useStore.getState().data.projects.find((p) => p.id === id)!.long_description.en
+
+  it('never overwrites a field edited since the run, however often the reply is read again', async () => {
+    localModel()
+    const user = userEvent.setup()
+    const pane = renderPane()
+    replyWith(describeAll(['p1', 'p2']))
+    await user.click(await screen.findByRole('button', { name: 'Check my writing' }))
+    await screen.findByText('Rewrite of p2.')
+
+    writeInto('p2', '<p>My own newer words.</p>')
+    // Applying one re-reads the reply, and so does leaving the pane and coming back.
+    await user.click(screen.getAllByRole('checkbox', { name: /description/i })[0])
+    await user.click(screen.getByRole('button', { name: /apply 1 selected/i }))
+    expect(textOf('p1')).toBe('<p>Rewrite of p1.</p>')
+    pane.unmount()
+    renderPane()
+
+    await user.click(await screen.findByRole('checkbox', { name: /description/i }))
+    await user.click(screen.getByRole('button', { name: /apply 1 selected/i }))
+    expect(textOf('p2')).toBe('<p>My own newer words.</p>')
+    expect(screen.getByText(/skipped 1/i)).toBeInTheDocument()
+  })
+
+  it('applies a rewrite to the language it was written for after the primary one is switched', async () => {
+    localModel()
+    const user = userEvent.setup()
+    act(() => useStore.getState().updateItem('projects', 'p1', {
+      long_description: { en: 'Worked on billing.', no: 'Jobbet med faktura.' },
+    }))
+    const pane = renderPane()
+    replyWith(describeAll(['p1']))
+    await user.click(await screen.findByRole('button', { name: 'Check my writing' }))
+    await screen.findByText('Rewrite of p1.')
+
+    act(() => useStore.setState({ primaryLocale: 'no' }))
+    pane.unmount()
+    renderPane()
+    await user.click(await screen.findByRole('checkbox', { name: /description/i }))
+    await user.click(screen.getByRole('button', { name: /apply 1 selected/i }))
+    expect(useStore.getState().data.projects[0].long_description)
+      .toEqual({ en: '<p>Rewrite of p1.</p>', no: 'Jobbet med faktura.' })
+  })
+
+  it('warns where a rewrite would flatten bold or lists, and only there', async () => {
+    writeInto('p1', '<ul><li>Billing</li><li>Payroll</li></ul>')
+    writeInto('p2', '<p>One.</p><p>Two.</p>')
+    await useAdvisors.getState().start({ id: 'voice', resumeId: RESUME, takeBaseline }, async () => describeAll(['p1', 'p2']))
+    renderPane()
+    await screen.findByText('Rewrite of p1.')
+    expect(screen.getAllByText(/Applying replaces it with plain paragraphs/)).toHaveLength(1)
+  })
+
+  it('asks for a new run when a stored one does not say what it was written for', async () => {
+    await useAdvisors.getState().start({ id: 'voice', resumeId: RESUME }, async () => describeAll(['p1']))
+    renderPane()
+    expect(await screen.findByText(/Run it again/)).toHaveAttribute('role', 'alert')
+    expect(screen.queryByText('Rewrite of p1.')).not.toBeInTheDocument()
   })
 
   it('offers a fix on each open finding', async () => {

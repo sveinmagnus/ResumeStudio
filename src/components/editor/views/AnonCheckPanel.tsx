@@ -1,5 +1,6 @@
 /**
- * Anonymisation leak check — shown only on a view with "Anonymize clients" on.
+ * Anonymisation leak check — shown on a view with "Anonymize clients" on, and on
+ * any view while a project is set to anonymise its own client.
  *
  * Pass 1 runs automatically because it is free: the store already knows every
  * real customer and reference, so finding those in the rendered view costs
@@ -59,13 +60,15 @@ export function AnonCheckPanel({ view, locale }: { view: ResumeView; locale: str
       </div>
 
       <p className="ac-help">
-        Anonymising swaps the customer field and redacts references — it can’t rewrite your
-        prose. This checks the text your client would actually read.
+        {view.force_anonymized
+          ? 'Anonymising swaps the customer field and redacts references — it can’t rewrite your prose.'
+          : 'A project set to anonymise its client swaps the customer field — it can’t rewrite your prose.'}
+        {' '}This checks the text your client would actually read, in the language you are exporting.
       </p>
 
       {all.length > 0 && <ul className="ac-list">{all.map(row)}</ul>}
 
-      {modelFound === null && (
+      {modelFound === null && view.force_anonymized && (
         <div className="ac-deep">
           <AssistRun
             buildPrompt={() => buildAnonCheckPrompt(data, view, locale)}

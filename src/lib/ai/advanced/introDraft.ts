@@ -27,6 +27,8 @@ import { buildCvDigest } from './cvDigest'
 import { applyView, selectedViewProfile } from '../../views/viewFilter'
 import { resolve } from '../../core/locales'
 import { richToPlain } from '../../core/richText'
+import { hiddenCustomerMask, withExportedCustomers } from '../../export/coverLetter'
+import { stripReasoning } from '../../../../shared/llmReply'
 
 /** Longest intro we'll accept back — past this it isn't an introduction. */
 const MAX_INTRO_CHARS = 1800
@@ -50,7 +52,8 @@ export function buildIntroPrompt(
   locale: string,
   focus: IntroFocus,
 ): string {
-  const filtered = applyView(data, view)
+  const filtered = withExportedCustomers(applyView(data, view), locale)
+  const mask = hiddenCustomerMask(data, view, locale)
   const profile = selectedViewProfile(filtered, view)
   const tagLine = profile ? resolve(profile.tag_line, locale) : ''
   const profileText = profile
@@ -83,21 +86,21 @@ export function buildIntroPrompt(
     `Write in the same language as the content below.`,
     'Reply with the introduction text ONLY — no heading, no quotes, no commentary.',
     '',
-    ...(tagLine ? [`--- PROFILE TAG LINE ---`, tagLine, ''] : []),
-    ...(profileText ? ['--- PROFILE (do not restate) ---', profileText, ''] : []),
+    ...(tagLine ? [`--- PROFILE TAG LINE ---`, mask(tagLine), ''] : []),
+    ...(profileText ? ['--- PROFILE (do not restate) ---', mask(profileText), ''] : []),
     '--- WHAT THIS VERSION CONTAINS ---',
-    buildCvDigest(filtered, { locale, maxFieldChars: 500, includeShort: false }),
+    mask(buildCvDigest(filtered, { locale, maxFieldChars: 500, includeShort: false })),
   ].join('\n')
 }
 
 /**
- * Tidy a prose reply into an intro: strip fences, a wrapping pair of quotes and
+ * Tidy a prose reply into an intro: strip a reasoning preamble, fences, a wrapping pair of quotes and
  * any "Here's the introduction:" preamble models add regardless of
  * instructions. Paragraph breaks are PRESERVED (unlike `tidyLine`) — the
  * introduction is allowed to be more than one line.
  */
 export function tidyIntro(raw: string): string {
-  let s = raw.trim()
+  let s = stripReasoning(raw)
   s = s.replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim()
   // A leading label line ("Introduction:", "Here is the introduction:").
   s = s.replace(/^(?:here(?:'s| is)[^\n:]*|introduction)\s*:\s*/i, '').trim()

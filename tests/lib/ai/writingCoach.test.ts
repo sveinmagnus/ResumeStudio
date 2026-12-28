@@ -209,7 +209,7 @@ describe('buildDraftPrompt — the empty-entry starting point', () => {
   })
 
   it('names the language to write in', () => {
-    expect(buildDraftPrompt(['Customer: Statoil'], 'Projects', 'no')).toContain('"no"')
+    expect(buildDraftPrompt(['Customer: Statoil'], 'Projects', 'no')).toContain('Norwegian Bokmål (norsk bokmål)')
   })
 
   it('tells the model the facts are already printed beside the entry', () => {

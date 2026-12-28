@@ -13,6 +13,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { LOCALE_LABELS, LOCALE_CODES, MONTH_ABBR, MONTH_FULL, PRESENT, fmtRange } from '../src/lib/core/locales'
+import { LANGUAGE_NAMES } from '../shared/languageNames'
 import { SECTION_HEADINGS } from '../src/lib/core/sections'
 import { EXPORT_STRINGS, xs, xt, fmtYears } from '../src/lib/export/exportStrings'
 import { CEFR_CATEGORIES, CEFR_GROUPS } from '../src/lib/editor/cefr'
@@ -244,5 +245,15 @@ describe('fmtYears', () => {
     for (const code of CODES) {
       expect(fmtYears(3, code), `${code} year unit`).toMatch(/^3 \S/)
     }
+  })
+})
+
+describe('locale coverage: how a prompt names a language', () => {
+  it('names every offered locale, each differently and never by its code', () => {
+    for (const code of CODES) {
+      expect(LANGUAGE_NAMES[code]?.trim(), code).toBeTruthy()
+      expect(LANGUAGE_NAMES[code], code).not.toBe(code)
+    }
+    expect(new Set(CODES.map((c) => LANGUAGE_NAMES[c])).size).toBe(CODES.length)
   })
 })

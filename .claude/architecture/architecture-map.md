@@ -48,6 +48,8 @@ files import it with a `.js` suffix, client files without.
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how
   often a page follows it — the tray, banner and Version tab alike
 - `lookup` — the ONLY safe read of a map keyed by DATA; see CLAUDE.md §2
+- `languageNames` — how a prompt names each offered locale's language ("Swedish (svenska)"):
+  one table for the client assists and `server/ai/llm.ts`; no prompt carries a bare locale code
 - `migrate` — THE migration chain (CURRENT_SHAPE_VERSION, migrateStore — the single choke
   point): the editor runs it in loadStore, the server in getResume, so nothing reads a
   document in an old shape; golden fixtures in `tests/fixtures/shapes/`

@@ -99,6 +99,18 @@ describe('countPrintedItems — what the toolbar says the view shows', () => {
     })
     expect(countPrintedItems(s, view)).toBe(2)
   })
+
+  it('counts the promoted projects of a view that shows them without the Projects section', () => {
+    // It read "0 items" over a page of projects.
+    const s = { ...emptyStore(), projects: [makeProject({ id: 'p1', starred: true }), makeProject({ id: 'p2' })] }
+    const view = makeView({
+      sections: [
+        { key: 'projects', detail: 'off', sort_order: 0 },
+        { key: 'promoted_projects', detail: 'full', sort_order: 1 },
+      ],
+    })
+    expect(countPrintedItems(s, view)).toBe(1)
+  })
 })
 
 describe('sectionCandidates — the editor\'s item list', () => {
