@@ -157,15 +157,15 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     res.json({ entries: db.agents.listAudit(t.id, 200) } satisfies AuditList)
   })
 
-  /** The changeset, if the caller may act on its resume (`write` for decisions). */
-  function changesetFor(res: Response, id: string, need: 'read' | 'write'): Changeset | null {
+  /** The changeset, if the caller may write its resume: every route here records a decision. */
+  function changesetFor(res: Response, id: string): Changeset | null {
     const v = viewerOf(res)
     const db = getDb()
     const cs = db.agents.getChangeset(id)
     if (!cs) return null
     const full = db.getResume(v, cs.resume_id)
     if (!full) return null
-    if (need === 'write' && !canWrite(v, { ...full.meta, id: full.meta.id })) return null
+    if (!canWrite(v, { ...full.meta, id: full.meta.id })) return null
     return cs
   }
 
@@ -212,7 +212,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
    * changeset until every entry is decided. Only a pending entry can be decided.
    */
   router.post('/changesets/:id/resolve', (req: Request<{ id: string }>, res: Response): void => {
-    const cs = changesetFor(res, req.params.id, 'write')
+    const cs = changesetFor(res, req.params.id)
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'pending') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
     const body = bodyOf(req)
@@ -259,7 +259,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
    * The changeset counts as reviewed once no applied entry is left unchecked.
    */
   router.post('/changesets/:id/review', (req: Request<{ id: string }>, res: Response): void => {
-    const cs = changesetFor(res, req.params.id, 'write')
+    const cs = changesetFor(res, req.params.id)
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
     const named = bodyOf(req).entries
@@ -279,7 +279,7 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
    * not the same as being read.
    */
   router.post('/changesets/:id/revert', (req: Request<{ id: string }>, res: Response): void => {
-    const cs = changesetFor(res, req.params.id, 'write')
+    const cs = changesetFor(res, req.params.id)
     if (!cs) { res.status(404).json({ error: 'Not found' }); return }
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
     const body = bodyOf(req)

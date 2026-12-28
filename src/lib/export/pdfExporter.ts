@@ -34,7 +34,7 @@ import {
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf,
+  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, tabulatedShares, orderedSegments, orderedColumns,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
@@ -284,58 +284,9 @@ function renderItemPdf(v: ItemView, tokens: StyleTokens, bullet: string | null =
     return out
   }
 
-  if (v.rows) return withBullet([...out, ...rowsPdf(v, v.rows, tokens)], bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
-
-  // The date rides the details line, in the slot the view's full-item layout
-  // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v)
-  const head: PdfNode[] = []
-  if (v.title) {
-    const titleSize = v.titleStyle === 'large' ? tokens.h3Pt + 1 : fs
-    head.push({
-      text: v.titleSegs
-        ? v.titleSegs.flatMap((t, i) => [
-          ...(i ? [{ text: headingSep(v), bold: true, fontSize: titleSize }] : []),
-          { text: t.text, bold: t.bold, ...(t.italic ? { italics: true } : {}), fontSize: titleSize },
-        ])
-        : [{ text: v.title, bold: true, fontSize: titleSize }],
-      color: INK,
-      margin: [0, v.spacingBefore ? twip(v.spacingBefore) : 0, 0, 3] as Margin,
-    })
-  }
-  // A line of facts, each part with its own weight: the details line, and
-  // any run of facts placed between blocks.
-  const factsNode = (segs: ReadonlyArray<{ text: string; bold: boolean; italic?: boolean }>): PdfNode => ({
-    text: segs.flatMap((m, i) => [
-      ...(i ? [{ text: ' · ' }] : []),
-      { text: m.text, ...(m.bold ? { bold: true } : {}) },
-    ]),
-    italics: true, color: SUBTLE, fontSize: fs, margin: [0, 0, 0, 5] as Margin,
-  })
-  const metaNode: PdfNode[] = !metaSegs.length ? []
-    : !metaSegs.some((m) => m.bold)
-      ? [para(metaSegs.map((m) => m.text).join(' · '), tokens, { italics: true, color: SUBTLE, bottom: 5 })]
-      : [factsNode(metaSegs)]
-  out.push(...(metaFirst ? [...metaNode, ...head] : [...head, ...metaNode]))
-  // The blocks, in the order the view's part list put them.
-  let factIdx = 0
-  for (const block of blockOrderOf(v)) {
-    switch (block) {
-      case 'lead': if (v.plainBody) out.push(para(v.plainBody, tokens, { bottom: 5 })); break
-      case 'body': if (v.body) out.push(...richToPdf(v.body, tokens, { bottom: 6 })); break
-      case 'points': out.push(...pointNodes(v, tokens)); break
-      case 'tags': out.push(...tagNodes(v, tokens)); break
-      case 'lines': for (const line of v.extraLines) out.push(para(line, tokens, { color: SUBTLE, bottom: 3 })); break
-      case 'links': out.push(...linkNodes(v, tokens.bodyFontSizePt, tokens)); break
-      case 'facts': {
-        const segs = v.factLines?.[factIdx++] ?? []
-        if (segs.length) out.push(factsNode(segs))
-        break
-      }
-    }
-  }
-  // Default layout only — the inline/quote layouts returned earlier.
-  return withBullet(out, bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
+  // Default layout only: the inline and quote layouts returned earlier. An item
+  // is drawn from its rows alone (lib/views/itemParts → buildFull).
+  return withBullet([...out, ...rowsPdf(v, v.rows ?? [], tokens)], bullet, tokens, fs * 0.9, tokens.h3Pt, 4)
 }
 
 /**

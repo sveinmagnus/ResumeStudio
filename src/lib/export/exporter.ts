@@ -36,7 +36,7 @@ import {
 } from '../views/sectionCatalog'
 import {
   headingSep,
-  fullItemLayout, tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, blockOrderOf, columnChunks, SUMMARY_COLUMN_GAP_EM,
+  tabulatedColumns, tabulatedShares, orderedSegments, orderedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM,
   segmentColumns, tabStopsEm, attributionRuns, mergeRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP,
   type SummarySegment,
 } from '../views/itemLayout'
@@ -914,63 +914,8 @@ function renderItemDocx(v: ItemView, ctx: ExportCtx, bullet: string | null = nul
   // title (rare — only a heading-less profile block) the content is still
   // indented, just without a glyph.
   const IND = bullet ? 260 : 0
-  const bodyIndent = IND ? { left: IND } : undefined
-  if (v.rows) return [...out, ...rowsDocx(v, v.rows, ctx, bullet, IND)]
-
-  // The date rides the details line, in the slot the view's full-item layout
-  // asks for — not hung off the end of the title, which ignored the setting.
-  const { metaSegs, metaFirst } = fullItemLayout(v)
-  const head: Paragraph[] = []
-  if (v.title) {
-    const titleSize = v.titleStyle === 'large' ? (ctx.tokens.h3Pt + 1) * 2 : sz
-    head.push(new Paragraph({
-      spacing: { before: v.spacingBefore || undefined, after: 40 },
-      indent: IND ? { left: IND, hanging: IND } : undefined,
-      children: [
-        ...(bullet ? [new TextRun({ text: `${bullet}\t`, bold: true, size: titleSize, font })] : []),
-        ...(v.titleSegs
-          ? v.titleSegs.flatMap((t, i) => [
-            ...(i ? [new TextRun({ text: headingSep(v), bold: true, size: titleSize, font })] : []),
-            new TextRun({ text: t.text, bold: t.bold, italics: t.italic || undefined, size: titleSize, font }),
-          ])
-          : [new TextRun({ text: v.title, bold: true, size: titleSize, font })]),
-      ],
-    }))
-  }
-  // A line of facts, each part with its own weight: the details line, and
-  // any run of facts placed between blocks.
-  const factsPara = (segs: ReadonlyArray<{ text: string; bold: boolean }>) => new Paragraph({
-    spacing: { after: 80 }, indent: bodyIndent,
-    children: segs.flatMap((m, i) => [
-      ...(i ? [new TextRun({ text: ' · ', italics: true, color: SUBTLE_HEX, size: sz, font })] : []),
-      new TextRun({ text: m.text, italics: true, bold: m.bold || undefined, color: SUBTLE_HEX, size: sz, font }),
-    ]),
-  })
-  const metaPara = !metaSegs.length ? []
-    : !metaSegs.some((m) => m.bold)
-      ? [para(metaSegs.map((m) => m.text).join(' · '), ctx, { italic: true, color: SUBTLE_HEX, after: 80, indent: bodyIndent })]
-      : [factsPara(metaSegs)]
-  out.push(...(metaFirst ? [...metaPara, ...head] : [...head, ...metaPara]))
-  // The blocks, in the order the view's part list put them.
-  let factIdx = 0
-  for (const block of blockOrderOf(v)) {
-    switch (block) {
-      case 'lead': if (v.plainBody) out.push(para(v.plainBody, ctx, { after: 80, indent: bodyIndent })); break
-      case 'body': if (v.body) out.push(...richParagraphs(v.body, ctx, { after: 100, indent: bodyIndent })); break
-      case 'points': out.push(...pointParas(v, ctx, bodyIndent)); break
-      case 'tags': out.push(...tagParas(v, ctx, bodyIndent)); break
-      case 'lines':
-        for (const line of v.extraLines) out.push(para(line, ctx, { color: SUBTLE_HEX, after: 40, indent: bodyIndent }))
-        break
-      case 'links': out.push(...linkParas(v, ctx, ctx.tokens.bodyFontSizePt * 2, bodyIndent)); break
-      case 'facts': {
-        const segs = v.factLines?.[factIdx++] ?? []
-        if (segs.length) out.push(factsPara(segs))
-        break
-      }
-    }
-  }
-  return out
+  // An item is drawn from its rows alone (lib/views/itemParts → buildFull).
+  return [...out, ...rowsDocx(v, v.rows ?? [], ctx, bullet, IND)]
 }
 
 /** One link as the view words it: its lead-in, then the link, each with its own emphasis. */

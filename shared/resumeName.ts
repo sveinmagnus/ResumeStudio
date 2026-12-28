@@ -25,8 +25,7 @@ export function nameFromPerson(fullName: string): string {
 export function followsPerson(storedName: string, personAtOpen: string): boolean {
   const stored = storedName.trim()
   if (!stored || stored === DEFAULT_RESUME_NAME) return true
-  const person = nameFromPerson(personAtOpen)
-  return person !== '' && stored === person
+  return stored === nameFromPerson(personAtOpen)
 }
 
 /**

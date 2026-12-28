@@ -1180,17 +1180,12 @@ export function buildFull(
     return view
   }
 
-  // Blocks, in list order, with any later run of facts as a line between them.
-  const order: Array<BlockKind | 'facts'> = []
-  const factLines: Array<Array<{ text: string; bold: boolean }>> = []
   // Which of the detail lines each part put there, so a group draws its own.
   const linesOf = new Map<string, [number, number]>()
-  let run = 0
   for (const p of belowParts) {
     const d = lookupDef(sp, p.key)
     if (!d || !drawn(p)) continue
     const v = a.values[p.key]
-    run += 1
     // A block part's own bold and italic (the description has none).
     const look = p.bold || p.italic ? emph(p) : null
     if (look && (d.kind === 'lead' || d.kind === 'points' || d.kind === 'tags')) {
@@ -1212,15 +1207,7 @@ export function buildFull(
         break
       }
     }
-    if (d.kind !== 'inline' && !order.includes(d.kind)) order.push(d.kind)
-    const facts = shape === 'default' ? inlineRun(sp, runs[run], a.values, 'full') : []
-    if (facts.length) {
-      factLines.push(facts.map((x) => ({ text: x.text, ...emph(x) })))
-      order.push('facts')
-    }
   }
-  view.blockOrder = order
-  if (factLines.length) view.factLines = factLines
 
   // An inline part whose value is a LIST of lines (a language's split
   // Europass passport) drops below the line rather than joining it.
@@ -1236,24 +1223,17 @@ export function buildFull(
     view.metaBold = onLine.map((x) => x.bold)
     return view
   }
-  // The heading's own per-part weight — carried only when some part of it is
-  // NOT bold, so an ordinary heading stays one plain string for the adapters.
-  if (head.some((h) => !h.bold || h.italic)) view.titleSegs = head.map((h) => ({ text: h.text, ...emph(h) }))
-
   const isDate = (x: InlineOut) => lookupDef(sp, x.key)?.slot === 'date'
   const di = onLine.findIndex(isDate)
   const rest = onLine.filter((_, i) => i !== di)
   if (di >= 0 && (di === 0 || di === onLine.length - 1)) {
     view.date = onLine[di].text
-    view.dateBold = onLine[di].bold
-    view.dateFirst = di === 0 && onLine.length > 1
     view.meta = rest.map((x) => x.text)
     view.metaBold = rest.map((x) => x.bold)
   } else {
     view.meta = onLine.map((x) => x.text)
     view.metaBold = onLine.map((x) => x.bold)
   }
-  view.metaFirst = layout.detailsFirst
   if (layout.groups && shape === 'default') {
     view.rows = groupRows(sp, a.order, a.values, layout.groups, headSep, linesOf)
   }

@@ -1699,12 +1699,14 @@ describe('SECTION_CATALOG — the blank shape every item view starts from', () =
       attributionMeta: [],
       titleStyle: 'body',
       spacingBefore: 60,
-      // What the part list adds: no per-part bold anywhere, the one block it
-      // has, and the classic placement of a (missing) date and details line.
+      // What the part list adds: no per-part bold, and the rows that are the
+      // whole drawing, here a heading and the one block the item has.
       metaBold: [],
-      blockOrder: ['body'],
-      metaFirst: false,
       headSep: ' • ',
+      rows: [
+        expect.objectContaining({ kind: 'heading', lines: [[{ text: 'Cloud', bold: true }]] }),
+        expect.objectContaining({ kind: 'block', block: 'body' }),
+      ],
     })
   })
 })

@@ -80,12 +80,12 @@ export function createUpdateRouter(): Router {
   /**
    * POST /api/update/install — download + install the available update (desktop
    * only). Returns 202 immediately; the app then downloads, swaps files and
-   * restarts. 409 if no update is currently staged/available.
+   * restarts. 409 if no update is currently available.
    */
   router.post('/install', ownerOnly, (_req: Request, res: Response): void => {
     if (refuseUnsupported(res)) return
     const { state, updateAvailable, downloadable } = getUpdateStatus()
-    if (!updateAvailable || (state !== 'available' && state !== 'staged')) {
+    if (!updateAvailable || state !== 'available') {
       res.status(409).json({ error: 'No update is ready to install. Check for updates first.' })
       return
     }

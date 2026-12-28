@@ -12,7 +12,7 @@ import { resolve, bcp47 } from '../core/locales'
 import { type ItemView, type ItemRow, type SummaryView, type SummaryRow, type ItemLink, type LinkLine, type TextRun } from '../views/sectionCatalog'
 import {
   headingSep,
-  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, fullItemLayout, orderedSegments, orderedColumns, isTextColumn, blockOrderOf,
+  tabulatedColumns, columnChunks, SUMMARY_COLUMN_GAP_EM, orderedSegments, orderedColumns, isTextColumn,
   segmentColumns, TAB_GAP_EM, attributionRuns, summaryRows, lineView, joinedRuns,
   type DrawBlock, type SummarySegment,
 } from '../views/itemLayout'
@@ -297,32 +297,13 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
       : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
   }
 
-  // Compose the details line from the organisation meta + the (separate) date,
-  // in the order the full-item layout asks for. `date` is '' when hidden.
-  const { metaSegs, metaFirst } = fullItemLayout(v)
-  const metaHtml = metaSegs.map(runHtml).join(' · ')
   const pointsHtml = v.points.length
     ? `${v.pointsLead ? `<div class="ve-points-lead${lookCls(v.pointsLead)}">${escapeHtml(v.pointsLead.text)}</div>` : ''}<ul class="ve-points${lookCls(v.blockLook?.points)}">${v.points
         .map((p) => `<li>${p.label ? `<strong>${escapeHtml(p.label)}</strong>: ` : ''}${renderRichInlineHtml(p.body, escapeHtml)}</li>`)
         .join('')}</ul>`
     : ''
-  // A heading part the view un-bolded drops to the body weight in place.
-  const titleHtml = !v.title ? ''
-    : v.titleSegs
-      ? `<h3>${v.titleSegs.map(headingRunHtml).join(escapeHtml(headingSep(v)))}</h3>`
-      : `<h3>${escapeHtml(v.title)}</h3>`
-  const metaLine = metaHtml ? `<div class="ve-meta">${metaHtml}</div>` : ''
-  // `lead-*` puts the details line above the title.
-  const head = metaFirst ? `${metaLine}${titleHtml}` : `${titleHtml}${metaLine}`
-  // The lead-in paragraph and the secondary lines are plain text, not rich —
+  // The lead-in paragraph and the secondary lines are plain text, not rich:
   // escaped here, never passed through the rich renderer.
-  let factIdx = 0
-  const factHtml = (): string => {
-    const segs = v.factLines?.[factIdx++] ?? []
-    return segs.length
-      ? `<div class="ve-meta">${lineHtml(segs, ' · ')}</div>`
-      : ''
-  }
   const linesHtml = (from: number, to: number): string => v.extraLines
     .map((l, i) => (l && i >= from && i < to ? `<div class="ve-extra${lookCls(v.lineLooks?.[i])}">${escapeHtml(l)}</div>` : '')).join('')
   const blockHtml: Record<Exclude<DrawBlock, 'facts'>, string> = {
@@ -333,10 +314,8 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
     lines: linesHtml(0, v.extraLines.length),
     links: v.links.map((l) => linkLineHtml(l, v.linkLine)).join(''),
   }
-  // Grouped items draw their rows; the others keep the heading / details /
-  // blocks order the view's part list put them in.
-  const inner = v.rows ? rowsHtml(v.rows, blockHtml, linesHtml) : `${head}
-        ${blockOrderOf(v).map((b) => (b === 'facts' ? factHtml() : blockHtml[b])).join('\n        ')}`
+  // An item is drawn from its rows alone (lib/views/itemParts → buildFull).
+  const inner = rowsHtml(v.rows ?? [], blockHtml, linesHtml)
   // Bullets (default layout only): a two-column flex row places the glyph in
   // its own column so every content line aligns under the heading, not the
   // bullet. Off by default, so the plain `.ve-item` markup is unchanged.

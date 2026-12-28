@@ -58,11 +58,9 @@ function walk(v: unknown, inherited: string): unknown {
   if (!isNode(v)) return v
   const font = typeof v.font === 'string' ? v.font : inherited
   const out: Node = {}
-  for (const [k, x] of Object.entries(v)) {
-    if (k === 'text' && typeof x === 'string') out[k] = x
-    else if (k === 'svg' || k === 'image' || typeof x === 'function') out[k] = x
-    else out[k] = Array.isArray(x) || isNode(x) ? walk(x, font) : x
-  }
+  // Only arrays and nodes hold text further down; a string, a callback, an
+  // svg or an image is kept as it is.
+  for (const [k, x] of Object.entries(v)) out[k] = Array.isArray(x) || isNode(x) ? walk(x, font) : x
   if (typeof v.text === 'string' && STANDARD_FONTS.has(font) && !fitsWinAnsi(v.text)) out.font = UNICODE_PDF_FONT
   return out
 }

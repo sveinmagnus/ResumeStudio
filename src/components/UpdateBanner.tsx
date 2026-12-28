@@ -79,7 +79,7 @@ export function UpdateBanner({ onUnauthorized }: UpdateBannerProps) {
   if (!status || !status.supported || !mayInstall) return null
 
   const downloading = status.state === 'downloading'
-  const applying = status.state === 'applying' || status.state === 'staged'
+  const applying = status.state === 'applying'
   const busy = installing || downloading || applying
   // Show only when an update is available (or an install is mid-flight).
   if (!status.updateAvailable && !busy) return null

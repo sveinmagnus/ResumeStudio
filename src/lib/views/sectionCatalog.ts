@@ -30,7 +30,7 @@ import { exportHref, displayUrl } from './safeUrl'
 import { SECTION_TITLES, publisherWithType } from './sectionTitles'
 import { splitContacts, contactLine } from '../core/projectContacts'
 import {
-  buildFull, buildSummary, defaultFullParts, defaultSummaryParts,
+  buildFull, buildSummary, resolveParts,
   type PartLayout, type PartValues, type PartValue, type RangeValue, type FullBase, type BlockKind,
 } from './itemParts'
 
@@ -161,12 +161,11 @@ export interface ItemView {
   /** The item it draws, so the editor's preview can find it (lib/views/previewJump). */
   itemId?: string
   layout: 'default' | 'inline' | 'quote'
-  /** Plain title. Empty string = the adapter skips the title block. */
+  /** The heading as plain text: an inline item's lead, and what names the item elsewhere. */
   title: string
-  /** Plain date string kept SEPARATE from `meta`: every adapter composes it
-   *  into the details line at the end `dateFirst` names (itemLayout.fullItemLayout). */
+  /** The date as plain text, when it leads or ends the details. Data for callers; `rows` is what prints. */
   date: string
-  /** Plain meta segments, joined with ' · ' by the adapters. */
+  /** Plain meta segments: an inline item's line (joined with ' · '); data for callers elsewhere. */
   meta: string[]
   /** Rich-text main body (allowlisted markup from lib/core/richText). */
   body: string
@@ -211,28 +210,13 @@ export interface ItemView {
   spacingBefore: number
   /** Bold flags for `meta`, index for index (the view's per-part bold). */
   metaBold?: boolean[]
-  /** The date's own bold flag. */
-  dateBold?: boolean
-  /** The date leads the details line (else it ends it). */
-  dateFirst?: boolean
-  /** The details line sits above the title. */
-  metaFirst?: boolean
-  /**
-   * The order the blocks are drawn in. Absent → the classic order: lead-in,
-   * body, points, tags, extra lines, links. Each 'facts' entry draws the next
-   * of `factLines`.
-   */
-  blockOrder?: Array<BlockKind | 'facts'>
-  /** Lines of inline facts placed BETWEEN blocks, each a run of parts with its bold. */
-  factLines?: Array<Array<{ text: string; bold: boolean; italic?: boolean }>>
-  /** The heading's parts with their weight, present only when one is NOT bold. */
-  titleSegs?: Array<{ text: string; bold: boolean; italic?: boolean }>
   /** The joiner between heading parts (and an inline item's title and meta). Absent → ' • '. */
   headSep?: string
   /**
-   * A full item drawn in groups (.claude/architecture/views-and-exports.md): what every
-   * adapter draws, in order, in place of title / meta / factLines / blockOrder.
-   * Present for the default shape in full mode; absent elsewhere.
+   * The default shape's whole drawing (.claude/architecture/views-and-exports.md):
+   * the rows every adapter draws, in order, and nothing else. Always present
+   * for that shape; absent for an inline item and a quote, which draw from
+   * their own slots.
    */
   rows?: ItemRow[]
 }
@@ -469,7 +453,9 @@ function layoutFor(key: string, mode: Mode, ctx: CatalogCtx): PartLayout {
   const given = mode === 'full' ? ctx.fullParts : ctx.summaryParts
   if (given) return given
   const legacy = { extras: ctx.extras, kqTagline: ctx.kq?.tagline, tabulate: ctx.detail === 'tabulated' }
-  return (mode === 'full' ? defaultFullParts(key, legacy) : defaultSummaryParts(key, legacy))!
+  // Resolved like a view's own layout, groups included: a full item is drawn
+  // from its rows alone, so a caller with no view still gets them.
+  return resolveParts(key, mode, undefined, undefined, legacy)!
 }
 
 const shown = (layout: PartLayout, key: string): boolean =>

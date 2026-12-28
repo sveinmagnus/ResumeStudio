@@ -7,7 +7,7 @@ import { applyView, viewIntroParagraphs, viewTitle } from '../../../lib/views/vi
 import { quoteRich } from '../../../lib/views/itemParts'
 import { planViewSections, sectionItems, renderKeyFor } from '../../../lib/views/viewSectionPlan'
 import { SECTION_CATALOG, catalogCtx, isEmptyItemView, type AnyItem, type ItemView, type TextRun } from '../../../lib/views/sectionCatalog'
-import { headingSep, orderedSegments, fullItemLayout, blockOrderOf, attributionRuns, summaryRows, lineView, joinedRuns, type DrawBlock } from '../../../lib/views/itemLayout'
+import { orderedSegments, attributionRuns, summaryRows, lineView, joinedRuns, type DrawBlock } from '../../../lib/views/itemLayout'
 import { skillMatrixRows, fmtProficiency } from '../../../lib/views/skillMatrix'
 import { localizedSectionHeading } from '../../../lib/core/sections'
 import { withDefaults, resolveSectionStyle, sectionHeadingText } from '../../../lib/views/viewStyle'
@@ -370,23 +370,6 @@ function FullItem({ v }: { v: ItemView }) {
       ? <>{quote}<p className="rt-attrib">— {who}</p></>
       : <><p className="rt-attrib">{who}</p>{quote}</>
   }
-  const { metaSegs, metaFirst } = fullItemLayout(v)
-  const meta = metaSegs.length > 0 && (
-    <p className="rt-meta">
-      {metaSegs.map((m, i) => (
-        <span key={i}>{i > 0 && ' · '}{m.bold ? <strong>{m.text}</strong> : m.text}</span>
-      ))}
-    </p>
-  )
-  let factIdx = 0
-  const factLine = (): ReactNode => {
-    const segs = v.factLines?.[factIdx++] ?? []
-    return segs.length > 0 && (
-      <p className="rt-meta">
-        {segs.map((m, i) => <span key={i}>{i > 0 && ' · '}{m.bold ? <strong>{m.text}</strong> : m.text}</span>)}
-      </p>
-    )
-  }
   const detailLines = (from: number, to: number): ReactNode =>
     v.extraLines.slice(from, to).filter(Boolean).map((l, i) => <p key={i} className="rt-extra">{l}</p>)
   const blocks: Record<Exclude<DrawBlock, 'facts'>, ReactNode> = {
@@ -406,46 +389,28 @@ function FullItem({ v }: { v: ItemView }) {
     // would leave the page you are annotating.
     links: v.links.map((l, i) => <p key={i} className="rt-extra">{l.text}</p>),
   }
-  // A grouped item reads in the order its rows print.
-  if (v.rows) {
-    const line = (segs: readonly TextRun[], sep: string) => segs.map((t, i) => <Fragment key={i}>{i > 0 && sep}<Runs runs={[t]} /></Fragment>)
-    const lines = (ls: ReadonlyArray<readonly TextRun[]>, sep: string) => ls.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{line(l, sep)}</Fragment>)
-    return (
-      <>
-        {v.rows.map((r, i) => {
-          switch (r.kind) {
-            case 'heading': return (
-              <h3 key={i} className="rt-item-title">
-                {r.lines.map((l, li) => (
-                  <Fragment key={li}>
-                    {li > 0 && <br />}
-                    {l.map((t, ti) => <span key={ti}>{ti > 0 && r.sep}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>)}
-                  </Fragment>
-                ))}
-              </h3>
-            )
-            case 'details': return <p key={i} className="rt-meta">{lines(r.lines, r.sep)}</p>
-            case 'facts': return <p key={i} className="rt-meta">{line(r.segs, r.sep)}</p>
-            case 'block': return <Fragment key={i}>{r.lines ? detailLines(...r.lines) : blocks[r.block]}</Fragment>
-          }
-        })}
-      </>
-    )
-  }
+  // An item reads in the order its rows print (lib/views/itemParts → buildFull).
+  const line = (segs: readonly TextRun[], sep: string) => segs.map((t, i) => <Fragment key={i}>{i > 0 && sep}<Runs runs={[t]} /></Fragment>)
+  const lines = (ls: ReadonlyArray<readonly TextRun[]>, sep: string) => ls.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{line(l, sep)}</Fragment>)
   return (
     <>
-      {metaFirst && meta}
-      {v.title && (
-        <h3 className="rt-item-title">
-          {v.titleSegs
-            ? v.titleSegs.map((t, i) => (
-              <span key={i}>{i > 0 && headingSep(v)}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>
-            ))
-            : v.title}
-        </h3>
-      )}
-      {!metaFirst && meta}
-      {blockOrderOf(v).map((b, i) => <Fragment key={`${b}-${i}`}>{b === 'facts' ? factLine() : blocks[b]}</Fragment>)}
+      {(v.rows ?? []).map((r, i) => {
+        switch (r.kind) {
+          case 'heading': return (
+            <h3 key={i} className="rt-item-title">
+              {r.lines.map((l, li) => (
+                <Fragment key={li}>
+                  {li > 0 && <br />}
+                  {l.map((t, ti) => <span key={ti}>{ti > 0 && r.sep}<span style={{ fontWeight: t.bold ? undefined : 400 }}>{t.text}</span></span>)}
+                </Fragment>
+              ))}
+            </h3>
+          )
+          case 'details': return <p key={i} className="rt-meta">{lines(r.lines, r.sep)}</p>
+          case 'facts': return <p key={i} className="rt-meta">{line(r.segs, r.sep)}</p>
+          case 'block': return <Fragment key={i}>{r.lines ? detailLines(...r.lines) : blocks[r.block]}</Fragment>
+        }
+      })}
     </>
   )
 }

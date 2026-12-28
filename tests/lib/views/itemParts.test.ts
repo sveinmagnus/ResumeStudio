@@ -6,11 +6,25 @@ import {
 } from '../../../src/lib/views/itemParts'
 import { DEFAULT_VIEW_STYLE } from '../../../src/lib/views/viewStyle'
 import { orderedSegments, summaryRows, lineView } from '../../../src/lib/views/itemLayout'
-import type { SummaryView } from '../../../src/lib/views/sectionCatalog'
+import type { ItemView, SummaryView } from '../../../src/lib/views/sectionCatalog'
 
 const layout = (parts: Array<[string, { show?: boolean; bold?: boolean; head?: boolean }?]>, detailsFirst = false): PartLayout => ({
   parts: parts.map(([key, o = {}]) => ({ key, show: o.show ?? true, bold: !!o.bold, head: !!o.head })),
   detailsFirst,
+})
+
+type PartChoice = Array<[string, { show?: boolean; bold?: boolean; head?: boolean }?]>
+/** The same list as a view stores it, resolved with its groups: what buildFull draws rows from. */
+const grouped = (key: string, parts: PartChoice, detailsFirst = false): PartLayout => resolveParts(key, 'full', {
+  full_parts: parts.map(([k, o = {}]) => ({ key: k, show: o.show ?? true, bold: !!o.bold, head: !!o.head })),
+  ...(detailsFirst ? { details_first: true } : {}),
+}, undefined, {})!
+/** An item's rows as they print, one string a row; a bold run is starred. */
+const drawn = (v: ItemView): string[] => (v.rows ?? []).map((r) => {
+  const run = (t: { text: string; bold: boolean }) => (t.bold ? `*${t.text}*` : t.text)
+  if (r.kind === 'block') return `block:${r.block}`
+  if (r.kind === 'facts') return `facts:${r.segs.map(run).join('|')}`
+  return `${r.kind}:${r.lines.map((l) => l.map(run).join('|')).join(' / ')}`
 })
 
 const projectValues = {
@@ -161,21 +175,28 @@ describe('buildFull', () => {
   it('carries the date at either end of the details line, and inline in the middle', () => {
     const first = buildFull('projects', projectValues, layout([['name', { head: true }], ['dates'], ['customer'], ['roles']]))
     expect(first.date).toBe('Jan 2022 – Jun 2023')
-    expect(first.dateFirst).toBe(true)
     const middle = buildFull('projects', projectValues, layout([['name', { head: true }], ['customer'], ['dates'], ['roles']]))
     expect(middle.date).toBe('')
     expect(middle.meta).toEqual(['Acme', 'Jan 2022 – Jun 2023', 'Architect'])
+    // What prints: the details line in the list's own order, wherever the date sits.
+    const details = (parts: PartChoice) => drawn(buildFull('projects', projectValues, grouped('projects', parts)))[1]
+    expect(details([['name', { head: true }], ['dates'], ['customer'], ['roles']])).toBe('details:Jan 2022 – Jun 2023|Acme|Architect')
+    expect(details([['name', { head: true }], ['customer'], ['roles'], ['dates']])).toBe('details:Acme|Architect|Jan 2022 – Jun 2023')
+    expect(details([['name', { head: true }], ['customer'], ['dates'], ['roles']])).toBe('details:Acme|Jan 2022 – Jun 2023|Architect')
   })
 
   it('keeps each part’s bold, and the blocks in list order', () => {
-    const v = buildFull('projects', projectValues, layout([
+    const parts: PartChoice = [
       ['name', { head: true }], ['customer', { bold: true }], ['roles'], ['dates', { bold: true }],
       ['skills'], ['highlights'], ['description'], ['link'],
-    ]))
+    ]
+    const v = buildFull('projects', projectValues, layout(parts))
     expect(v.meta).toEqual(['Acme', 'Architect'])
     expect(v.metaBold).toEqual([true, false])
-    expect(v.dateBold).toBe(true)
-    expect(v.blockOrder).toEqual(['tags', 'points', 'body', 'links'])
+    expect(drawn(buildFull('projects', projectValues, grouped('projects', parts)))).toEqual([
+      'heading:Payments platform', 'details:*Acme*|Architect|*Jan 2022 – Jun 2023*',
+      'block:tags', 'block:points', 'block:body', 'block:links',
+    ])
     expect(v.tags).toEqual(['Kotlin'])
     expect(v.links).toHaveLength(1)
   })
@@ -187,7 +208,9 @@ describe('buildFull', () => {
   })
 
   it('draws the details line first when asked', () => {
-    expect(buildFull('courses', { name: 'K8s', program: 'CNCF' }, layout([['name', { head: true }], ['program']], true)).metaFirst).toBe(true)
+    const course = (detailsFirst: boolean) => drawn(buildFull('courses', { name: 'K8s', program: 'CNCF' }, grouped('courses', [['name', { head: true }], ['program']], detailsFirst)))
+    expect(course(true)).toEqual(['details:CNCF', 'heading:K8s'])
+    expect(course(false)).toEqual(['heading:K8s', 'details:CNCF'])
   })
 
   it('glues a part only to the part it belongs to', () => {
@@ -198,33 +221,33 @@ describe('buildFull', () => {
 })
 
 describe('buildFull — the heading’s weight and facts between blocks', () => {
-  it('carries the heading’s parts only when one of them is plain', () => {
-    const bold = buildFull('projects', projectValues, layout([['customer', { head: true, bold: true }], ['name', { head: true, bold: true }]]))
-    expect(bold.titleSegs).toBeUndefined()
-    const mixed = buildFull('projects', projectValues, layout([['customer', { head: true, bold: false }], ['name', { head: true, bold: true }]]))
+  it('gives each part of the heading its own weight', () => {
+    const heading = (customerBold: boolean) => buildFull('projects', projectValues,
+      grouped('projects', [['customer', { head: true, bold: customerBold }], ['name', { head: true, bold: true }]]))
+    expect(drawn(heading(true))).toEqual(['heading:*Acme*|*Payments platform*'])
+    const mixed = heading(false)
     expect(mixed.title).toBe('Acme • Payments platform')
-    expect(mixed.titleSegs).toEqual([{ text: 'Acme', bold: false }, { text: 'Payments platform', bold: true }])
+    expect(drawn(mixed)).toEqual(['heading:Acme|*Payments platform*'])
   })
 
   it('gives facts after a block a line of their own there, sharing it when consecutive', () => {
-    const v = buildFull('projects', projectValues, layout([
+    const parts: PartChoice = [
       ['name', { head: true }], ['customer'], ['description'], ['team'], ['allocation', { bold: true }], ['skills'], ['dates'],
-    ]))
+    ]
+    const v = buildFull('projects', projectValues, layout(parts))
     expect(v.meta).toEqual(['Acme'])
     expect(v.date).toBe('')
-    expect(v.blockOrder).toEqual(['body', 'facts', 'tags', 'facts'])
-    expect(v.factLines).toEqual([
-      [{ text: 'Team of 5', bold: false }, { text: '80% allocation', bold: true }],
-      [{ text: 'Jan 2022 – Jun 2023', bold: false }],
+    expect(drawn(buildFull('projects', projectValues, grouped('projects', parts)))).toEqual([
+      'heading:Payments platform', 'details:Acme', 'block:body',
+      'facts:Team of 5|*80% allocation*', 'block:tags', 'facts:Jan 2022 – Jun 2023',
     ])
   })
 
-  it('does not split the details line on a hidden or empty block', () => {
+  it('keeps the facts on either side of a hidden or empty block together in meta', () => {
     const v = buildFull('projects', { ...projectValues, description: '', short: '' }, layout([
       ['name', { head: true }], ['customer'], ['description'], ['highlights', { show: false }], ['roles'],
     ]))
     expect(v.meta).toEqual(['Acme', 'Architect'])
-    expect(v.factLines).toBeUndefined()
   })
 })
 

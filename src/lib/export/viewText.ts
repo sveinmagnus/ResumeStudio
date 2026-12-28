@@ -18,7 +18,7 @@ import { planViewSections } from '../views/viewSectionPlan'
 import { planSectionBody, unhandledBody } from '../views/sectionBody'
 import type { ItemView, ItemLink, LinkLine, SummaryView } from '../views/sectionCatalog'
 import { displayUrl } from '../views/safeUrl'
-import { fullItemLayout, headingSep, orderedSegments, blockOrderOf, attributionRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP, type DrawBlock } from '../views/itemLayout'
+import { headingSep, orderedSegments, attributionRuns, summaryRows, lineView, joinedRuns, POINT_LABEL_SEP, type DrawBlock } from '../views/itemLayout'
 import { matrixCells } from '../views/skillMatrix'
 import { sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
@@ -108,13 +108,8 @@ function linkLineText(l: ItemLink, line: LinkLine | undefined, fmt: Format): str
 function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null): string[] {
   const md = fmt === 'markdown'
   const lines: string[] = []
-  // Where the date sits among the details is a view choice, and the order
-  // facts are stated in survives being read as plain text — so the linear
-  // exports follow the same control as the paged ones.
-  const { metaSegs, metaFirst } = fullItemLayout(v)
-  const metaTxt = metaSegs.map((m) => strong(m, fmt)).join(' · ')
-
   if (v.layout === 'inline') {
+    const metaTxt = v.meta.map((text, i) => strong({ text, bold: !!v.metaBold?.[i] }, fmt)).filter(Boolean).join(' · ')
     lines.push(`${md ? `**${v.title}**` : v.title}${metaTxt ? `${headingSep(v)}${metaTxt}` : ''}`)
     for (const l of v.extraLines) if (l) lines.push(l)
     return lines
@@ -136,8 +131,8 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
 
   // A line of facts reads italic in Markdown as it prints: as a whole when
   // every part is (the default), else part by part.
-  const factLine = (segs: ReadonlyArray<{ text: string; bold: boolean; italic?: boolean }>, sep = ' · ', legacy = false) => {
-    const whole = legacy || (segs.length > 0 && segs.every((m) => m.italic))
+  const factLine = (segs: ReadonlyArray<{ text: string; bold: boolean; italic?: boolean }>, sep = ' · ') => {
+    const whole = segs.length > 0 && segs.every((m) => m.italic)
     const txt = segs.map((m) => strong(whole ? { text: m.text, bold: m.bold } : m, fmt)).join(sep)
     if (txt) lines.push(md && whole ? `*${txt}*` : txt)
   }
@@ -163,32 +158,21 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
     }
   }
 
-  if (v.rows) {
-    // A grouped item: its rows in order, each line of a row a line of text.
-    // A heading's first line is the Markdown heading; a second reads bold.
-    for (const r of v.rows) {
-      if (r.kind === 'heading') {
-        r.lines.forEach((l, i) => {
-          const txt = l.map((t) => t.text).join(r.sep)
-          lines.push(md ? (i ? `**${txt}**` : `### ${txt}`) : txt)
-        })
-      } else if (r.kind === 'details') {
-        for (const l of r.lines) factLine(l, r.sep)
-      } else if (r.kind === 'facts') {
-        factLine(r.segs, r.sep)
-      } else {
-        drawBlock(r.block, r.lines)
-      }
-    }
-  } else {
-    const titleLine = v.title ? [md ? `### ${v.title}` : v.title] : []
-    const metaLine = metaTxt ? [md ? `*${metaTxt}*` : metaTxt] : []
-    lines.push(...(metaFirst ? [...metaLine, ...titleLine] : [...titleLine, ...metaLine]))
-    // The blocks, in the order the view's part list put them.
-    let factIdx = 0
-    for (const block of blockOrderOf(v)) {
-      if (block === 'facts') factLine(v.factLines?.[factIdx++] ?? [], ' · ', true)
-      else drawBlock(block)
+  // An item is its rows in order (lib/views/itemParts → buildFull), each line of
+  // a row a line of text. A heading's first line is the Markdown heading; a
+  // second reads bold.
+  for (const r of v.rows ?? []) {
+    if (r.kind === 'heading') {
+      r.lines.forEach((l, i) => {
+        const txt = l.map((t) => t.text).join(r.sep)
+        lines.push(md ? (i ? `**${txt}**` : `### ${txt}`) : txt)
+      })
+    } else if (r.kind === 'details') {
+      for (const l of r.lines) factLine(l, r.sep)
+    } else if (r.kind === 'facts') {
+      factLine(r.segs, r.sep)
+    } else {
+      drawBlock(r.block, r.lines)
     }
   }
 

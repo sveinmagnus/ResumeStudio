@@ -11,9 +11,9 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  slotsFor, tabulatedColumns, fullItemLayout,
-  summaryLayoutLabel, tabulatedShares, blockOrderOf, orderedSegments, segmentColumns, estimateTextWidthEm,
-  tabStopsEm, orderedColumns, isTextColumn, TAB_GAP_EM, DEFAULT_BLOCK_ORDER,
+  slotsFor, tabulatedColumns,
+  summaryLayoutLabel, tabulatedShares, orderedSegments, segmentColumns, estimateTextWidthEm,
+  tabStopsEm, orderedColumns, isTextColumn, TAB_GAP_EM,
 } from '../../../src/lib/views/itemLayout'
 import type { SummaryPart, SummaryView } from '../../../src/lib/views/sectionCatalog'
 import type { SummaryLayout } from '../../../shared/types'
@@ -70,35 +70,6 @@ describe('tabulatedColumns', () => {
   })
 })
 
-describe('fullItemLayout', () => {
-  const item = { meta: ['Acme', 'Tech lead'], date: '2021 – 2023' }
-  const texts = (v: Parameters<typeof fullItemLayout>[0]) => fullItemLayout(v).metaSegs.map((m) => m.text)
-
-  it('puts the date last, or first when the item says so', () => {
-    expect(texts(item)).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
-    expect(texts({ ...item, dateFirst: false })).toEqual(['Acme', 'Tech lead', '2021 – 2023'])
-    expect(texts({ ...item, dateFirst: true })).toEqual(['2021 – 2023', 'Acme', 'Tech lead'])
-  })
-
-  it('draws the details line above the title only when the item says so', () => {
-    expect(fullItemLayout(item).metaFirst).toBe(false)
-    expect(fullItemLayout({ ...item, metaFirst: false }).metaFirst).toBe(false)
-    expect(fullItemLayout({ ...item, metaFirst: true }).metaFirst).toBe(true)
-  })
-
-  it('carries each part\'s bold, the date\'s included', () => {
-    expect(fullItemLayout({ ...item, metaBold: [true, false], dateBold: true, dateFirst: true }).metaSegs)
-      .toEqual([{ text: '2021 – 2023', bold: true }, { text: 'Acme', bold: true }, { text: 'Tech lead', bold: false }])
-  })
-
-  it('drops the empty parts rather than rendering a bare separator', () => {
-    const sparse = { meta: ['', 'Acme', ''], date: '' }
-    expect(texts(sparse)).toEqual(['Acme'])
-    expect(texts({ ...sparse, dateFirst: true })).toEqual(['Acme'])
-    expect(texts({ meta: [], date: '' })).toEqual([])
-  })
-})
-
 describe('tabulatedShares', () => {
   const row = (title: string, org: string, start: string, end: string): SummaryView => view([
     { key: 'title', value: title }, { key: 'org', value: org },
@@ -141,23 +112,6 @@ describe('tabulatedShares', () => {
 /** A summary whose parts are already in the view's order. */
 const ordered = (parts: SummaryPart[], over: Partial<SummaryView> = {}): SummaryView => ({ parts, sep: '—', ...over })
 const drawn = (segs: Array<{ joiner: string; text: string }>): string => segs.map((s) => s.joiner + s.text).join('')
-
-describe('blockOrderOf', () => {
-  it('is the classic order for an item that orders nothing', () => {
-    expect(blockOrderOf({})).toEqual([...DEFAULT_BLOCK_ORDER])
-    expect(blockOrderOf({ blockOrder: [] })).toEqual([...DEFAULT_BLOCK_ORDER])
-  })
-
-  it('draws the item\'s own order first, then whatever it left out, and drops unknown blocks', () => {
-    expect(blockOrderOf({ blockOrder: ['points', 'facts', 'nonsense', 'lead'] }))
-      .toEqual(['points', 'facts', 'lead', 'body', 'tags', 'lines', 'links'])
-  })
-
-  it('keeps a repeated facts block — each one draws the next fact line', () => {
-    expect(blockOrderOf({ blockOrder: ['facts', 'body', 'facts'] }))
-      .toEqual(['facts', 'body', 'facts', 'lead', 'points', 'tags', 'lines', 'links'])
-  })
-})
 
 describe('orderedSegments', () => {
   it('keeps the parts in the order given, one segment each, with their own bold', () => {

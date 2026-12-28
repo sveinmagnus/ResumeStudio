@@ -195,8 +195,7 @@ export function trayView(): UpdateTrayView {
       view.checkEnabled = false
       view.installTitle = 'Installing — restarting…'
       break
-    case 'available':
-    case 'staged': {
+    case 'available': {
       const target = info && installTarget(info)
       if (target) {
         // Names the version it installs, which is an older one than the latest
@@ -441,7 +440,7 @@ export function handleCheckClick(): void {
 
 /** Tray "Install update" click → install if one is ready (else a no-op). */
 export function handleInstallClick(): void {
-  if (state === 'available' || state === 'staged') void runInstall()
+  if (state === 'available') void runInstall()
 }
 
 /** Test seam: reset module state between unit tests. */

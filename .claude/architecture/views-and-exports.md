@@ -87,8 +87,13 @@ step and (line groups) a separator (`SectionStyle.full_groups`, normalised by
 Details, the rest to Content; `details_first` sets the order), so it draws as it
 did. `buildFull` emits `ItemView.rows` — heading and details rows of one or more
 lines, blocks, and fact lines, each with its size step — and every adapter
-draws a full item from `rows` alone; the older title / meta / factLines /
-blockOrder fields stay for the quote and inline shapes. **Sizes are steps from
+draws a full item from `rows` alone, and there is no second way to draw one:
+the older title-then-details drawing was removed from every adapter once
+nothing reached it. `title` and `meta` are what the inline shape draws, and a
+quote draws its own slots; for the default shape they are the catalog's data
+view, which prints nothing. A descriptor asked without a view's layout
+resolves one (`sectionCatalog.layoutFor`), so the rows are always there.
+**Sizes are steps from
 the body size, turned into points only by `viewStyle.stepPt`** (a heading from
 `h3Pt`), so the targets cannot drift apart again; the defaults (heading 0,
 content -1, details -2, summary lines -1 / -2) are the preview's, and the preview

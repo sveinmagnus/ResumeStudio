@@ -104,6 +104,16 @@ of about 40 `validated` dates were older than the file they vouched for. The KCP
 spec allows omitting `validated` ("agents MUST NOT treat the unit as stale").
 Guard: `check-doc-paths` verifies every unit path and that every agent doc is a unit.
 
+### One way to draw a full item
+Each of the four export targets and the read-through view kept the drawing that
+predates part groups (title, details line, blocks in `blockOrder`) beside the
+`rows` one, about 60 lines apiece that had to be kept in step. Shown dead on
+2026-12-28 two ways: every catalog section resolves groups for the default
+shape, and with the old branch made to throw in all four targets the whole
+suite (10,879 tests) passed. Removed, with the helpers and the six `ItemView`
+fields only it read. Do not reintroduce a fallback: an item without rows is a
+caller that skipped `layoutFor`.
+
 ### A mutation score is only as good as the suites it was taken with
 `server/mcp/ops` read 48% with 753 mutants uncovered on 2026-12-28 while its
 three main suites (mcpOps, mcpViewOps, mcpRegistryOps) passed. The runner had

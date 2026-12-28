@@ -127,11 +127,10 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   // anonymized project links to must not reach an agent bound to this view.
   // The Skills Showcase and the skill matrix print from the skill registry
   // itself, so while either is shown, every skill is something the view exports.
-  const used = (key: string, links: Array<[string, string]>, lists: Array<[string, string]>): Set<string> => {
+  const used = (links: Array<[string, string]>, lists: Array<[string, string]>): Set<string> => {
     const ids = new Set<string>()
     for (const p of out.projects as Rec[]) {
       for (const [field, idKey] of links) {
-        if (field !== key) continue
         const ls = p[field]
         if (Array.isArray(ls)) for (const l of ls) if (isRec(l) && l[idKey] != null) ids.add(String(l[idKey]))
       }
@@ -148,9 +147,9 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
     out[registry] = itemsOf(data, registry).filter((e) => ids.has(String(e.id)))
   }
   const showcase = detailOf(view, 'technology_categories') !== 'off' || detailOf(view, 'skill_matrix') !== 'off'
-  if (!showcase) narrow('skills', used('skills', [['skills', 'skill_id']], [['courses', 'skill_ids'], ['certifications', 'skill_ids']]))
-  narrow('roles', used('roles', [['roles', 'role_id']], [['work_experiences', 'role_ids'], ['positions', 'role_ids']]))
-  narrow('industries', used('industries', [['industries', 'industry_id']], []))
+  if (!showcase) narrow('skills', used([['skills', 'skill_id']], [['courses', 'skill_ids'], ['certifications', 'skill_ids']]))
+  narrow('roles', used([['roles', 'role_id']], [['work_experiences', 'role_ids'], ['positions', 'role_ids']]))
+  narrow('industries', used([['industries', 'industry_id']], []))
   // A category prints only as the heading over its skills, and can be named
   // after a client as readily as a skill can.
   const headings = new Set(itemsOf(out, 'skills').map((s) => String(s.category_id)))

@@ -90,18 +90,8 @@ export interface SummarySegment {
   list?: string[]
 }
 
-/** The block order every adapter draws when an item does not carry its own. */
-export const DEFAULT_BLOCK_ORDER = ['lead', 'body', 'points', 'tags', 'lines', 'links'] as const
-/** A block an adapter draws; each 'facts' draws the item's next fact line. */
-export type DrawBlock = typeof DEFAULT_BLOCK_ORDER[number] | 'facts'
-
-/** An item's block order — its own when it has one, else the classic order. */
-export function blockOrderOf(v: { blockOrder?: readonly string[] }): DrawBlock[] {
-  const known = [...DEFAULT_BLOCK_ORDER, 'facts'] as readonly string[]
-  const own = (v.blockOrder ?? []).filter((b): b is DrawBlock => known.includes(b))
-  // Anything the item did not order still draws, after the ordered ones.
-  return [...own, ...DEFAULT_BLOCK_ORDER.filter((b) => !own.includes(b))]
-}
+/** A block of an item that a row can draw. */
+export type DrawBlock = 'lead' | 'body' | 'points' | 'tags' | 'lines' | 'links' | 'facts'
 
 /**
  * Insert a dedicated separator column between adjacent start & end date
@@ -116,35 +106,6 @@ export function tabulatedColumns(partCols: SummaryPartKey[]): Array<SummaryPartK
   return cols
 }
 
-
-// ─── Full items ──────────────────────────────────────────────────
-
-/** How a full item's title and details line are arranged. */
-export interface FullItemLayout {
-  /** The details line's parts, dates included, in reading order, with their bold flags. */
-  metaSegs: Array<{ text: string; bold: boolean }>
-  /** Whether the details line is drawn ABOVE the title. */
-  metaFirst: boolean
-}
-
-/**
- * Place a full item's date among its meta parts, and say which of the title and
- * the details line comes first.
- *
- * The catalog keeps `date` separate from `meta` precisely so this choice can be
- * made per view, and EVERY adapter must make it here. An adapter that hangs the
- * date off the end of the title line instead collapses two of the four layouts
- * into one rendering and leaves a third moving nothing at all.
- */
-export function fullItemLayout(v: {
-  meta: readonly string[]; date: string
-  metaBold?: readonly boolean[]; dateBold?: boolean; dateFirst?: boolean; metaFirst?: boolean
-}): FullItemLayout {
-  const meta = v.meta.map((text, i) => ({ text, bold: !!v.metaBold?.[i] }))
-  const date = { text: v.date, bold: !!v.dateBold }
-  const metaSegs = (v.dateFirst ? [date, ...meta] : [...meta, date]).filter((x) => x.text)
-  return { metaSegs, metaFirst: !!v.metaFirst }
-}
 
 // ─── A quote's name line ────────────────────────────────────────────────────
 

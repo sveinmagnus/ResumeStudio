@@ -536,7 +536,7 @@ export interface HostnameStatus {
 export interface HostnameActionResult { ok: boolean; message: string; status: HostnameStatus }
 
 export type UpdateState =
-  | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'staged' | 'applying' | 'error'
+  | 'idle' | 'checking' | 'available' | 'uptodate' | 'downloading' | 'applying' | 'error'
 
 /** GET /api/settings/desktop-integration (`server/desktop/integration.ts`). */
 export interface DesktopIntegration {
