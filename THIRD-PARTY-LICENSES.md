@@ -34,6 +34,18 @@ Roboto arrives as part of pdfmake's font VFS. It is the only font Resume Studio
 embeds into a generated PDF; the other export families map onto the PDF
 standard-14 base fonts, which are not embedded (see `src/lib/views/fonts.ts`).
 
+## The public site's theme
+
+The site under `docs/` is built by GitHub Pages with the Cayman theme. Its
+layout and compiled stylesheet are copied into `docs/_layouts/default.html` and
+`docs/assets/css/style.scss` so the pages load no font from Google; they are
+not part of the app.
+
+| Work | Licence |
+|---|---|
+| jekyll-theme-cayman (layout and stylesheet) | CC0 1.0 Universal |
+| normalize.css v3.0.2 (inside that stylesheet) | MIT License |
+
 ## Skill taxonomy data
 
 | Component | Licence | Source |

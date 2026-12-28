@@ -14,6 +14,9 @@ social:
 plugins:
   - jekyll-seo-tag
   - jekyll-sitemap
+# The theme supplies nothing the site still uses unchanged: _layouts/default.html
+# and assets/css/style.scss are its layout and stylesheet without the Google
+# Fonts requests. It stays named so GitHub Pages builds the site as before.
 theme: jekyll-theme-cayman
 
 # All download/source links in the site read from {{ site.repo_url }}.
