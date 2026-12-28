@@ -1,6 +1,10 @@
 /**
  * The web-host defaults run at import, change the working directory and write
- * process.env, so each test imports a fresh copy and puts both back.
+ * process.env, so each test imports a fresh copy and puts the environment back.
+ *
+ * The working directory is stood in for: a worker thread cannot change it, so
+ * under a thread pool (Stryker's runner) the real `chdir` throws, the module
+ * keeps the old directory, and these tests failed before a mutant was tried.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'fs'
@@ -16,12 +20,13 @@ const g = globalThis as Record<string, unknown>
 
 describe('webhostEnv — defaults a hosted bundle needs, under the environment and .env', () => {
   let saved: Record<string, string | undefined>
-  let cwd: string
   let root: string
 
   beforeEach(() => {
     vi.resetModules()
-    cwd = process.cwd()
+    let here = process.cwd()
+    vi.spyOn(process, 'chdir').mockImplementation((dir) => { here = dir })
+    vi.spyOn(process, 'cwd').mockImplementation(() => here)
     saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]))
     for (const k of KEYS) delete process.env[k]
     Object.assign(g, BUILD)
@@ -30,7 +35,7 @@ describe('webhostEnv — defaults a hosted bundle needs, under the environment a
   })
 
   afterEach(() => {
-    process.chdir(cwd)
+    vi.restoreAllMocks()
     for (const k of KEYS) {
       if (saved[k] === undefined) delete process.env[k]
       else process.env[k] = saved[k]

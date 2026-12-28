@@ -220,6 +220,7 @@ let keySet = null
 const moduleKeySet = () => (keySet ??= new Set(moduleKeys()))
 const fileFor = (key) => sourceModules().find((m) => m.key === key)?.file
 const baseOf = (key) => key.slice(key.lastIndexOf('/') + 1)
+const bytesOf = (key) => { try { return statSync(path.join(ROOT, fileFor(key))).size } catch { return -1 } }
 
 /**
  * Which supertest files exercise a route module.
@@ -357,6 +358,15 @@ const EXERCISED_BY = {
   'lib/views/sectionBody': ['tests/exportParity.test.ts', 'tests/exportIntegrity.test.ts', 'tests/exportCapabilities.test.ts'],
   // The one reasoning stripper, re-exported by both reply boundaries.
   'shared/llmReply': ['tests/reasoningReply.test.ts'],
+  // Imported by ops, tools and opDocs, and driven only through resolveOp: the
+  // view ops' own suite imports ops, so no scan paired it with this module and
+  // half its mutants read as uncovered.
+  'server/mcp/viewFormat': ['tests/server/mcpViewOps.test.ts'],
+  'server/mcp/scalars': ['tests/server/mcpEveryField.test.ts', 'tests/server/mcpOps.test.ts'],
+  // Tables and a one-function helper, each behind several importers, so neither
+  // inherits a parent's suites and both were reported as untested.
+  'lib/views/sectionTitles': ['tests/lib/views/sectionCatalog.test.ts', 'tests/lib/editor/sectionSort.test.ts', 'tests/lib/views/viewFilter.test.ts'],
+  'shared/agentPatchIds': ['tests/shared/agentPatches.test.ts', 'tests/lib/agents/agentInbox.test.ts'],
 }
 function sourceImporters(key) {
   if (!importedBy) {
@@ -521,6 +531,11 @@ function testsFor(key) {
    * showed up as sixteen mutants going from covered to no-coverage.
    */
   const importsAtRuntime = (text) => {
+    // matchAll starts at the pattern's lastIndex, and `references` has just left
+    // that after the first match: without this reset the only import in a file
+    // was never looked at, and every suite that imports the module once was
+    // filed as type-only and ranked last.
+    spec.lastIndex = 0
     for (const m of text.matchAll(spec)) {
       const before = text.slice(Math.max(0, m.index - 200), m.index)
       const start = before.lastIndexOf('import')
@@ -553,6 +568,7 @@ function testsFor(key) {
   const inMirror = (p) => p.startsWith(mirror) && !p.slice(mirror.length).includes('/')
   const typeOnly = new Set()
   const inherited = new Set()
+  const imported = new Set()
   const relevance = new Map()
   const importers = allTestFiles()
     .filter((f) => {
@@ -563,7 +579,7 @@ function testsFor(key) {
       return false
     })
     .map((f) => {
-      if (references(f.text) && !importsAtRuntime(f.text)) typeOnly.add(f.path)
+      if (references(f.text)) (importsAtRuntime(f.text) ? imported : typeOnly).add(f.path)
       spec.lastIndex = 0
       const hits = (f.text.match(spec) ?? []).length + (mount === undefined ? 0 : count(f.text, mount))
       relevance.set(f.path, hits || (parentSpec ? (f.text.match(new RegExp(parentSpec.source, 'g')) ?? []).length : 0))
@@ -571,10 +587,18 @@ function testsFor(key) {
     })
     .filter((p) => !own.includes(p) && !NEVER_MEASURE_WITH.has(p))
     /*
-     * Cheapest tier first; within a tier a direct importer before an inherited
-     * one, a suite from the module's mirror folder before one from elsewhere, a
-     * RUNTIME importer before a type-only one, then the suite that mentions the
-     * module most. Path order last, only to keep runs stable.
+     * Cheapest tier first; within a tier a suite that imports the module before
+     * one that imports its only parent, and both before a suite that reaches it
+     * by URL alone; then a suite from the module's mirror folder before one from
+     * elsewhere, a RUNTIME importer before a type-only one, then the suite that
+     * mentions the module most. Path order last, only to keep runs stable.
+     *
+     * An importer outranks a URL because a helper behind a mount (everything in
+     * server/mcp/) has both kinds, and the URL suites mention the mount dozens of
+     * times: server/mcp/ops was measured against oauth, protocol and the bridge
+     * while mcpOps, mcpViewOps and mcpRegistryOps, which call resolveOp on every
+     * line, were cut, and it read 48% with 753 mutants uncovered. A route itself
+     * is imported by nobody, so its suites all tie here and rank as before.
      *
      * Relevance, not path, decides who fills a rationed tier. With path order the
      * eight server slots for routes/resume went to appDeps, authRoutes,
@@ -586,11 +610,14 @@ function testsFor(key) {
      * .test.ts to the budget, and its whole sort write path read as untested.
      */
     .sort((a, b) => testCost(a) - testCost(b)
-      || (inherited.has(a) ? 1 : 0) - (inherited.has(b) ? 1 : 0)
+      || reach(a) - reach(b)
       || (inMirror(a) ? 0 : 1) - (inMirror(b) ? 0 : 1)
       || (typeOnly.has(a) ? 1 : 0) - (typeOnly.has(b) ? 1 : 0)
       || (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0)
       || a.localeCompare(b))
+  function reach(p) {
+    return imported.has(p) ? 0 : inherited.has(p) ? 1 : 2
+  }
   // Every cheap importer, then as much of each rationed tier as the budget allows.
   const lib = importers.filter((p) => testCost(p) === 0)
   const server = importers.filter((p) => testCost(p) === 1)
@@ -783,8 +810,14 @@ function parseScore(output) {
  * (`ENOENT ... copyfile`), and a sandbox that came up without its test file, so
  * Stryker found nothing to run and exited ("No tests were executed"). Neither
  * is a verdict on the module, so neither should be recorded as one.
+ *
+ * EADDRINUSE on `connect` is the third: a supertest suite ran out of local
+ * ports while two runners shared the machine, and server/mcp/viewFormat lost
+ * its dry run to a 404 test that has nothing to do with it.
  */
-const TRANSIENT = /No tests were executed|ENOENT|EBUSY|EPERM|EACCES|Initial test run timed out/i
+const TRANSIENT = /No tests were executed|ENOENT|EBUSY|EPERM|EACCES|EADDRINUSE|Initial test run timed out/i
+
+const NO_MUTANTS = /Instrumented \d+ source file\(s\) with 0 mutant\(s\)/
 
 function runOne(key, tests) {
   const { vitestFile, strykerFile } = writeScopedConfigs(key, tests)
@@ -807,6 +840,10 @@ function runOne(key, tests) {
     const text = stripAnsi(`${(e.stdout || '').toString()}\n${(e.stderr || '').toString()}`)
     const parsed = parseScore(text)
     if (parsed) return { ...parsed, seconds: secs() }
+    // Declarations only (shared/contracts): Stryker finds nothing to mutate, so
+    // no test is "related" and it exits with "No tests were executed". That is
+    // not a failure of the module or of the run.
+    if (NO_MUTANTS.test(text)) return { nothing: true, killed: 0, survived: 0, noCoverage: 0, timeout: 0, seconds: secs() }
     const lines = text.split('\n')
     const at = lines.findIndex((l) => /ERROR|error:/i.test(l))
     let reason = e.killed || e.signal
@@ -976,7 +1013,8 @@ function summarise(report) {
   // total and topping the weakest list for a file that is not there.
   const live = new Set(moduleKeys())
   const gone = Object.keys(report.files).filter((k) => !live.has(k))
-  const measured = Object.entries(report.files).filter(([k, v]) => !v.error && live.has(k))
+  const measured = Object.entries(report.files).filter(([k, v]) => !v.error && !v.nothing && live.has(k))
+  const empty = Object.entries(report.files).filter(([k, v]) => v.nothing && live.has(k)).map(([k]) => k)
   if (gone.length) {
     console.log(`(${gone.length} result(s) for modules that no longer exist are left out: ${gone.slice(0, 6).join(' ')}${gone.length > 6 ? ' …' : ''})`)
   }
@@ -994,6 +1032,7 @@ function summarise(report) {
       console.log(`  ${String(v.score).padStart(6)}%  ${name.padEnd(24)} ${v.survived} survived, ${v.noCoverage} uncovered`)
     }
   }
+  if (empty.length) console.log(`\n${empty.length} module(s) hold declarations only, nothing to mutate: ${empty.join(' ')}`)
   const failed = Object.entries(report.files).filter(([k, v]) => v.error && live.has(k))
   if (failed.length) {
     console.log(`\n${failed.length} file(s) could not be measured:`)
@@ -1042,7 +1081,7 @@ function main() {
   if (survivorsOnly) {
     const keys = names.length
       ? names.map(resolveName).filter(Boolean)
-      : Object.keys(report.files).filter((k) => !report.files[k].error).sort()
+      : Object.keys(report.files).filter((k) => !report.files[k].error && !report.files[k].nothing).sort()
     for (const k of keys) printSurvivors(k)
     return
   }
@@ -1061,7 +1100,13 @@ function main() {
    * numbers stay readable through --report until each is replaced, which is
    * what makes an interrupted sweep worth reading at all.
    */
-  const unmeasured = (k) => !report.files[k] || report.files[k].error || !existsSync(detailPath(k))
+  // A declarations-only module has no detail to look for; it is measured again
+  // only when the file has changed, since it may have gained code.
+  const unmeasured = (k) => {
+    const f = report.files[k]
+    if (!f || f.error) return true
+    return f.nothing ? f.bytes !== bytesOf(k) : !existsSync(detailPath(k))
+  }
   const wholeTree = !names.length
 
   if (force && wholeTree) {
@@ -1161,14 +1206,14 @@ function main() {
       process.stdout.write('(environment failure, retrying) ')
       result = runOne(key, tests)
     }
-    report.files[key] = { ...result, tests, at: new Date().toISOString() }
+    report.files[key] = { ...result, ...(result.nothing ? { bytes: bytesOf(key) } : {}), tests, at: new Date().toISOString() }
     // Marked done even when it errored: a module that cannot be measured will
     // not measure on the retry either, and a sweep that keeps re-reaching it
     // never gets past it.
     if (sweep) sweep.done.push(key)
     // Saved after EVERY file, so an interrupt keeps what it already measured.
     saveReport(report)
-    console.log(result.error
+    console.log(result.nothing ? `nothing to mutate (declarations only) [${result.seconds}s]` : result.error
       ? `ERROR — ${result.error} [${result.seconds}s]`
       : `${result.score}% (${result.killed} killed, ${result.survived} survived, ${result.noCoverage} no-cov) [${result.seconds}s]`)
   }
