@@ -247,6 +247,15 @@ in the same review, not seen in the field). The inbox now re-reads the list
 before deciding and takes an acceptance out again when the server refuses it.
 Guard: `tests/components/AgentInbox.test.tsx`.
 
+### What a revert skips stays flagged
+"Revert all" leaves alone an addition that was edited since, and the route
+marked that entry `reviewed`. An apply-tier agent may edit its own unreviewed
+addition without asking, so the edit that blocked the revert could be the
+agent's: the addition then stayed in the resume with no marker and no revert on
+offer (read from the handler in the December 2026 review, not seen in the
+field; the owner chose the stricter rule). The route now takes the reverted
+indexes only. Guard: `tests/server/agentsRoutes.test.ts`.
+
 ## Releases
 
 ### A release ships the platforms that built

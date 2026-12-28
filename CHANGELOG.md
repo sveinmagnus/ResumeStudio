@@ -31,6 +31,9 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   accepted change out again if the server will not record it.
 - **Agent inbox: reverting one of an agent's additions keeps a skill, role or
   industry it created** while another item still uses it.
+- **Agent inbox: what "Revert all" has to leave alone stays flagged.** An
+  addition edited since cannot be reverted, and it used to count as looked at;
+  now it keeps its marker until you choose Looks right.
 - **Agents: a token limited to one view no longer reads that view's private
   note or the list of items it leaves out.**
 - **Agents: setting one header row on a new view no longer hides phone, email,

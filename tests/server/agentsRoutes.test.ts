@@ -435,11 +435,18 @@ describe('POST /api/agents/changesets/:id/revert', () => {
     expect(cs.reviewed_at).toBeNull()
   })
 
-  it('counts what a whole revert had to leave alone as looked at', async () => {
+  it('keeps what a whole revert had to leave alone flagged, whatever the browser says about it', async () => {
+    // Skipped is not read: the edit that made it unrevertable may be the
+    // agent's own, and then the addition would sit in the resume unflagged.
     const id = changeset(karis, ['applied', 'applied'], 'applied')
     await revert(id, { reverted: [0], stale: [1] })
+    const cs = db.agents.getChangeset(id)!
+    expect(cs.entries.map((e) => e.state)).toEqual(['reverted', 'applied'])
+    expect(cs.entries[1].reviewed).toBeUndefined()
+    expect(cs.reviewed_at).toBeNull()
+    expect(cs.status).toBe('applied')
+    await post(kari, `/api/agents/changesets/${id}/review`, { entries: [1] })
     expect(db.agents.getChangeset(id)!.reviewed_at).not.toBeNull()
-    expect((await revert(id, { reverted: [], stale: [7] })).status).toBe(400)
   })
 
   it('closes it as reverted once nothing applied is left', async () => {

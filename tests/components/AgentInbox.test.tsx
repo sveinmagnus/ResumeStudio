@@ -125,8 +125,45 @@ describe('<AgentInbox>', () => {
     const card = screen.getByText('Norwegian + tidy').closest('section')!
     await userEvent.click(within(card).getByRole('button', { name: /Revert/ }))
     await resolveConfirm('confirm')
-    await waitFor(() => expect(revert).toHaveBeenCalledWith('cs1', { reverted: [0], stale: [] }))
+    await waitFor(() => expect(revert).toHaveBeenCalledWith('cs1', { reverted: [0] }))
     expect(useStore.getState().data.projects[0].long_description).toEqual({ en: '<p>Built it.</p>' })
+  })
+
+  it('says what a whole revert left alone, and that it stays flagged', async () => {
+    const cs = pending()
+    const beta = { ...cs.entries[0], label: 'Fill Description (no) — Beta', state: 'applied' as const,
+      patches: [{ kind: 'set_text' as const, section: 'projects' as const, itemId: 'p2', field: 'long_description', locale: 'no', before: '', after: '<p>Beta.</p>' }] }
+    const applied: Changeset = { ...cs, status: 'applied', entries: [{ ...cs.entries[0], state: 'applied' }, beta] }
+    seed([applied])
+    const data = useStore.getState().data
+    useStore.setState({ data: { ...data, projects: [
+      { ...data.projects[0], long_description: { en: '<p>Built it.</p>', no: '<p>Bygde det.</p>' } },
+      makeProject({ id: 'p2', long_description: { no: '<p>Beta, edited since.</p>' } }),
+    ] } })
+    const revert = vi.spyOn(agentApi, 'revert').mockResolvedValue({})
+    render(<AgentInbox onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Revert all/ }))
+    await resolveConfirm('confirm')
+    expect(await screen.findByText('Reverted 1; 1 left alone because they were edited since. They stay flagged until you mark them Looks right.')).toBeInTheDocument()
+    expect(revert).toHaveBeenCalledWith('cs1', { reverted: [0] })
+    expect(useStore.getState().data.projects[1].long_description).toEqual({ no: '<p>Beta, edited since.</p>' })
+  })
+
+  it('records nothing when a whole revert could revert nothing', async () => {
+    const cs = pending()
+    const applied: Changeset = { ...cs, status: 'applied', entries: [{ ...cs.entries[0], state: 'applied' }] }
+    seed([applied])
+    const data = useStore.getState().data
+    useStore.setState({ data: { ...data, projects: [{ ...data.projects[0], long_description: { en: '<p>Built it.</p>', no: '<p>Edited since.</p>' } }] } })
+    const revert = vi.spyOn(agentApi, 'revert').mockResolvedValue({})
+    const before = useStore.getState().mutationCount
+    render(<AgentInbox onClose={() => {}} />)
+    const card = screen.getByText('Norwegian + tidy').closest('section')!
+    await userEvent.click(within(card).getByRole('button', { name: /Revert/ }))
+    await resolveConfirm('confirm')
+    expect(await screen.findByText(/^Nothing reverted: everything here was edited since\./)).toBeInTheDocument()
+    expect(revert).not.toHaveBeenCalled()
+    expect(useStore.getState().mutationCount).toBe(before)
   })
 
   it('accepts one item whole, leaving another item\u2019s changes from the same call waiting', async () => {
@@ -166,7 +203,7 @@ describe('<AgentInbox>', () => {
     const { unmount } = render(<AgentInbox onClose={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: /^Revert: .*Beta/ }))
     await resolveConfirm('confirm')
-    await waitFor(() => expect(revert).toHaveBeenCalledWith('cs1', { reverted: [1], stale: [] }))
+    await waitFor(() => expect(revert).toHaveBeenCalledWith('cs1', { reverted: [1] }))
     expect(useStore.getState().data.projects.map((p) => p.long_description?.no)).toEqual(['<p>Bygde det.</p>', undefined])
     unmount()
     seed([{ ...pending(), status: 'applied', entries: [{ ...e, state: 'applied' }, { ...beta, state: 'applied' }] }])

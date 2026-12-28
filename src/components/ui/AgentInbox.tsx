@@ -30,7 +30,7 @@ import { fmtRelativeTime } from '../../lib/core/locales'
  *
  * Applied-but-unreviewed additions (an apply-tier agent) are listed too, with
  * "Looks right" and "Revert". Revert is compare-and-swap: anything edited since
- * is left alone and named.
+ * is left alone, named, and stays flagged.
  */
 export function AgentInbox({ onClose }: { onClose: () => void }) {
   const inbox = useAgentInbox((s) => s.state)
@@ -152,10 +152,11 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     if (!ok) return 'Nothing changed.'
     const { data, replaceData } = useStore.getState()
     const r = revertEntries(data, cs)
-    if (r.reverted.length) replaceData(r.data)
-    await agentApi.revert(cs.id, { reverted: r.reverted, stale: r.stale })
+    if (!r.reverted.length) return 'Nothing reverted: everything here was edited since. It stays flagged until you mark it Looks right.'
+    replaceData(r.data)
+    await agentApi.revert(cs.id, { reverted: r.reverted })
     return r.stale.length
-      ? `Reverted ${r.reverted.length}; ${r.stale.length} left alone because they were edited since.`
+      ? `Reverted ${r.reverted.length}; ${r.stale.length} left alone because they were edited since. They stay flagged until you mark them Looks right.`
       : `Reverted ${r.reverted.length}.`
   })
 
@@ -170,7 +171,7 @@ export function AgentInbox({ onClose }: { onClose: () => void }) {
     const r = revertEntries(data, cs, [i])
     if (!r.reverted.length) return 'Left alone: it was edited since, or something added later builds on it.'
     replaceData(r.data)
-    await agentApi.revert(cs.id, { reverted: r.reverted, stale: [] })
+    await agentApi.revert(cs.id, { reverted: r.reverted })
     return 'Reverted 1.'
   })
 

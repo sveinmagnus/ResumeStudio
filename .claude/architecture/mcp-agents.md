@@ -208,6 +208,10 @@ pins the exact tool list: adding a tool is a deliberate test change.
   the text it rewrites again): accepted alone it is `waiting` in
   `agentInbox.acceptEntries`, left pending rather than marked stale, and never
   applied as a link to an entry that does not exist.
+- **Skipped is not reviewed.** A whole revert leaves alone whatever was edited
+  since, and that entry stays applied and unreviewed: the edit may be the
+  agent's own, so the flag goes only on "Looks right". The `revert` route takes
+  the reverted indexes and nothing else.
 - **A decision lands only on what the server still holds.** The inbox on screen is a
   poll old, so accept and reject first re-read the list and drop what is no longer
   waiting (`agentInbox.stillWaiting`: withdrawn, or decided in another tab). If a

@@ -77,7 +77,7 @@ export const agentApi = {
   /** "Looks right": the whole changeset, or only the entries named. */
   review: (id: string, entries?: number[]) =>
     send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/review`, entries ? { entries } : undefined),
-  revert: (id: string, body: { reverted: number[]; stale: number[] }) =>
+  revert: (id: string, body: { reverted: number[] }) =>
     send<unknown>('POST', `/api/agents/changesets/${encodeURIComponent(id)}/revert`, body),
   consentInfo: (q: { client_id: string; redirect_uri: string; scope: string }) =>
     send<ConsentInfo>('GET', `/api/oauth/authorize/info?${new URLSearchParams(q).toString()}`),

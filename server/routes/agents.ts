@@ -273,8 +273,10 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
 
   /**
    * POST /api/agents/changesets/:id/revert — record a revert the browser performed.
-   * Body: { reverted: number[], stale: number[] } — stale = edited since, left
-   * alone and counted as checked. Entries named in neither stay unreviewed.
+   * Body: { reverted: number[] }. An applied entry that is not named stays
+   * unreviewed, including one a whole revert had to leave alone because it was
+   * edited since: the later edit may be the agent's own, so being skipped is
+   * not the same as being read.
    */
   router.post('/changesets/:id/revert', (req: Request<{ id: string }>, res: Response): void => {
     const cs = changesetFor(res, req.params.id, 'write')
@@ -282,13 +284,8 @@ export function createAgentsRouter(getDb: () => ResumeDb): Router {
     if (cs.status !== 'applied' && cs.status !== 'partial') { res.status(409).json({ error: `Changeset is ${cs.status}` }); return }
     const body = bodyOf(req)
     const reverted = indexList(body.reverted, cs.entries.length)
-    const stale = indexList(body.stale, cs.entries.length)
-    if (!reverted || !stale) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
-    const entries = cs.entries.map((e, i) => {
-      if (e.state !== 'applied') return e
-      if (reverted.includes(i)) return { ...e, state: 'reverted' as const }
-      return stale.includes(i) ? { ...e, reviewed: true } : e
-    })
+    if (!reverted) { res.status(400).json({ error: 'Invalid entry indexes' }); return }
+    const entries = cs.entries.map((e, i) => (e.state === 'applied' && reverted.includes(i) ? { ...e, state: 'reverted' as const } : e))
     const now = new Date().toISOString()
     getDb().agents.updateChangeset(cs.id, {
       entries,
