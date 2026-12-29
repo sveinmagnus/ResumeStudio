@@ -6,7 +6,7 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
-## Unreleased
+## 1.3.11 — 2026-12-29
 
 ### Added
 

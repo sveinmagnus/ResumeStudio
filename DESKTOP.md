@@ -471,6 +471,14 @@ versions started their updater in a way Windows PowerShell silently refuses,
 so the app closed and nothing replaced or reopened it. Start the app again and
 it is still on the version you had; download the next version from the release
 page once, after which updating works from the app again.
+
+**If every update says "The updater could not start", up to 1.3.10:** those
+versions wrote the update script in a form Windows PowerShell misreads when
+your user name or the install folder has a letter such as ø, å or é, or a
+typographic apostrophe (O’Brien). Nothing is changed and the app keeps
+running. Download 1.3.11 or later from the release page once and unpack it
+over the app folder; after that, updating works from the app again.
+
 On Windows the relaunch uses the **no-window launcher**
 (`ResumeStudio-Windows.vbs`, falling back to its legacy `Resume Studio
 (no window).vbs` name for older trees), so after an update the app runs
