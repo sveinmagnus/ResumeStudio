@@ -9,7 +9,7 @@ import type { RegistryEntry, CanonicalSnapshot, ResumeStore } from '../../../sha
 function entry(over: Partial<RegistryEntry> & Pick<RegistryEntry, 'id' | 'kind' | 'name' | 'key'>): RegistryEntry {
   return { extra: {}, version: 1, updated_at: '2026-01-01T00:00:00Z', ...over }
 }
-function snap(id: string, kind: CanonicalSnapshot['kind'], key: string, name = { en: id }): CanonicalSnapshot {
+function snap(id: string, kind: CanonicalSnapshot['kind'], key: string, name: CanonicalSnapshot['name'] = { en: key }): CanonicalSnapshot {
   return { id, kind, name, key }
 }
 
@@ -245,5 +245,42 @@ describe('reinternBackupLinks — a backup that carries no snapshots', () => {
     delete (store as { skill_categories?: unknown }).skill_categories
     const out = await reinternBackupLinks(store, [], fakeApi([]))
     expect(out.skill_categories!).toEqual([])
+  })
+})
+
+describe('a backup written by an older version', () => {
+  it('matches a snapshot by its name, not by the key the file carries', () => {
+    const embedded = [snap('old-sharp', 'skill', 'c', { en: 'C#' }), snap('old-role', 'role', 'l sningsarkitekt', { no: 'Løsningsarkitekt' })]
+    const plan = planReintern(embedded, [
+      entry({ id: 'c', kind: 'skill', name: { en: 'C' }, key: 'c' }),
+      entry({ id: 'sharp', kind: 'skill', name: { en: 'C#' }, key: 'c#' }),
+      entry({ id: 'role', kind: 'role', name: { no: 'Løsningsarkitekt' }, key: 'løsningsarkitekt' }),
+    ])
+    expect(plan.idMap).toEqual({ 'old-sharp': 'sharp', 'old-role': 'role' })
+    expect(plan.toCreate).toEqual([])
+  })
+
+  it('creates C# and C++ separately though the file gave both the key "c"', async () => {
+    const store = {
+      ...emptyStore(),
+      skills: [makeSkill({ id: 's1', name: { en: 'C#' }, canonical_id: 'b1' }), makeSkill({ id: 's2', name: { en: 'C++' }, canonical_id: 'b2' })],
+    }
+    const created: RegistryEntry[] = []
+    const api: ReinternApi = {
+      listRegistry: async () => [],
+      createRegistryEntry: async ({ kind, name }) => {
+        const e = entry({ id: `srv-${created.length + 1}`, kind, name, key: 'k' })
+        created.push(e)
+        return e
+      },
+    }
+    const out = await reinternBackupLinks(store, [snap('b1', 'skill', 'c', { en: 'C#' }), snap('b2', 'skill', 'c', { en: 'C++' })], api)
+    expect(created.map((e) => e.name.en)).toEqual(['C#', 'C++'])
+    expect(out.skills.map((s) => s.canonical_id)).toEqual(['srv-1', 'srv-2'])
+  })
+
+  it('falls back to the key in the file for a snapshot with no name to read', () => {
+    const plan = planReintern([snap('old', 'skill', 'react', {})], [entry({ id: 'new', kind: 'skill', name: { en: 'React' }, key: 'react' })])
+    expect(plan.idMap).toEqual({ old: 'new' })
   })
 })

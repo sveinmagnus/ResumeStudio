@@ -21,7 +21,7 @@
 
 import type { SqliteDatabase } from './sqlite.js'
 import { randomUUID } from 'crypto'
-import { skillKey, normalizeKey } from '../../shared/skillKey.js'
+import { registryKey, registryKeyOf } from '../../shared/skillKey.js'
 import type { RegistryEntryRecord } from '../../shared/contracts.js'
 
 export type RegistryKind = 'skill' | 'role' | 'industry' | 'category'
@@ -55,19 +55,18 @@ export interface PromoteSummary {
   merged: Record<RegistryKind, number>
 }
 
-/** The normalized dedup key for a name, per kind (skills get the "js" alias rule). */
-export function registryKey(kind: RegistryKind, name: string): string {
-  return kind === 'skill' ? skillKey(name) : normalizeKey(name)
-}
+export { registryKey }
 
-/** Best key for a localized name: first non-empty key across its locales. */
-function keyForLocalized(kind: RegistryKind, name: Localized): string {
-  for (const v of Object.values(name)) {
-    const k = registryKey(kind, v ?? '')
-    if (k) return k
-  }
-  return ''
-}
+const keyForLocalized = (kind: string, name: Localized): string => registryKeyOf(kind, name)
+
+/**
+ * The key of an entry whose own key another entry already holds. Two entries
+ * with one name can exist (two machines each published it before they synced,
+ * or the key rule changed under them), and resumes link to both by id, so
+ * neither is deleted: the spare keeps its id and stands aside under a key no
+ * name can produce, where a lookup by name never finds it.
+ */
+const spareKey = (id: string): string => `dup:${id}`
 
 /** Merge localized b into a (a wins on conflict), returning a new object. */
 function unionNames(a: Localized, b: Localized): Localized {
@@ -114,7 +113,9 @@ export interface RegistryStore {
    * id for the same key just falls back to per-resume display until re-published
    * — harmless; the boot overlay tolerates a dangling link). A new key inserts
    * with the incoming id, so the common case (publish on one machine, sync to
-   * another) resolves every link.
+   * another) resolves every link. The key is worked out from the incoming NAME,
+   * never read from the file: a computer on an older version writes the key it
+   * knows, under which C# is "c".
    */
   mergeRegistry(entries: RegistryEntry[]): { added: number; updated: number }
 }
@@ -153,6 +154,50 @@ export function createRegistryStore(db: SqliteDatabase): RegistryStore {
      WHERE id = @id
   `)
   const del = db.prepare('DELETE FROM registry_entries WHERE id = ?')
+  const setKey = db.prepare('UPDATE registry_entries SET key = ? WHERE id = ?')
+
+  /**
+   * Bring every stored key up to the current rule. The key is derived from the
+   * name, so this changes no version and no timestamp, and a database already
+   * in step is only read. Where two entries now share a key, the one already
+   * holding it keeps it (else the lowest id, the same choice on every machine)
+   * and the others become spares.
+   */
+  function rekey(): void {
+    const rows = selectAll.all() as Row[]
+    const groups = new Map<string, Row[]>()
+    for (const r of rows) {
+      // A row whose name will not parse keeps the key it has, and counts as
+      // holding it: skipped, another row could be moved onto that key and the
+      // unique index would stop the app from starting.
+      let key: string
+      try {
+        key = keyForLocalized(r.kind, JSON.parse(r.name) as Localized)
+      } catch {
+        key = r.key
+      }
+      const group = `${r.kind}\n${key}`
+      groups.set(group, [...(groups.get(group) ?? []), r])
+    }
+    const moves: Array<{ id: string; key: string }> = []
+    for (const [group, members] of groups) {
+      const key = group.slice(group.indexOf('\n') + 1)
+      const holder = members.find((r) => r.key === key)
+        ?? [...members].sort((a, b) => (a.id < b.id ? -1 : 1))[0]
+      for (const r of members) {
+        const next = r === holder ? key : spareKey(r.id)
+        if (next !== r.key) moves.push({ id: r.id, key: next })
+      }
+    }
+    if (!moves.length) return
+    // Two steps, because the index is unique: an entry cannot take a key while
+    // the entry leaving it still holds it.
+    db.transaction(() => {
+      for (const m of moves) setKey.run(spareKey(m.id), m.id)
+      for (const m of moves) if (m.key !== spareKey(m.id)) setKey.run(m.key, m.id)
+    })()
+  }
+  rekey()
 
   function listRegistry(kind?: RegistryKind): RegistryEntry[] {
     const rows = (kind ? selectByKind.all(kind) : selectAll.all()) as Row[]
@@ -175,7 +220,11 @@ export function createRegistryStore(db: SqliteDatabase): RegistryStore {
       if (input.expectedVersion != null && existing.version !== input.expectedVersion) {
         return { ok: false, reason: 'conflict', current: rowToEntry(existing) }
       }
-      update.run({ id: input.id, name: JSON.stringify(input.name), key, extra, updated_at: now })
+      // Renamed to a name another entry holds: both stay, since resumes link
+      // to each by id, and this one stands aside as a spare.
+      const holder = selectByKindKey.get(existing.kind, key) as Row | undefined
+      const stored = holder && holder.id !== input.id ? spareKey(input.id) : key
+      update.run({ id: input.id, name: JSON.stringify(input.name), key: stored, extra, updated_at: now })
       return { ok: true, entry: getRegistryEntry(input.id)! }
     }
 
@@ -251,13 +300,16 @@ export function createRegistryStore(db: SqliteDatabase): RegistryStore {
     let added = 0, updated = 0
     const run = db.transaction((rows: RegistryEntry[]) => {
       for (const e of rows) {
-        if (!e || typeof e.id !== 'string' || !e.id || typeof e.key !== 'string' || !e.key || !e.kind) continue
-        const existing = selectByKindKey.get(e.kind, e.key) as Row | undefined
+        if (!e || typeof e.id !== 'string' || !e.id || typeof e.kind !== 'string' || !e.kind) continue
+        if (!e.name || typeof e.name !== 'object' || Array.isArray(e.name)) continue
+        const key = keyForLocalized(e.kind, e.name)
+        if (!key) continue
+        const existing = selectByKindKey.get(e.kind, key) as Row | undefined
         if (existing) {
           // Newest-wins by updated_at; keep the EXISTING id (see the interface note).
           if ((e.updated_at ?? '') > (existing.updated_at ?? '')) {
             update.run({
-              id: existing.id, name: JSON.stringify(e.name ?? {}), key: e.key,
+              id: existing.id, name: JSON.stringify(e.name), key,
               extra: JSON.stringify(e.extra ?? {}), updated_at: e.updated_at,
             })
             updated++
@@ -270,7 +322,7 @@ export function createRegistryStore(db: SqliteDatabase): RegistryStore {
           // UUIDs never collide, so this only ever guards against a bad file).
           if (selectById.get(e.id)) continue
           insertWithId.run({
-            id: e.id, kind: e.kind, name: JSON.stringify(e.name ?? {}), key: e.key,
+            id: e.id, kind: e.kind, name: JSON.stringify(e.name), key,
             extra: JSON.stringify(e.extra ?? {}), version: e.version ?? 1,
             updated_at: e.updated_at ?? new Date().toISOString(),
           })

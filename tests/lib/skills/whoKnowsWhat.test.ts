@@ -171,3 +171,23 @@ describe('buildWhoKnowsWhat — spelling, proficiency and bad data', () => {
     expect(wkw.rows).toEqual([])
   })
 })
+
+describe('buildWhoKnowsWhat keeps apart what only a symbol or an alphabet tells apart', () => {
+  it('lists C, C# and C++ as three skills', () => {
+    const wkw = buildWhoKnowsWhat([
+      person('a', 'Ada', [makeSkill({ id: 's1', name: { en: 'C' } }), makeSkill({ id: 's2', name: { en: 'C#' } })]),
+      person('b', 'Bob', [makeSkill({ id: 's3', name: { en: 'C++' } }), makeSkill({ id: 's4', name: { en: 'c#' } })]),
+    ])
+    expect(wkw.rows.map((r) => [r.key, r.holders.map((h) => h.personName)])).toEqual([
+      ['c#', ['Ada', 'Bob']], ['c', ['Ada']], ['c++', ['Bob']],
+    ])
+  })
+
+  it('lists a skill written in another alphabet, and lines two people up on it', () => {
+    const wkw = buildWhoKnowsWhat([
+      person('a', 'Ada', [makeSkill({ id: 's1', name: { uk: 'Керування' } })]),
+      person('b', 'Bob', [makeSkill({ id: 's2', name: { uk: 'керування' } }), makeSkill({ id: 's3', name: { uk: 'Тестування' } })]),
+    ], 'uk')
+    expect(wkw.rows.map((r) => [r.name, r.holders.length])).toEqual([['Керування', 2], ['Тестування', 1]])
+  })
+})

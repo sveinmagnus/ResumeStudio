@@ -8,7 +8,8 @@
  *     `canonical_id`, its shared IDENTITY (name, + skill classification/category)
  *     is reconciled FROM the canonical entry, so a rename in another resume shows
  *     up here on load. Per-person facts (proficiency, highlight, ordering) are
- *     never touched — see CLAUDE.md §14.
+ *     never touched — see CLAUDE.md §14. A link the registry's old key made
+ *     between two different names (C and C++) is dropped here instead.
  *   - `planPublish` (WRITE / publish): compute what it takes to share a resume's
  *     unlinked registries — which canonical entries to CREATE (no match by key)
  *     and which existing ones to LINK to (match by key). Idempotent: an
@@ -22,26 +23,16 @@
 import type {
   ResumeStore, RegistryEntry, RegistryKind, Skill, Role, Industry, SkillCategory, LocalizedString,
 } from '../../../shared/types'
-import { skillKey, normalizeKey } from '../../../shared/skillKey'
+import { registryKey, registryKeyOf, linkedByLegacyKeyOnly } from '../../../shared/skillKey'
 
 /** The resume-store array + entity for each registry kind. */
 const KIND_ARRAY: Record<RegistryKind, keyof Pick<ResumeStore, 'skills' | 'roles' | 'industries' | 'skill_categories'>> = {
   skill: 'skills', role: 'roles', industry: 'industries', category: 'skill_categories',
 }
 
-/** The dedup key for a name, per kind (skills get the "js" alias; must match the server). */
-export function registryKey(kind: RegistryKind, name: string): string {
-  return kind === 'skill' ? skillKey(name) : normalizeKey(name)
-}
+export { registryKey }
 
-/** First non-empty key across a localized name's locales. */
-function keyForLocalized(kind: RegistryKind, name: LocalizedString): string {
-  for (const v of Object.values(name)) {
-    const k = registryKey(kind, v ?? '')
-    if (k) return k
-  }
-  return ''
-}
+const keyForLocalized = (kind: RegistryKind, name: LocalizedString): string => registryKeyOf(kind, name)
 
 /** Index canonical entries of one kind by id. */
 function byId(entries: RegistryEntry[]): Map<string, RegistryEntry> {
@@ -55,6 +46,9 @@ function byId(entries: RegistryEntry[]): Map<string, RegistryEntry> {
  * canonical entry was deleted) is left as-is (its stored name still shows). The
  * store reference is returned unchanged when nothing links, so callers can skip
  * a re-render cheaply.
+ *
+ * A link that only the old key explains is cut, not followed: the entry keeps
+ * its own name and is free to be published again under the right one.
  */
 export function overlayCanonicalNames(store: ResumeStore, entries: RegistryEntry[]): ResumeStore {
   if (!entries.length) return store
@@ -65,6 +59,7 @@ export function overlayCanonicalNames(store: ResumeStore, entries: RegistryEntry
     const c = s.canonical_id ? canon.get(s.canonical_id) : undefined
     if (!c) return s
     changed = true
+    if (linkedByLegacyKeyOnly(c.kind, s.name, c.name)) return { ...s, canonical_id: null }
     return {
       ...s,
       name: c.name,
@@ -77,6 +72,7 @@ export function overlayCanonicalNames(store: ResumeStore, entries: RegistryEntry
     const c = item.canonical_id ? canon.get(item.canonical_id) : undefined
     if (!c) return item
     changed = true
+    if (linkedByLegacyKeyOnly(c.kind, item.name, c.name)) return { ...item, canonical_id: null }
     return { ...item, name: c.name }
   }
 
@@ -119,7 +115,8 @@ export interface PublishPlan {
  * for each not-yet-linked entry, LINK it to an existing canonical entry with the
  * same key, or CREATE a new canonical entry (same-key siblings collapse into one
  * create with several `localIds`). Already-linked entries are skipped
- * (idempotent). Pure — the caller performs the `api.createRegistryEntry` /
+ * (idempotent), except one linked by the old key alone, which is planned as if
+ * it had no link. Pure — the caller performs the `api.createRegistryEntry` /
  * link-writes, then links each create's `localIds` to the returned id.
  */
 export function planPublish(store: ResumeStore, entries: RegistryEntry[]): PublishPlan {
@@ -127,14 +124,16 @@ export function planPublish(store: ResumeStore, entries: RegistryEntry[]): Publi
   // Existing canonical entries by (kind, key).
   const canonByKey = new Map<string, RegistryEntry>()
   for (const e of entries) canonByKey.set(`${e.kind}:${e.key}`, e)
+  const canonById = byId(entries)
   // Creates being assembled this pass, by (kind, key), so siblings coalesce.
   const createByKey = new Map<string, CanonicalCreate>()
 
   const plan = (kind: RegistryKind) => {
     const arr = store[KIND_ARRAY[kind]] as Array<{ id: string; name: LocalizedString; canonical_id?: string | null; classification?: string; category_id?: string | null }>
     for (const item of arr ?? []) {
-    // A canonical_id means this entry is already shared.
-    if (item.canonical_id) continue
+      // A canonical_id means this entry is already shared.
+      const linked = item.canonical_id ? canonById.get(item.canonical_id) : undefined
+      if (item.canonical_id && !(linked && linkedByLegacyKeyOnly(kind, item.name, linked.name))) continue
       const key = keyForLocalized(kind, item.name)
       if (!key) continue
       const composite = `${kind}:${key}`

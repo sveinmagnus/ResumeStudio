@@ -6,6 +6,28 @@ The version a build reports is the git tag it was built from; anything else
 reports `Dev-<commit>`. Desktop builds update themselves — see
 [DESKTOP.md](./DESKTOP.md).
 
+## Unreleased
+
+### Fixed
+
+- **Shared registry: C, C# and C++ are three entries.** They were stored under
+  one, so publishing a resume that had C and C++ linked both to the same
+  shared entry, and the next time the resume opened they took its name. The
+  registry now also keeps skills, roles and industries written in another
+  alphabet (Cyrillic, Greek, Chinese): those were not published at all, or
+  all landed on one entry. "Who knows what" lists them separately too.
+- **The registry you already have is brought along when the app starts.**
+  Nothing is deleted and no resume is rewritten. A skill that was linked to
+  the wrong shared entry is unlinked the next time its resume opens and keeps
+  its own name; publish the resume again to share it under the right one. If a
+  skill was already renamed and saved (two skills called "C#"), rename it
+  back by hand, or take the name from a snapshot from before.
+- **Sync with a computer on an older version is safe for this one**: the names
+  in its files are read, not the old keys. Update every computer that shares
+  the folder, since an older one still merges these names for itself.
+- **Renaming a shared entry to a name another entry has no longer fails.** Both
+  entries are kept.
+
 ## 1.3.11 — 2026-12-29
 
 ### Added

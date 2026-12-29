@@ -327,3 +327,80 @@ describe('overlayCanonicalNames on partial stores and dangling links', () => {
     expect(out.skill_categories).toEqual([])
   })
 })
+
+describe('a link the old registry key made between two different names', () => {
+  const sharp = canon({ id: 'c1', kind: 'skill', name: { en: 'C#' }, key: 'c#', extra: { classification: 'Language', category_id: 'cat9' } })
+  const three = (): ResumeStore => ({
+    ...emptyStore(),
+    skills: [
+      makeSkill({ id: 's1', name: { en: 'C' }, canonical_id: 'c1', proficiency: 2 }),
+      makeSkill({ id: 's2', name: { en: 'C#' }, canonical_id: 'c1', proficiency: 5 }),
+      makeSkill({ id: 's3', name: { en: 'C++' }, canonical_id: 'c1', proficiency: 3 }),
+    ],
+  })
+
+  it('is cut on load: C and C++ keep their names and everything else about them', () => {
+    const store = three()
+    const out = overlayCanonicalNames(store, [sharp])
+    expect(out.skills.map((s) => [s.name.en, s.canonical_id])).toEqual([['C', null], ['C#', 'c1'], ['C++', null]])
+    expect(out.skills[0]).toEqual({ ...store.skills[0], canonical_id: null })
+    expect(out.skills[2]).toEqual({ ...store.skills[2], canonical_id: null })
+    expect(out.skills[1].classification).toBe('Language')
+  })
+
+  it('is cut for a role, an industry and a category as well', () => {
+    const store: ResumeStore = {
+      ...emptyStore(),
+      roles: [makeRole({ id: 'r1', name: { en: 'F# developer' }, canonical_id: 'cr' })],
+      industries: [makeIndustry({ id: 'i1', name: { no: 'Bø' }, canonical_id: 'ci' })],
+      skill_categories: [makeSkillCategory({ id: 'k1', name: { en: 'API Керування' }, canonical_id: 'ck' })],
+    }
+    const out = overlayCanonicalNames(store, [
+      canon({ id: 'cr', kind: 'role', name: { en: 'F developer' }, key: 'f developer' }),
+      canon({ id: 'ci', kind: 'industry', name: { no: 'B' }, key: 'b' }),
+      canon({ id: 'ck', kind: 'category', name: { en: 'API Тестування' }, key: 'api тестування' }),
+    ])
+    expect(out.roles[0]).toEqual({ ...store.roles[0], canonical_id: null })
+    expect(out.industries[0]).toEqual({ ...store.industries[0], canonical_id: null })
+    expect(out.skill_categories![0]).toEqual({ ...store.skill_categories![0], canonical_id: null })
+  })
+
+  it('still follows a shared entry that was renamed on purpose', () => {
+    const store = { ...emptyStore(), skills: [makeSkill({ id: 's1', name: { en: 'Kubernetes' }, canonical_id: 'c1' })] }
+    const out = overlayCanonicalNames(store, [canon({ id: 'c1', kind: 'skill', name: { en: 'K8s' }, key: 'k8s' })])
+    expect(out.skills[0]).toMatchObject({ name: { en: 'K8s' }, canonical_id: 'c1' })
+  })
+
+  it('is replaced by the right link when the resume is published again', () => {
+    const plan = planPublish(three(), [sharp, canon({ id: 'c2', kind: 'skill', name: { en: 'C' }, key: 'c' })])
+    expect(plan.links).toEqual([{ kind: 'skill', localId: 's1', canonicalId: 'c2' }])
+    expect(plan.creates).toEqual([{ kind: 'skill', localIds: ['s3'], name: { en: 'C++' }, extra: {} }])
+  })
+
+  it('leaves a link to an entry that is gone as it was: only a known wrong link is replanned', () => {
+    const store = { ...emptyStore(), skills: [makeSkill({ id: 's1', name: { en: 'C++' }, canonical_id: 'gone' })] }
+    expect(planPublish(store, [sharp])).toEqual({ creates: [], links: [] })
+  })
+})
+
+describe('planPublish with names the old key could not hold', () => {
+  it('publishes C, C# and C++ as three entries and links each to its own', () => {
+    const store = { ...emptyStore(), skills: ['C', 'C#', 'C++'].map((en, i) => makeSkill({ id: `s${i}`, name: { en } })) }
+    expect(planPublish(store, []).creates.map((c) => c.localIds)).toEqual([['s0'], ['s1'], ['s2']])
+    const plan = planPublish(store, [canon({ id: 'c1', kind: 'skill', name: { en: 'C#' }, key: 'c#' })])
+    expect(plan.links).toEqual([{ kind: 'skill', localId: 's1', canonicalId: 'c1' }])
+    expect(plan.creates.map((c) => c.name.en)).toEqual(['C', 'C++'])
+  })
+
+  it('publishes a name in another alphabet, which used to be left out', () => {
+    const store = { ...emptyStore(), roles: [makeRole({ id: 'r1', name: { uk: 'Архітектор' } }), makeRole({ id: 'r2', name: { uk: 'Тестувальник' } })] }
+    expect(planPublish(store, []).creates.map((c) => c.localIds)).toEqual([['r1'], ['r2']])
+  })
+
+  it('never links a name to a spare entry', () => {
+    const store = { ...emptyStore(), skills: [makeSkill({ id: 's1', name: { en: 'Go' } })] }
+    const plan = planPublish(store, [canon({ id: 'spare', kind: 'skill', name: { en: 'Go' }, key: 'dup:spare' })])
+    expect(plan.links).toEqual([])
+    expect(plan.creates).toHaveLength(1)
+  })
+})

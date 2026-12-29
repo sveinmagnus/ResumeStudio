@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createResumeDb } from '../../../server/persistence/db'
-import { registryKey } from '../../../server/persistence/registryDb'
+import { registryKey, createRegistryStore } from '../../../server/persistence/registryDb'
+import { openDatabase } from '../../../server/persistence/sqlite'
 
 const freshDb = () => createResumeDb(':memory:')
 
@@ -203,10 +204,10 @@ describe('mergeRegistry() — desktop cross-machine sync', () => {
     const local = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'React' } })
     if (!local.ok) throw new Error('setup')
     // Incoming has the same key but a different id and a NEWER timestamp.
-    const r = db.mergeRegistry([entry('remote-1', 'skill', 'react', { en: 'ReactJS' }, '2999-01-01T00:00:00Z')])
+    const r = db.mergeRegistry([entry('remote-1', 'skill', 'react', { en: 'React.js' }, '2999-01-01T00:00:00Z')])
     expect(r).toEqual({ added: 0, updated: 1 })
     // The existing id is kept; only the name updated.
-    expect(db.getRegistryEntry(local.entry.id)?.name.en).toBe('ReactJS')
+    expect(db.getRegistryEntry(local.entry.id)?.name.en).toBe('React.js')
     expect(db.getRegistryEntry('remote-1')).toBeNull()
   })
 
@@ -218,7 +219,7 @@ describe('mergeRegistry() — desktop cross-machine sync', () => {
     const local = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'React' } })
     if (!local.ok) throw new Error('setup')
     const at = db.getRegistryEntry(local.entry.id)!.updated_at
-    const r = db.mergeRegistry([entry('remote-1', 'skill', 'react', { en: 'ReactJS' }, at)])
+    const r = db.mergeRegistry([entry('remote-1', 'skill', 'react', { en: 'React.js' }, at)])
     expect(r).toEqual({ added: 0, updated: 0 })
     expect(db.getRegistryEntry(local.entry.id)?.name.en).toBe('React')
   })
@@ -227,7 +228,7 @@ describe('mergeRegistry() — desktop cross-machine sync', () => {
     const db = freshDb()
     const local = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Local wins' } })
     if (!local.ok) throw new Error('setup')
-    const r = db.mergeRegistry([entry('remote-1', 'skill', 'local wins', { en: 'stale' }, '2000-01-01T00:00:00Z')])
+    const r = db.mergeRegistry([entry('remote-1', 'skill', 'local wins', { en: 'LOCAL-WINS' }, '2000-01-01T00:00:00Z')])
     expect(r).toEqual({ added: 0, updated: 0 })
     expect(db.getRegistryEntry(local.entry.id)?.name.en).toBe('Local wins')
   })
@@ -256,5 +257,246 @@ describe('mergeRegistry() — desktop cross-machine sync', () => {
     // Original intact
     expect(db.getRegistryEntry(local.entry.id)?.kind).toBe('skill')
     expect(db.getRegistryEntry('remote-good')?.name.en).toBe('Go')
+  })
+})
+
+describe('what the key keeps apart', () => {
+  it('stores C, C# and C++ as three entries', () => {
+    const db = freshDb()
+    const made = ['C', 'C#', 'C++'].map((en) => db.upsertRegistryEntry({ kind: 'skill', name: { en } }))
+    expect(made.map((r) => r.ok && r.created)).toEqual([true, true, true])
+    expect(db.listRegistry('skill').map((e) => e.key).sort()).toEqual(['c', 'c#', 'c++'])
+  })
+
+  it('gives a name in another alphabet an entry of its own, for every kind', () => {
+    const db = freshDb()
+    for (const kind of ['skill', 'role', 'industry', 'category'] as const) {
+      const a = db.upsertRegistryEntry({ kind, name: { uk: 'Керування' } })
+      const b = db.upsertRegistryEntry({ kind, name: { uk: 'Тестування' } })
+      if (!a.ok || !b.ok) throw new Error('setup')
+      expect(b.created).toBe(true)
+      expect(b.entry.id).not.toBe(a.entry.id)
+      expect(db.listRegistry(kind).map((e) => e.key).sort()).toEqual(['керування', 'тестування'])
+    }
+  })
+
+  it('does not put two names made of digits on one entry', () => {
+    const db = freshDb()
+    const a = db.upsertRegistryEntry({ kind: 'skill', name: { en: '365' } })
+    const b = db.upsertRegistryEntry({ kind: 'skill', name: { en: '2024' } })
+    expect(a.ok && b.ok && a.entry.id !== b.entry.id).toBe(true)
+  })
+})
+
+describe('bringing stored keys up to the current rule', () => {
+  interface Stored { id: string; kind: string; name: string; key: string; version: number; updated_at: string }
+
+  /** A database as an earlier version left it: rows written with keys of its choosing. */
+  function legacyDb(rows: Array<[id: string, kind: string, name: Record<string, string> | string, key: string]>) {
+    const raw = openDatabase(':memory:')
+    createRegistryStore(raw)
+    const insert = raw.prepare('INSERT INTO registry_entries (id, kind, name, key, extra, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    for (const [id, kind, name, key] of rows) {
+      insert.run(id, kind, typeof name === 'string' ? name : JSON.stringify(name), key, '{}', 3, '2026-01-01T00:00:00Z')
+    }
+    const stored = (): Stored[] => raw.prepare('SELECT id, kind, name, key, version, updated_at FROM registry_entries ORDER BY id').all() as Stored[]
+    const keys = (): Record<string, string> => Object.fromEntries(stored().map((r) => [r.id, r.key]))
+    return { raw, stored, keys, open: () => createRegistryStore(raw) }
+  }
+
+  it('re-keys what the old rule merged or could not key, and leaves the rest', () => {
+    const db = legacyDb([
+      ['a', 'skill', { en: 'C#' }, 'c'],
+      ['b', 'role', { no: 'Løsningsarkitekt' }, 'l sningsarkitekt'],
+      ['c', 'skill', { uk: 'Керування' }, ''],
+      ['d', 'skill', { en: 'React.js' }, 'react'],
+      ['e', 'industry', { en: 'Oil & Gas' }, 'oil gas'],
+    ])
+    db.open()
+    expect(db.keys()).toEqual({ a: 'c#', b: 'løsningsarkitekt', c: 'керування', d: 'react', e: 'oil gas' })
+  })
+
+  it('changes no version and no timestamp: the key follows from the name', () => {
+    const db = legacyDb([['a', 'skill', { en: 'C++' }, 'c']])
+    db.open()
+    expect(db.stored()).toEqual([
+      { id: 'a', kind: 'skill', name: '{"en":"C++"}', key: 'c++', version: 3, updated_at: '2026-01-01T00:00:00Z' },
+    ])
+  })
+
+  it('frees the old key, so a C published afterwards is its own entry', () => {
+    const db = legacyDb([['a', 'skill', { en: 'C#' }, 'c']])
+    const store = db.open()
+    const c = store.upsertRegistryEntry({ kind: 'skill', name: { en: 'C' } })
+    expect(c.ok && c.created).toBe(true)
+    expect(store.listRegistry('skill').map((e) => [e.name.en, e.key])).toEqual([['C', 'c'], ['C#', 'c#']])
+  })
+
+  it('keeps both of two entries that now share a key: the holder keeps it, the other stands aside', () => {
+    const db = legacyDb([
+      ['a', 'skill', { en: 'C#' }, 'c'],
+      ['b', 'skill', { en: 'C#' }, 'c#'],
+    ])
+    const store = db.open()
+    expect(db.keys()).toEqual({ a: 'dup:a', b: 'c#' })
+    expect(store.getRegistryEntry('a')?.name.en).toBe('C#')
+    const again = store.upsertRegistryEntry({ kind: 'skill', name: { en: 'c#' } })
+    expect(again.ok && again.entry.id).toBe('b')
+  })
+
+  it('picks the lowest id when none of them holds the key', () => {
+    const db = legacyDb([
+      ['m', 'skill', { en: 'Rust' }, 'old-1'],
+      ['k', 'skill', { en: 'rust' }, 'old-2'],
+      ['z', 'role', { en: 'Rust' }, 'old-3'],
+    ])
+    db.open()
+    expect(db.keys()).toEqual({ k: 'rust', m: 'dup:m', z: 'rust' })
+  })
+
+  it('moves two entries onto each other’s old key', () => {
+    const db = legacyDb([
+      ['a', 'skill', { en: 'Go' }, 'rust'],
+      ['b', 'skill', { en: 'Rust' }, 'go'],
+    ])
+    db.open()
+    expect(db.keys()).toEqual({ a: 'go', b: 'rust' })
+  })
+
+  it('is settled after one pass', () => {
+    const db = legacyDb([
+      ['a', 'skill', { en: 'C#' }, 'c'],
+      ['b', 'skill', { en: 'C#' }, 'c#'],
+      ['c', 'skill', { en: 'C++' }, 'dup:c'],
+    ])
+    db.open()
+    const first = db.stored()
+    expect(db.keys()).toEqual({ a: 'dup:a', b: 'c#', c: 'c++' })
+    db.open()
+    expect(db.stored()).toEqual(first)
+  })
+
+  it('gives a spare its key back once the holder is gone', () => {
+    const db = legacyDb([
+      ['a', 'skill', { en: 'C#' }, 'c'],
+      ['b', 'skill', { en: 'C#' }, 'c#'],
+    ])
+    db.open().deleteRegistryEntry('b')
+    db.open()
+    expect(db.keys()).toEqual({ a: 'c#' })
+  })
+
+  it('steps over a row whose name will not parse', () => {
+    const db = legacyDb([
+      ['a', 'skill', '{not json', 'c'],
+      ['b', 'skill', { en: 'F#' }, 'f'],
+    ])
+    db.open()
+    expect(db.keys()).toEqual({ a: 'c', b: 'f#' })
+  })
+
+  it('leaves such a row holding its key: an entry that wants it stands aside, and the app still starts', () => {
+    const db = legacyDb([
+      ['a', 'skill', '{not json', 'c'],
+      ['b', 'skill', { en: 'C' }, 'old'],
+      ['c', 'role', { en: 'C' }, 'old'],
+    ])
+    expect(() => db.open()).not.toThrow()
+    expect(db.keys()).toEqual({ a: 'c', b: 'dup:b', c: 'c' })
+  })
+
+  it('treats a nameless entry like any other: one holds the empty key', () => {
+    const db = legacyDb([
+      ['a', 'skill', {}, 'x'],
+      ['b', 'skill', { en: ' ' }, 'y'],
+    ])
+    db.open()
+    expect(db.keys()).toEqual({ a: '', b: 'dup:b' })
+  })
+})
+
+describe('renaming an entry to a name another entry holds', () => {
+  it('keeps both, and the renamed one stands aside instead of failing', () => {
+    const db = freshDb()
+    const go = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Go' } })
+    const rust = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Rust' } })
+    if (!go.ok || !rust.ok) throw new Error('setup')
+    const renamed = db.upsertRegistryEntry({ id: rust.entry.id, kind: 'skill', name: { en: 'GO' } })
+    expect(renamed.ok && renamed.entry.key).toBe(`dup:${rust.entry.id}`)
+    expect(renamed.ok && renamed.entry.name.en).toBe('GO')
+    expect(db.getRegistryEntry(go.entry.id)?.key).toBe('go')
+    const found = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'go' } })
+    expect(found.ok && found.entry.id).toBe(go.entry.id)
+  })
+
+  it('takes its own key again when renamed away, and keeps it when the name does not move', () => {
+    const db = freshDb()
+    const go = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Go' } })
+    const rust = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Rust' } })
+    if (!go.ok || !rust.ok) throw new Error('setup')
+    db.upsertRegistryEntry({ id: rust.entry.id, kind: 'skill', name: { en: 'Go' } })
+    const back = db.upsertRegistryEntry({ id: rust.entry.id, kind: 'skill', name: { en: 'Rust lang' } })
+    expect(back.ok && back.entry.key).toBe('rust lang')
+    const same = db.upsertRegistryEntry({ id: go.entry.id, kind: 'skill', name: { en: 'Go', no: 'Go' } })
+    expect(same.ok && same.entry.key).toBe('go')
+  })
+
+  it('reads the same name in another kind as no clash', () => {
+    const db = freshDb()
+    db.upsertRegistryEntry({ kind: 'role', name: { en: 'Go' } })
+    const rust = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Rust' } })
+    if (!rust.ok) throw new Error('setup')
+    const renamed = db.upsertRegistryEntry({ id: rust.entry.id, kind: 'skill', name: { en: 'Go' } })
+    expect(renamed.ok && renamed.entry.key).toBe('go')
+  })
+})
+
+describe('mergeRegistry() reads a file from a computer on an older version', () => {
+  const entry = (id: string, kind: string, key: string, name: unknown, updated_at = '2999-01-01T00:00:00Z') =>
+    ({ id, kind, name, key, extra: {}, version: 1, updated_at }) as never
+
+  it('matches on the name, so the old key of C# never lands on C', () => {
+    const db = freshDb()
+    const c = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'C' } })
+    const sharp = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'C#' } })
+    if (!c.ok || !sharp.ok) throw new Error('setup')
+    const r = db.mergeRegistry([entry('remote-1', 'skill', 'c', { en: 'C#', no: 'C#' })])
+    expect(r).toEqual({ added: 0, updated: 1 })
+    expect(db.getRegistryEntry(c.entry.id)?.name).toEqual({ en: 'C' })
+    expect(db.getRegistryEntry(sharp.entry.id)).toMatchObject({ name: { en: 'C#', no: 'C#' }, key: 'c#' })
+  })
+
+  it('stores a new entry under the key of its name, whatever key the file gives', () => {
+    const db = freshDb()
+    const r = db.mergeRegistry([
+      entry('r1', 'skill', 'c', { en: 'C++' }),
+      entry('r2', 'role', 'l sningsarkitekt', { no: 'Løsningsarkitekt' }),
+      entry('r3', 'skill', '', { uk: 'Керування' }),
+    ])
+    expect(r).toEqual({ added: 3, updated: 0 })
+    expect(db.listRegistry().map((e) => [e.id, e.key])).toEqual([['r2', 'løsningsarkitekt'], ['r1', 'c++'], ['r3', 'керування']])
+  })
+
+  it('reads a spare from another computer as the name it carries', () => {
+    const db = freshDb()
+    const local = db.upsertRegistryEntry({ kind: 'skill', name: { en: 'Go' } })
+    if (!local.ok) throw new Error('setup')
+    const r = db.mergeRegistry([entry('spare-1', 'skill', 'dup:spare-1', { en: 'Go' }, '2000-01-01T00:00:00Z')])
+    expect(r).toEqual({ added: 0, updated: 0 })
+    expect(db.getRegistryEntry('spare-1')).toBeNull()
+  })
+
+  it.each([
+    ['no name', undefined], ['a name that is a list', ['C#']], ['a name that is text', 'C#'], ['a blank name', { en: '  ' }],
+  ])('skips an entry with %s, and merges the one after it', (_what, name) => {
+    const db = freshDb()
+    const r = db.mergeRegistry([entry('bad', 'skill', 'c', name), entry('good', 'skill', 'go', { en: 'Go' })])
+    expect(r).toEqual({ added: 1, updated: 0 })
+    expect(db.getRegistryEntry('bad')).toBeNull()
+  })
+
+  it('skips an entry with no kind', () => {
+    const db = freshDb()
+    expect(db.mergeRegistry([entry('x', '', 'go', { en: 'Go' }), entry('y', 7 as never, 'go', { en: 'Go' })])).toEqual({ added: 0, updated: 0 })
   })
 })

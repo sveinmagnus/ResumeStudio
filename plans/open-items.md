@@ -53,14 +53,15 @@ those rather than forking them, and read §15 before starting any of them.
 Each was seen in code or by a probe, and left because the fix is a design
 decision or touches stored data. None is covered by a test that pins the
 present behaviour as wanted, except where it says so.
-- **The registry's match key treats C, C# and C++ as one skill**, and gives a
-  name in another alphabet no key at all (`shared/skillKey.ts`;
-  `tests/skillKey.test.ts` pins it). Inside one resume `distinctSkillKey` now
-  tells them apart (JSON Resume import and export, suggested skills), but the
-  instance registry, "who knows what" and registry sync still merge them. The
-  key is STORED (`registry_entries.key`, unique per kind) and travels in sync
-  files, so changing it needs a migration that re-keys rows, settles the
-  collisions, and copes with a mixed-version sync folder. **Effort: M.**
+- **A shared registry entry renamed on one computer does not reach another**
+  when the new name has another key: `mergeRegistry` matches by key, finds
+  none, sees the id is taken and skips the row. Matching by id first would
+  carry the rename; it needs a rule for a rename that lands on a key another
+  entry holds there. **Effort: S.**
+- **Skills renamed by the old registry key stay renamed.** A resume published
+  with C and C++ before the key told them apart, then saved, holds two skills
+  called "C#"; nothing can tell that from a deliberate rename. A snapshot from
+  before has the names.
 - **Keyword check (ATS audit).** A section switched off in the view is
   reported as "not in your CV" and the panel advises writing the term in
   (`runLiteralAudit` lifts item exclusions and starred-only, not a section

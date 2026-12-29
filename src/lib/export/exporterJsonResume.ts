@@ -28,7 +28,7 @@ import { sortItems } from '../editor/sectionSort'
 import { showcaseGroups } from '../views/showcase'
 import { skillMatrixRows } from '../views/skillMatrix'
 import { projectCustomer } from '../views/sectionCatalog'
-import { distinctSkillKey } from '../../../shared/skillKey'
+import { skillKey } from '../../../shared/skillKey'
 import { socialSiteName } from '../views/socialSite'
 import { viewContactValue } from '../views/viewHeader'
 
@@ -184,7 +184,7 @@ export function buildJsonResume(
   if (detailOf('technology_categories') !== 'off') {
     for (const g of showcaseGroups(store, view, locale)) {
       const keywords = g.skills.map((s) => resolve(s.name, locale)).filter(Boolean)
-      for (const n of keywords) seenSkill.add(distinctSkillKey(n))
+      for (const n of keywords) seenSkill.add(skillKey(n))
       if (keywords.length) skills.push(compact({ name: resolve(g.name, locale), keywords }))
     }
   }
@@ -192,7 +192,7 @@ export function buildJsonResume(
   if (matrixDetail !== 'off') {
     const matrixSort = view.sections.find((s) => s.key === 'skill_matrix')?.sort ?? view.style?.sort ?? 'custom'
     for (const row of skillMatrixRows(store, view, locale, { highlightedOnly: matrixDetail === 'summary', sort: matrixSort })) {
-      const key = distinctSkillKey(row.name)
+      const key = skillKey(row.name)
       if (!key || seenSkill.has(key)) continue
       seenSkill.add(key)
       skills.push(compact({ name: row.name, level: levelOf(row.proficiency) }))

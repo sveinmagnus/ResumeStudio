@@ -20,6 +20,7 @@ import type {
   ResumeStore, RegistryEntry, RegistryKind, CanonicalSnapshot,
 } from '../../../shared/types'
 import { lookup } from '../../../shared/lookup'
+import { registryKeyOf } from '../../../shared/skillKey'
 
 /**
  * The set of `canonical_id`s a resume's registry entries reference. Pure.
@@ -47,6 +48,8 @@ export function collectReferencedCanonical(store: ResumeStore, canonical: Regist
 }
 
 const composite = (kind: RegistryKind, key: string) => `${kind}:${key}`
+/** A snapshot's key from its NAME: the key written in the file is whatever the build that wrote it used. */
+const snapshotKey = (s: CanonicalSnapshot) => composite(s.kind, registryKeyOf(s.kind, s.name) || s.key)
 
 export interface ReinternPlan {
   /** old canonical id → target canonical id (for snapshots that matched an existing target entry). */
@@ -70,7 +73,7 @@ export function planReintern(embedded: CanonicalSnapshot[], target: RegistryEntr
   const willCreateKey = new Set<string>()
 
   for (const snap of embedded) {
-    const c = composite(snap.kind, snap.key)
+    const c = snapshotKey(snap)
     const match = targetByKey.get(c)
     if (match) {
       idMap[snap.id] = match.id
@@ -136,12 +139,12 @@ export async function reinternBackupLinks(
   // created key maps to the new id (handles same-key siblings in the backup).
   const embeddedByKey = new Map<string, CanonicalSnapshot[]>()
   for (const s of embedded ?? []) {
-    const c = composite(s.kind, s.key)
+    const c = snapshotKey(s)
     ;(embeddedByKey.get(c) ?? embeddedByKey.set(c, []).get(c)!).push(s)
   }
   for (const snap of plan.toCreate) {
     const created = await api.createRegistryEntry({ kind: snap.kind, name: snap.name })
-    for (const sibling of embeddedByKey.get(composite(snap.kind, snap.key)) ?? [snap]) {
+    for (const sibling of embeddedByKey.get(snapshotKey(snap)) ?? [snap]) {
       plan.idMap[sibling.id] = created.id
     }
   }

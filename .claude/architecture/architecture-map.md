@@ -43,7 +43,7 @@ files import it with a `.js` suffix, client files without.
   profile does a view present"
 - `plainText` — the one HTML escaper (escapeHtml / escapeText) and the one line-break rule for
   plain text (plainParagraphs / plainToRich)
-- `skillKey` — the skill match key both the editor and registry promotion intern on (stored: C, C# and C++ share it);
+- `skillKey` — the match key for a registry name, any alphabet, C / C# / C++ apart: `skillKey` for telling skills apart, `registryKeyOf` for the key the instance registry stores, `normalizeKey` (a–z only) for the taxonomy match and for recognising a link the old key made;
   `distinctSkillKey` tells such names apart inside ONE resume and is never stored
 - `llmReply` — stripReasoning: what is thinking and what is answer, at both boundaries
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how

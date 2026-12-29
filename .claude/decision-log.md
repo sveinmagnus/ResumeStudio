@@ -181,6 +181,26 @@ crashed the exporter. Guard: `tests/lookup.test.ts` pins the helper and its call
 A link left behind kept printing in exports from its snapshot name with nothing
 left to edit it from.
 
+### The shared registry's key is derived from the name, and a clash keeps both entries
+The key kept only a–z and digits, so C, C# and C++ were one entry and a name in
+another alphabet had the empty key, which every such name then shared (read
+from `normalizeKey` and pinned by the old `tests/skillKey.test.ts` table,
+December 2026; no report from a user). Publishing a resume with C and C++
+linked both to one entry, and the next load renamed them to its name. The key
+now keeps letters of any alphabet and an attached "+" or "#"
+(`shared/skillKey.ts`). Three things follow from the key being STORED and
+synced. Stored keys are re-derived at every start rather than once behind a
+version marker, so a database that has been through an older build again is
+brought back in step. A key in a sync file or a backup is never trusted, since
+an older build writes its own. And two entries that end up with one key both
+stay, one as a spare (`dup:<id>`): the unique index is kept so the web-host
+package can still go back a version, and deleting the second entry would leave
+every resume linked to it with a link nothing repairs. A link the old key made
+between two different names is cut when the resume loads
+(`linkedByLegacyKeyOnly`); names already overwritten and saved cannot be told
+from a deliberate rename and are left. Guard: `tests/skillKey.test.ts`,
+`tests/server/persistence/registryDb.test.ts`, `tests/lib/skills/registrySync.test.ts`.
+
 ## UI and styling
 
 ### `.pf-*` lives in `index.css`

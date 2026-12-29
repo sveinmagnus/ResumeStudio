@@ -21,7 +21,7 @@ import { uuidv4 } from '../core/uuid'
 import { freshStore } from '../core/freshStore'
 import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { isPlainObject, str, strOrNull, toNames, norm } from '../core/coerce'
-import { distinctSkillKey } from '../../../shared/skillKey'
+import { skillKey } from '../../../shared/skillKey'
 import { plainParagraphs } from '../core/richText'
 import { escapeHtml } from '../../../shared/plainText'
 import { isBackupFormat, isMergeableBackupFormat, looksLikeResumeStore } from '../sync/backup'
@@ -98,7 +98,7 @@ function proseWithHighlights(summary: string, highlights: string[], loc: string)
 // ─── Import ───────────────────────────────────────────────────────────────────
 
 /** An import drops no name: one with nothing to match on is interned on its own text. */
-const internKey = (name: string): string => distinctSkillKey(name) || norm(name)
+const internKey = (name: string): string => skillKey(name) || norm(name)
 
 const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const asObj = (v: unknown): Record<string, unknown> => (isPlainObject(v) ? v : {})

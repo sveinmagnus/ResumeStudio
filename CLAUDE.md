@@ -113,6 +113,9 @@ of `src/` needs a bullet under its own folder there, or `npm run check:arch` fai
   referenced by id. **Deleting an entry removes every reference in one undo step**
   (`removeRegistryEntry`). Link names are snapshots taken at link time. Skill category =
   showcase group: one concept, never split.
+- **The shared registry's match key is derived from the name, never read from a file**
+  (`shared/skillKey.ts → registryKeyOf`), and two entries that share one both stay: resumes
+  link to them by id.
 - **A profile (`KeyQualification`) is one package** (title, introduction, description,
   ordered competency bundle). **A view presents exactly ONE profile**
   (`shared/viewProfile.ts → selectedMasterOf`) in bundle order; the profile section never
