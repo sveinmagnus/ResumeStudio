@@ -21,7 +21,7 @@ import { uuidv4 } from '../core/uuid'
 import { freshStore } from '../core/freshStore'
 import { newRole, newSkill } from '../../../shared/itemTemplates'
 import { isPlainObject, str, strOrNull, toNames, norm } from '../core/coerce'
-import { skillKey } from '../../../shared/skillKey'
+import { distinctSkillKey } from '../../../shared/skillKey'
 import { plainParagraphs } from '../core/richText'
 import { escapeHtml } from '../../../shared/plainText'
 import { isBackupFormat, isMergeableBackupFormat, looksLikeResumeStore } from '../sync/backup'
@@ -97,6 +97,9 @@ function proseWithHighlights(summary: string, highlights: string[], loc: string)
 
 // ─── Import ───────────────────────────────────────────────────────────────────
 
+/** An import drops no name: one with nothing to match on is interned on its own text. */
+const internKey = (name: string): string => distinctSkillKey(name) || norm(name)
+
 const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const asObj = (v: unknown): Record<string, unknown> => (isPlainObject(v) ? v : {})
 
@@ -148,11 +151,10 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     })
   }
 
-  // ── Skill / role interning (dedupe on skillKey) ────────────────────────────
+  // ── Skill / role interning (dedupe on internKey) ────────────────────────────
   const skillByKey = new Map<string, Skill>()
-  const internSkill = (name: string, over: Partial<Skill> = {}): Skill | undefined => {
-    const key = skillKey(name)
-    if (!key) return undefined
+  const internSkill = (name: string, over: Partial<Skill> = {}): Skill => {
+    const key = internKey(name)
     const existing = skillByKey.get(key)
     if (existing) return existing
     const skill: Skill = { ...newSkill(uuidv4(), { [loc]: name }, now), ...over }
@@ -161,9 +163,8 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     return skill
   }
   const roleByKey = new Map<string, Role>()
-  const internRole = (name: string): Role | undefined => {
-    const key = skillKey(name)
-    if (!key) return undefined
+  const internRole = (name: string): Role => {
+    const key = internKey(name)
     const existing = roleByKey.get(key)
     if (existing) return existing
     const role = newRole(uuidv4(), { [loc]: name }, roleByKey.size)
@@ -229,13 +230,13 @@ export function importFromJsonResume(json: unknown): ResumeStore {
     const roles: ProjectRole[] = []
     for (const rn of toNames(p['roles'])) {
       const role = internRole(rn)
-      if (!role || roles.some((link) => link.role_id === role.id)) continue
+      if (roles.some((link) => link.role_id === role.id)) continue
       roles.push({ id: uuidv4(), role_id: role.id, name: { [loc]: rn }, sort_order: roles.length, disabled: false })
     }
     const skills: ProjectSkill[] = []
     for (const kw of toNames(p['keywords'])) {
       const skill = internSkill(kw)
-      if (!skill || skills.some((link) => link.skill_id === skill.id)) continue
+      if (skills.some((link) => link.skill_id === skill.id)) continue
       skills.push({
         id: uuidv4(), skill_id: skill.id, name: { [loc]: kw },
         sort_order: skills.length,

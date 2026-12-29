@@ -47,6 +47,91 @@ describe('newItem', () => {
   })
 })
 
+/**
+ * The exact empty item. The checks above compare keys, so a template that hid
+ * every new item, or put a phantom entry in a list, passed them.
+ */
+describe('a new item is empty', () => {
+  const shown = { sort_order: 0, starred: false, disabled: false }
+  const EMPTY: { [S in TemplateSection]: Rec } = {
+    projects: {
+      work_experience_id: null, customer: {}, customer_anonymized: {}, use_anonymized: false, industries: [],
+      description: {}, long_description: {}, short_description: {}, highlights: [], roles: [], skills: [],
+      start: null, end: null, percent_allocated: null, team_size: null, location_country_code: null,
+      external_url: null, ...shown, internal_notes: null,
+    },
+    work_experiences: {
+      employer: {}, role_title: {}, description: {}, long_description: {}, short_description: {},
+      employment_type: null, company_size: null, company_url: null, start: null, end: null, role_ids: [],
+      ...shown, internal_notes: null,
+    },
+    positions: {
+      name: {}, organisation: {}, description: {}, short_description: {}, position_type: null,
+      start: null, end: null, role_ids: [], ...shown,
+    },
+    educations: {
+      school: {}, degree: {}, description: {}, short_description: {}, grade: null, exchange: false,
+      start: null, end: null, ...shown,
+    },
+    courses: {
+      name: {}, program: {}, description: {}, short_description: {}, start: null, end: null,
+      category: null, skill_ids: [], ...shown,
+    },
+    certifications: {
+      name: {}, organiser: {}, description: {}, short_description: {}, issued: null, expires: null,
+      credential_url: null, category: null, skill_ids: [], ...shown,
+    },
+    presentations: {
+      title: {}, event: {}, description: {}, short_description: {}, url: null, date: null,
+      start: null, end: null, category: null, ...shown,
+    },
+    publications: {
+      title: {}, publisher: {}, co_authors: [], abstract: {}, short_description: {}, url: null, date: null,
+      publication_type: 'article', category: null, ...shown, internal_notes: null,
+    },
+    honor_awards: {
+      name: {}, issuer: {}, for_work: {}, description: {}, short_description: {}, date: null,
+      sort_order: 0, disabled: false,
+    },
+    recommendations: {
+      recommender_name: '', recommender_title: {}, recommender_company: null, relationship: {}, text: {},
+      short_description: {}, date: null, source: null, contact_url: null, ...shown,
+    },
+    key_qualifications: {
+      label: {}, tag_line: {}, summary: {}, summary_short: {}, key_points: [], competency_ids: [],
+      ...shown, internal_notes: null,
+    },
+    key_competencies: { title: {}, description: {}, short_description: {}, ...shown },
+    spoken_languages: { name: {}, level: {}, cefr: {}, sort_order: 0, disabled: false },
+    references: {
+      name: '', title: null, company: null, relationship: {}, email: null, phone: null, linkedin_url: null,
+      project_id: null, work_experience_id: null, include_in_exports: false, internal_notes: null,
+    },
+  }
+
+  it.each(TEMPLATE_SECTIONS)('%s', (section) => {
+    expect(newItem(section, 'i1')).toStrictEqual({ id: 'i1', ...EMPTY[section] })
+  })
+
+  it('a view excludes nothing and shows more than the starred items', () => {
+    expect(newViewBase('v1', 'now')).toStrictEqual({
+      id: 'v1', name: '', excluded_item_ids: [], starred_only: false, page_limit: null, template_id: null,
+      export_locale: null, last_exported_at: null, sort_order: 0, created_at: 'now', updated_at: 'now',
+    })
+  })
+
+  it('a registry skill is unhighlighted, a registry role enabled and unstarred', () => {
+    expect(newSkill('s1', { en: 'Go' }, 'now')).toStrictEqual({
+      id: 's1', name: { en: 'Go' }, category_id: null, total_duration_in_years: 0, proficiency: 0,
+      is_highlighted: false, created_at: 'now',
+    })
+    expect(newRole('r1', { en: 'Lead' }, 4)).toStrictEqual({
+      id: 'r1', name: { en: 'Lead' }, years_of_experience: 0, years_of_experience_offset: 0,
+      starred: false, sort_order: 4, disabled: false,
+    })
+  })
+})
+
 function ctx(): OpContext {
   const s = emptyStore() as unknown as Rec
   s.resume = makeResume({ id: 'r1', supported_locales: ['en'] })

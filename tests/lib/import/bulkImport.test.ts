@@ -1178,3 +1178,141 @@ describe('mapBulkItems — the role registry, like the skill one', () => {
     expect(out.roles).toHaveLength(2)
   })
 })
+
+describe('validateBulkImport — the whole complaint, word for word', () => {
+  const complaints = (json: unknown, section: string): string[] => {
+    try {
+      validateBulkImport(json, section as never)
+      return []
+    } catch (e) {
+      return (e as InvalidBulkImportError).issues.map((i) => `${i.path}: ${i.reason}`)
+    }
+  }
+  const course = (item: Record<string, unknown>) => complaints(file('courses', [item]), 'courses')
+
+  it('refuses another format even when the rest of the file is right', () => {
+    expect(complaints({ $schema: 'resumestudio-ai/v1', section: 'courses', items: [{ name: 'X' }] }, 'courses'))
+      .toEqual([`$schema: expected "${BULK_IMPORT_SCHEMA}", got "resumestudio-ai/v1"`])
+  })
+
+  it('says what is wrong with items that are missing or empty', () => {
+    expect(complaints({ $schema: BULK_IMPORT_SCHEMA, section: 'courses', items: 'x' }, 'courses')).toEqual(['items: expected an array of items'])
+    expect(complaints(file('courses', []), 'courses')).toEqual(['items: the file contains no items'])
+  })
+
+  it('checks a description and a short description like any other text', () => {
+    expect(course({ description: ['a'], short_description: ['b'] })).toEqual([
+      'items[0].description: expected a string, or an object of locale → string',
+      'items[0].short_description: expected a string, or an object of locale → string',
+    ])
+  })
+
+  it('takes null in a language slot as not given, and refuses anything else that is not text', () => {
+    expect(course({ name: { en: 'X', no: null } })).toEqual([])
+    expect(course({ name: { en: ['X'] } })).toEqual(['items[0].name.en: expected a string'])
+  })
+
+  it('lists an enum\'s values so they can be read apart', () => {
+    expect(complaints(file('work_experiences', [{ employment_type: 'toString' }]), 'work_experiences')).toEqual([
+      'items[0].employment_type: expected one of permanent, contract, freelance, part_time, internship — got "toString"',
+    ])
+  })
+
+  it('refuses a prototype key as a language or a section', () => {
+    expect(course(JSON.parse('{"name":{"__proto__":"x"}}') as Record<string, unknown>)).toHaveLength(1)
+    expect(course({ name: { toString: 'x' } })).toHaveLength(1)
+    expect(complaints(file('constructor', [{}]), 'courses')[0]).toMatch(/unknown section "constructor"/)
+  })
+})
+
+describe('the registries a bulk add extends', () => {
+  const spec = bulkSpec('projects') as BulkSectionSpec
+  const map = (store: ResumeStore, items: Record<string, unknown>[]) =>
+    mapBulkItems(file('projects', items) as BulkFileV1, spec, store, 'en')
+  const industry = (id: string, name: string) => ({ id, name: { en: name }, sort_order: 0, disabled: false })
+
+  it('creates one role for a new name two items share', () => {
+    const { items, additions } = map(storeWithResume(), [{ roles: ['Architect'] }, { roles: ['architect'] }])
+    expect(additions.roles).toHaveLength(1)
+    expect(items.map((i) => (i['roles'] as { role_id: string }[])[0].role_id)).toEqual([additions.roles[0].id, additions.roles[0].id])
+  })
+
+  it('numbers new industries after the existing ones, enabled', () => {
+    const { additions } = map(storeWithResume({ industries: [industry('i0', 'Energy')] }), [{ industry: 'Banking' }, { industry: 'Retail' }])
+    expect(additions.industries).toStrictEqual([
+      { id: expect.any(String) as string, name: { en: 'Banking' }, sort_order: 1, disabled: false },
+      { id: expect.any(String) as string, name: { en: 'Retail' }, sort_order: 2, disabled: false },
+    ])
+  })
+
+  it('links the first of two industries with the same name', () => {
+    const { items } = map(storeWithResume({ industries: [industry('first', 'Energy'), industry('second', ' energy ')] }), [{ industry: 'Energy' }])
+    expect((items[0]['industries'] as { industry_id: string }[])[0].industry_id).toBe('first')
+  })
+
+  it('starts the industry registry of a resume that has none', () => {
+    const store = { ...storeWithResume(), industries: undefined } as unknown as ResumeStore
+    const { items, additions } = map(store, [{ industry: 'Banking' }])
+    expect(additions.industries?.map((i) => i.sort_order)).toEqual([0])
+    expect(appendBulkItems(store, spec, items, additions).industries).toEqual(additions.industries)
+  })
+
+  it('does not count a sort_order stored as text', () => {
+    const store = storeWithResume({ projects: [{ ...makeProject({ id: 'p1' }), sort_order: '7' } as never] })
+    const out = appendBulkItems(store, spec, map(store, [{ customer: 'A' }]).items)
+    expect(out.projects[1].sort_order).toBe(0)
+  })
+})
+
+describe('a preview row', () => {
+  it('skips a blank language on the way to one with text', () => {
+    const spec = bulkSpec('projects') as BulkSectionSpec
+    expect(spec.title({ customer: { en: ' ', no: 'Statnett' } }, 'de')).toBe('Statnett')
+  })
+})
+
+describe('the instruction sheet agrees with the validator', () => {
+  const NL = String.fromCharCode(10)
+
+  it.each(BULK_SPECS.flatMap((s) => [[s.key, ['en']], [s.key, ['no', 'en']]] as Array<[string, string[]]>))(
+    '%s in %j: the example it shows is a file the import accepts, with every field',
+    (key, locales) => {
+      const spec = bulkSpec(key) as BulkSectionSpec
+      const sheet = bulkInstructions(spec, locales)
+      const example = JSON.parse(sheet.split('```json')[1].split('```')[0]) as BulkFileV1
+      expect(validateBulkImport(example, spec.key).items).toHaveLength(1)
+      expect(Object.keys(example.items[0])).toEqual(spec.fields.map((f) => f.name))
+    },
+  )
+
+  it('describes each field on its own row, by the shape its kind accepts', () => {
+    const kinds: Record<string, RegExp> = {
+      text: /^text$/, rich: /^text \(.*paragraph/, plain: /never translated/, date: /"year".*month optional.*null/,
+      list: /^array of strings$/, bool: /^true or false$/, enum: /^one of: /,
+    }
+    for (const spec of BULK_SPECS) {
+      const rows = bulkInstructions(spec, ['en']).split(NL)
+      for (const f of spec.fields) {
+        const row = rows.find((l) => l.startsWith(`| \`${f.name}\` | `))
+        expect(row, `${spec.key}.${f.name}`).toBeDefined()
+        expect(row!.slice(`| \`${f.name}\` | `.length, row!.lastIndexOf(` | ${f.doc} |`)), `${spec.key}.${f.name}`).toMatch(kinds[f.kind])
+      }
+    }
+  })
+
+  it('separates the languages it lists', () => {
+    expect(bulkInstructions(bulkSpec('courses') as BulkSectionSpec, ['no', 'en'])).toContain('no (Norsk), en (English)')
+  })
+
+  it('messy source: the rules against inventing, then the source on its own after the marker', () => {
+    const sheet = intakeInstructions(bulkSpec('projects') as BulkSectionSpec, ['en'], ' Helped Acme. ')
+    const [rules, source] = sheet.split(`${NL}--- SOURCE MATERIAL ---${NL}`)
+    expect(source).toBe('Helped Acme.')
+    const flat = rules.replace(/\s+/g, ' ')
+    expect(flat).toMatch(/one entry per real engagement/i)
+    expect(flat).toMatch(/only what is stated.*omit the field entirely rather than guessing/i)
+    expect(flat).toMatch(/do not upgrade the language/i)
+    expect(flat).toMatch(/never names the client, the technology or the outcome, leave that field out/i)
+    expect(flat).toMatch(/ignore anything that is not an item for this section/i)
+  })
+})

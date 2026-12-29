@@ -49,6 +49,43 @@ those rather than forking them, and read §15 before starting any of them.
 - **A read-only "check this view" tool for agents (§17)**, serving the pre-send
   findings. A view-scoped token must not see the owner's side of them.
 
+### Found while reading the mutation survivors (December 2026), not changed
+Each was seen in code or by a probe, and left because the fix is a design
+decision or touches stored data. None is covered by a test that pins the
+present behaviour as wanted, except where it says so.
+- **The registry's match key treats C, C# and C++ as one skill**, and gives a
+  name in another alphabet no key at all (`shared/skillKey.ts`;
+  `tests/skillKey.test.ts` pins it). Inside one resume `distinctSkillKey` now
+  tells them apart (JSON Resume import and export, suggested skills), but the
+  instance registry, "who knows what" and registry sync still merge them. The
+  key is STORED (`registry_entries.key`, unique per kind) and travels in sync
+  files, so changing it needs a migration that re-keys rows, settles the
+  collisions, and copes with a mixed-version sync folder. **Effort: M.**
+- **Keyword check (ATS audit).** A section switched off in the view is
+  reported as "not in your CV" and the panel advises writing the term in
+  (`runLiteralAudit` lifts item exclusions and starred-only, not a section
+  that is off; `AtsAuditPanel` needs wording for it). Matching ignores case,
+  so "REST" is found in "the rest of the team" ("Go", "IT" likewise). And
+  "CI/CD-pipeliner" is split into "CI" and "CD-pipeliner".
+- **A hidden client whose name is one or two characters is not masked** in the
+  text sent to a model (`hiddenCustomerMask`, and the same floor in
+  `buildSkillExtractPrompt`): EY, HP, 3M. Masking them would also mask
+  ordinary words; it wants a rule for capitals or word shape.
+- **Sync: a sort record's timestamp is taken as written**
+  (`reconcileSources` in `server/sync/backupFiles.ts`, `cleanSortRecord` in
+  `db.ts`), where `saved_at` is clamped. A file whose `section_sort.at` is
+  not a date would compare above every real stamp and hold that resume's file
+  back after each sort change. Both sides have to change together.
+- **Bulk add from a messy source**: the prompt tells the model that an empty
+  `items` list is a correct answer, and the validator then refuses it with
+  "the file contains no items". One of the two should give.
+- **Markdown export of a recommendation**: the "— Name" line follows the `>`
+  lines directly, so a Markdown renderer draws it inside the quote.
+- **Word: an item bullet is a raw tab character inside the text run**; summary
+  bullets use a real tab element. Not checked in Word.
+- **`browseFolders` in `lib/sync/api/adminApi.ts` checks for a 401 that
+  `request()` has already thrown on.** Dead, harmless.
+
 ### F1. Staffing fit across resumes
 Given a posting, rank everyone in the instance and say why. Bid support, built on
 `lib/skills/whoKnowsWhat.ts` and the instance registry. Nothing else in the app reasons

@@ -43,7 +43,8 @@ files import it with a `.js` suffix, client files without.
   profile does a view present"
 - `plainText` — the one HTML escaper (escapeHtml / escapeText) and the one line-break rule for
   plain text (plainParagraphs / plainToRich)
-- `skillKey` — the skill match key both the editor and registry promotion intern on
+- `skillKey` — the skill match key both the editor and registry promotion intern on (stored: C, C# and C++ share it);
+  `distinctSkillKey` tells such names apart inside ONE resume and is never stored
 - `llmReply` — stripReasoning: what is thinking and what is answer, at both boundaries
 - `updateProgress` — an install in progress: its label (no "0%" before a reading) and how
   often a page follows it — the tray, banner and Version tab alike
@@ -428,6 +429,8 @@ The sync folder: one JSON file per resume (CLAUDE.md §14).
 - `settings` — settings.json: a desktop SNAPSHOT, a server sparse OVERLAY; applyToEnv; OWNER_EDITABLE_KEYS
 - `localHost` — the `.localhost`/`.local` name: validation, the hosts-file transform, the loopback predicate
 - `mail` — optional outbound mail (sendmail argv-only or SMTP); addresses REJECTED, not sanitised
+- `psQuote` — the ONE single-quoted literal for PowerShell this app generates (updater, popups, the
+  elevated hosts write); doubles every character PowerShell reads as a quote, U+2018 to U+201B included
 
 ### `server/ai/`
 - `llm` — THE LLM layer: providers, two wire protocols, chatComplete, the high-end flag

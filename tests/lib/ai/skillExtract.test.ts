@@ -545,3 +545,29 @@ describe('linkSuggestedSkills: only what was picked, only where it was picked', 
     expect(out.projects[1]).toBe(other)
   })
 })
+
+describe('suggestions for names the registry key cannot tell apart', () => {
+  const cReg = [makeSkill({ id: 's-c', name: { en: 'C' } })]
+
+  it('offers C# and C++ as new skills beside a registry that has C', () => {
+    const r = resolveSuggestions(['C#', 'C++', 'C'], proj(), cReg, 'en')
+    expect(r.existing.map((s) => s.skillId)).toEqual(['s-c'])
+    expect(r.novel.map((s) => s.label)).toEqual(['C#', 'C++'])
+  })
+
+  it('does not call C# already linked because the project has C', () => {
+    const linked = proj({ skills: [{ id: 'l1', skill_id: 's-c', name: { en: 'C' }, sort_order: 0, disabled: false } as Project['skills'][number]] })
+    const r = resolveSuggestions(['C#'], linked, cReg, 'en')
+    expect(r.alreadyLinked).toEqual([])
+    expect(r.novel.map((s) => s.label)).toEqual(['C#'])
+  })
+
+  it('offers a skill named in another script', () => {
+    expect(resolveSuggestions(['Керування'], proj(), cReg, 'en').novel.map((s) => s.label)).toEqual(['Керування'])
+  })
+
+  it('tells the model about C# and C++ as well as C', () => {
+    const three = ['C', 'C#', 'C++'].map((en, i) => makeSkill({ id: `s${i}`, name: { en } }))
+    expect(registryVocabulary(three, 'en')).toEqual(['C', 'C#', 'C++'])
+  })
+})

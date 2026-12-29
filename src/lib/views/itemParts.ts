@@ -62,8 +62,6 @@ export interface PartDef {
   /** Joined to the previous shown inline part with this text instead of a
    *  separator ("Jan 2024 (expires Jan 2027)"). */
   glue?: string
-  /** As `glue`, in summary mode only. */
-  summaryGlue?: string
   /** The only part `glue` attaches to; next to anything else it stands alone. */
   glueTo?: string
   /** The style field this part's row edits (shown as an option on the row). */
@@ -719,7 +717,9 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
     if (d.kind === 'lead') {
       const line = legacy.shortDescLine ?? 'below'
       // Inline = after the core line, on it: a lead above the fold.
-      const entry = { key: d.key, show: line !== 'off' && groupOnForSummary(d), bold: false, head: line === 'inline' }
+      // It always showed here whatever the lead-in group said: the group only
+      // promotes it in FULL items.
+      const entry = { key: d.key, show: line !== 'off', bold: false, head: line === 'inline' }
       if (line === 'inline') head.push(entry)
       else below.push(entry)
       continue
@@ -739,10 +739,6 @@ export function defaultSummaryParts(renderKey: string, legacy: LegacyInputs = {}
 export function quoteBlock(sp: SectionParts, d: PartDef): boolean {
   return sp.shape === 'quote' && (d.kind === 'body' || d.kind === 'lead')
 }
-
-// The short description always showed in summary mode whatever the full-mode
-// lead-in group said — the group only promoted it in FULL items.
-const groupOnForSummary = (d: PartDef): boolean => d.kind === 'lead' || !d.group
 
 function lookupDef(sp: SectionParts, key: string): PartDef | undefined {
   return sp.parts.find((d) => d.key === key)
@@ -900,7 +896,6 @@ export function normalizeRoles(raw: unknown, mode: 'full' | 'summary'): Resolved
       bold: head && mode === 'full' ? o.bold !== false : o.bold === true,
       head,
       ...(typeof o.italic === 'boolean' && role !== 'body' ? { italic: o.italic } : {}),
-      ...(mode === 'summary' && head && o.tab === true ? { tab: true } : {}),
       ...(typeof o.group === 'string' && (FULL_GROUP_IDS as readonly string[]).includes(o.group) ? { group: o.group as FullGroupId } : {}),
       ...(o.br === true && (mode === 'summary' || !defs.get(role)!.block) ? { br: true } : {}),
     })
@@ -1049,10 +1044,9 @@ function inlineRun(
     const v = values[p.key]
     const text = textOf(v)
     if (!text && !(Array.isArray(v) && v.length)) continue
-    const glue = mode === 'summary' ? d.summaryGlue ?? d.glue : d.glue
     const prev = out[out.length - 1]
-    if (glue != null && prev && prev.key === d.glueTo && prev.text && typeof prev.value !== 'object') {
-      prev.text = `${prev.text}${glue}${text}`
+    if (d.glue != null && prev && prev.key === d.glueTo && prev.text && typeof prev.value !== 'object') {
+      prev.text = `${prev.text}${d.glue}${text}`
       continue
     }
     out.push({ key: p.key, text, bold: p.bold, italic: !!p.italic, value: v })
@@ -1124,17 +1118,9 @@ export function buildFull(
   const belowParts = a.order.filter((p) => !p.head)
   const head = inlineRun(sp, headParts, a.values, mode)
   const below = inlineRun(sp, belowParts, a.values, mode)
-  // Where the drawn blocks fall in the list splits the inline facts: the run
-  // before the first block is the details line; a run AFTER a block is a line
-  // of its own at that point (consecutive facts share it).
   const drawn = (p: ResolvedPart) => {
     const d = lookupDef(sp, p.key)
     return !!d && d.kind !== 'inline' && p.show && hasValue(a.values[p.key])
-  }
-  const runs: Array<Array<ResolvedPart>> = [[]]
-  for (const p of belowParts) {
-    if (drawn(p)) runs.push([])
-    else runs[runs.length - 1].push(p)
   }
 
   const view: ItemView = {
@@ -1208,16 +1194,14 @@ export function buildFull(
     }
   }
 
-  // An inline part whose value is a LIST of lines (a language's split
-  // Europass passport) drops below the line rather than joining it.
-  const details = shape === 'default' ? inlineRun(sp, runs[0], a.values, 'full') : below
-  const asLines = (r: InlineOut[]) => r.filter((x) => Array.isArray(x.value) && (x.value as unknown[]).length > 1)
-  for (const x of asLines(details)) view.extraLines = [...view.extraLines, ...(x.value as string[])]
-  const onLine = details.filter((x) => !asLines(details).includes(x))
-
   view.title = head.map((h) => h.text).join(headSep)
   view.headSep = headSep
   if (shape === 'inline') {
+    // A part whose value is a LIST of lines (a language's split Europass
+    // passport) drops below the line rather than joining it.
+    const isList = (x: InlineOut) => Array.isArray(x.value) && x.value.length > 1
+    view.extraLines = [...view.extraLines, ...below.filter(isList).flatMap((x) => x.value as string[])]
+    const onLine = below.filter((x) => !isList(x))
     view.meta = onLine.map((x) => x.text)
     view.metaBold = onLine.map((x) => x.bold)
     return view

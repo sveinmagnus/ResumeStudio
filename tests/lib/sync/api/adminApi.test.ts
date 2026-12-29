@@ -141,3 +141,48 @@ describe('backups and settings — the requests themselves', () => {
     expect(await api.translateDocker('stop')).toEqual({ available: false, message: 'Docker is not installed' })
   })
 })
+
+describe('a refusal without a reason', () => {
+  it.each<[string, () => Promise<unknown>]>([
+    ['Backup failed', () => api.backupNow()],
+    ['Restore failed', () => api.restoreBackup()],
+    ['Export failed', () => api.exportBackupZip()],
+    ['Import failed', () => api.importBackupFile(new File(['{}'], 'backup.json'))],
+    ['Could not list that folder', () => api.browseFolders('C:/')],
+    ['Could not save settings', () => api.saveSettings({})],
+    ['Could not collect diagnostics', () => api.diagnostics()],
+    ['Update check failed', () => api.checkForUpdateOnly()],
+    ['Update check failed', () => api.checkForUpdate()],
+    ['Could not start the update', () => api.installUpdate()],
+    ['Could not change automatic updates', () => api.setAutoUpdate(true)],
+    ['Could not go back to the earlier version', () => api.rollbackUpdate()],
+  ])('%s, with the status it got', async (message, call) => {
+    fetchMock.mockResolvedValueOnce(res(500))
+    const err = await call().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ServerError)
+    expect(err).toMatchObject({ status: 500, message: `${message} (500)` })
+  })
+})
+
+describe('the requests that carry or fetch a backup file', () => {
+  it('asks for the export with a GET', async () => {
+    fetchMock.mockResolvedValueOnce(res(500))
+    await api.exportBackupZip().catch(() => undefined)
+    expect(sent()).toMatchObject({ url: '/api/backup/export', method: 'GET' })
+  })
+
+  it('sends the session with an import, which builds its own request', async () => {
+    fetchMock.mockResolvedValueOnce(res(200, {}))
+    await api.importBackupFile(new File(['{}'], 'backup.json'))
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].credentials).toBe('same-origin')
+  })
+})
+
+describe('hostnameSetup', () => {
+  it('returns what the server did, and null when it refuses', async () => {
+    fetchMock.mockResolvedValueOnce(res(200, { ok: true }))
+    expect(await api.hostnameSetup('install', 'cv.local')).toEqual({ ok: true })
+    fetchMock.mockResolvedValueOnce(res(500, { ok: true }))
+    expect(await api.hostnameSetup('install', 'cv.local')).toBeNull()
+  })
+})

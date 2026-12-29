@@ -14,6 +14,7 @@ import path from 'path'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { resolvePaths } from '../platform/config.js'
+import { psLiteral } from '../platform/psQuote.js'
 import { downloadVerified, ChecksumError, UpdateFailure } from '../update/verify.js'
 import { assetNameFor, type UpdateInfo } from '../update/releases.js'
 import { compareVersions } from '../update/versionName.js'
@@ -111,7 +112,7 @@ async function applyStaged(s: StagedUpdate, o: DesktopInstallerOptions): Promise
     manifest: s.manifest,
   })
   fs.writeFileSync(script.path, script.contents)
-  for (const f of script.extra ?? []) fs.writeFileSync(f.path, f.contents)
+  for (const f of script.extra ?? []) fs.writeFileSync(f.path, f.contents, f.encoding ?? 'utf8')
   if (process.platform !== 'win32') {
     try { fs.chmodSync(script.path, 0o755) } catch { /* best-effort */ }
   }
@@ -343,9 +344,19 @@ export interface SwapScript {
   path: string
   contents: string
   /** Files the spawn needs beside the script (the Windows launcher and worker). */
-  extra?: Array<{ path: string; contents: string }>
+  extra?: Array<{ path: string; contents: string; encoding?: 'utf16le' }>
   spawn: { cmd: string; args: string[] }
 }
+
+/**
+ * Windows PowerShell 5.1 and wscript read a script file without a byte order
+ * mark in the machine's ANSI code page, which garbles a path such as
+ * `C:\Users\Bjørn` and keeps the update from starting. PowerShell honours a
+ * UTF-8 mark; wscript only a UTF-16 one.
+ */
+const BOM = String.fromCharCode(0xfeff)
+
+const psLit = psLiteral
 
 /**
  * Build the per-OS script that (1) waits for `pid` to exit so files unlock,
@@ -388,8 +399,6 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
     // rely on.
     const scriptPath = path.join(scriptDir, 'apply-update.ps1')
     const workerPath = path.join(scriptDir, 'apply-update-worker.ps1')
-    // A single-quoted PowerShell literal, where '' is the escape for one quote.
-    const psLit = (s: string) => `'${s.replace(/'/g, "''")}'`
     const manifest = input.manifest
     if (!manifest || !/^[0-9a-f]{64}$/.test(manifest.sha256)) {
       throw new Error('The Windows swap needs the verified file list and its SHA-256.')
@@ -560,7 +569,7 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
       + `if((-join([Security.Cryptography.SHA256]::Create().ComputeHash($b)|%{$_.ToString('x2')}))-ne'${workerHash}'){exit 3};`
       + `$Worker='@@LIST@@';$Admin=$@@ADMIN@@;$GrantSid='@@SID@@';$Declined=$@@DECLINED@@;`
       + `.([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($b)))`
-    const contents = [
+    const contents = BOM + [
       ...common,
       `$boot = ${psLit(boot)}`,
       // Can the CURRENT account create files here? A folder that does not exist
@@ -673,11 +682,11 @@ export function buildSwapScript(input: SwapScriptInput): SwapScript {
     // waits for the started marker before shutting down — see waitForMarker.
     const launcherPath = path.join(scriptDir, 'apply-update.vbs')
     const vbsQuoted = (p: string) => p.replace(/"/g, '""')
-    const launcher = `CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${vbsQuoted(scriptPath)}""", 0, False\r\n`
+    const launcher = BOM + `CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${vbsQuoted(scriptPath)}""", 0, False\r\n`
     return {
       path: scriptPath,
       contents,
-      extra: [{ path: launcherPath, contents: launcher }, { path: workerPath, contents: worker }],
+      extra: [{ path: launcherPath, contents: launcher, encoding: 'utf16le' }, { path: workerPath, contents: worker }],
       // wscript.exe and powershell.exe are invoked by name, so there is no
       // file-association detour.
       spawn: { cmd: 'wscript.exe', args: [launcherPath] },

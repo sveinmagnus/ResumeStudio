@@ -1926,3 +1926,18 @@ describe('richTranslationUnits', () => {
     expect(rebuild(['Bare tekst'])).toBe('<p>Bare tekst</p>')
   })
 })
+
+describe('sanitizeRich: an inline wrapper around only a space', () => {
+  it('keeps the space between the two words', () => {
+    expect(sanitizeRich('<p>a<strong> </strong>b</p>')).toBe('<p>a b</p>')
+    expect(sanitizeRich('<p>one<em><strong> </strong></em>two</p>')).toBe('<p>one two</p>')
+  })
+
+  it('still drops a wrapper with nothing in it', () => {
+    expect(sanitizeRich('<p>a<strong></strong>b</p>')).toBe('<p>ab</p>')
+  })
+
+  it('leaves no space at the edge of a paragraph', () => {
+    expect(sanitizeRich('<p><strong> </strong>word<em> </em></p>')).toBe('<p>word</p>')
+  })
+})

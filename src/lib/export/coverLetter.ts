@@ -170,7 +170,8 @@ export function buildCoverLetterText(store: ResumeStore, letter: CoverLetter, lo
   if (p.subject) blocks.push(p.subject)
   if (p.greeting) blocks.push(p.greeting)
   for (const para of p.paragraphs) blocks.push(para)
-  if (p.closing) blocks.push(`${p.closing}\n${p.senderName}`.trim())
+  const signOff = [p.closing, p.senderName].filter(Boolean)
+  if (signOff.length) blocks.push(signOff.join('\n'))
 
   return blocks.join('\n\n') + '\n'
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { skillKey, normalizeKey } from '../shared/skillKey'
+import { skillKey, normalizeKey, distinctSkillKey } from '../shared/skillKey'
 
 /**
  * The key both the editor and the server's registry promotion intern on. If it
@@ -31,5 +31,40 @@ describe('shared skill key', () => {
 
   it('does not merge different skills sharing a head word', () => {
     expect(skillKey('Spring')).not.toBe(skillKey('Spring Boot'))
+  })
+})
+
+describe('distinctSkillKey: telling names apart inside one resume', () => {
+  it.each([
+    ['React', 'React.js'], ['Node', 'node.js'], ['Angular', 'Angular 18'], ['Über-Skill', 'uber skill'],
+    ['  Messy   Spacing ', 'messy spacing'], ['C#', 'c#'], ['C++', 'C++ '], ['Løsningsarkitektur', 'LØSNINGSARKITEKTUR'],
+  ])('%j and %j are one skill', (a, b) => {
+    expect(distinctSkillKey(a)).toBe(distinctSkillKey(b))
+  })
+
+  it.each([
+    ['C', 'C#'], ['C', 'C++'], ['C#', 'C++'], ['F', 'F#'], ['Java', 'JavaScript'], ['Spring', 'Spring Boot'],
+    ['Løsningsarkitektur', 'Lesningsarkitektur'], ['Керування', 'Тестування'], ['API', 'Керування API'],
+  ])('%j and %j stay two skills', (a, b) => {
+    expect(distinctSkillKey(a)).not.toBe(distinctSkillKey(b))
+  })
+
+  it.each(['Керування', '数据库', 'C#', 'A+', 'Ærlig', '5G'])('%j has a key', (name) => {
+    expect(distinctSkillKey(name)).not.toBe('')
+  })
+
+  it('is the registry key for every name that key can represent', () => {
+    for (const name of ['React.js', 'ASP.NET Core', 'CI/CD', 'Python 3.11', 'Über-Skill']) {
+      expect(distinctSkillKey(name)).toBe(skillKey(name))
+    }
+  })
+
+  it.each(['', '   ', '123', '#', '++', 'v2.0'])('%j has nothing to match on', (name) => {
+    expect(distinctSkillKey(name)).toBe('')
+  })
+
+  it('reads a + or # as part of a name only when it is attached to one', () => {
+    expect(distinctSkillKey('React + Redux')).toBe(skillKey('React Redux'))
+    expect(distinctSkillKey('#kubernetes')).toBe(skillKey('kubernetes'))
   })
 })

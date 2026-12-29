@@ -292,9 +292,9 @@ function renderFullItem(v: ItemView, style: ResolvedSectionStyle): string {
     // An attribution after the quote is signed with a dash; one that leads
     // the item stands as its heading line, without one.
     const attrib = `${name.map(runHtml).join('')}${linkTail}`
-    return v.quoteFirst
-      ? `<div class="ve-item ve-rec">${quoteHtml}<div class="ve-rec-attrib">— ${attrib}</div></div>`
-      : `<div class="ve-item ve-rec"><div class="ve-rec-attrib ve-rec-lead">${attrib}</div>${quoteHtml}</div>`
+    const attribHtml = attrib
+      ? `<div class="ve-rec-attrib${v.quoteFirst ? '' : ' ve-rec-lead'}">${v.quoteFirst ? '— ' : ''}${attrib}</div>` : ''
+    return `<div class="ve-item ve-rec">${v.quoteFirst ? `${quoteHtml}${attribHtml}` : `${attribHtml}${quoteHtml}`}</div>`
   }
 
   const pointsHtml = v.points.length

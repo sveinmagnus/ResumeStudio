@@ -22,7 +22,7 @@ import { headingSep, orderedSegments, attributionRuns, summaryRows, lineView, jo
 import { matrixCells } from '../views/skillMatrix'
 import { sectionHeadingText, sectionNote, bulletGlyph, withDefaults } from '../views/viewStyle'
 import { withHeaderDefaults, withFooterDefaults, buildHeaderLines, buildCopyrightLine, footerLines } from '../views/viewHeader'
-import { parseRichBlocks, type RichRun } from '../core/richText'
+import { parseRichBlocks } from '../core/richText'
 import { resolve } from '../core/locales'
 import { quoteRich } from '../views/itemParts'
 
@@ -30,12 +30,16 @@ type Format = 'text' | 'markdown'
 
 // ─── Rich text → lines ────────────────────────────────────────────────────────
 
-function runText(r: RichRun, fmt: Format): string {
-  if (fmt === 'text') return r.text
-  let t = r.text
-  if (r.bold) t = `**${t}**`
-  if (r.italic) t = `*${t}*`
-  return t
+/**
+ * A run of text with its emphasis in Markdown, the marks tight against the
+ * words: `**word **` is not bold in Markdown, it prints its asterisks.
+ */
+const strong = (r: { text: string; bold?: boolean; italic?: boolean }, fmt: Format): string => {
+  const mark = `${r.bold ? '**' : ''}${r.italic ? '*' : ''}`
+  const core = r.text.trim()
+  if (fmt !== 'markdown' || !mark || !core) return r.text
+  const at = r.text.indexOf(core)
+  return `${r.text.slice(0, at)}${mark}${core}${mark}${r.text.slice(at + core.length)}`
 }
 
 /**
@@ -50,7 +54,7 @@ function richToLines(html: string, fmt: Format): string[] {
   const out: string[] = []
   let prevWasItem = false
   for (const b of parseRichBlocks(html)) {
-    const text = b.runs.map((r) => runText(r, fmt)).join('')
+    const text = b.runs.map((r) => strong(r, fmt)).join('')
     if (!text.trim()) continue
     const isItem = b.kind === 'list-item'
     if (out.length && !(isItem && prevWasItem)) out.push('')
@@ -68,13 +72,6 @@ function richToLines(html: string, fmt: Format): string[] {
 }
 
 // ─── Item rendering ───────────────────────────────────────────────────────────
-
-/** A run of text, in Markdown bold when it is bold. */
-const strong = (r: { text: string; bold?: boolean; italic?: boolean }, fmt: Format): string => {
-  if (fmt !== 'markdown') return r.text
-  const mark = `${r.bold ? '**' : ''}${r.italic ? '*' : ''}`
-  return mark ? `${mark}${r.text}${[...mark].reverse().join('')}` : r.text
-}
 
 /** A summary's lines in the view's group order, the first behind the item's mark. */
 function summaryLines(s: SummaryView, fmt: Format, bullet: string | null = null): string[] {
@@ -116,8 +113,9 @@ function renderItemLines(v: ItemView, fmt: Format, bullet: string | null = null)
   }
 
   if (v.layout === 'quote') {
-    const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : `"${l}"`))
-    const name = attributionRuns(v).map((r) => (r.text.trim() ? strong(r, fmt) : r.text)).join('')
+    // The blank line between two paragraphs of the quote is not itself quoted text.
+    const quote = richToLines(quoteRich(v), fmt).map((l) => (md ? `> ${l}` : l && `"${l}"`))
+    const name = attributionRuns(v).map((r) => strong(r, fmt)).join('')
     const tail = [name, ...v.links.map((l) => linkLineText(l, v.linkLine, fmt))].filter(Boolean).join(' · ')
     if (v.quoteFirst) {
       lines.push(...quote)
@@ -230,9 +228,11 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
         const { header, cells } = matrixCells(plan.rows, locale, !resolved.hide_dates, resolved.date_format)
         if (md) {
           if (heading) out.push(`## ${heading}`)
-          out.push(`| ${header.join(' | ')} |`)
+          // A bar inside a cell would open a column of its own.
+          const tableRow = (row: readonly string[]) => `| ${row.map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`
+          out.push(tableRow(header))
           out.push(`| ${header.map(() => '---').join(' | ')} |`)
-          for (const row of cells) out.push(`| ${row.join(' | ')} |`)
+          for (const row of cells) out.push(tableRow(row))
         } else {
           if (heading) { out.push(heading.toUpperCase()); out.push('-'.repeat(Math.max(4, heading.length))) }
           for (const [name, ...rest] of cells) out.push([`- ${name}`, ...rest].filter(Boolean).join(' — '))
@@ -265,11 +265,9 @@ function buildViewDoc(store: ResumeStore, view: ResumeView, locale: string, fmt:
     }
     // Text has no heading line to share, so a 'beside' note reads as 'below'.
     const note = sectionNote(resolved, locale)
-    const mark = note && md ? `${note.bold ? '**' : ''}${note.italic ? '*' : ''}` : ''
-    const noteLine = note ? `${mark}${note.text}${[...mark].reverse().join('')}` : ''
-    if (note && note.position !== 'after') out.push(noteLine, '')
+    if (note && note.position !== 'after') out.push(strong(note, fmt), '')
     out.push(...body)
-    if (note?.position === 'after') out.push('', noteLine)
+    if (note?.position === 'after') out.push('', strong(note, fmt))
     out.push('')
   }
 

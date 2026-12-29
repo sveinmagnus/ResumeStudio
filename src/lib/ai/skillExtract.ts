@@ -7,8 +7,8 @@
  * by hand is the chore nobody does. But a model asked for "skills" will happily
  * answer "React.js" when the registry already says "React" — and a registry that
  * grows a near-duplicate for every project is worse than no suggestions at all.
- * So every proposal is interned against what the resume ALREADY has (`skillKey`,
- * built on `normalizeKey` in shared/skillKey), and only genuinely-new names are
+ * So every proposal is interned against what the resume ALREADY has
+ * (`distinctSkillKey` in shared/skillKey), and only genuinely-new names are
  * offered as registry additions.
  *
  * The model never writes to the store: `extractionResult` is a proposal the user
@@ -19,7 +19,7 @@
 
 import type { LocalizedString, Project, ProjectSkill, ResumeStore, Skill } from '../../../shared/types'
 import { resolve } from '../core/locales'
-import { skillKey } from '../../../shared/skillKey'
+import { distinctSkillKey } from '../../../shared/skillKey'
 import { newSkill } from '../../../shared/itemTemplates'
 import { richToPlain } from '../core/richText'
 import { replyArray } from './replyShape'
@@ -160,7 +160,7 @@ function registryIndex(skills: readonly Skill[]): Map<string, Skill> {
   const idx = new Map<string, Skill>()
   for (const s of skills) {
     for (const name of Object.values(s.name as LocalizedString)) {
-      const key = skillKey(name ?? '')
+      const key = distinctSkillKey(name ?? '')
       // First writer wins: the registry's own order decides ties.
       if (key && !idx.has(key)) idx.set(key, s)
     }
@@ -185,7 +185,7 @@ export function resolveSuggestions(
     project.skills
       .map((ps) => registry.find((s) => s.id === ps.skill_id))
       .filter((s): s is Skill => !!s)
-      .flatMap((s) => Object.values(s.name as LocalizedString).map((n) => skillKey(n ?? '')))
+      .flatMap((s) => Object.values(s.name as LocalizedString).map((n) => distinctSkillKey(n ?? '')))
       .filter(Boolean),
   )
 
@@ -193,7 +193,7 @@ export function resolveSuggestions(
   const seen = new Set<string>()
 
   for (const raw of names) {
-    const key = skillKey(raw)
+    const key = distinctSkillKey(raw)
     if (!key || seen.has(key)) continue
     seen.add(key)
 
@@ -211,7 +211,7 @@ export function resolveSuggestions(
   // An inferred skill already on the project is simply dropped: suggesting
   // what is there says nothing.
   for (const raw of likely) {
-    const key = skillKey(raw)
+    const key = distinctSkillKey(raw)
     if (!key || seen.has(key) || linked.has(key)) continue
     seen.add(key)
     const hit = idx.get(key)
@@ -241,7 +241,7 @@ export function linkSuggestedSkills(
   const links: ProjectSkill[] = [...project.skills]
 
   for (const s of picked) {
-    const key = skillKey(s.label)
+    const key = distinctSkillKey(s.label)
     let entry = s.skillId ? skills.find((x) => x.id === s.skillId) : byName.get(key)
     if (!entry) {
       // A matched entry deleted since the run is not re-created unasked.
@@ -269,7 +269,7 @@ export function registryVocabulary(registry: readonly Skill[], locale: string): 
   const out: string[] = []
   for (const s of registry) {
     const name = resolve(s.name, locale).trim()
-    const key = skillKey(name)
+    const key = distinctSkillKey(name)
     if (!name || !key || seen.has(key)) continue
     seen.add(key)
     out.push(name)

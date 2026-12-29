@@ -546,3 +546,136 @@ describe('the spill fit', () => {
     expect(gap({ courses: 2 }, 'work_experiences')).toBe(gap(undefined, 'work_experiences'))
   })
 })
+
+describe('what stands between the marks', () => {
+  /** The section's items as printed, whitespace folded: a stray word between two elements shows here. */
+  const printed = (store: ResumeStore, view: ResumeView): string[] => texts(render(store, view), '.ve-section > :not(h2)')
+  const showcase = () => storeWith({
+    skill_categories: [makeSkillCategory({ id: 'k', name: { en: 'Platform' } })],
+    skills: [
+      makeSkill({ id: 's1', name: { en: 'Kubernetes' }, category_id: 'k', is_highlighted: true }),
+      makeSkill({ id: 's2', name: { en: 'Nomad' }, category_id: 'k', is_highlighted: true }),
+    ],
+  })
+  const tagged = (tag_style: 'chips' | 'inline') => ({ style: { ...DEFAULT_VIEW_STYLE, tag_style } })
+
+  it('is nothing in a tag list, as chips or as words, on a line or in a grid', () => {
+    for (const tabulate of [false, true]) {
+      const chips = render(showcase(), viewOf('technology_categories', 'summary', { tabulate }, tagged('chips')))
+      expect(texts(chips, '.ve-tag')).toEqual(['Kubernetes', 'Nomad'])
+      expect(texts(chips, '.ve-tags')).toEqual(['KubernetesNomad'])
+      expect(render(showcase(), viewOf('technology_categories', 'summary', { tabulate }, tagged('inline'))).querySelector('.ve-tag')).toBeNull()
+    }
+    expect(printed(showcase(), viewOf('technology_categories', 'summary', {}, tagged('inline')))).toEqual(['Platform: Kubernetes, Nomad'])
+    expect(printed(showcase(), viewOf('technology_categories', 'full', {}, tagged('inline')))).toEqual(['Platform Kubernetes, Nomad'])
+  })
+
+  it('is nothing in tab-stopped lines, side-by-side columns or an aligned grid', () => {
+    const store = storeWith({ courses: [course(), course({ id: 'c2', name: { en: 'Terraform' }, program: {}, sort_order: 1 })] })
+    const tabbed = onlyParts([{ key: 'name', head: true, tab: true }, { key: 'program', head: true }])
+    expect(printed(store, viewOf('courses', 'summary', { summary_parts: tabbed }))).toEqual(['KubernetesCNCF Terraform'])
+    const plain = onlyParts([{ key: 'name', head: true }])
+    const columns = render(store, viewOf('courses', 'summary', { summary_parts: plain, summary_columns: 2 }))
+    expect(texts(columns, '.ve-sumcols > .ve-sumcol')).toEqual(['Kubernetes', 'Terraform'])
+    expect(texts(columns, '.ve-sumcols')).toEqual(['KubernetesTerraform'])
+    expect(printed(store, viewOf('courses', 'summary', { summary_parts: plain, tabulate: true }))).toEqual(['KubernetesTerraform'])
+  })
+
+  it('is a break between the levels of a language in a grid, and a line each in full', () => {
+    const store = storeWith({ spoken_languages: [makeSpokenLanguage({
+      id: 'l', cefr: { listening: 'C1', reading: 'C1', spoken_interaction: 'B2', spoken_production: 'B2', writing: 'B1' },
+    })] })
+    const grid = render(store, viewOf('spoken_languages', 'summary', { tabulate: true }))
+    const cell = [...grid.querySelectorAll('.ve-tab-row > span')].at(-1)!
+    expect(cell.querySelectorAll('br')).toHaveLength(2)
+    expect(cell.innerHTML).toMatch(/C1<br>.*B2<br>.*B1$/)
+    const full = render(store, viewOf('spoken_languages', 'full'))
+    expect(texts(full, '.ve-inline')).toEqual(['English • NativeUnderstanding: C1Spoken: B2Written: B1'])
+  })
+
+  it('is nothing in key points, links and details lines', () => {
+    const kq = makeKQ({ id: 'q', summary: {}, key_points: [
+      { id: 'k1', name: { en: 'Scale' }, long_description: { en: 'Ran big' }, sort_order: 0, disabled: false },
+      { id: 'k2', name: { en: 'Alone' }, long_description: {}, sort_order: 1, disabled: false },
+    ] })
+    expect(printed(storeWith({ key_qualifications: [kq] }), viewOf('key_qualifications', 'full'))).toEqual(['Scale: Ran bigAlone: '.trim()])
+    const contact = storeWith({ references: [makeReference({
+      id: 'f', name: 'Kari', title: '', company: '', relationship: {}, email: 'kari@x.example', phone: '555', linkedin_url: 'https://in.example/k', include_in_exports: true,
+    })] })
+    expect(texts(render(contact, viewOf('references', 'full', { extras: ['contact', 'links'] })), '.ve-extra')).toEqual(['kari@x.example', '555', 'in.example/k'])
+  })
+
+  it('is nothing in the closing lines', () => {
+    const view = makeView()
+    view.footer = { ...view.footer, note: { en: 'Closing note' }, note_placement: 'below' }
+    const footer = one(render(storeWith({}), view), 'footer')
+    expect(texts(footer, '.ve-copyright').at(-1)).toBe('Closing note')
+    expect(footer.textContent).toBe(texts(footer, '.ve-copyright').join(''))
+  })
+})
+
+describe('a quote and its name', () => {
+  const quote = (over: Parameters<typeof makeRecommendation>[0], head: boolean) => one(render(
+    storeWith({ recommendations: [makeRecommendation({ id: 'r', recommender_title: {}, recommender_company: '', relationship: {}, text: { en: 'Solid work.' }, ...over })] }),
+    viewOf('recommendations', 'full', { full_parts: [
+      { key: 'description', show: true, head }, { key: 'recommender', show: true, head: true }, { key: 'date', show: false }, { key: 'link', show: true },
+    ] }),
+  ), '.ve-rec')
+
+  it('is signed with a dash below, or led by the name without one', () => {
+    expect([...quote({}, true).children].map((c) => c.textContent)).toEqual(['Solid work.', '— Jane Colleague'])
+    expect([...quote({}, false).children].map((c) => c.textContent)).toEqual(['Jane Colleague', 'Solid work.'])
+  })
+
+  it('leaves out the name line when nobody signed it, rather than printing a lone dash', () => {
+    for (const head of [true, false]) {
+      const rec = quote({ recommender_name: '' }, head)
+      expect(rec.textContent).toBe('Solid work.')
+      expect(rec.children).toHaveLength(1)
+    }
+  })
+
+  it('lets a link sign alone', () => {
+    expect(quote({ recommender_name: '', contact_url: 'https://rec.example/y' }, true).textContent).toBe('Solid work.— rec.example/y')
+  })
+})
+
+describe('classes the stylesheet hangs on', () => {
+  it('aligns a note on a line of its own, and never one beside the heading', () => {
+    const note = (style: SectionStyle) => one(render(storeWith({ courses: [course()] }), viewOf('courses', 'full', { note_text: { en: 'A note' }, ...style })), '.ve-sec-note')
+    expect(note({ note_align: 'center' }).matches('p.ve-al-center')).toBe(true)
+    expect(note({ note_align: 'right' }).matches('p.ve-al-right')).toBe(true)
+    expect(note({}).className).toBe('ve-sec-note')
+    expect(note({ note_align: 'center', note_position: 'beside' }).className).not.toContain('ve-al-')
+  })
+
+  it('keeps the dates of an aligned grid on one line and lets the words wrap', () => {
+    const doc = render(storeWith({ courses: [course()] }), viewOf('courses', 'summary', { tabulate: true, summary_parts: onlyParts([{ key: 'name', head: true }, { key: 'program', head: true }, { key: 'dates', head: true }]) }))
+    const wrap = [...doc.querySelectorAll('.ve-tab-row > span')].map((c) => cssOf(doc, c, 'white-space'))
+    expect(wrap).toEqual([null, null, 'nowrap', 'nowrap', 'nowrap'])
+  })
+
+  it('sizes every kind of block moved among the details at the details’ size', () => {
+    const store = storeWith({ projects: [makeProject({
+      id: 'p1', description: { en: 'Payments' }, short_description: { en: 'In short' }, long_description: { en: 'At length' },
+      highlights: [{ en: 'Halved it' }], skills: [makeProjectSkill({ name: { en: 'Go' } })], external_url: 'https://case.example/x',
+    })] })
+    const blocks = ['short', 'description', 'highlights', 'skills', 'link'].map((key) => ({ key, group: 'details' as const }))
+    for (const tag_style of ['chips', 'inline'] as const) {
+      const doc = render(store, viewOf('projects', 'full', {
+        full_parts: onlyParts([{ key: 'name', group: 'heading', bold: true }, ...blocks]), full_groups: [{ id: 'details', size: 2 }], highlights_lead: 'Results:',
+      }, { style: { ...DEFAULT_VIEW_STYLE, tag_style } }))
+      const sizes = ['.ve-lead', '.ve-desc', '.ve-points-lead', '.ve-points', tag_style === 'chips' ? '.ve-tag' : '.ve-tags-inline', '.ve-extra']
+        .map((s) => [s, cssOf(doc, one(doc, `.ve-in-details ${s}`), 'font-size')])
+      expect(sizes.filter(([, size]) => size !== '13pt')).toEqual([])
+    }
+  })
+
+  it('sizes the second details group apart from the first', () => {
+    const doc = render(storeWith({ courses: [course()] }), viewOf('courses', 'full', {
+      full_parts: onlyParts([{ key: 'name', group: 'heading' }, { key: 'program', group: 'details' }, { key: 'dates', group: 'details2' }]),
+      full_groups: [{ id: 'details', size: 1 }, { id: 'details2', show: true, size: 2 }],
+    }))
+    expect([...doc.querySelectorAll('.ve-meta')].map((m) => cssOf(doc, m, 'font-size'))).toEqual(['12pt', '13pt'])
+  })
+})

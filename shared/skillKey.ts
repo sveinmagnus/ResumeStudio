@@ -41,3 +41,16 @@ export function skillKey(name: string): string {
   if (parts.length > 1 && parts[parts.length - 1] === 'js') parts.pop()
   return parts.join(' ')
 }
+
+/**
+ * The key for telling names apart inside ONE resume. `skillKey` keeps only a–z
+ * and digits, so C, C# and C++ share a key and a name in another script has
+ * none; a name it cannot represent is matched on its own text instead. Never
+ * stored, so it is free to be stricter than the registry's key. Empty for a
+ * name with nothing to match on (blank, digits or punctuation only).
+ */
+export function distinctSkillKey(name: string): string {
+  const exact = name.trim().toLowerCase().replace(/\s+/g, ' ')
+  const folded = exact.normalize('NFKD').replace(COMBINING_MARKS, '')
+  return /[\p{L}\p{N}][+#]|[^\P{L}a-z]/u.test(folded) ? exact : skillKey(exact)
+}

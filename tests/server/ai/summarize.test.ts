@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { LlmError } from '../../../server/ai/llm'
-import { summarize, tidyLine } from '../../../server/ai/summarize'
+import { summarize, tidyLine, MAX_CONTEXT_LINES, MAX_CONTEXT_LINE_CHARS } from '../../../server/ai/summarize'
 
 /**
  * The Summarize FEATURE. The provider matrix, wire protocols and error mapping
@@ -170,5 +170,142 @@ describe('summarize() — the extract mode for a testimonial', () => {
     await summarize('text', 'en')
     const system: string = JSON.parse((fn.mock.calls[0] as [string, RequestInit])[1].body as string).messages[0].content
     expect(system).toMatch(/ALREADY sees/)
+  })
+})
+
+describe('tidyLine() — what counts as wrapping, and what belongs to the line', () => {
+  it.each([
+    ['a language tag after the fence', '```text\nLed the team.\n```', 'Led the team.'],
+    ['a language tag before a Windows line break', '```text\r\nLed the team.\r\n```', 'Led the team.'],
+    ['a fence behind leading space', '  ```\nLed the team.\n```', 'Led the team.'],
+    ['a fence on the answer line itself, whose first word is not a tag', '```Led the team```', 'Led the team'],
+    ['repeated and typographic quotes', '““Led the team.””', 'Led the team.'],
+    ['a stray opening quote from a cut-off reply', '"Led the team and', 'Led the team and'],
+    ['a numbered marker past nine', '12. Led the team', 'Led the team'],
+    ['a blank line of spaces between the label and the answer', 'Summary:\n   \nLed the team.', 'Led the team.'],
+  ])('strips %s', (_what, raw, want) => {
+    expect(tidyLine(raw)).toBe(want)
+  })
+
+  it.each([
+    ['inline code marks', 'Wrote ```sh``` wrappers for the build'],
+    ['a dash in the middle', 'Moved CI to the cloud - then the databases'],
+    ['a star that is part of the first word', 'C* cluster operations for a bank'],
+    ['an apostrophe inside', "Rebuilt the bank's order flow"],
+    ['a quoted name at the end', 'Led the migration of "Order Hub"'],
+    ['a quoted name at the start', '"Order Hub" migration to Azure'],
+    ['a quoted name at each end', '"Order Hub" migration for "Statoil"'],
+    ['a name in single quotes at the end', "Led the migration of 'Order Hub'"],
+  ])('keeps %s', (_what, line) => {
+    expect(tidyLine(line)).toBe(line)
+  })
+
+  it('unwraps a quoted line that quotes a name inside', () => {
+    expect(tidyLine('"Led the "Order Hub" rollout."')).toBe('Led the "Order Hub" rollout.')
+  })
+
+  it('keeps a first line that has a colon but does not END in one', () => {
+    expect(tidyLine('Kubernetes: migrated 40 services\nMore rambling')).toBe('Kubernetes: migrated 40 services')
+    expect(tidyLine('Kept the read/write ratio at 3:1\nMore rambling')).toBe('Kept the read/write ratio at 3:1')
+  })
+
+  it('reads a label of exactly 60 characters as a label', () => {
+    const label = `${'x'.repeat(59)}:`
+    expect(tidyLine(`${label}\nLed the team.`)).toBe('Led the team.')
+    expect(tidyLine(`x${label}\nLed the team.`)).toBe(`x${label}`)
+  })
+})
+
+/** The two messages of one summarize call against a model that answers `reply`. */
+async function sentMessages(...args: Parameters<typeof summarize>) {
+  configure()
+  const fn = mockFetch(chat('A line.'))
+  await summarize(...args)
+  const body = JSON.parse((fn.mock.calls[0] as [string, RequestInit])[1].body as string) as {
+    temperature: number
+    messages: { role: string; content: string }[]
+  }
+  return { body, system: body.messages[0].content, user: body.messages[1].content }
+}
+
+describe('summarize() — the request', () => {
+  it('sends the rules as the system turn and the delimited source as the user turn', async () => {
+    const { body, user } = await sentMessages('Built it.', 'en')
+    expect(body.messages.map((m) => m.role)).toEqual(['system', 'user'])
+    expect(body.temperature).toBe(0.2)
+    expect(user.startsWith('Entry description:\n"""\nBuilt it.\n"""\n\n')).toBe(true)
+  })
+
+  it.each(['summary', 'extract'] as const)('puts each %s rule on its own line, with no placeholder left', async (mode) => {
+    const { system } = await sentMessages('Text', 'de', [], undefined, mode)
+    expect(system.split('\n').filter((l) => l.startsWith('- ')).length).toBeGreaterThanOrEqual(5)
+    expect(system).toMatch(/^- Write it in German \(Deutsch\)/m)
+    expect(system).not.toMatch(/\{[A-Z]+\}/)
+    expect(system.endsWith('Schreibe die gesamte Antwort auf Deutsch.')).toBe(true)
+  })
+
+  it('forbids invented facts and states the length limit, in both modes', async () => {
+    const summary = (await sentMessages('Text', 'en')).system
+    expect(summary).toMatch(/^- Use ONLY facts stated in the source\. Never guess/m)
+    expect(summary).toMatch(/at most ~18 words/)
+    expect(summary).toMatch(/^- Answer with the line itself: no preamble/m)
+    const extract = (await sentMessages('Text', 'en', [], undefined, 'extract')).system
+    expect(extract).toMatch(/never add a claim, a number or a quality the testimonial does not state/)
+    expect(extract).toMatch(/at most ~30 words/)
+    expect(extract).toMatch(/^- Answer with the extract itself: no preamble/m)
+  })
+
+  it.each(['summary', 'extract'] as const)('ends the %s user turn with the language, in words and in that language', async (mode) => {
+    const { user } = await sentMessages('Tekst', 'no', [], undefined, mode)
+    expect(user).toMatch(/in Norwegian Bokmål \(norsk bokmål\),/)
+    expect(user).toMatch(/Output only the (line|sentence)\. Skriv hele svaret på norsk bokmål\.$/)
+  })
+
+  it.each(['summary', 'extract'] as const)('ends cleanly in %s mode for a language it cannot name', async (mode) => {
+    const { system, user } = await sentMessages('Text', 'toString', [], undefined, mode)
+    expect(system).toContain('Write it in the same language as the input')
+    expect(system).toBe(system.trimEnd())
+    expect(system).not.toMatch(/\{[A-Z]+\}/)
+    expect(user).toMatch(/Output only the (line|sentence)\.$/)
+    expect(user).not.toContain('toString')
+  })
+
+  it('lists the heading lines as bullets, trimmed and without blanks, before the source', async () => {
+    const { user } = await sentMessages('Built it.', 'en', ['  Customer: Statoil  ', '   ', 'Title: Architect'])
+    expect(user).toContain('restate it:\n- Customer: Statoil\n- Title: Architect\n\nEntry description:\n')
+  })
+
+  it('caps how many heading lines, and how much of each, can reach the prompt', async () => {
+    const { user } = await sentMessages('Built it.', 'en', Array.from({ length: 20 }, () => 'y'.repeat(500)))
+    const bullets = user.split('\n').filter((l) => l.startsWith('- '))
+    expect(bullets).toEqual(Array.from({ length: MAX_CONTEXT_LINES }, () => `- ${'y'.repeat(MAX_CONTEXT_LINE_CHARS)}`))
+  })
+
+  it('adds no heading block when every heading line is blank', async () => {
+    const { user } = await sentMessages('Built it.', 'en', ['', '   '])
+    expect(user.startsWith('Entry description:')).toBe(true)
+  })
+
+  it('hands Anthropic the rules as its top-level system field, not as a message', async () => {
+    vi.stubEnv('LLM_PROVIDER', 'anthropic')
+    vi.stubEnv('LLM_ANTHROPIC_API_KEY', 'test-key')
+    const fn = mockFetch({ ok: true, json: async () => ({ content: [{ type: 'text', text: '"Led the team."' }] }) })
+    expect(await summarize('Built it.', 'en')).toBe('Led the team.')
+    const body = JSON.parse((fn.mock.calls[0] as [string, RequestInit])[1].body as string) as {
+      system: string; messages: { role: string; content: string }[]
+    }
+    expect(body.system).toMatch(/Use ONLY facts stated in the source/)
+    expect(body.messages.map((m) => m.role)).toEqual(['user'])
+    expect(body.messages[0].content).toContain('Built it.')
+  })
+})
+
+describe('summarize() — a reply with nothing in it', () => {
+  it.each(['```\n```', '""'])('answers 502 for %j rather than an empty draft', async (reply) => {
+    configure()
+    mockFetch(chat(reply))
+    await expect(summarize('Text', 'en')).rejects.toMatchObject({
+      name: 'LlmError', status: 502, message: 'The AI model returned no usable summary',
+    })
   })
 })

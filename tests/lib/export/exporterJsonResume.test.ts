@@ -263,6 +263,22 @@ describe('buildJsonResume — sections', () => {
     ])
   })
 
+  it('keeps C, C# and C++ as three rows, and a skill in another script', () => {
+    const store = seeded({
+      skills: [
+        makeSkill({ name: { en: 'C' }, is_highlighted: true, category_id: 'cat-be', proficiency: 5 }),
+        makeSkill({ name: { en: 'C#' }, proficiency: 3 }),
+        makeSkill({ name: { en: 'C++' }, proficiency: 3 }),
+        makeSkill({ name: { en: 'Керування' }, proficiency: 3 }),
+      ],
+      skill_categories: [{ id: 'cat-be', name: { en: 'Backend' }, sort_order: 0 }],
+    })
+    const view = makeView({ sections: [{ key: 'skill_matrix', detail: 'full', sort_order: 0 }] })
+    const names = rows(buildJsonResume(store, view, 'en'), 'skills').map((r) => r['name'])
+    expect(names).toEqual(expect.arrayContaining(['Backend', 'C#', 'C++', 'Керування']))
+    expect(names).toHaveLength(4)
+  })
+
   it('maps languages, and applyView drops a disabled one', () => {
     const store = seeded({
       spoken_languages: [

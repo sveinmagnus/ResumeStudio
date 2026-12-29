@@ -33,6 +33,7 @@ import dns from 'dns'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { runtimeConfig } from './runtimeConfig.js'
+import { psLiteral } from './psQuote.js'
 import type { HostnameStatus } from '../../shared/contracts.js'
 
 /** Offered by default: needs no setup at all. */
@@ -263,7 +264,7 @@ export function elevatedHostsCommand(
 ): { cmd: string; args: string[] } {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('sha256 must be a hex digest')
   if (platform === 'win32') {
-    const q = (s: string) => `'${s.replace(/'/g, "''")}'`
+    const q = psLiteral
     const code = `$b=[IO.File]::ReadAllBytes(${q(tmp)});`
       + `if((-join([Security.Cryptography.SHA256]::Create().ComputeHash($b)|%{$_.ToString('x2')}))-ne'${sha256}'){exit 3};`
       + `[IO.File]::WriteAllBytes(${q(file)},$b);`

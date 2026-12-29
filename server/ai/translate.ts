@@ -174,7 +174,7 @@ const mapDeepL = (m: Record<string, string>, code: string): string =>
 
 /** Raised for any upstream/translation failure; carries a safe HTTP status. */
 export class TranslateError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public retryAfterMs?: number) {
     super(message)
     this.name = 'TranslateError'
   }
@@ -398,7 +398,9 @@ const LLM_TRANSLATE_INSIST =
  */
 export function tidyTranslation(raw: string): string {
   let s = raw.trim()
-  s = s.replace(/^```[a-z]*\r?\n?/i, '').replace(/\r?\n?```$/i, '').trim()
+  // A language tag only counts when the fence line ends there: in ```Hei verden```
+  // the first word is the translation.
+  s = s.replace(/^```(?:[a-z]*\r?\n)?/i, '').replace(/\r?\n?```$/i, '').trim()
   // Echoed delimiter lines, leading and trailing only — a '###' inside the body
   // could be the user's own text.
   s = s.replace(/^#{2,}[ \t]*\r?\n/, '').replace(/\r?\n[ \t]*#{2,}$/, '').trim()
@@ -541,7 +543,7 @@ async function translateLlm(
     return out
   } catch (err) {
     if (err instanceof TranslateError) throw err
-    if (err instanceof LlmError) throw new TranslateError(err.status, err.message)
+    if (err instanceof LlmError) throw new TranslateError(err.status, err.message, err.retryAfterMs)
     throw new TranslateError(502, 'The AI model could not translate that text')
   }
 }

@@ -2,22 +2,25 @@
  * @vitest-environment jsdom
  */
 // jsdom: the XML path parses via DOMParser (same dependency as lib/core/richText).
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   isEuropassJson, isEuropassXml, parseEuropassDate,
   importFromEuropassJson, importFromEuropassXml,
 } from '../../../src/lib/import/importerEuropass'
 
 /**
- * Import once, but not until a test asks for it.
+ * Import once per TEST, when it first asks.
  *
  * A shared fixture built in the describe body runs during COLLECTION, so an
  * importer that throws takes the entire file down before a single test is
  * registered — and a file that registered no tests reports no failures, which
- * reads exactly like a suite that passed.
+ * reads exactly like a suite that passed. Kept across tests, only the first one
+ * runs the importer, and per-test coverage (which decides what a mutation run
+ * tries) credits the import to that one alone.
  */
-function memoized<T>(build: () => T): () => T {
+function perTest<T>(build: () => T): () => T {
   let cached: T | undefined
+  beforeEach(() => { cached = undefined })
   return () => (cached ??= build())
 }
 
@@ -138,7 +141,7 @@ describe('importFromEuropassJson', () => {
   // Called from inside each test, never at describe-body level: an importer
   // that throws while the file is being COLLECTED takes the whole suite with
   // it, and a suite that never ran reports no failures at all.
-  const store = memoized(() => importFromEuropassJson(PROFILE_JSON))
+  const store = perTest(() => importFromEuropassJson(PROFILE_JSON))
 
   it('maps identity + contact under the profile language', () => {
     expect(store().resume?.full_name).toBe('Kari Nordmann')
@@ -229,7 +232,7 @@ const SKILLS_PASSPORT_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </SkillsPassport>`
 
 describe('importFromEuropassXml', () => {
-  const store = memoized(() => importFromEuropassXml(SKILLS_PASSPORT_XML))
+  const store = perTest(() => importFromEuropassXml(SKILLS_PASSPORT_XML))
 
   it('maps identity, contact and headline', () => {
     expect(store().resume?.full_name).toBe('Ola Hansen')

@@ -214,11 +214,17 @@ function splitIntoParagraphs(source: Element, doc: Document): Element[] {
   return kept
 }
 
-/** Drop inline wrappers the split left with nothing in them. */
+/**
+ * Drop inline wrappers the split left with nothing in them. One around only a
+ * space leaves the space: it still separates the words on either side.
+ */
 function pruneEmptyInline(el: Element): void {
   for (const child of Array.from(el.children)) {
     pruneEmptyInline(child)
-    if (INLINE_TAGS.has(child.tagName) && !(child.textContent || '').trim()) child.remove()
+    if (!INLINE_TAGS.has(child.tagName) || (child.textContent || '').trim()) continue
+    const space = child.textContent || ''
+    if (space) child.replaceWith(el.ownerDocument.createTextNode(space))
+    else child.remove()
   }
 }
 

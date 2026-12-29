@@ -486,9 +486,12 @@ export function createResumeDb(dbPath: string): ResumeDb {
   // ─── Prepared statements ───────────────────────────────────────────────────
   // `email` is extracted from the JSON document on read (see ResumeMeta.email)
   // — one source of truth, no column to keep in step with the data blob.
+  // Guarded: json_extract RAISES on malformed JSON, so one damaged document
+  // would fail the whole list, and every other resume with it.
+  const extract = (path: string) => `CASE WHEN json_valid(data) THEN json_extract(data, '${path}') END`
   const META_COLS =
     'id, name, primary_locale, secondary_locale, saved_at, created_at, version, saved_by, owner_id, visibility, agents, '
-    + "json_extract(data, '$.resume.email') AS email"
+    + `${extract('$.resume.email')} AS email`
 
   /**
    * Prepare-once cache for the composed queries, keyed on their SQL text.
@@ -518,7 +521,7 @@ export function createResumeDb(dbPath: string): ResumeDb {
     'SELECT id, version, owner_id, visibility, agents, saved_at FROM resumes WHERE id = ?',
   )
   const selectRecordName = db.prepare(
-    "SELECT name, json_extract(data, '$.resume.full_name') AS person FROM resumes WHERE id = ?",
+    `SELECT name, ${extract('$.resume.full_name')} AS person FROM resumes WHERE id = ?`,
   )
   const selectResumeAccess = db.prepare('SELECT id, owner_id, visibility, agents FROM resumes WHERE id = ?')
   const updateAgentAccess = db.prepare('UPDATE resumes SET agents = ? WHERE id = ?')
@@ -834,7 +837,10 @@ export function createResumeDb(dbPath: string): ResumeDb {
       const modes = { ...(sortOf(row)?.modes ?? {}) }
       delete modes[section]
       Object.assign(modes, cleanSortModes({ [section]: mode }))
-      const at = new Date().toISOString()
+      // Stamped like a content save: under a record from a machine whose clock
+      // runs fast, a plain "now" would lose to it, and the write pass would hold
+      // back this resume's file, content edits included, as older than the folder's.
+      const at = nextSavedAt(row.section_sort_at)
       updateSectionSort.run(JSON.stringify(modes), at, id)
       return { modes, at }
     })
@@ -1059,11 +1065,18 @@ export function createResumeDb(dbPath: string): ResumeDb {
     const tx = db.transaction(() => {
       for (const raw of entries) {
         const savedAt = clampInboundStamp(raw.saved_at)
-        if (!savedAt) {
+        // An entry without a name or a locale has no row to become. Skipped by
+        // itself: binding it would throw, and roll back every other entry too.
+        if (!savedAt || typeof raw.name !== 'string' || typeof raw.primary_locale !== 'string') {
           summary.skipped++
           continue
         }
-        const e = { ...raw, saved_at: savedAt }
+        const e = {
+          ...raw,
+          saved_at: savedAt,
+          created_at: typeof raw.created_at === 'string' ? raw.created_at : savedAt,
+          secondary_locale: typeof raw.secondary_locale === 'string' ? raw.secondary_locale : null,
+        }
         const tomb = selectTombstone.get(e.id) as { deleted_at: string } | undefined
         if (tomb && opts?.honourTombstones && Date.parse(e.saved_at) <= Date.parse(tomb.deleted_at)) {
           summary.skipped++

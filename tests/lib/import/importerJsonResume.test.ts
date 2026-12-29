@@ -1,17 +1,18 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   isJsonResumeFormat, parseJsonResumeDate, importFromJsonResume,
 } from '../../../src/lib/import/importerJsonResume'
 import { emptyStore as emptyStoreFixture } from '../../fixtures'
 
 /**
- * Import once, but not until a test asks for it — a shared fixture built in the
- * describe body runs during COLLECTION, so an importer that throws would take
- * the whole file down before a single test is registered (importerEuropass's
- * rule).
+ * Import once per TEST, when it first asks. Built in the describe body it would
+ * run during collection, so an importer that throws takes the whole file down;
+ * kept across tests, only the first one runs the importer, and per-test coverage
+ * (which decides what a mutation run tries) credits the import to that one alone.
  */
-function memoized<T>(build: () => T): () => T {
+function perTest<T>(build: () => T): () => T {
   let cached: T | undefined
+  beforeEach(() => { cached = undefined })
   return () => (cached ??= build())
 }
 
@@ -200,7 +201,7 @@ describe('parseJsonResumeDate', () => {
 // ─── Basics ───────────────────────────────────────────────────────────────────
 
 describe('importFromJsonResume — basics', () => {
-  const store = memoized(() => importFromJsonResume(SAMPLE))
+  const store = perTest(() => importFromJsonResume(SAMPLE))
 
   it('lands all content in en, like the LinkedIn importer', () => {
     expect(store().resume?.default_locale).toBe('en')
@@ -256,7 +257,7 @@ describe('importFromJsonResume — basics', () => {
 // ─── Work ─────────────────────────────────────────────────────────────────────
 
 describe('importFromJsonResume — work', () => {
-  const store = memoized(() => importFromJsonResume(SAMPLE))
+  const store = perTest(() => importFromJsonResume(SAMPLE))
 
   it('maps employer, position, url and the date range', () => {
     const w = store().work_experiences[0]
@@ -307,7 +308,7 @@ describe('importFromJsonResume — work', () => {
 // ─── Skills → registry ────────────────────────────────────────────────────────
 
 describe('importFromJsonResume — skills and the registry', () => {
-  const store = memoized(() => importFromJsonResume(SAMPLE))
+  const store = perTest(() => importFromJsonResume(SAMPLE))
 
   it('turns an entry WITH keywords into a category plus one skill per keyword', () => {
     const cat = store().skill_categories!.find((c) => c.name.en === 'Web Development')
@@ -380,7 +381,7 @@ describe('importFromJsonResume — skills and the registry', () => {
 // ─── Projects ─────────────────────────────────────────────────────────────────
 
 describe('importFromJsonResume — projects', () => {
-  const store = memoized(() => importFromJsonResume(SAMPLE))
+  const store = perTest(() => importFromJsonResume(SAMPLE))
 
   it('maps name to the headline, description to the body, entity to the customer', () => {
     const p = store().projects[0]
@@ -413,7 +414,7 @@ describe('importFromJsonResume — projects', () => {
 // ─── The remaining sections ───────────────────────────────────────────────────
 
 describe('importFromJsonResume — the remaining sections', () => {
-  const store = memoized(() => importFromJsonResume(SAMPLE))
+  const store = perTest(() => importFromJsonResume(SAMPLE))
 
   it('maps volunteer entries to other roles', () => {
     const v = store().positions[0]
@@ -586,5 +587,155 @@ describe('importFromJsonResume — boundaries and filters (mutation audit)', () 
     expect(store.projects[0].skills).toHaveLength(1)
     expect(store.roles).toHaveLength(1)
     expect(store.skills).toHaveLength(1)
+  })
+})
+
+// ─── What an imported row is, whole ───────────────────────────────────────────
+
+describe('importFromJsonResume — the complete row each section gets', () => {
+  const store = perTest(() => importFromJsonResume(SAMPLE))
+  const id = expect.any(String) as string
+  const flags = { sort_order: 0, starred: false, disabled: false }
+
+  it('a profile', () => {
+    expect(store().key_qualifications).toStrictEqual([{
+      id, label: {}, tag_line: {}, summary: { en: 'Seasoned architect.\nBuilds platforms people like using.' },
+      key_points: [], competency_ids: [], ...flags, internal_notes: null,
+    }])
+  })
+
+  it('an employment with nothing stated but its employer', () => {
+    expect(importFromJsonResume({ work: [{ name: 'Acme' }] }).work_experiences).toStrictEqual([{
+      id, employer: { en: 'Acme' }, role_title: {}, description: {}, long_description: {},
+      employment_type: null, company_size: null, company_url: null, start: null, end: null,
+      role_ids: [], ...flags, internal_notes: null,
+    }])
+  })
+
+  it('a project, with its links numbered in file order', () => {
+    const [p] = store().projects
+    expect(p).toStrictEqual({
+      id, work_experience_id: null, customer: { en: 'Acme AS' }, customer_anonymized: {}, use_anonymized: false,
+      industries: [], description: { en: 'Platform rebuild' },
+      long_description: { en: 'Rebuilt the deployment platform end to end.' },
+      highlights: [{ en: 'Zero-downtime cutover' }],
+      roles: [{ id, role_id: store().roles[0].id, name: { en: 'Tech Lead' }, sort_order: 0, disabled: false }],
+      skills: [
+        { id, skill_id: id, name: { en: 'Kubernetes' }, sort_order: 0 },
+        { id, skill_id: id, name: { en: 'JavaScript' }, sort_order: 1 },
+      ],
+      start: { year: 2021, month: 1 }, end: { year: 2021, month: 12 },
+      percent_allocated: null, team_size: null, location_country_code: null,
+      external_url: 'https://platform.example', ...flags, internal_notes: null,
+    })
+  })
+
+  it('a volunteer role and an education', () => {
+    expect(store().positions).toStrictEqual([{
+      id, name: { en: 'Mentor' }, organisation: { en: 'Code Club' }, description: { en: 'Weekly mentoring.' },
+      start: { year: 2020, month: null }, end: { year: 2021, month: null }, ...flags,
+    }])
+    expect(store().educations).toStrictEqual([{
+      id, school: { en: 'NTNU' }, degree: { en: 'MSc, Computer Science' }, description: {}, grade: 'A',
+      exchange: false, start: { year: 2010, month: 8 }, end: { year: 2015, month: 6 }, ...flags,
+    }])
+  })
+
+  it('an award, a certificate and a publication', () => {
+    expect(store().honor_awards).toStrictEqual([{
+      id, name: { en: 'Hackathon winner' }, issuer: { en: 'TechConf' }, for_work: {},
+      description: { en: 'Best in show.' }, date: { year: 2018, month: 11 }, sort_order: 0, disabled: false,
+    }])
+    expect(store().certifications).toStrictEqual([{
+      id, name: { en: 'CKA' }, organiser: { en: 'CNCF' }, description: {}, issued: { year: 2021, month: 4 },
+      expires: null, credential_url: 'https://cncf.example/cka', skill_ids: [], ...flags,
+    }])
+    expect(store().publications).toStrictEqual([{
+      id, title: { en: 'On Platforms' }, publisher: { en: 'ACM' }, co_authors: [],
+      abstract: { en: 'A paper about platforms.' }, url: 'https://doi.example/1', date: { year: 2020, month: 2 },
+      publication_type: 'article', ...flags, internal_notes: null,
+    }])
+  })
+
+  it('a language and a recommendation', () => {
+    expect(store().spoken_languages[1]).toStrictEqual({
+      id, name: { en: 'English' }, level: { en: 'Fluent' }, sort_order: 1, disabled: false,
+    })
+    expect(store().recommendations).toStrictEqual([{
+      id, recommender_name: 'Ola Manager', recommender_title: {}, recommender_company: null, relationship: {},
+      text: { en: 'Jane is excellent — hire her.' }, date: null, source: null, contact_url: null, ...flags,
+    }])
+  })
+})
+
+describe('importFromJsonResume — rows that say too little', () => {
+  it('keeps a volunteer role or an education that names only one of its two halves', () => {
+    const store = importFromJsonResume({
+      volunteer: [{ organization: 'Code Club' }, { position: 'Mentor' }, { summary: 'orphan' }],
+      education: [{ institution: 'NTNU' }, { area: 'Physics' }, { score: 'A' }],
+    })
+    expect(store.positions.map((p) => [p.organisation.en, p.name.en])).toEqual([['Code Club', undefined], [undefined, 'Mentor']])
+    expect(store.educations.map((e) => [e.school.en, e.degree.en])).toEqual([['NTNU', undefined], [undefined, 'Physics']])
+  })
+
+  it('skips an award, certificate or publication with no name', () => {
+    const store = importFromJsonResume({
+      awards: [{ awarder: 'TechConf' }], certificates: [{ issuer: 'CNCF' }], publications: [{ publisher: 'ACM' }],
+    })
+    expect([store.honor_awards, store.certifications, store.publications]).toEqual([[], [], []])
+  })
+
+  it('takes nothing from a value of the wrong type', () => {
+    const odd = { a: 1 }
+    const store = importFromJsonResume({
+      basics: { name: odd, email: ['x'], phone: odd, url: odd, label: odd, location: 'Oslo', profiles: [{ network: odd, url: odd }] },
+      work: [{ name: 'Acme', url: odd, position: ['CTO'], startDate: odd, highlights: 'not a list' }],
+      certificates: [{ name: 'CKA', url: ['https://x.example'], date: true }],
+    })
+    expect(store.resume).toMatchObject({
+      full_name: '', email: '', phone: null, website_url: null, title: {}, place_of_residence: {}, linkedin_url: null, twitter: null,
+    })
+    expect(store.work_experiences[0]).toMatchObject({ company_url: null, role_title: {}, start: null, long_description: {} })
+    expect(store.certifications[0]).toMatchObject({ credential_url: null, issued: null })
+  })
+
+  it('leaves a profile link unset when the file names the network and no address', () => {
+    const { resume } = importFromJsonResume({ basics: { profiles: [{ network: 'LinkedIn' }, { network: 'Twitter' }] } })
+    expect([resume!.linkedin_url, resume!.twitter]).toEqual([null, null])
+  })
+
+  it('does not take a network whose name merely ends in x for Twitter', () => {
+    const { resume } = importFromJsonResume({ basics: { profiles: [{ network: 'Behance-x', url: 'https://b.example' }] } })
+    expect(resume!.twitter).toBeNull()
+  })
+
+  it('puts every paragraph of a summary before the bullets, with nothing between them', () => {
+    const [w] = importFromJsonResume({ work: [{ name: 'A', summary: 'One.\nTwo.', highlights: ['x', 'y'] }] }).work_experiences
+    expect(w.long_description.en).toBe('<p>One.</p><p>Two.</p><ul><li>x</li><li>y</li></ul>')
+  })
+})
+
+describe('importFromJsonResume — names outside a–z', () => {
+  const skills = (...names: string[]) =>
+    importFromJsonResume({ skills: names.map((name) => ({ name })) }).skills.map((s) => s.name.en)
+
+  it('keeps C, C# and C++ apart', () => {
+    expect(skills('C', 'C#', 'C++', 'c#')).toEqual(['C', 'C#', 'C++'])
+  })
+
+  it('imports a Cyrillic skill and role, each once', () => {
+    const cyr = String.fromCharCode(0x422, 0x435, 0x441, 0x442)
+    const store = importFromJsonResume({
+      skills: [{ name: cyr }, { name: 'API' }, { name: `${cyr} API` }],
+      projects: [{ name: 'P', roles: [cyr, cyr.toLowerCase()], keywords: [cyr] }],
+    })
+    expect(store.skills.map((s) => s.name.en)).toEqual([cyr, 'API', `${cyr} API`])
+    expect(store.roles.map((r) => r.name.en)).toEqual([cyr])
+    expect(store.projects[0].roles).toHaveLength(1)
+    expect(store.projects[0].skills.map((s) => s.skill_id)).toEqual([store.skills[0].id])
+  })
+
+  it('still reads an accent as the same name, and keeps one that is only digits', () => {
+    expect(skills('Résumé', 'Resume', 'Angular 2', 'Angular', '365')).toEqual(['Résumé', 'Angular 2', '365'])
   })
 })

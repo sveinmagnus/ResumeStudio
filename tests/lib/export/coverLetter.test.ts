@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
   bodyParagraphs, resolveLetterParts, buildCoverLetterText, buildCoverLetterPrompt,
-  defaultDateline,
+  defaultDateline, hiddenCustomerMask, letterBodyIn,
 } from '../../../src/lib/export/coverLetter'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
-import { emptyStore, makeResume, makeCoverLetter, makeView, makeProject, makeSkill } from '../../fixtures'
+import { emptyStore, makeResume, makeCoverLetter, makeView, makeProject, makeSkill, makeCourse } from '../../fixtures'
 import type { ResumeStore } from '../../../shared/types'
 
 function storeWith(over: Partial<ResumeStore> = {}): ResumeStore {
@@ -424,5 +424,71 @@ describe('buildCoverLetterPrompt — the evidence block', () => {
     const p = buildCoverLetterPrompt(s, makeCoverLetter(), 'en')
     expect(p).toContain('Skill39')
     expect(p).not.toContain('Skill40')
+  })
+})
+
+describe('the sign-off without a closing', () => {
+  it('still carries the name, as the PDF and the Word file do', () => {
+    const s = storeWith({ resume: makeResume({ full_name: 'Ada Lovelace', email: '', phone: '', website_url: '' }) })
+    expect(buildCoverLetterText(s, makeCoverLetter({ place_dated: 'Oslo', body: { en: 'One.' } }), 'en')).toBe('Ada Lovelace\n\nOslo\n\nOne.\n\nAda Lovelace\n')
+  })
+})
+
+describe('hiddenCustomerMask', () => {
+  const hidden = (over: Parameters<typeof makeProject>[0]) => makeProject({ use_anonymized: true, customer_anonymized: { en: 'a bank' }, ...over })
+
+  it('puts the alias where prose names the client, in any of its languages, padded or not', () => {
+    const mask = hiddenCustomerMask(storeWith({ projects: [hidden({ customer: { en: '  Nordbank  ', no: 'Nordbanken' } })] }), null, 'en')
+    expect(mask('Built for Nordbank and Nordbanken.')).toBe('Built for a bank and a bank.')
+  })
+
+  it('says "the client" for one without an alias, never its name', () => {
+    const mask = hiddenCustomerMask(storeWith({ projects: [hidden({ customer: { en: 'Nordbank' }, customer_anonymized: {} })] }), null, 'en')
+    expect(mask('Built for Nordbank.')).toBe('Built for the client.')
+  })
+
+  it('leaves a name the document prints openly elsewhere, whatever its case', () => {
+    const store = storeWith({ projects: [hidden({ id: 'a', customer: { en: 'Nordbank' } }), makeProject({ id: 'b', customer: { en: 'NORDBANK' } })] })
+    expect(hiddenCustomerMask(store, null, 'en')('Built for Nordbank.')).toBe('Built for Nordbank.')
+    expect(hiddenCustomerMask(store, makeView({ force_anonymized: true }), 'en')('Built for Nordbank.')).not.toContain('Nordbank')
+  })
+
+  it('takes a project without a customer in its stride', () => {
+    const store = storeWith({ projects: [hidden({ customer: undefined as never }), hidden({ customer: { en: null as never } })] })
+    expect(hiddenCustomerMask(store, null, 'en')('Nothing to hide.')).toBe('Nothing to hide.')
+  })
+})
+
+describe('the letter in a language it was not written in', () => {
+  it('has no body there, rather than another language’s', () => {
+    expect(letterBodyIn(makeCoverLetter({ body: { en: 'Dear all' } }), 'no')).toBe('')
+    expect(letterBodyIn(makeCoverLetter({ body: { en: 'Dear all' } }), 'en')).toBe('Dear all')
+  })
+
+  it('falls back to the English subject label for a locale without one', () => {
+    expect(resolveLetterParts(storeWith(), makeCoverLetter({ role_applied: { en: 'Architect' } }), 'xx').subject).toBe('Application for Architect')
+  })
+})
+
+describe('buildCoverLetterPrompt — one fact to a line', () => {
+  it('lists each section on its own line and its items apart', () => {
+    const s = storeWith({
+      projects: [makeProject({ id: 'a', description: { en: 'Payments' }, customer: {} }), makeProject({ id: 'b', description: { en: 'Ledger' }, customer: {}, sort_order: 1 })],
+      courses: [makeCourse({ id: 'c', name: { en: 'Kubernetes' } })],
+      skills: [makeSkill({ id: 's1', name: { en: 'Go' } }), makeSkill({ id: 's2', name: { en: 'Rust' } })],
+    })
+    const p = buildCoverLetterPrompt(s, makeCoverLetter({ company: { en: 'BigCo' } }), 'en')
+    expect(p).toMatch(/^Projects: .*Payments.*; .*Ledger/m)
+    expect(p).toMatch(/^Courses: .*Kubernetes/m)
+    expect(p).toMatch(/^KEY SKILLS: Go, Rust$/m)
+    // No role, so nothing trails the company.
+    expect(p).toMatch(/^APPLYING TO: BigCo$/m)
+  })
+
+  it('names the gaps it has: no company, no title, no name', () => {
+    const p = buildCoverLetterPrompt(storeWith({ resume: makeResume({ full_name: 'Ada', title: {} }) }), makeCoverLetter({ role_applied: { en: 'Architect' } }), 'en')
+    expect(p).toMatch(/^APPLICANT: Ada$/m)
+    expect(p).toMatch(/^APPLYING TO: \(unnamed company\) — Architect$/m)
+    expect(buildCoverLetterPrompt(storeWith({ resume: null }), makeCoverLetter(), 'en')).toMatch(/^APPLICANT: ?$/m)
   })
 })

@@ -150,9 +150,11 @@ function termRegex(term: string): RegExp {
 }
 
 export function containsTerm(haystack: string, term: string): boolean {
-  if (!term.trim()) return false
+  // A registry name typed with a stray space would match nowhere but before punctuation.
+  const wanted = term.trim()
+  if (!wanted) return false
   try {
-    return termRegex(term).test(haystack)
+    return termRegex(wanted).test(haystack)
   } catch {
     // A term that won't compile (stray control chars) simply doesn't match.
     return false
@@ -343,11 +345,14 @@ export function findPostingTerms(
   const found = new Map<string, PostingTerm>()
   /** Stems of the single-word terms taken so far, so the frequency tier adds no inflection of one. */
   const takenStems = new Set<string>()
+  /** Positions of the words of each name phrase, which the frequency tier does not count apart from it. */
+  const inNamePhrase = new Set<number>()
 
   const isGeneric = (lower: string) => vocab.isFunction(lower) || vocab.isPosting(lower)
 
   const add = (raw: string, source: TermSource): void => {
-    const term = raw.trim().replace(/[.,;:!?()[\]"']+$/g, '').trim()
+    // A closing bracket stays: it belongs to a name like "Amazon Web Services (AWS)".
+    const term = raw.trim().replace(/[.,;:!?"']+$/g, '').trim()
     if (term.length < 2 || term.length > 60) return
     if (/^\d+$/.test(term)) return
     const single = !/\s/.test(term)
@@ -373,12 +378,9 @@ export function findPostingTerms(
   }
 
   // 2. Names.
-  const lowerWords = new Set<string>()
   const lowerStems = new Set<string>()
   for (const t of tokens) {
-    if (t.kind !== 'lower') continue
-    lowerWords.add(t.lower)
-    lowerStems.add(lightStem(t.lower))
+    if (t.kind === 'lower') lowerStems.add(lightStem(t.lower))
   }
 
   const nameLike = (t: Token) => !t.capsLine && t.kind !== 'lower'
@@ -394,15 +396,16 @@ export function findPostingTerms(
       && !!after && after.line === next.line && after.adjacent && nameLike(after)
   }
 
-  const hasLowerTwin = (t: Token) => lowerWords.has(t.lower) || lowerStems.has(lightStem(t.lower))
+  const hasLowerTwin = (t: Token) => lowerStems.has(lightStem(t.lower))
 
   const singleName = (t: Token, i: number): boolean => {
     if (t.text.length < 2 || isFunctionWord(t) || vocab.isPosting(t.lower)) return false
+    // Ahead of the capitals rule: "- C#, .NET, SQL" is a line without a lower-case letter too.
+    if (t.kind === 'shaped') return true
     if (t.capsLine) {
       // A heading in capitals: only something short enough to be an acronym anyway.
       return t.kind === 'acronym' && t.text.length <= 5 && !vocab.isAcronymNoise(t.lower)
     }
-    if (t.kind === 'shaped') return true
     if (t.kind === 'acronym') return !vocab.isAcronymNoise(t.lower)
     if (t.kind !== 'capital' || vocab.capitalisesNouns) return false
     // A capitalised word the posting also writes in lower case is an ordinary word.
@@ -442,7 +445,10 @@ export function findPostingTerms(
       // on a generic noun. "Team Topologies" does not.
       const heading = run[0].initial && vocab.isPosting(run[run.length - 1].lower)
       const onlyNouns = vocab.capitalisesNouns && run.every((t) => t.kind === 'capital')
-      if (!generic && !heading && !onlyNouns) add(run.map((t) => t.text).join(' '), 'name')
+      if (!generic && !heading && !onlyNouns) {
+        add(run.map((t) => t.text).join(' '), 'name')
+        for (let k = from; k <= to; k++) inNamePhrase.add(k)
+      }
     } else if (to === from && singleName(tokens[from], from)) {
       add(tokens[from].text, 'name')
     }
@@ -469,7 +475,7 @@ export function findPostingTerms(
 
   // 4. Repetition. Needs to know which words are grammar.
   if (vocab.language) {
-    for (const t of repeatedTerms(tokens, vocab, takenStems)) add(t, 'repeated')
+    for (const t of repeatedTerms(tokens, vocab, takenStems, inNamePhrase)) add(t, 'repeated')
   }
 
   return [...found.values()].slice(0, MAX_TERMS)
@@ -520,6 +526,7 @@ function repeatedTerms(
   tokens: readonly Token[],
   vocab: PostingVocabulary,
   takenStems: ReadonlySet<string>,
+  inNamePhrase: ReadonlySet<number>,
 ): string[] {
   const words = new Map<string, WordGroup>()
   const phrases = new Map<string, WordGroup>()
@@ -531,13 +538,14 @@ function repeatedTerms(
   const ordinary = (t: Token) => t.capsLine || t.kind === 'lower' || t.kind === 'capital'
 
   tokens.forEach((t, i) => {
-    if (!isWord(t)) return
+    // "Domain Driven Design" twice is one name twice, not three repeated words.
+    if (inNamePhrase.has(i) || !isWord(t)) return
     if (ordinary(t) && t.lower.length >= 4 && !vocab.isPosting(t.lower)) {
       note(words, lightStem(t.lower), spelling(t), i)
     }
 
     const next = tokens[i + 1]
-    if (!next || next.line !== t.line || !next.adjacent || !isWord(next)) return
+    if (!next || next.line !== t.line || !next.adjacent || inNamePhrase.has(i + 1) || !isWord(next)) return
     if (t.lower.length < 3 || next.lower.length < 3) return
     if (vocab.isPosting(t.lower) && vocab.isPosting(next.lower)) return
     // Two names side by side are a name phrase, and the name rules own those.

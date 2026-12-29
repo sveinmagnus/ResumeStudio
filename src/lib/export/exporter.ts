@@ -79,7 +79,7 @@ interface ExportCtx {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 interface PStyle {
-  italic?: boolean; bold?: boolean; color?: string; after?: number; before?: number
+  italic?: boolean; bold?: boolean; color?: string; after?: number
   /** Paragraph left / hanging indent in twips (used by the item-bullet layout). */
   indent?: { left?: number; hanging?: number }
 }
@@ -102,19 +102,15 @@ function styledRun(sheet: StyleSheet, key: ParaStyleKey | null, o: RunWant, char
 }
 
 type ParaWant = ParaLook & {
-  /** An exact line height in twips: only spacers and rules set one. */
-  line?: number
   tabStops?: IParagraphOptions['tabStops']
   children: IParagraphOptions['children']
 }
 
 /** A paragraph of style `key`, stating only what the style does not already say. */
 function styledPara(sheet: StyleSheet, key: ParaStyleKey | null, o: ParaWant): Paragraph {
-  const { line, tabStops, children, ...look } = o
-  const direct = paraOptions(sheet, key, look)
+  const { tabStops, children, ...look } = o
   return new Paragraph({
-    ...direct,
-    ...(line ? { spacing: { ...direct.spacing, line } } : {}),
+    ...paraOptions(sheet, key, look),
     ...(tabStops ? { tabStops } : {}),
     children,
   })
@@ -122,7 +118,7 @@ function styledPara(sheet: StyleSheet, key: ParaStyleKey | null, o: ParaWant): P
 
 function para(key: ParaStyleKey, text: string, ctx: ExportCtx, opts: PStyle = {}): Paragraph {
   return styledPara(ctx.sheet, key, {
-    before: opts.before, after: opts.after ?? 60, left: opts.indent?.left, hanging: opts.indent?.hanging,
+    after: opts.after ?? 60, left: opts.indent?.left, hanging: opts.indent?.hanging,
     children: [styledRun(ctx.sheet, key, {
       text,
       italics: opts.italic,
@@ -151,7 +147,6 @@ function richParagraphs(key: ParaStyleKey, html: string, ctx: ExportCtx, opts: P
     const last = i === blocks.length - 1
     if (block.kind === 'paragraph') {
       out.push(styledPara(ctx.sheet, key, {
-        before: i === 0 ? opts.before : undefined,
         after: last ? (opts.after ?? ctx.tokens.paraGapTwips) : ctx.tokens.paraGapTwips,
         left: opts.indent?.left, hanging: opts.indent?.hanging,
         children: renderRuns(key, block.runs, ctx, opts, fontSize),

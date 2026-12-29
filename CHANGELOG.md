@@ -202,6 +202,51 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   refusing every check and install until the app was restarted by hand.
 - **Releases: a platform added after publication is never seen as an unsigned
   update** while its files are still uploading.
+- **Windows: an update installs when your user name or install folder has
+  letters such as ø, å or é**, or a typographic apostrophe (O’Brien). The
+  updater could not start from such a path, and the app said "The updater could
+  not start, so Resume Studio kept running". The version you have installed
+  writes the update script, so this takes effect from the update AFTER this
+  one: if you are affected, download and install this version by hand once.
+- **C, C# and C++ stay three skills** in a JSON Resume import and export and in
+  the skills an AI suggests for a project; they were treated as one. A skill
+  written in another alphabet (Cyrillic, Greek, Chinese) is no longer dropped
+  there.
+- **An anonymized project is hidden the same way everywhere.** A file that
+  marked a project anonymized in an unusual form (`1` instead of `true`)
+  printed the alias beside the client's contact persons and case-study link,
+  showed an agent with a view-only token the real name, and was skipped by the
+  anonymization check.
+- **The anonymization check finds a client name in the genitive**
+  ("Statnetts"), and one broken across two lines or typed with two spaces.
+- **One damaged resume no longer empties the resume list.** The list failed for
+  every resume, and a newer copy from the sync folder could not repair the
+  damaged one.
+- **Changing a section's sort order no longer holds back that resume's sync**
+  after it was last sorted on a computer whose clock runs fast.
+- **One incomplete file in a sync folder or backup no longer stops the others
+  from being merged.**
+- **Agents: a malformed request to the agent endpoints is answered as JSON**,
+  no longer as an HTML page that could show file paths.
+- **Keyword check: C#, .NET, C++ and S3 are found in a bulleted list** with no
+  lower-case words on the line. A name of several words that the posting
+  repeats ("Domain Driven Design") is listed once, no longer also word by
+  word, and a registry name ending in a bracket keeps it.
+- **AI summaries and translations lose less in clean-up.** A summary ending in
+  a quoted name keeps its closing quote, and a one-line reply the model wrapped
+  in a code fence keeps its first word.
+- **Draft translation passes on how long a rate-limited AI provider asked you
+  to wait.**
+- **Text and Markdown export.** A recommendation of several paragraphs no
+  longer prints a line holding only `""` between them. In Markdown, bold or
+  italic text with a space at its edge is bold again, and a `|` in a skill name
+  no longer splits the skill matrix into an extra column.
+- **A recommendation with no name no longer prints a lone dash** in the
+  preview and the HTML export.
+- **A cover letter without a closing phrase is still signed** in the plain-text
+  copy, and its PDF has no empty line above the name.
+- **Bolding a single space between two words no longer joins them** when the
+  text is saved.
 
 ## 1.3.10 — 2026-12-22
 

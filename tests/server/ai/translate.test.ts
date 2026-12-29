@@ -38,6 +38,11 @@ describe('tidyTranslation()', () => {
     expect(tidyTranslation('```text\nLedet en skymigrering.\n```')).toBe('Ledet en skymigrering.')
   })
 
+  it('keeps the first word of a translation fenced on one line', () => {
+    expect(tidyTranslation('```Ledet en skymigrering.```')).toBe('Ledet en skymigrering.')
+    expect(tidyTranslation('```text\r\nLedet en skymigrering.\r\n```')).toBe('Ledet en skymigrering.')
+  })
+
   it('strips the delimiter lines the prompt wraps the source in', () => {
     // Delimiters are what make a weak model treat the text as data rather than
     // instructions; the price is that it sometimes echoes them back.

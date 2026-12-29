@@ -482,3 +482,90 @@ describe('findKnownLeaks — overlapping matches', () => {
     expect(found.filter((t) => t === 'Nordic Bank').length).toBeGreaterThan(0)
   })
 })
+
+describe('names the matcher could miss', () => {
+  const named = (customer: string, prose: string) => store({
+    projects: [makeProject({
+      customer: { en: customer }, customer_anonymized: { en: 'A client' },
+      description: {}, long_description: { en: prose },
+    })],
+  })
+  const leaks = (customer: string, prose: string) => findKnownLeaks(named(customer, prose), anonView(), 'en').map((f) => f.text)
+
+  it.each(['Acme (Norge) AS', 'C++ Partners', 'A.B. Data', 'What? Media', 'Kr$ne [Oslo]'])('finds %s, punctuation and all', (name) => {
+    expect(leaks(name, `Led the ${name} rollout.`)).toEqual([name])
+  })
+
+  it('reads punctuation literally: a dot is not any letter', () => {
+    expect(leaks('A.B. Data', 'Led the AxBx Data rollout.')).toEqual([])
+  })
+
+  it('finds a name broken across a line or typed with two spaces', () => {
+    expect(leaks('Acme Corporation', 'Led the Acme' + String.fromCharCode(10) + 'Corporation rollout.')).toEqual(['Acme Corporation'])
+    expect(leaks('Acme  Corporation', 'Led the Acme Corporation rollout.')).toEqual(['Acme  Corporation'])
+  })
+
+  it('finds the name in the Scandinavian genitive', () => {
+    expect(leaks('Statnett', 'Ledet Statnetts nye plattform.')).toEqual(['Statnett'])
+    expect(leaks('Acme Corporation', 'Acme Corporations nye plattform.')).toEqual(['Acme Corporation'])
+  })
+
+  it('does not find the name inside a longer word', () => {
+    expect(leaks('Statnett', 'Statnettet og Statnettsjef.')).toEqual([])
+  })
+
+  it('counts a project as anonymised on any truthy flag, as the export does', () => {
+    const s = store({ projects: [makeProject({
+      customer: { en: 'Acme' }, customer_anonymized: { en: 'A client' }, use_anonymized: 1 as never,
+      description: {}, long_description: { en: 'Led the Acme rollout.' },
+    })] })
+    expect(hidesNames(s, plainView())).toBe(true)
+    expect(knownNames(s, 'marked')).toEqual([{ name: 'Acme', origin: 'Customer' }])
+  })
+
+  it('lists a client once however its projects spell the case', () => {
+    const s = store({ projects: ['Acme', 'ACME', 'acme'].map((en) => makeProject({ customer: { en } })) })
+    expect(knownNames(s).map((n) => n.name)).toEqual(['Acme'])
+  })
+
+  it('passes over a name that is not text, and still checks the rest', () => {
+    const s = store({ projects: [
+      makeProject({ customer: { en: 5, no: null } as never }),
+      makeProject({ customer: { en: 'Acme' } }),
+    ] })
+    expect(knownNames(s)).toEqual([{ name: 'Acme', origin: 'Customer' }])
+  })
+})
+
+describe('what a finding quotes', () => {
+  const flat = (s: ResumeStore) => buildViewText(s, anonView(), 'en').replace(/\s+/g, ' ').trim()
+
+  it('is a piece of the CV, marked only on a side that was cut', () => {
+    const s = store()
+    const [last] = findKnownLeaks(s, anonView(), 'en')
+    expect(flat(s).endsWith(last.context.replace(/^…/, ''))).toBe(true)
+
+    const head = flat(s).split(' ')[0]
+    const [first] = modelFindings([head], s, anonView(), 'en', [])
+    expect(flat(s).startsWith(first.context.replace(/…$/, ''))).toBe(true)
+  })
+
+  it('claims no origin for a name only the model saw', () => {
+    // The panel says "spotted by the model" when the origin is empty.
+    const [f] = modelFindings(['AWS'], store(), anonView(), 'en', [])
+    expect(f).toMatchObject({ origin: '', source: 'model' })
+  })
+})
+
+describe('the rules the pass-2 prompt carries', () => {
+  it('spares the owner\'s own name, allows an empty answer, and marks where the CV starts', () => {
+    const lines = buildAnonCheckPrompt(store(), anonView(), 'en').split(String.fromCharCode(10))
+    const at = lines.indexOf('--- CV ---')
+    expect(at).toBeGreaterThan(0)
+    expect(lines.slice(at + 1).join(String.fromCharCode(10))).toBe(buildViewText(store(), anonView(), 'en'))
+    const rules = lines.slice(0, at).join(' ')
+    expect(rules).toMatch(/ignore[^.]*own name/i)
+    expect(rules).toMatch(/exactly as it appears/i)
+    expect(rules).toMatch(/none, return an empty list/i)
+  })
+})

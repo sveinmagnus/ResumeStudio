@@ -293,15 +293,12 @@ export function tabStopsEm(summaries: readonly SummaryView[]): number[] | null {
  */
 export function orderedColumns(summaries: readonly SummaryView[]): Array<{ key: SummaryPartKey; bold: boolean; italic?: boolean }> {
   const out: Array<{ key: SummaryPartKey; bold: boolean; italic?: boolean }> = []
-  const seen = new Set<string>()
   for (const s of summaries) {
     let at = -1
     for (const p of s.parts) {
       if (!p.value) continue
       const i = out.findIndex((c) => c.key === p.key)
       if (i >= 0) { at = i; continue }
-      if (seen.has(p.key)) continue
-      seen.add(p.key)
       out.splice(at + 1, 0, { key: p.key, bold: !!p.bold, ...(p.italic ? { italic: true } : {}) })
       at += 1
     }

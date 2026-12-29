@@ -63,6 +63,7 @@ export function createTranslateRouter(): Router {
         res.json({ translation } satisfies TranslateResult)
       } catch (err) {
         if (err instanceof TranslateError) {
+          if (err.retryAfterMs !== undefined) res.setHeader('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)))
           res.status(err.status).json({ error: err.message })
           return
         }

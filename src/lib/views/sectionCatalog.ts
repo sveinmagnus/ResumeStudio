@@ -526,7 +526,9 @@ export const SECTION_CATALOG: Record<string, SectionDescriptor> = {
       // prints none — the alias would be pointless beside kari@client.no. The
       // case-study link goes for the same reason: its address or its words
       // usually name the client.
-      const anon = it.use_anonymized === true
+      // Truthy, as `projectCustomer` reads it: a malformed import must not
+      // print the alias beside the real client's contacts.
+      const anon = !!it.use_anonymized
       const contacts = anon ? { primary: null, others: [] } : splitContacts(it)
       return {
         name: ls(it, 'description', locale),

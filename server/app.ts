@@ -458,13 +458,14 @@ export function createApp({ db = getDefaultDb }: AppDeps = {}): Express {
   }))
   app.use(createOAuthRouter(db, apiLimiter))
 
-  // ── JSON error handler for the API ─────────────────────────────────────────
-  // Express's default handler renders an HTML error page; for /api that breaks
+  // ── JSON error handler for the API and the agent endpoints ─────────────────
+  // Express's default handler renders an HTML error page, with a stack trace and
+  // its file paths outside NODE_ENV=production (the desktop build); that breaks
   // JSON clients (and a corrupt stored row surfacing as an HTML 500 is a poor
   // failure mode). Honour a status the error already carries (body-parser sets
   // 400 on malformed JSON); everything else is a real server fault → 500. Never
   // echo the underlying message (it could carry a path).
-  app.use('/api', (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use(['/api', '/mcp', '/oauth', '/.well-known'], (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const carried = (err as { status?: unknown; statusCode?: unknown })
     const status = typeof carried?.status === 'number' ? carried.status
       : typeof carried?.statusCode === 'number' ? carried.statusCode

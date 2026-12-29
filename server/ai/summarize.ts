@@ -37,15 +37,27 @@ function isPreamble(line: string): boolean {
  */
 export function tidyLine(raw: string): string {
   let s = raw.trim()
-  s = s.replace(/^```[a-z]*\n?|```$/gi, '').trim()
+  // A language tag only counts when the fence line ends there: in ```Led the team```
+  // the first word is the answer.
+  s = s.replace(/^```(?:[a-z]*\r?\n)?|```$/gi, '').trim()
   // First non-empty line that isn't the model announcing its answer. Falls back
   // to the first non-empty line, so a reply that is ONLY a label still shows.
   const lines = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   s = lines.find((l) => !isPreamble(l)) ?? lines[0] ?? ''
   // Strip a leading list marker ("- ", "• ", "1. ") and wrapping quotes.
   s = s.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '')
-  s = s.replace(/^["“'']+|["”'']+$/g, '').trim()
-  return s.slice(0, 240)
+  return unwrapQuotes(s).slice(0, 240)
+}
+
+/**
+ * Drop the quotes around a whole line, or a stray one a cut-off reply left. When
+ * that would leave a quoted name with only one of its quotes (`Led the "Order
+ * Hub"`), the quotes belong to the name and the line stays as it is.
+ */
+function unwrapQuotes(line: string): string {
+  const bare = line.replace(/^["“']+|["”']+$/g, '').trim()
+  const unpaired = bare.replace(/(^|[\s(])["“][^"“”]*["”]/g, '$1')
+  return /["“”]|(?:^|\s)'/.test(unpaired) ? line : bare
 }
 
 /**

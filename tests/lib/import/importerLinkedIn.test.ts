@@ -1,18 +1,21 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   parseCsv, csvObjects, parseLinkedInDate, isLinkedInExport, importFromLinkedIn,
 } from '../../../src/lib/import/importerLinkedIn'
 
 /**
- * Import once, but not until a test asks for it.
+ * Import once per TEST, when it first asks.
  *
  * A shared fixture built in the describe body runs during COLLECTION, so an
  * importer that throws takes the entire file down before a single test is
  * registered — and a file that registered no tests reports no failures, which
- * reads exactly like a suite that passed.
+ * reads exactly like a suite that passed. Kept across tests, only the first one
+ * runs the importer, and per-test coverage (which decides what a mutation run
+ * tries) credits the import to that one alone.
  */
-function memoized<T>(build: () => T): () => T {
+function perTest<T>(build: () => T): () => T {
   let cached: T | undefined
+  beforeEach(() => { cached = undefined })
   return () => (cached ??= build())
 }
 
@@ -139,7 +142,7 @@ describe('importFromLinkedIn', () => {
   // Called from inside each test, never at describe-body level: an importer
   // that throws while the file is being COLLECTED takes the whole suite with
   // it, and a suite that registered no tests reports no failures at all.
-  const store = memoized(() => importFromLinkedIn(FILES))
+  const store = perTest(() => importFromLinkedIn(FILES))
 
   it('builds the profile with primary email, phone and headline title', () => {
     expect(store().resume?.full_name).toBe('Svein Sørensen')

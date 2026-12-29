@@ -20,15 +20,11 @@ import { spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import { psLiteral } from '../platform/psQuote.js'
 
 export interface NotifyCommand {
   cmd: string
   args: string[]
-}
-
-/** Escape a string for a PowerShell single-quoted literal ('' = one quote). */
-function psLiteral(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`
 }
 
 /** Escape a string for an AppleScript double-quoted literal. */

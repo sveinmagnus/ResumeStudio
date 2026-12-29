@@ -1010,10 +1010,8 @@ export function buildCoverLetterPdfDef(
     content.push({ text: para, fontSize: size, alignment: 'justify', margin: M(0, 10) })
   }
   // Closing + signature.
-  if (parts.closing || parts.senderName) {
-    content.push({ text: parts.closing, fontSize: size, margin: M(6, 0) })
-    if (parts.senderName) content.push({ text: parts.senderName, fontSize: size, bold: true, margin: M(2, 0) })
-  }
+  if (parts.closing) content.push({ text: parts.closing, fontSize: size, margin: M(6, 0) })
+  if (parts.senderName) content.push({ text: parts.senderName, fontSize: size, bold: true, margin: M(parts.closing ? 2 : 6, 0) })
 
   return withUnicodeFallback({
     pageSize: 'A4',

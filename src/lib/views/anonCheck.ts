@@ -74,7 +74,7 @@ export function knownNames(store: ResumeStore, scope: 'all' | 'marked' = 'all'):
     }
   }
 
-  for (const p of store.projects) if (scope === 'all' || p.use_anonymized === true) push(p.customer, 'Customer')
+  for (const p of store.projects) if (scope === 'all' || p.use_anonymized) push(p.customer, 'Customer')
   if (scope === 'all') {
     for (const r of store.references) {
       push(r.company, 'Reference company')
@@ -86,9 +86,9 @@ export function knownNames(store: ResumeStore, scope: 'all' | 'marked' = 'all'):
   return out.sort((a, b) => b.name.length - a.name.length)
 }
 
-/** Escape a literal for use in a RegExp. */
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** A name as a RegExp source, any whitespace inside it matching any other: a line break does not hide a name. */
+function nameSource(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
 }
 
 /** A window of text around `index`, for locating the leak. */
@@ -104,7 +104,7 @@ function contextAt(text: string, index: number, len: number): string {
  * alias replaced the customer field, and the name stayed in the prose.
  */
 export function hidesNames(store: ResumeStore, view: ResumeView): boolean {
-  return view.force_anonymized === true || store.projects.some((p) => p.use_anonymized === true)
+  return view.force_anonymized === true || store.projects.some((p) => !!p.use_anonymized)
 }
 
 /**
@@ -121,14 +121,15 @@ export function findKnownLeaks(store: ResumeStore, view: ResumeView, locale: str
   const claimed: Array<[number, number]> = []
 
   for (const { name, origin } of knownNames(store, view.force_anonymized ? 'all' : 'marked')) {
-    const re = new RegExp(`(?<![\\p{L}\\d])${escapeRe(name)}(?![\\p{L}\\d])`, 'giu')
+    // The trailing s is the Scandinavian genitive ("Statnetts"), as in core/nameMask.
+    const re = new RegExp(`(?<![\\p{L}\\d])${nameSource(name)}s?(?![\\p{L}\\d])`, 'giu')
     for (const m of text.matchAll(re)) {
       const start = m.index ?? 0
-      const end = start + name.length
+      const end = start + m[0].length
       // A longer name already covered this span — don't report the substring too.
       if (claimed.some(([s, e]) => start < e && end > s)) continue
       claimed.push([start, end])
-      findings.push({ text: name, origin, source: 'known', context: contextAt(text, start, name.length) })
+      findings.push({ text: name, origin, source: 'known', context: contextAt(text, start, m[0].length) })
     }
   }
   return findings

@@ -93,7 +93,8 @@ export function scopeToView(data: Rec, viewId: string): Rec | null {
   // when there is no alias it prints none at all, so neither may an agent see one.
   const force = view.force_anonymized === true
   out.projects = (out.projects as Rec[]).map((p) => {
-    const anon = force || p.use_anonymized === true
+    // Truthy, as the export reads it: a malformed flag must not show an agent the name the file hides.
+    const anon = force || !!p.use_anonymized
     const c = { ...p }
     if (anon) {
       c.customer = isRec(p.customer_anonymized) ? p.customer_anonymized : {}

@@ -10,9 +10,9 @@ import { withFooterDefaults } from '../../../src/lib/views/viewHeader'
 import { viewPackage,
   emptyStore, makeProject, makeWork, makeReference, makeRecommendation,
   makeSpokenLanguage, makeView, makeKQ, makeSkill, makeSkillCategory, makeResume,
-  makeCertification, makeProjectSkill,
+  makeCertification, makeProjectSkill, makeCourse,
 } from '../../fixtures'
-import type { ResumeStore } from '../../../shared/types'
+import type { ResumeStore, SectionDetail, SectionStyle } from '../../../shared/types'
 
 function sampleStore() {
   const store = emptyStore()
@@ -1197,5 +1197,147 @@ describe('buildViewText — the matrix heading, underline included', () => {
 
     const shown = buildViewMarkdown(store(), view(), 'en').split(String.fromCharCode(10))
     expect(shown.some((l) => /^## \S/.test(l))).toBe(true)
+  })
+})
+
+/** One section of one store, as the lines under its heading. */
+function sectionLines(store: ResumeStore, key: string, detail: SectionDetail, style: SectionStyle, fmt: 'text' | 'markdown'): string[] {
+  const view = makeView({ sections: [{ key, detail, sort_order: 0, style: { hide_heading: true, ...style } }], footer: withFooterDefaults({ ...makeView().footer!, copyright: 'none' }) })
+  const out = (fmt === 'text' ? buildViewText : buildViewMarkdown)({ ...store, resume: makeResume({ full_name: 'X', title: {}, email: '', phone: '' }) }, view, 'en')
+  return out.trimEnd().split('\n\n').slice(1).join('\n\n').split('\n')
+}
+
+const only = (over: Partial<ResumeStore>): ResumeStore => ({ ...emptyStore(), ...over })
+
+describe('Markdown that a renderer reads back as it was meant', () => {
+  const body = (html: string) => sectionLines(only({ projects: [makeProject({ id: 'p', long_description: { en: html }, start: null, end: null, customer: {} })] }), 'projects', 'full', {}, 'markdown').slice(1)
+
+  it('puts the marks against the words, not around the space beside them', () => {
+    // `**led **the` prints its asterisks: a space inside the marks is not emphasis.
+    expect(body('<p>We <strong>led </strong>the<em> whole</em> team</p>')).toEqual(['We **led** the *whole* team'])
+    expect(body('<p><strong><em> both </em></strong>ways</p>')).toEqual(['***both*** ways'])
+  })
+
+  it('keeps a bar in a skill’s name inside its cell of the matrix', () => {
+    const store = only({ skills: [makeSkill({ id: 's', name: { en: 'CI|CD' }, proficiency: 4 })] })
+    const [header, , row] = sectionLines(store, 'skill_matrix', 'full', {}, 'markdown')
+    expect(row).toContain('| CI\\|CD |')
+    expect(row.split(/(?<!\\)\|/)).toHaveLength(header.split('|').length)
+    expect(sectionLines(store, 'skill_matrix', 'full', {}, 'text')[0]).toMatch(/^- CI\|CD — /)
+  })
+
+  it('keeps brackets out of a link’s words and the link whole', () => {
+    const store = only({ projects: [makeProject({ id: 'p', external_url: 'https://case.example/x', external_url_label: { en: 'The [big] case' }, start: null, end: null, customer: {} })] })
+    expect(sectionLines(store, 'projects', 'full', { extras: ['links'] }, 'markdown').at(-1)).toBe('[The big case](https://case.example/x)')
+    expect(sectionLines(store, 'projects', 'full', { extras: ['links'] }, 'text').at(-1)).toBe('The [big] case: case.example/x')
+  })
+})
+
+describe('a quote in the text exports', () => {
+  const quote = (over: Parameters<typeof makeRecommendation>[0], head: boolean, fmt: 'text' | 'markdown') => sectionLines(
+    only({ recommendations: [makeRecommendation({ id: 'r', recommender_title: {}, recommender_company: '', relationship: {}, text: { en: '<p>One.</p><p>Two.</p>' }, ...over })] }),
+    'recommendations', 'full', { link_lead: 'Source:', full_parts: [
+      { key: 'description', show: true, head }, { key: 'recommender', show: true, head: true }, { key: 'date', show: false }, { key: 'link', show: true },
+    ] }, fmt)
+
+  it('quotes each paragraph and leaves the line between them empty', () => {
+    expect(quote({}, true, 'text')).toEqual(['"One."', '', '"Two."', '— Jane Colleague'])
+    expect(quote({}, true, 'markdown')).toEqual(['> One.', '> ', '> Two.', '— Jane Colleague'])
+  })
+
+  it('leads with the name, unsigned, when the view puts it first', () => {
+    expect(quote({}, false, 'text')).toEqual(['Jane Colleague', '"One."', '', '"Two."'])
+    expect(quote({ recommender_name: '' }, false, 'text')).toEqual(['"One."', '', '"Two."'])
+  })
+
+  it('joins the link to the name, or signs with it alone', () => {
+    const contact_url = 'https://rec.example/y'
+    expect(quote({ contact_url }, true, 'text').at(-1)).toBe('— Jane Colleague · Source: rec.example/y')
+    expect(quote({ contact_url, recommender_name: '' }, true, 'text').at(-1)).toBe('— Source: rec.example/y')
+  })
+})
+
+describe('the lines of an item in the text exports', () => {
+  const DATES = 'Jan 2021 – Feb 2022'
+  const courses = only({ courses: [makeCourse({
+    id: 'c', name: { en: 'Kubernetes' }, program: { en: 'CNCF' }, description: { en: 'Clusters.' }, start: { year: 2021, month: 1 }, end: { year: 2022, month: 2 },
+  })] })
+  type List = NonNullable<SectionStyle['full_parts']>
+  const parts = (list: Array<Omit<List[number], 'show'>>): List => list.map((p) => ({ ...p, show: true, head: p.group === 'heading' }))
+  const name = { key: 'name', group: 'heading' as const }
+
+  it('marks a line of facts as one italic run only when every part is italic', () => {
+    const facts = (program: object, dates: object) => sectionLines(courses, 'courses', 'full', {
+      full_parts: parts([name, { key: 'program', group: 'details', ...program }, { key: 'dates', group: 'details', ...dates }]),
+    }, 'markdown').slice(1)
+    expect(facts({}, {})).toEqual([`*CNCF · ${DATES}*`])
+    expect(facts({}, { italic: false })).toEqual([`*CNCF* · ${DATES}`])
+    expect(facts({ italic: false }, { italic: false })).toEqual([`CNCF · ${DATES}`])
+    expect(facts({ bold: true }, {})).toEqual([`***CNCF** · ${DATES}*`])
+  })
+
+  it('prints facts placed after the description on their own line', () => {
+    const style = { full_parts: parts([name, { key: 'description', group: 'content' }, { key: 'program', group: 'content' }]) }
+    expect(sectionLines(courses, 'courses', 'full', style, 'text')).toEqual(['Kubernetes', 'Clusters.', 'CNCF'])
+  })
+
+  it('prints each contact line once, where its part was moved', () => {
+    const store = only({ references: [makeReference({ id: 'r', name: 'Jo', title: '', company: '', relationship: {}, email: 'jo@x.example', phone: '555', include_in_exports: true })] })
+    const lines = (a: string, b: string) => sectionLines(store, 'references', 'full', { full_parts: parts([name, { key: a, group: 'details' }, { key: b, group: 'content' }]) }, 'text')
+    expect(lines('email', 'phone')).toEqual(['Jo', 'jo@x.example', '555'])
+    expect(lines('phone', 'email')).toEqual(['Jo', '555', 'jo@x.example'])
+  })
+
+  it('writes a point with only a name, and joins the paragraphs of one with a space', () => {
+    const store = only({ key_qualifications: [makeKQ({ id: 'q', summary: {}, key_points: [
+      { id: 'k1', name: { en: 'Scale' }, long_description: { en: '<p>Ran big.</p><p>Twice.</p>' }, sort_order: 0, disabled: false },
+      { id: 'k2', name: { en: 'Alone' }, long_description: {}, sort_order: 1, disabled: false },
+    ] })] })
+    expect(sectionLines(store, 'key_qualifications', 'full', {}, 'text')).toEqual(['- Scale: Ran big. Twice.', '- Alone: '.trimEnd()])
+  })
+
+  it('runs a language’s levels on after its name', () => {
+    const store = only({ spoken_languages: [makeSpokenLanguage({ id: 'l', cefr: { listening: 'C1', reading: 'C1', spoken_interaction: 'C1', spoken_production: 'C1', writing: 'C1' } })] })
+    const list = ['name', 'level', 'cefr'].map((key, i) => ({ key, show: true, head: i === 0 }))
+    expect(sectionLines(store, 'spoken_languages', 'full', { full_parts: list }, 'text')).toEqual([expect.stringMatching(/^English • Native · .*C1$/)])
+  })
+})
+
+describe('summary lines in the text exports', () => {
+  const works = only({ work_experiences: [makeWork({ id: 'w', role_title: { en: 'Engineer' }, start: null, short_description: { en: 'Ran the platform.' } })] })
+
+  it('open with the view’s glyph in text and with Markdown’s own marker otherwise', () => {
+    const first = (style: SectionStyle, fmt: 'text' | 'markdown') => sectionLines(works, 'work_experiences', 'summary', style, fmt)[0]
+    expect(first({ item_bullets: true, bullet_style: 'square' }, 'text')).toBe('■ Engineer • BigCo')
+    expect(first({}, 'text')).toBe('- Engineer • BigCo')
+    expect(first({ item_bullets: true, bullet_style: 'square' }, 'markdown')).toBe('- **Engineer** • BigCo')
+  })
+
+  it('print a section the view aligns in columns as the same lines, description and all', () => {
+    const lines = (tabulate: boolean) => sectionLines(works, 'work_experiences', 'summary', { tabulate }, 'text')
+    expect(lines(true)).toEqual(lines(false))
+    expect(lines(true)).toEqual(['- Engineer • BigCo', '  Ran the platform.'])
+  })
+})
+
+describe('a section note in the text exports', () => {
+  const note = (style: SectionStyle, fmt: 'text' | 'markdown') => sectionLines(
+    only({ courses: [makeCourse({ id: 'c', name: { en: 'Kubernetes' } })] }), 'courses', 'full', { note_text: { en: 'A note' }, ...style }, fmt)
+
+  it('stands apart from the items, above or below them, marked as it prints', () => {
+    expect(note({}, 'text')).toEqual(['A note', '', 'Kubernetes'])
+    expect(note({ note_position: 'after' }, 'text')).toEqual(['Kubernetes', '', 'A note'])
+    expect(note({}, 'markdown')[0]).toBe('*A note*')
+    expect(note({ note_bold: true }, 'markdown')[0]).toBe('***A note***')
+    expect(note({ note_italic: false }, 'markdown')[0]).toBe('A note')
+    expect(note({ note_bold: true, note_italic: false, note_position: 'after' }, 'markdown').at(-1)).toBe('**A note**')
+  })
+})
+
+describe('the seams between sections in the text exports', () => {
+  it('are one blank line, after a matrix as after any other section', () => {
+    const store = only({ resume: makeResume({ full_name: 'X' }), skills: [makeSkill({ id: 's', name: { en: 'Go' } })], courses: [makeCourse({ id: 'c', name: { en: 'Kubernetes' } })] })
+    const view = makeView({ sections: [{ key: 'skill_matrix', detail: 'full', sort_order: 0 }, { key: 'courses', detail: 'full', sort_order: 1 }] })
+    expect(buildViewText(store, view, 'en')).toMatch(/- Go[^\n]*\n\nCOURSES\n/)
   })
 })

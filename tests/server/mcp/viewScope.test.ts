@@ -50,6 +50,28 @@ describe('scopeToView — anonymized projects', () => {
   })
 })
 
+describe('scopeToView: a malformed anonymised flag', () => {
+  it.each([1, 'true', 'yes'])('hides the client on %j, as the export does', (flag) => {
+    const d: Rec = {
+      projects: [{ id: 'a', customer: { en: 'RealClient' }, use_anonymized: flag, customer_anonymized: { en: 'A bank' },
+        external_url: 'https://realclient.example/case' }],
+      views: [{ id: 'v1', sections: [{ key: 'projects', detail: 'full' }] }],
+    }
+    const [a] = scopeToView(d, 'v1')!.projects as Rec[]
+    expect(JSON.stringify(a).toLowerCase()).not.toContain('realclient')
+    expect(a.customer).toEqual({ en: 'A bank' })
+  })
+
+  it.each([false, 0, '', null, undefined])('shows the client on %j', (flag) => {
+    const d: Rec = {
+      projects: [{ id: 'a', customer: { en: 'RealClient' }, use_anonymized: flag, customer_anonymized: { en: 'A bank' } }],
+      views: [{ id: 'v1', sections: [{ key: 'projects', detail: 'full' }] }],
+    }
+    const [a] = scopeToView(d, 'v1')!.projects as Rec[]
+    expect(a.customer).toEqual({ en: 'RealClient' })
+  })
+})
+
 describe('scopeToView — registries', () => {
   const noShowcase = [
     { key: 'projects', detail: 'full' }, { key: 'courses', detail: 'full' }, { key: 'certifications', detail: 'full' },

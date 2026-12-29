@@ -161,3 +161,48 @@ describe('which registry facts survive the trip', () => {
     expect(Object.hasOwn(b.extra, 'category_id')).toBe(false)
   })
 })
+
+describe('what a failed call says', () => {
+  const data = {} as ResumeStore
+  const name = { en: 'Go' }
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['Could not list resumes', () => api.listResumes()],
+    ['Could not create resume', () => api.createResume({ name: 'X' } as never)],
+    ['Load failed', () => api.loadResume('r')],
+    ['Save failed', () => api.saveResume('r', data)],
+    ['Rename failed', () => api.patchResume('r', { name: 'X' })],
+    ['Delete failed', () => api.deleteResume('r')],
+    ['Could not list snapshots', () => api.listSnapshots('r')],
+    ['Could not load snapshot', () => api.getSnapshot('r', 1)],
+    ['Could not list registry', () => api.listRegistry()],
+    ['Could not create registry entry', () => api.createRegistryEntry({ kind: 'skill', name })],
+    ['Could not update registry entry', () => api.updateRegistryEntry('e', { name })],
+    ['Could not delete registry entry', () => api.deleteRegistryEntry('e')],
+  ])('%s, with the status it got', async (message, call) => {
+    fetchMock.mockResolvedValueOnce(res(500))
+    const err = await call().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ServerError)
+    expect(err).toMatchObject({ status: 500, message: `${message}: HTTP 500` })
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['saveSectionSort', () => api.saveSectionSort('r', 'projects', 'custom')],
+    ['saveResume', () => api.saveResume('r', data)],
+    ['patchResume', () => api.patchResume('r', { name: 'X' })],
+    ['deleteResume', () => api.deleteResume('r')],
+    ['setResumeOwner', () => api.setResumeOwner('r', null)],
+    ['setResumeVisibility', () => api.setResumeVisibility('r', 'private')],
+  ])('%s on a missing resume says the resume was not found', async (_name, call) => {
+    fetchMock.mockResolvedValueOnce(res(404))
+    const err = await call().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(NotFoundError)
+    expect(err).toMatchObject({ message: 'Resume not found' })
+  })
+
+  it('loads a resume with a GET', async () => {
+    fetchMock.mockResolvedValueOnce(res(200, { data, meta: {} }))
+    await api.loadResume('r')
+    expect(sent()).toEqual({ url: '/api/resumes/r', method: 'GET', body: undefined })
+  })
+})

@@ -327,3 +327,11 @@ describe('everyone else\'s accounts', () => {
     await expect(api.setUserRole('u', 'member')).rejects.toThrow('Make someone else an owner first.')
   })
 })
+
+describe('an account change refused without a reason', () => {
+  it('names what could not be done', async () => {
+    fetchMock.mockResolvedValue(noJson(500))
+    await expect(api.updateProfile({ display_name: 'K' })).rejects.toThrow('Could not update your profile (500)')
+    await expect(api.regenerateRecoveryCodes('pw')).rejects.toThrow('Could not generate recovery codes (500)')
+  })
+})

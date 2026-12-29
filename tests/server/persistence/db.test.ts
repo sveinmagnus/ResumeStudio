@@ -3,7 +3,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
-import { createResumeDb, DATA_DIR, MAX_SNAPSHOTS, SNAPSHOT_COALESCE_MS, SYSTEM_VIEWER, type ResumeBackupEntry } from '../../../server/persistence/db'
+import {
+  cleanSortModes, closeDefaultDb, createResumeDb, DATA_DIR, getAccounts, getDefaultDb, MAX_SNAPSHOTS, SNAPSHOT_COALESCE_MS,
+  SYSTEM_VIEWER, type ResumeBackupEntry, type ResumeDb,
+} from '../../../server/persistence/db'
+import type { Viewer } from '../../../server/auth/accounts'
 import { CURRENT_SHAPE_VERSION } from '../../../shared/migrate'
 // These suites exercise storage, not authorization: the unrestricted system
 // viewer leaves every query unscoped, so they measure exactly what they
@@ -896,5 +900,408 @@ describe('createResumeDb — upgrading an existing database file', () => {
 describe('the default database location', () => {
   it("is the repo's data/ folder, wherever db.ts sits in server/", () => {
     expect(path.resolve(DATA_DIR)).toBe(path.resolve('data'))
+  })
+})
+
+// ─── What a viewer may not touch reads as absent ─────────────────────────────
+
+describe('createResumeDb — a resume the viewer may not touch reports as absent', () => {
+  const kari: Viewer = { userId: 'u-kari', role: 'member', name: 'Kari' }
+  const ola: Viewer = { userId: 'u-ola', role: 'member', name: 'Ola' }
+  let db: ResumeDb
+  let priv: string
+  let shared: string
+
+  beforeEach(() => {
+    db = freshDb()
+    priv = db.createResume(kari, { name: 'Private' }).id
+    shared = db.createResume(kari, { name: 'Shared' }).id
+    db.saveResume(kari, priv, { v: 1 })
+    db.saveResume(kari, shared, { v: 1 })
+    db.setVisibility(kari, shared, 'instance')
+  })
+
+  /** Every read and every write, and what each says when there is no such resume. */
+  const reads = (id: string, snap: number): [string, unknown, unknown][] => [
+    ['getResume', db.getResume(ola, id), null],
+    ['getResumeVersion', db.getResumeVersion(ola, id), null],
+    ['listSnapshots', db.listSnapshots(ola, id), []],
+    ['getSnapshot', db.getSnapshot(ola, id, snap), null],
+  ]
+  const writes = (id: string): [string, unknown, unknown][] => [
+    ['saveResume', db.saveResume(ola, id, { v: 'rewritten' }), { status: 'not-found' }],
+    ['renameResume', db.renameResume(ola, id, 'Rewritten'), false],
+    ['setSectionSort', db.setSectionSort(ola, id, 'courses', 'end'), null],
+    ['setVisibility', db.setVisibility(ola, id, 'private'), false],
+    ['setAgentAccess', db.setAgentAccess(ola, id, 'blocked'), false],
+    ['setOwner', db.setOwner(ola, id, null), false],
+    ['keepCurrentState', db.keepCurrentState(ola, id), false],
+    ['deleteResume', db.deleteResume(ola, id), false],
+  ]
+
+  it('answers a private resume exactly as it answers an unknown id, for every operation', () => {
+    const snap = db.listSnapshots(kari, priv)[0].id
+    for (const id of [priv, 'never-issued']) {
+      for (const [name, got, absent] of [...reads(id, snap), ...writes(id)]) {
+        expect(got, `${name} on ${id}`).toEqual(absent)
+      }
+    }
+  })
+
+  it('lets a shared resume be read, never written', () => {
+    expect(db.getResumeVersion(ola, shared)).toBe(2)
+    expect(db.getSnapshot(ola, shared, db.listSnapshots(ola, shared)[0].id)).toEqual({ v: 1 })
+    for (const [name, got, absent] of writes(shared)) expect(got, name).toEqual(absent)
+  })
+
+  it('a refused write leaves the row as it was', () => {
+    const before = [priv, shared].map((id) => [db.getResume(kari, id), db.listSnapshots(kari, id)])
+    writes(priv)
+    writes(shared)
+    expect([priv, shared].map((id) => [db.getResume(kari, id), db.listSnapshots(kari, id)])).toEqual(before)
+    expect(db.listTombstones()).toEqual([])
+  })
+
+  it('a member cannot read a snapshot of a private resume through a resume they can open', () => {
+    const secret = db.listSnapshots(kari, priv)[0].id
+    expect(db.getSnapshot(ola, shared, secret)).toBeNull()
+  })
+})
+
+describe('createResumeDb — who owns a resume, and whether agents may open it', () => {
+  const admin: Viewer = { userId: 'u-admin', role: 'owner', name: 'Admin' }
+
+  it('setOwner hands a resume over, back to nobody, and never to an account that does not exist', () => {
+    const db = freshDb()
+    const kari = db.accounts.createUser({ username: 'kari', displayName: 'Kari', pwHash: 'x', role: 'member' })
+    const { id } = db.createResume(admin, { name: 'CV' })
+    expect(db.setOwner(admin, id, kari.id)).toBe(true)
+    expect(db.getResume(V, id)!.meta.owner_id).toBe(kari.id)
+    expect(db.setOwner(admin, id, 'no-such-account')).toBe(false)
+    expect(db.getResume(V, id)!.meta.owner_id).toBe(kari.id)
+    expect(db.setOwner(admin, id, null)).toBe(true)
+    expect(db.getResume(V, id)!.meta.owner_id).toBeNull()
+    expect(db.setOwner(admin, 'never-issued', kari.id)).toBe(false)
+  })
+
+  it('setAgentAccess blocks and allows again, and the metadata says which', () => {
+    const db = freshDb()
+    const { id } = db.createResume(V, { name: 'CV' })
+    expect(db.setAgentAccess(V, id, 'blocked')).toBe(true)
+    expect(db.getResume(V, id)!.meta.agents).toBe('blocked')
+    expect(db.setAgentAccess(V, id, 'allowed')).toBe(true)
+    expect(db.getResume(V, id)!.meta.agents).toBe('allowed')
+  })
+
+  it('claimUnownedResumes takes only what nobody owns, and says how many', () => {
+    const db = freshDb()
+    const a = db.createResume(V, { name: 'A' }).id
+    const b = db.createResume(V, { name: 'B' }).id
+    const mine = db.createResume(admin, { name: 'Mine' }).id
+    expect(db.claimUnownedResumes('u-first')).toBe(2)
+    expect([a, b, mine].map((id) => db.getResume(V, id)!.meta.owner_id)).toEqual(['u-first', 'u-first', 'u-admin'])
+  })
+
+  it('create answers the same metadata a later read does', () => {
+    const db = freshDb()
+    for (const email of ['kari@example.no', '   ']) {
+      const meta = db.createResume(admin, { name: 'CV', data: { resume: { email } } })
+      expect(db.getResume(V, meta.id)!.meta).toEqual(meta)
+    }
+  })
+})
+
+// ─── Merging a backup in ─────────────────────────────────────────────────────
+
+describe('createResumeDb — restoring over deletions, owners and ties', () => {
+  const T = (minute: number) => `2026-01-01T00:${String(minute).padStart(2, '0')}:00.000Z`
+  const entry = (over: Partial<ResumeBackupEntry> = {}): ResumeBackupEntry => ({
+    id: 'r1', name: 'CV', primary_locale: 'en', secondary_locale: null,
+    saved_at: T(10), created_at: T(0), data: { v: 1 }, ...over,
+  })
+  const DONE = { inserted: 0, updated: 0, skipped: 0, deleted: 0 }
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-01T00:00:00.000Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('the sync path leaves a resume deleted at or after its save deleted', () => {
+    for (const minute of [10, 11]) {
+      const db = freshDb()
+      db.recordTombstones([{ id: 'r1', deleted_at: T(minute) }])
+      expect(db.restoreResumes(V, [entry()], { honourTombstones: true })).toEqual({ ...DONE, skipped: 1 })
+      expect(db.getResume(V, 'r1')).toBeNull()
+      expect(db.listTombstones()).toHaveLength(1)
+    }
+  })
+
+  it('the sync path brings back one saved after the deletion, and forgets the deletion', () => {
+    const db = freshDb()
+    db.recordTombstones([{ id: 'r1', deleted_at: T(9) }, { id: 'other', deleted_at: T(9) }])
+    expect(db.restoreResumes(V, [entry()], { honourTombstones: true })).toEqual({ ...DONE, inserted: 1 })
+    expect(db.listTombstones().map((t) => t.id)).toEqual(['other'])
+  })
+
+  it('a file imported on purpose is wanted whatever was deleted, and the next sync does not erase it', () => {
+    const db = freshDb()
+    db.recordTombstones([{ id: 'r1', deleted_at: T(30) }])
+    expect(db.restoreResumes(V, [entry()])).toEqual({ ...DONE, inserted: 1 })
+    expect(db.listTombstones()).toEqual([])
+  })
+
+  it('an update that outranks a deletion clears it too', () => {
+    const db = freshDb()
+    db.restoreResumes(V, [entry()])
+    db.recordTombstones([{ id: 'r1', deleted_at: T(12) }])
+    expect(db.restoreResumes(V, [entry({ saved_at: T(13), data: { v: 2 } })], { honourTombstones: true }))
+      .toEqual({ ...DONE, updated: 1 })
+    expect(db.listTombstones()).toEqual([])
+  })
+
+  it('a tie keeps what is here, and a newer stamp on the same content changes nothing', () => {
+    const db = freshDb()
+    db.restoreResumes(V, [entry()])
+    expect(db.restoreResumes(V, [entry({ data: { v: 'theirs' } })])).toEqual({ ...DONE, skipped: 1 })
+    expect(db.restoreResumes(V, [entry({ saved_at: T(20) })])).toEqual({ ...DONE, skipped: 1 })
+    expect(db.getResume(V, 'r1')!.data).toMatchObject({ v: 1 })
+    expect(db.getResumeVersion(V, 'r1')).toBe(1)
+    expect(db.listSnapshots(V, 'r1')).toMatchObject([{ source: 'human', saved_by: null }])
+  })
+
+  it('a member\'s file cannot rewrite, re-sort or take over a colleague\'s resume', () => {
+    const db = freshDb()
+    const kari: Viewer = { userId: 'u-kari', role: 'member', name: 'Kari' }
+    const ola: Viewer = { userId: 'u-ola', role: 'member', name: 'Ola' }
+    db.restoreResumes(kari, [entry()])
+    const before = db.getResume(kari, 'r1')
+    const crafted = entry({
+      saved_at: T(30), data: { v: 'theirs' }, owner_id: 'u-ola',
+      section_sort: { modes: { courses: 'end' }, at: T(30) },
+    })
+    expect(db.restoreResumes(ola, [crafted])).toEqual({ ...DONE, skipped: 1 })
+    expect(db.getResume(kari, 'r1')).toEqual(before)
+  })
+
+  it('only the owner role restores ownership from a file, and only to an account here', () => {
+    const db = freshDb()
+    const kari = db.accounts.createUser({ username: 'kari', displayName: 'Kari', pwHash: 'x', role: 'member' })
+    const admin: Viewer = { userId: 'u-admin', role: 'owner', name: 'Admin' }
+    const ola: Viewer = { userId: 'u-ola', role: 'member', name: 'Ola' }
+    db.restoreResumes(admin, [
+      entry({ id: 'known', owner_id: kari.id }), entry({ id: 'foreign', owner_id: 'u-elsewhere' }), entry({ id: 'none' }),
+    ])
+    db.restoreResumes(ola, [entry({ id: 'claimed', owner_id: kari.id })])
+    expect(['known', 'foreign', 'none', 'claimed'].map((id) => db.getResume(V, id)!.meta.owner_id))
+      .toEqual([kari.id, 'u-admin', 'u-admin', 'u-ola'])
+  })
+
+  it('an entry with no name or locale is skipped by itself, not with everything beside it', () => {
+    // One incomplete file used to fail the bind and roll back the whole merge,
+    // so a single bad file in the sync folder blocked every other machine's edits.
+    const db = freshDb()
+    const { name: _name, ...nameless } = entry({ id: 'nameless' })
+    const { primary_locale: _locale, ...noLocale } = entry({ id: 'no-locale' })
+    const { created_at: _created, secondary_locale: _second, ...sparse } = entry({ id: 'sparse' })
+    const summary = db.restoreResumes(V, [nameless, noLocale, sparse, entry()] as ResumeBackupEntry[])
+    expect(summary).toEqual({ ...DONE, inserted: 2, skipped: 2 })
+    expect(db.getResume(V, 'sparse')!.meta).toMatchObject({ created_at: T(10), secondary_locale: null })
+  })
+
+  it('a sort chosen here outranks one from a machine whose clock runs fast', () => {
+    // Stamped with a plain "now" it lost to the older choice, and the write pass
+    // held the whole resume back as older than the folder's copy.
+    const db = freshDb()
+    const ahead = '2026-02-01T00:05:00.000Z'
+    db.restoreResumes(V, [entry({ section_sort: { modes: { courses: 'end' }, at: ahead } })])
+    const chosen = db.setSectionSort(V, 'r1', 'courses', 'alpha')!
+    expect(chosen.modes).toEqual({ courses: 'alpha' })
+    expect(chosen.at > ahead).toBe(true)
+    db.restoreResumes(V, [entry({ section_sort: { modes: { courses: 'end' }, at: ahead } })])
+    expect(db.getResume(V, 'r1')!.section_sort).toEqual(chosen)
+  })
+
+  it('ignores a sort record that carries no time of its own', () => {
+    const db = freshDb()
+    for (const at of [undefined, '', 7]) {
+      db.restoreResumes(V, [entry({ section_sort: { modes: { courses: 'end' }, at } as never })])
+      expect(db.getResume(V, 'r1')!.section_sort, String(at)).toBeNull()
+    }
+  })
+
+  it('dumps oldest-created first, whatever was saved last', () => {
+    const db = freshDb()
+    db.restoreResumes(V, [
+      entry({ id: 'young', created_at: T(5), saved_at: T(6) }), entry({ id: 'old', created_at: T(1), saved_at: T(40) }),
+    ])
+    expect(db.dumpResumes(V).map((e) => e.id)).toEqual(['old', 'young'])
+    expect(db.storageStats(V).resumes.map((r) => r.id)).toEqual(['old', 'young'])
+  })
+
+  it('names an owning account that has no address with an empty one, and a vanished account not at all', () => {
+    vi.stubEnv('RESUME_USER_USERNAME', 'desktop')
+    try {
+      const db = freshDb()
+      const kari = db.accounts.createUser({ username: 'kari', displayName: 'Kari', pwHash: 'x', role: 'member' })
+      db.createResume({ userId: kari.id, role: 'member', name: 'Kari' }, { name: 'Hers' })
+      db.createResume({ userId: 'u-gone', role: 'member', name: 'Gone' }, { name: 'Orphan' })
+      db.createResume(V, { name: 'Unowned' })
+      const author = Object.fromEntries(db.dumpResumes(V).map((e) => [e.name, e.author]))
+      expect(author).toEqual({
+        Hers: { username: 'kari', display_name: 'Kari', email: '' },
+        Orphan: null,
+        Unowned: { username: 'desktop', display_name: '', email: '' },
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})
+
+describe('cleanSortModes bounds what a file can store', () => {
+  it('keeps 64 sections and no more', () => {
+    const letters = 'abcdefghij'
+    const many = Object.fromEntries([...Array(70).keys()].map((i) => [`s_${letters[Math.floor(i / 10)]}${letters[i % 10]}`, 'end']))
+    expect(Object.keys(cleanSortModes(many))).toEqual(Object.keys(many).slice(0, 64))
+  })
+
+  it('drops a mode that is not text, even one that reads as a token', () => {
+    expect(cleanSortModes({ courses: ['end'], projects: 'start' })).toEqual({ projects: 'start' })
+  })
+})
+
+// ─── The file itself ─────────────────────────────────────────────────────────
+
+describe('createResumeDb — the file on disk', () => {
+  let dir: string
+  let file: string
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-file-'))
+    file = path.join(dir, 'resume.db')
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+  })
+  /** Change the stored bytes behind the store's back, as a bad sync or a bug would. */
+  const tamper = (sql: string) => {
+    const raw = new DatabaseSync(file)
+    raw.exec(sql)
+    raw.close()
+  }
+
+  it('asks for owner-only access to a file, and touches nothing for an in-memory database', () => {
+    const chmod = vi.spyOn(fs, 'chmodSync')
+    freshDb().close()
+    expect(chmod).not.toHaveBeenCalled()
+    createResumeDb(file).close()
+    expect(chmod.mock.calls).toEqual([[file, 0o600]])
+  })
+
+  it('still opens where the permissions cannot be changed, and says so', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(fs, 'chmodSync').mockImplementation(() => { throw new Error('EPERM') })
+    const db = createResumeDb(file)
+    expect(db.createResume(V, { name: 'CV' }).name).toBe('CV')
+    expect(String(warn.mock.calls[0][0])).toContain(file)
+    db.close()
+  })
+
+  it.each(['DELETE', 'PERSIST', 'MEMORY', 'OFF'])('honours journal mode %s: no -wal file beside the database', (mode) => {
+    vi.stubEnv('RESUME_DB_JOURNAL', mode)
+    const db = createResumeDb(file)
+    db.createResume(V, { name: 'A' })
+    expect(fs.existsSync(`${file}-wal`)).toBe(false)
+    db.close()
+  })
+
+  it('an unknown journal mode falls back to WAL rather than into the PRAGMA', () => {
+    vi.stubEnv('RESUME_DB_JOURNAL', 'FAST; DROP TABLE resumes')
+    const db = createResumeDb(file)
+    db.createResume(V, { name: 'A' })
+    expect(fs.existsSync(`${file}-wal`)).toBe(true)
+    db.close()
+  })
+
+  it('close() leaves everything in the .db file even while another process has it open', () => {
+    const db = createResumeDb(file)
+    const { id } = db.createResume(V, { name: 'Held' })
+    const other = new DatabaseSync(file)
+    other.prepare('SELECT count(*) FROM resumes').get()
+    db.close()
+    const copy = path.join(dir, 'copy.db')
+    fs.copyFileSync(file, copy)
+    other.close()
+    const read = createResumeDb(copy)
+    expect(read.listResumes(V).map((r) => r.id)).toEqual([id])
+    read.close()
+  })
+
+  it('reports the size the file has', () => {
+    const db = createResumeDb(file)
+    db.createResume(V, { name: 'A', data: { filler: 'x'.repeat(50_000) } })
+    const { db_bytes } = db.storageStats(V)
+    db.close()
+    expect(fs.statSync(file).size).toBe(db_bytes)
+  })
+
+  it('a damaged row is an error when opened, and costs no other resume anything', () => {
+    const db = createResumeDb(file)
+    const bad = db.createResume(V, { name: 'Bad' }).id
+    const good = db.createResume(V, { name: 'Good' }).id
+    db.close()
+    tamper(`UPDATE resumes SET data = '{"half":' WHERE id = '${bad}'`)
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const again = createResumeDb(file)
+    expect(() => again.getResume(V, bad)).toThrow(`Corrupt data for resume ${bad}`)
+    expect(again.listResumes(V).map((r) => r.id).sort()).toEqual([bad, good].sort())
+    expect(again.dumpResumes(V).map((e) => e.id)).toEqual([good])
+    expect(warn.mock.calls.map((c) => String(c[0])).join()).toContain(bad)
+    // The sync folder's newer copy, or a save from an editor still holding it, repairs the row.
+    const [copy] = again.dumpResumes(V)
+    again.restoreResumes(V, [{ ...copy, id: bad, name: 'Bad', saved_at: '2099-01-01T00:00:00.000Z', data: { v: 2 } }])
+    expect(again.getResume(V, bad)!.data).toMatchObject({ v: 2 })
+    again.close()
+  })
+
+  it('an unreadable sort record costs the sort, not the resume', () => {
+    const db = createResumeDb(file)
+    const { id } = db.createResume(V, { name: 'CV', data: { v: 1 } })
+    db.setSectionSort(V, id, 'courses', 'end')
+    db.close()
+    tamper("UPDATE resumes SET section_sort = '{'")
+    const again = createResumeDb(file)
+    expect(again.getResume(V, id)).toMatchObject({ data: { v: 1 }, section_sort: null })
+    again.close()
+  })
+
+  it('counts a snapshot from before agents existed as the person\'s own', () => {
+    const raw = new DatabaseSync(file)
+    raw.exec(`CREATE TABLE resumes (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL,
+        primary_locale TEXT NOT NULL DEFAULT 'en', secondary_locale TEXT, saved_at TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE resume_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT,
+        resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE, data TEXT NOT NULL, saved_at TEXT NOT NULL);
+      INSERT INTO resumes VALUES ('r1', 'CV', '{}', 'en', NULL, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z');
+      INSERT INTO resume_snapshots (resume_id, data, saved_at) VALUES ('r1', '{"v":0}', '2020-01-01T00:00:00.000Z');`)
+    raw.close()
+    const db = createResumeDb(file)
+    db.saveResume(V, 'r1', { v: 1 })
+    expect(db.listSnapshots(V, 'r1').map((s) => s.source)).toEqual(['human', 'human'])
+    db.close()
+  })
+})
+
+describe('the default database', () => {
+  afterEach(() => { closeDefaultDb(); vi.unstubAllEnvs() })
+
+  it('is one instance until it is closed, and the next use opens a fresh one', () => {
+    vi.stubEnv('RESUME_DB_PATH', ':memory:')
+    const first = getDefaultDb()
+    first.createResume(V, { name: 'A' })
+    expect(getDefaultDb()).toBe(first)
+    expect(getAccounts()).toBe(first.accounts)
+    closeDefaultDb()
+    expect(() => first.listResumes(V)).toThrow()
+    expect(getDefaultDb().listResumes(V)).toEqual([])
   })
 })

@@ -296,3 +296,93 @@ describe('liftLegacyViewFields — an override that says what the master says', 
     expect(hasPart(out.profile as Rec, 'tag_line')).toBe(false)
   })
 })
+
+describe('a stored package or list of the wrong type', () => {
+  it('a competency list that is not a list is no override, not an empty bundle', () => {
+    expect(normalizeViewProfile({ source_id: 'm1', competency_ids: 'k1' })).toBeNull()
+    const out = withViewProfile(master('m1'), { source_id: 'm1', tag_line: { en: 'Mine' }, competency_ids: 'k1' })
+    expect(out.competency_ids).toEqual(['k1', 'k2'])
+  })
+
+  it('a profile with no usable sort_order sorts as 0', () => {
+    for (const sort_order of [undefined, '-5', Number.NaN]) {
+      expect(selectedMasterOf([{ id: 'odd', sort_order }, { id: 'top', sort_order: -1 }], [])?.id, String(sort_order)).toBe('top')
+      expect(selectedMasterOf([{ id: 'odd', sort_order }, { id: 'below', sort_order: 1 }], [])?.id, String(sort_order)).toBe('odd')
+    }
+  })
+
+  it('presents no master when the resume has no profile list', () => {
+    const own = { source_id: null, tag_line: { en: 'Own' }, summary: { en: '<p>Mine</p>' } }
+    for (const data of [{}, { key_qualifications: 'junk' }]) {
+      expect(resolveViewPackage(data, { profile: own })).toEqual({
+        tag_line: { en: 'Own' }, summary: { en: '<p>Mine</p>' }, summary_short: {}, competency_ids: [], hasMaster: false,
+      })
+      expect(overridePart(data, {}, 'tag_line', { en: 'T' }, 'now')).toEqual({
+        source_id: null, copied_at: 'now', tag_line: { en: 'T' }, base: {},
+      })
+    }
+  })
+
+  it('steps over junk among the profiles', () => {
+    const data = { key_qualifications: [null, 'junk', master('m1')] }
+    expect(overridePart(data, {}, 'tag_line', { en: 'T' }, 'now').source_id).toBe('m1')
+  })
+})
+
+describe('sameParts — the two sides are read alike', () => {
+  it('counts a locale only the second side has, unless it is blank', () => {
+    expect(sameParts({ en: 'a' }, { en: 'a', no: 'b' })).toBe(false)
+    expect(sameParts({ en: 'a' }, { en: 'a', no: ' ' })).toBe(true)
+  })
+
+  it('compares ids exactly, and never takes an empty list for an empty text', () => {
+    expect(sameParts(['a'], ['a '])).toBe(false)
+    expect(sameParts([], {})).toBe(false)
+  })
+})
+
+describe('liftLegacyViewFields — what it must leave alone', () => {
+  const kq = (over: Rec = {}) => ({ key: 'key_qualifications', detail: 'summary', ...over })
+
+  it('keeps every other header setting, and adds no header to a view without one', () => {
+    const header = { title_override: { en: 'Board member' }, show_photo: false, fields: ['email'] }
+    const out = liftLegacyViewFields({ id: 'v', header, sections: [] }, { key_qualifications: [master('m1')] }) as Rec
+    expect(out.header).toEqual({ show_photo: false, fields: ['email'] })
+    expect((out.profile as Rec).tag_line).toEqual({ en: 'Board member' })
+    expect(header.title_override).toEqual({ en: 'Board member' })
+    expect(hasPart(liftLegacyViewFields({ id: 'v', introduction: {} } as Rec, {}), 'header')).toBe(false)
+  })
+
+  it('switches off the profile section only', () => {
+    const view = { id: 'v', introduction: { en: 'Hi' }, sections: [{ key: 'projects', detail: 'summary' }, kq(), { key: 'courses', detail: 'full' }] }
+    const out = liftLegacyViewFields(view, { key_qualifications: [master('m1')] }) as Rec
+    expect((out.sections as Rec[]).map((s) => s.detail)).toEqual(['summary', 'off', 'full'])
+  })
+
+  it('reads Summary mode off the profile section, not off whichever comes first', () => {
+    const view = { id: 'v', introduction: { en: 'Hi' }, sections: [{ key: 'projects', detail: 'summary' }, kq({ detail: 'full' })] }
+    const out = liftLegacyViewFields(view, { key_qualifications: [master('m1')] }) as Rec
+    expect((out.sections as Rec[]).map((s) => s.detail)).toEqual(['summary', 'full'])
+    expect((out.profile as Rec).summary_short).toEqual({ en: plainToRich('Hi') })
+  })
+
+  it('joins only what says something: no blank short summary, no language with neither', () => {
+    const data = { key_qualifications: [master('m1', { summary_short: { en: '<p>&nbsp;</p>', no: '' } })] }
+    const out = liftLegacyViewFields({ id: 'v', introduction: { en: 'Lead' }, sections: [kq()] }, data) as Rec
+    expect((out.profile as Rec).summary_short).toEqual({ en: plainToRich('Lead') })
+  })
+
+  it('drops a package whose every part said what the profile says', () => {
+    const profile = { source_id: 'm1', copied_at: 't', tag_line: { en: 'm1 title' }, base: {} }
+    const data = { key_qualifications: [master('m1', { summary_short: {} })] }
+    expect(hasPart(liftLegacyViewFields({ id: 'v', introduction: {}, profile } as Rec, data), 'profile')).toBe(false)
+  })
+
+  it('survives junk among the profiles and the sections, and a resume with no profiles', () => {
+    const view = { id: 'v', introduction: { en: 'Hi' }, sections: [null, 'junk', kq()] }
+    const out = liftLegacyViewFields(view, { key_qualifications: [null, master('m1')] }) as Rec
+    expect((out.profile as Rec).source_id).toBe('m1')
+    expect(out.sections).toEqual([{ ...kq(), detail: 'off' }])
+    expect((liftLegacyViewFields(view, {}) as Rec).profile).toMatchObject({ source_id: null, summary_short: { en: plainToRich('Hi') } })
+  })
+})
