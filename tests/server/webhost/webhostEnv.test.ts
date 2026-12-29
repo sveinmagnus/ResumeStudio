@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import { fileURLToPath } from 'url'
 
 const KEYS = [
   'NODE_ENV', 'RESUME_CLIENT_DIR', 'RESUME_DATA_DIR', 'RESUME_DB_PATH', 'RESUME_TRUST_PROXY',
@@ -17,6 +18,9 @@ const KEYS = [
 ]
 const BUILD = { __RS_VERSION__: '9.9.9', __RS_CHANNEL__: 'release', __RS_COMMIT__: 'abc1234' }
 const g = globalThis as Record<string, unknown>
+
+/** The folder the module under test sits in, as the bundle's own folder is on a host. */
+const BUNDLE_DIR = path.dirname(fileURLToPath(new URL('../../../server/webhost/webhostEnv.ts', import.meta.url)))
 
 describe('webhostEnv — defaults a hosted bundle needs, under the environment and .env', () => {
   let saved: Record<string, string | undefined>
@@ -57,6 +61,27 @@ describe('webhostEnv — defaults a hosted bundle needs, under the environment a
     expect(process.env.RESUME_BUILD_CHANNEL).toBe('release')
     expect(process.env.RESUME_BUILD_COMMIT).toBe('abc1234')
     expect(process.env.RESUME_CLIENT_DIR?.endsWith('dist')).toBe(true)
+  })
+
+  it('serves the client that came with this server, wherever the panel started it', async () => {
+    // Each version folder carries its own client; the root's may be another version's.
+    process.env.RESUME_DATA_DIR = path.join(root, 'data')
+    await import('../../../server/webhost/webhostEnv')
+    expect(path.resolve(process.env.RESUME_CLIENT_DIR!)).toBe(path.join(BUNDLE_DIR, 'dist'))
+  })
+
+  it('takes its own folder as the root when no loader names one', async () => {
+    delete process.env.RESUME_WEBHOST_ROOT
+    process.env.RESUME_DATA_DIR = path.join(root, 'data')
+    await import('../../../server/webhost/webhostEnv')
+    expect(path.resolve(process.cwd())).toBe(BUNDLE_DIR)
+  })
+
+  it('keeps the data in the home folder when nothing says where, outside what an upgrade replaces', async () => {
+    vi.spyOn(os, 'homedir').mockReturnValue(root)
+    await import('../../../server/webhost/webhostEnv')
+    expect(process.env.RESUME_DATA_DIR).toBe(path.join(root, 'resume-studio-data'))
+    expect(process.env.RESUME_DB_PATH).toBe(path.join(root, 'resume-studio-data', 'resume.db'))
   })
 
   it('leaves alone what the environment or the .env beside app.js already says', async () => {

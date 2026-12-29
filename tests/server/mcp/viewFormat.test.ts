@@ -76,6 +76,8 @@ describe('every setting takes its own kind of value and nothing else', () => {
     const { good, bad } = SAMPLES[f.kind]
     const taken = [...good, ...(f.kind === 'enum' ? f.values! : [])]
     expect(taken.length).toBeGreaterThan(0)
+    // A blank choice would draw as the default while the default's own name was refused.
+    for (const v of f.values ?? []) expect(v).toMatch(/^[a-z][a-z0-9_-]*$/)
     for (const v of taken) expect(patch(what, { [key]: v }), JSON.stringify(v)).toHaveProperty(key)
     for (const v of bad) expect(refusal(what, { [key]: v }), JSON.stringify(v)).toContain(`${what}.${key}`)
   })
@@ -354,6 +356,7 @@ describe('what describe_ops says about a setting', () => {
       ['textStyle', ['size_pt', '6-72', '"body"']], ['image', ['data:image/', 'base64']], ['email', ['email address']],
     ]
     for (const [kind, words] of shape) for (const w of words) expect(doc({ kind }), kind).toContain(w)
+    for (const role of PART_ROLE_KEYS) expect(doc({ kind: 'roles' }), role).toMatch(new RegExp(`\\b${role}\\b`))
     expect(doc({ kind: 'line' })).toBe('  k: text')
     expect(new Set(shape.map(([kind]) => doc({ kind }))).size).toBe(shape.length)
   })

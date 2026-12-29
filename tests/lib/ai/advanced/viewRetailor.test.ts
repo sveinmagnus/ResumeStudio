@@ -190,3 +190,19 @@ describe('retailorPatch', () => {
     expect(retailorPatch(v, all().filter((c) => c.kind === 'detail'))).toBeNull()
   })
 })
+
+describe('buildRetailorPrompt: a view selects, it never writes', () => {
+  const p = buildRetailorPrompt(store(), view(), POSTING, 'en')
+
+  it('asks for changes only, each with a reason, and no CV text', () => {
+    expect(p).toMatch(/List ONLY changes/)
+    expect(p).toMatch(/no changes at all is a valid answer/)
+    expect(p).toMatch(/Give a reason for every change/)
+    expect(p).toMatch(/You never write or rewrite CV text/)
+  })
+
+  it('has no profile to choose between', () => {
+    expect(p).toContain('"key": "projects"')
+    expect(p).not.toContain('"key": "key_qualifications"')
+  })
+})

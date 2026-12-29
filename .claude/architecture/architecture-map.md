@@ -119,6 +119,7 @@ Building blocks every other area uses.
 - `usage` — registry reference counts
 - `richText` — sanitizeRich (allowlist, canonical paragraphs), parseRichBlocks, plainParagraphs; SECURITY-CRITICAL
 - `termMatch` — whole-word, Unicode-aware search for a name in text, with snippets
+- `nameMask` — replaces hidden names wherever prose writes them (any case, genitive, longest first); the one matcher behind every prompt's client mask
 - `image` — canvas downscale; rejects SVG
 - `coerce` — defensive JSON narrowing
 - `settingsBus` — settings change notifications across components

@@ -9,7 +9,9 @@ import {
   buildSkillExtractPrompt, validateSkillExtract, resolveSuggestions, registryVocabulary, linkSuggestedSkills,
   InvalidSkillExtractError, SKILL_EXTRACT_SCHEMA,
 } from '../../../src/lib/ai/skillExtract'
-import { emptyStore, makeProject, makeSkill } from '../../fixtures'
+import {
+  emptyStore, makeProject, makeProjectIndustry, makeProjectRole, makeProjectSkill, makeSkill,
+} from '../../fixtures'
 import type { Project, Skill } from '../../../shared/types'
 
 const reg: Skill[] = [
@@ -429,5 +431,117 @@ describe('linkSuggestedSkills()', () => {
     expect(linkSuggestedSkills(data(), 'p1', [], 'en', makeId)).toBeNull()
     expect(linkSuggestedSkills(data(), 'gone', [pick('Rust')], 'en', makeId)).toBeNull()
     expect(linkSuggestedSkills(data(), 'p1', [pick('Deleted', 's-gone')], 'en', makeId)).toBeNull()
+  })
+})
+
+describe('buildSkillExtractPrompt: the facts about the project', () => {
+  const NL = String.fromCharCode(10)
+  /** The context lines, without the instructions above them. */
+  const facts = (over: Partial<Project>, locale = 'en') => {
+    const lines = buildSkillExtractPrompt(proj(over), locale).split(NL)
+    return lines.slice(lines.findIndex((l) => l.startsWith('{"$schema"')) + 1)
+  }
+  const bare = { description: {}, long_description: {}, start: null, end: null }
+
+  it('says when the project ran, whether it still does, and nothing when it is undated', () => {
+    const period = (start: Project['start'], end: Project['end']) =>
+      facts({ start, end }).filter((l) => l.startsWith('Period'))
+    expect(period({ year: 2019, month: 3 }, { year: 2021, month: null })).toEqual(['Period: 2019 - 2021'])
+    expect(period({ year: 2019, month: 3 }, null)).toEqual(['Period: 2019 - ongoing'])
+    expect(period(null, { year: 2021, month: null })).toEqual(['Period: 2021'])
+    expect(period(null, null)).toEqual([])
+  })
+
+  it('states only what is known: no label without a value, no gap for a nameless link', () => {
+    expect(facts({
+      ...bare,
+      industries: [makeProjectIndustry({ name: {} })],
+      skills: [makeProjectSkill({ name: { en: 'Go' } }), makeProjectSkill({ name: {} }), makeProjectSkill({ name: { en: 'Kafka' } })],
+    })).toEqual(['Customer: Acme', 'Already listed skills: Go, Kafka', '(no description)'])
+  })
+
+  it('leaves out a role that is switched off', () => {
+    expect(facts({ roles: [
+      makeProjectRole({ name: { en: 'Architect' } }), makeProjectRole({ name: { en: 'Tester' }, disabled: true }),
+    ] })).toContain('Role(s): Architect')
+  })
+
+  it('names an anonymised project by its alias, and still gives it a subject without one', () => {
+    const hidden = { ...bare, use_anonymized: true }
+    expect(facts({ ...hidden, customer_anonymized: { en: 'A bank' } })).toEqual(['Customer: A bank', '(no description)'])
+    // The hidden client cannot stand in for the missing subject: it is not shown.
+    expect(facts(hidden)).toEqual(['Project: this project', '(no description)'])
+  })
+
+  it('takes the client of an anonymised project out of its prose, as its exports would', () => {
+    const named = {
+      customer: { en: 'Statnett', no: 'Statnett SF' },
+      description: { en: 'Statnett grid portal' },
+      short_description: { en: 'A portal for Statnetts operators.' },
+      long_description: { en: '<p>Built for STATNETT on Kubernetes.</p>' },
+      highlights: [{ en: 'Cut Statnett SF outage reports by half' }],
+    }
+    const hidden = buildSkillExtractPrompt(proj({ ...named, use_anonymized: true, customer_anonymized: { en: 'A grid operator' } }), 'en')
+    expect(hidden).not.toMatch(/statnett/i)
+    expect(hidden).toContain('Project: A grid operator grid portal')
+    expect(hidden).toContain('A portal for A grid operator operators.')
+    expect(hidden).toContain('Built for A grid operator on Kubernetes.')
+    expect(hidden).toContain('Cut A grid operator outage reports by half')
+
+    const noAlias = buildSkillExtractPrompt(proj({ ...named, use_anonymized: true }), 'en')
+    expect(noAlias).not.toMatch(/statnett/i)
+    expect(noAlias).toContain('Built for the client on Kubernetes.')
+
+    const open = buildSkillExtractPrompt(proj(named), 'en')
+    expect(open).toContain('Customer: Statnett')
+    expect(open).toContain('Built for STATNETT on Kubernetes.')
+  })
+
+  it('keeps each text of the project on a line of its own', () => {
+    expect(facts({
+      ...bare, short_description: { en: 'In short.' }, long_description: { en: '<p>At length.</p>' }, highlights: [{ en: 'A result' }],
+    })).toEqual(['Customer: Acme', 'In short.', 'At length.', 'A result'])
+  })
+
+  it('keeps the evidenced list apart from the guessed one, and both to names of tools', () => {
+    const p = buildSkillExtractPrompt(proj(), 'en').replace(/\s+/g, ' ')
+    expect(p).toMatch(/"skills" - what the description gives concrete evidence for\. Only what the text actually supports/)
+    expect(p).toMatch(/"likely" - .*the text does NOT mention/)
+    expect(p).toMatch(/only things that are typical for this kind of work \(not merely possible\), at most 12/)
+    expect(p).toMatch(/nothing already in "skills" or already listed/)
+    expect(p).toMatch(/no company or client names/)
+  })
+})
+
+describe('the skills panel: what each row claims', () => {
+  it('says so when a reply lists nothing', () => {
+    expect(() => validateSkillExtract({ skills: [' '], likely: [] })).toThrow('The reply listed no skills.')
+  })
+
+  it('offers a guessed skill once, and never as one already linked', () => {
+    const { inferred } = resolveSuggestions([], proj(), reg, 'en', ['Helm', 'helm', 'React.js', 'React'])
+    expect(inferred).toEqual([
+      { label: 'Helm', skillId: null, alreadyLinked: false },
+      { label: 'React', skillId: 's-react', alreadyLinked: false },
+    ])
+  })
+
+  it('guesses nothing when the reply did not', () => {
+    expect(resolveSuggestions(['Go'], proj(), reg, 'en').inferred).toEqual([])
+  })
+})
+
+describe('linkSuggestedSkills: only what was picked, only where it was picked', () => {
+  const pick = { label: 'TypeScript', skillId: 's-ts', alreadyLinked: false }
+
+  it('adds to the links the project has, and leaves every other project as it was', () => {
+    const linked = [makeProjectSkill({ skill_id: 's-react', sort_order: 0 })]
+    const other = proj({ id: 'p2', skills: [makeProjectSkill({ skill_id: 's-k8s' })] })
+    const data = { ...emptyStore(), skills: reg, projects: [proj({ id: 'p1', skills: linked }), other] }
+    const out = linkSuggestedSkills(data, 'p1', [pick], 'en', () => 'new')!
+    expect(out.projects[0].skills).toEqual([
+      linked[0], { id: 'new', skill_id: 's-ts', name: { en: 'TypeScript' }, sort_order: 1 },
+    ])
+    expect(out.projects[1]).toBe(other)
   })
 })

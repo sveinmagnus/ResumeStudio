@@ -125,6 +125,12 @@ describe('get_outline — where every agent session starts', () => {
     expect((out.views as Rec[]).every((v) => typeof v.rev === 'string')).toBe(true)
   })
 
+  it('gives the order the views stand in, which reordering them needs', () => {
+    const data = base()
+    data.views = [makeView({ id: 'v2', sort_order: 1 }), makeView({ id: 'v1', sort_order: 0 })]
+    expect(outline(data).views_order_rev).toBe(rev(['v1', 'v2']))
+  })
+
   it('lists at most 300 items per section, but counts them all', () => {
     const data = base()
     data.projects = Array.from({ length: 302 }, (_, i) => makeProject({ id: `p${i}` }))
@@ -240,6 +246,26 @@ describe('what a client is told about each tool', () => {
       expect(schema.required ?? [], t.name).toEqual(required[t.name])
       for (const k of required[t.name]) expect(schema.properties, t.name).toHaveProperty(k)
       for (const [k, p] of Object.entries(schema.properties)) expect(p.type, `${t.name}.${k}`).toEqual(expect.any(String))
+    }
+  })
+
+  it('says what every tool is and does, and gives each argument a type a client knows', () => {
+    const types = ['string', 'integer', 'array', 'object', 'boolean', 'number']
+    for (const t of all()) {
+      expect(t.title, t.name).toMatch(/\w/)
+      expect(t.description, t.name).toMatch(/\w/)
+      for (const [k, p] of Object.entries(t.inputSchema.properties as Record<string, Rec>)) expect(types, `${t.name}.${k}`).toContain(p.type)
+    }
+  })
+
+  it('lets an op carry the arguments the schema does not list', () => {
+    // text, fields, value, name and most others are described by describe_ops
+    // alone: a client that holds a call to a closed schema would drop them.
+    for (const name of ['propose_changes', 'apply_changes']) {
+      const { items } = (all().find((t) => t.name === name)!.inputSchema.properties as Record<string, Rec>).ops as { items: Rec }
+      expect(items.properties, name).not.toHaveProperty('text')
+      expect(items.additionalProperties, name).toBe(true)
+      expect((items.properties as Record<string, Rec>).op.type, name).toBe('string')
     }
   })
 
@@ -526,7 +552,45 @@ describe('a token bound to a view that has been deleted', () => {
   })
 })
 
+describe('the trail a token leaves', () => {
+  it('records every call under the tool\'s own name with counts, never text', () => {
+    // Settings shows this to the person as what the agent has been doing.
+    const id = stored({
+      projects: [makeProject({ id: 'p1', customer: { en: 'Statnett' } }), makeProject({ id: 'p2' })],
+      views: [makeView({ id: 'v1' })],
+    })
+    const v = agent(kari)
+    const calls: Array<[string, Rec, string | null, string | undefined]> = [
+      ['list_resumes', {}, null, '1 resumes'],
+      ['get_outline', { resume_id: id }, id, ''],
+      ['get_items', { resume_id: id, section: 'projects' }, id, 'projects x2'],
+      ['search', { resume_id: id, query: 'statnett' }, id, '1 hits'],
+      ['get_registry', { resume_id: id, kind: 'skill' }, id, 'skill'],
+      ['get_view', { resume_id: id, view_id: 'v1' }, id, ''],
+      ['list_changesets', { resume_id: id }, id, ''],
+      ['propose_changes', { resume_id: id, summary: 'One more', ops: [{ op: 'add_highlight', item_id: 'p1', text: 'Secret' }] }, id, '0 applied, 1 queued'],
+    ]
+    for (const [tool, args, resume_id, detail] of calls) {
+      const before = db.agents.listAudit(v.grant!.tokenId).length
+      const out = run(tool, v, args)
+      const trail = db.agents.listAudit(v.grant!.tokenId)
+      expect(trail, tool).toHaveLength(before + 1)
+      expect(trail.find((e) => e.tool === tool), tool).toMatchObject({ resume_id, outcome: 'ok', detail })
+      if (tool !== 'propose_changes') continue
+      const { changeset_id } = out.queued as { changeset_id: string }
+      run('withdraw_changeset', v, { changeset_id })
+      expect(db.agents.listAudit(v.grant!.tokenId).find((e) => e.tool === 'withdraw_changeset')).toMatchObject({ resume_id: id, outcome: 'ok', detail: changeset_id })
+    }
+    expect(JSON.stringify(db.agents.listAudit(v.grant!.tokenId))).not.toMatch(/Secret|Statnett/i)
+  })
+})
+
 describe('describe_ops', () => {
+  it('names the ops it does not know, and the ones there are', () => {
+    expect(() => run('describe_ops', agent(kari), { ops: ['link', 'delete_resume', 'drop'] }))
+      .toThrow(`unknown op delete_resume, drop; one of ${OP_NAMES.join(', ')}`)
+  })
+
   it('gives the reference for every op when none is named', () => {
     for (const args of [{}, { ops: [] }, { ops: 'link' }]) {
       const text = String(run('describe_ops', agent(kari), args).reference)

@@ -50,3 +50,16 @@ describe('buildVoicePassPrompt: the tense question needs a date', () => {
     expect(buildVoicePassPrompt(store(), 'en')).toMatch(/^Today: \d{4}-\d{2}-\d{2}$/m)
   })
 })
+
+describe('buildVoicePassPrompt: how to read the CV', () => {
+  const prompt = buildVoicePassPrompt(store(), 'en')
+
+  it('accepts a consistent CV as it is, and unfinished work in the present', () => {
+    expect(oneLine(prompt)).toMatch(/if the CV is consistently written one way, that way is correct/i)
+    expect(oneLine(prompt)).toMatch(/"ongoing" in the dates means the work is not finished/i)
+  })
+
+  it('sets the CV apart from the instructions', () => {
+    expect(prompt).toContain('\n\n--- CV ---\nToday: ')
+  })
+})

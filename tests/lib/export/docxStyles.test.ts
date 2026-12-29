@@ -71,6 +71,12 @@ describe('runOptions: a run states only what its styles do not', () => {
       .toEqual({ shading: { type: 'solid', fill: 'EEEEEE', color: 'auto' } })
   })
 
+  it('states the whole look, and names no style, for a style the sheet does not have', () => {
+    const letter = letterStyleSheet(tokens)
+    expect(runOptions(letter, 'heading1', { ...body, bold: true })).toEqual({ bold: true })
+    expect(runOptions(letter, 'body', { ...body, color: SUBTLE_HEX }, 'subtle')).toEqual({ color: SUBTLE_HEX })
+  })
+
   it('states only width and drawing for a blank run: colour and weight do not show on a space', () => {
     expect(runOptions(sheet, 'heading1', { ...body }, undefined, true)).toEqual({ font: body.font, size: body.size })
     expect(runOptions(sheet, 'tags', { size: sheet.para.tags!.run.size, underline: true }, undefined, true)).toEqual({ underline: {} })
@@ -125,6 +131,7 @@ describe('paraOptions: a paragraph states only what its style does not', () => {
     expect(paraOptions(sheet, 'listBullet', { after: 30, left: 720 })).toEqual({ style: 'ListBullet', indent: { left: 720, hanging: 0 } })
     expect(paraOptions(sheet, 'listBullet', { after: 30 })).toEqual({ style: 'ListBullet', indent: { left: 0, hanging: 0 } })
     expect(paraOptions(sheet, 'heading2', { after: 40, left: 260, hanging: 260 })).toEqual({ style: 'Heading2', indent: { left: 260, hanging: 260 } })
+    expect(paraOptions(sheet, 'listBullet', { after: 30, left: 360, hanging: 360 })).toEqual({ style: 'ListBullet', indent: { left: 360, hanging: 360 } })
   })
 
   it('states an alignment that differs, and returns a centred style to the left', () => {
@@ -207,6 +214,102 @@ describe('the CV style sheet follows the view', () => {
   })
 })
 
+describe('what each style is called and looks like', () => {
+  const large = deriveTokens(withDefaults({ ...DEFAULT_VIEW_STYLE, accent_color: '#225588', heading_color: '#AA3300', body_size: 'large', density: 'spacious' }))
+  const cv = cvStyleSheet(large, header)
+  const letter = letterStyleSheet(large)
+  const names = (styles: object) => Object.fromEntries(Object.values(styles).map((s) => [s.id, s.name]))
+  const looks = (styles: object) => Object.fromEntries(Object.values(styles).map((s) => [s.id, { run: s.run, para: s.para }]))
+
+  it('uses Word\'s own style names wherever Word has one, so its gallery and its outline know them', () => {
+    expect(names(cv.para)).toEqual({
+      Title: 'Title', Subtitle: 'Subtitle', Heading1: 'Heading 1', Heading2: 'Heading 2', BodyText: 'Body Text',
+      ListBullet: 'List Bullet', ListNumber: 'List Number', Quote: 'Quote',
+      CVContact: 'CV Contact', CVIntroduction: 'CV Introduction', CVSectionNote: 'CV Section Note',
+      CVItemDetails: 'CV Item Details', CVItemFacts: 'CV Item Facts', CVKeyPoint: 'CV Key Point', CVTags: 'CV Tags',
+      CVItemLine: 'CV Item Line', CVLinkLine: 'CV Link Line', CVAttribution: 'CV Attribution',
+      CVSummary: 'CV Summary Line', CVSummaryDetail: 'CV Summary Detail', CVCompactItem: 'CV Compact Item',
+      CVTableText: 'CV Table Text', CVTableHeading: 'CV Table Heading', CVMatrixText: 'CV Matrix Text',
+      CVClosingLine: 'CV Closing Line',
+    })
+    expect(names(cv.char)).toEqual({ Hyperlink: 'Hyperlink', CVTag: 'CV Tag', CVLabel: 'CV Label', CVSubtle: 'CV Subtle Text' })
+    expect(names(letter.para)).toEqual({
+      LetterSender: 'Letter Sender', LetterContact: 'Letter Contact', Date: 'Date', LetterRecipient: 'Letter Recipient',
+      LetterSubject: 'Letter Subject', Salutation: 'Salutation', BodyText: 'Body Text', Closing: 'Closing', Signature: 'Signature',
+    })
+    expect(cv.para.heading2!.outline).toBe(1)
+  })
+
+  it('keeps the two greys apart', () => {
+    expect(SUBTLE_HEX).toBe('666666')
+    expect(FAINT_HEX).toBe('888888')
+  })
+
+  it('sizes and spaces the CV styles from a large, spacious view (12 pt body: sizes in half-points, gaps in twips)', () => {
+    expect(cv.base.size).toBe(24)
+    const { Title, Subtitle, Heading1, ...rest } = looks(cv.para)
+    expect(Title).toEqual({ run: { font: cv.para.title!.run.font, size: 68, bold: true, color: 'AA3300' }, para: { after: 60 } })
+    expect(Subtitle).toEqual({ run: { font: cv.para.subtitle!.run.font, size: 24, color: '444444' }, para: { after: 120 } })
+    expect(Heading1.para).toMatchObject({ before: 400, after: 180 })
+    expect(rest).toEqual({
+      CVContact: { run: { size: 20, color: '666666' }, para: { after: 30 } },
+      CVIntroduction: { run: { italics: true, color: '333333' }, para: { after: 210 } },
+      CVSectionNote: { run: { size: 20, color: '666666' }, para: undefined },
+      Heading2: { run: { size: 24 }, para: { after: 40, keepNext: true } },
+      CVItemDetails: { run: { size: 20, italics: true, color: '666666' }, para: { after: 80 } },
+      CVItemFacts: { run: { size: 20, color: '666666' }, para: { after: 80 } },
+      BodyText: { run: { size: 22 }, para: { after: 210 } },
+      ListBullet: { run: { size: 22 }, para: { after: 30, left: 360 } },
+      ListNumber: { run: { size: 22 }, para: { after: 30, left: 360 } },
+      CVKeyPoint: { run: { size: 22 }, para: { after: 60 } },
+      CVTags: { run: { size: 20, color: '666666' }, para: { before: 60, after: 100 } },
+      CVItemLine: { run: { size: 20, color: '666666' }, para: { after: 40 } },
+      CVLinkLine: { run: { size: 20, color: '666666' }, para: { before: 210, after: 105 } },
+      Quote: { run: { italics: true }, para: { after: 120 } },
+      CVAttribution: { run: { color: '666666' }, para: { after: 120 } },
+      CVSummary: { run: { size: 22 }, para: { after: 200 / 3 } },
+      CVSummaryDetail: { run: { size: 20, color: '666666' }, para: { after: 60 } },
+      CVCompactItem: { run: {}, para: { after: 30 } },
+      CVTableText: { run: { size: 22 }, para: undefined },
+      CVTableHeading: { run: { size: 22, bold: true, color: '225588' }, para: undefined },
+      CVMatrixText: { run: { size: 22, color: '374151' }, para: undefined },
+      CVClosingLine: { run: { size: 20, color: '888888' }, para: { align: 'center' } },
+    })
+    expect(looks(cv.char)).toMatchObject({
+      Hyperlink: { run: { color: '666666', underline: true } },
+      CVLabel: { run: { color: '888888' } },
+      CVSubtle: { run: { color: '666666' } },
+    })
+  })
+
+  it('sizes the item heading from the heading scale and the text under it from the body scale', () => {
+    const t = { ...large, h3Pt: 15 }
+    const s = cvStyleSheet(t, header)
+    expect(s.para.heading2!.run.size).toBe(30)
+    expect(s.para.summary!.run.size).toBe(22)
+    expect(s.para.details!.run.size).toBe(20)
+  })
+
+  it('never lets a summary line sit closer than 30 twips to the next', () => {
+    expect(cvStyleSheet({ ...large, itemGapTwips: 60 }, header).para.summary!.para!.after).toBe(30)
+  })
+
+  it('spaces the letter styles', () => {
+    expect(looks(letter.para)).toEqual({
+      LetterSender: { run: { bold: true, color: '225588', size: 34 }, para: { after: 40 } },
+      LetterContact: { run: { color: '333333', size: 22 }, para: { after: 320 } },
+      Date: { run: {}, para: { after: 320 } },
+      LetterRecipient: { run: {}, para: { after: 40 } },
+      LetterSubject: { run: { bold: true }, para: { after: 280 } },
+      Salutation: { run: {}, para: { after: 200 } },
+      BodyText: { run: {}, para: { after: 200, align: 'both' } },
+      Closing: { run: {}, para: { after: 40 } },
+      Signature: { run: { bold: true }, para: { after: 120 } },
+    })
+    expect(letter.base).toEqual({ font: large.bodyFontDocx, size: 24 })
+  })
+})
+
 describe('styleOptions: the sheet as the library takes it', () => {
   const opts = styleOptions(sheet, 372)
 
@@ -222,8 +325,10 @@ describe('styleOptions: the sheet as the library takes it', () => {
     const ids = (opts.paragraphStyles ?? []).map((s) => s.id)
     for (const id of ['Title', 'Heading1', 'Heading2']) expect(ids).not.toContain(id)
     expect((opts.characterStyles ?? []).map((s) => s.id)).not.toContain('Hyperlink')
-    expect(opts.default?.heading1?.run).toMatchObject({ bold: true, allCaps: true, size: tokens.h2Pt * 2 })
-    expect(opts.default?.heading1?.paragraph).toMatchObject({ keepNext: true, outlineLevel: 0 })
+    expect(opts.default?.heading1?.run).toMatchObject({ font: tokens.headingFontDocx, bold: true, allCaps: true, size: tokens.h2Pt * 2 })
+    expect(opts.default?.heading1?.paragraph).toMatchObject({
+      keepNext: true, outlineLevel: 0, border: { bottom: { color: tokens.accentHex, size: 8, style: 'single', space: 1 } },
+    })
     expect(opts.default?.heading2?.paragraph).toMatchObject({ keepNext: true, outlineLevel: 1, spacing: { after: 40 } })
     expect(opts.default?.title?.run).toMatchObject({ bold: true, size: tokens.h1Pt * 2 })
     expect(opts.default?.hyperlink?.run).toEqual({ color: SUBTLE_HEX, underline: {} })
@@ -242,7 +347,7 @@ describe('styleOptions: the sheet as the library takes it', () => {
   it('writes only what a style sets', () => {
     const find = (id: string) => (opts.paragraphStyles ?? []).find((s) => s.id === id)!
     expect(find('CVCompactItem').run).toEqual({})
-    expect(find('CVCompactItem').paragraph).toEqual({ spacing: { after: 30 } })
+    expect(find('CVCompactItem').paragraph).toStrictEqual({ spacing: { after: 30 } })
     expect(find('ListBullet').paragraph).toEqual({ spacing: { after: 30 }, indent: { left: 360, hanging: 0 } })
     expect(find('CVClosingLine').paragraph).toEqual({ alignment: 'center' })
     expect(find('CVTags').paragraph).toEqual({ spacing: { before: 60, after: 100 } })

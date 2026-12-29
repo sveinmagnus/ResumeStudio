@@ -23,6 +23,7 @@ import { skillKey } from '../../../shared/skillKey'
 import { newSkill } from '../../../shared/itemTemplates'
 import { richToPlain } from '../core/richText'
 import { replyArray } from './replyShape'
+import { nameMask } from '../core/nameMask'
 
 export const SKILL_EXTRACT_SCHEMA = 'resumestudio-skills/v1'
 
@@ -60,17 +61,27 @@ export class InvalidSkillExtractError extends Error {
  * customer, roles, industries, period and the skills already linked (so it
  * does not re-suggest them). `known` seeds the registry's existing vocabulary
  * so the model reaches for "React" rather than "React.js" in the first place.
+ *
+ * An anonymised project is sent as its exports print it: the customer line
+ * carries the alias, and the client's name is taken out of the prose too.
  */
 export function buildSkillExtractPrompt(project: Project, locale: string, known: readonly string[] = []): string {
   const names = (list: Array<{ name: LocalizedString }>) =>
     list.map((x) => resolve(x.name, locale)).filter(Boolean).join(', ')
   const period = [project.start?.year, project.end?.year ?? (project.start ? 'ongoing' : '')]
     .filter(Boolean).join(' - ')
+  const customer = resolve(project.use_anonymized ? project.customer_anonymized : project.customer, locale)
+  const hide = project.use_anonymized
+    ? nameMask(Object.values(project.customer ?? {})
+      .map((v) => (v ?? '').trim())
+      .filter((name) => name.length > 2)
+      .map((name) => ({ name, alias: customer || 'the client' })))
+    : (text: string) => text
   const context = [
-    // An unnamed, client-less project still needs a subject, or the context
-    // block reads as a list of facts about nothing.
-    ['Project', resolve(project.description, locale) || (resolve(project.customer, locale) ? '' : 'this project')],
-    ['Customer', project.use_anonymized ? resolve(project.customer_anonymized, locale) : resolve(project.customer, locale)],
+    // A project with no name and no client to show still needs a subject, or
+    // the context block reads as a list of facts about nothing.
+    ['Project', hide(resolve(project.description, locale)) || (customer ? '' : 'this project')],
+    ['Customer', customer],
     ['Role(s)', names(project.roles.filter((r) => !r.disabled))],
     ['Industry', names(project.industries)],
     ['Period', period],
@@ -80,7 +91,7 @@ export function buildSkillExtractPrompt(project: Project, locale: string, known:
     resolve(project.short_description, locale),
     richToPlain(resolve(project.long_description, locale)),
     ...project.highlights.map((h) => resolve(h, locale)),
-  ].filter(Boolean).join('\n')
+  ].filter(Boolean).map(hide).join('\n')
 
   const vocab = known.length
     ? `\nPrefer these exact names where they fit (they already exist in this CV):\n${known.slice(0, 120).join(', ')}\n`

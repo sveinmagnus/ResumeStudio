@@ -15,7 +15,7 @@
  * `set_field`: a merge leaves no id pointing at the entry it deleted.
  */
 
-import { sameValue, type Patch } from '../../shared/agentPatches.js'
+import type { Patch } from '../../shared/agentPatches.js'
 import type { OpContext, OpResult } from './ops.js'
 import { isRec, items, why, type Rec } from './rec.js'
 
@@ -76,7 +76,7 @@ function referencePatches(data: Rec, kind: RegistryKind, fromId: string, into: R
       out.push({ kind: 'set_value', section, itemId: String(it.id), field, before: ids, after: next })
     }
   }
-  return out.filter((p) => p.kind !== 'set_value' || !sameValue(p.before, p.after))
+  return out
 }
 
 function findEntry(ctx: OpContext, kind: RegistryKind, id: unknown): Rec | null {

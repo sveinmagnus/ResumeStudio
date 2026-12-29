@@ -68,6 +68,10 @@ describe('terminology: spelling', () => {
     expect(forms(s('SCRUM DELIVERY'))).toEqual([])
   })
 
+  it('reads capitals inside a name that opens like a plural', () => {
+    expect(forms(texts('Studied at OsloMet.', 'Taught at Oslomet.'))).toEqual([['OsloMet', 'Oslomet']])
+  })
+
   it('takes the plural of an acronym for no name of its own', () => {
     expect(forms(texts('Built APIs.', 'The apis held.'))).toEqual([])
   })
@@ -110,7 +114,7 @@ describe('terminology: spelling', () => {
     ['Setup', 'We Set Up the room.'], ['Login', 'They log in daily.'], ['Addon', 'We add on more.'], ['Timeout', 'We time out early.'],
     ['Kickoff', 'We kick off soon.'], ['Handover', 'We hand over work.'], ['Breakdown', 'We break down work.'], ['Standby', 'We stand by you.'],
     ['Howto', 'We show how to sell.'], ['Feedback', 'We feed back results.'], ['Walkthrough', 'We walk through plans.'],
-    ['Takeaway', 'We take away cost.'], ['Turnaround', 'We turn around cases.'], ['Anyone', 'Pick any one of them.'],
+    ['Takeaway', 'We take away cost.'], ['Rollout', 'We roll out soon.'], ['Turnaround', 'We turn around cases.'], ['Anyone', 'Pick any one of them.'],
     ['Realtime', 'In real time it ran.'], ['Sometimes', 'At some times it ran.'], ['Everyday', 'It ran every day.'], ['Anywhere', 'Is there any where clause?'],
   ])('lets the phrase stand beside the registry’s %s: %s', (name, text) => {
     expect(forms({ ...texts(text), skills: [makeSkill({ name: { en: name } })] })).toEqual([])
@@ -128,7 +132,7 @@ describe('terminology: spelling', () => {
   })
 
   it.each([
-    'github.com', 'See github.com/x/github for it.', 'Mail github@example.com now.', 'Log on to root@github now.', 'See http://intranet/github now.',
+    'github.com', 'See github.com/x/github for it.', 'Mail github@example.com now.', 'Log on to root@github now.', 'See http://intranet/github now.', 'See pages.example.com/github for it.',
   ])('reads no spelling out of an address: %s', (text) => {
     expect(forms(texts('On GitHub.', text))).toEqual([])
   })
@@ -275,6 +279,19 @@ describe('terminology: the report', () => {
     expect(left(texts('Elsewhere.', 'On Github.', 'On GitHub.'), dismissed)).toEqual([])
     expect(left(texts('On GitHub.', 'On Github.', 'In DevOps.', 'In Devops.'), dismissed)).toEqual([['DevOps', 'Devops']])
     expect(left(texts('On GitHub.', 'On Github.', 'On github.'), dismissed)).toHaveLength(1)
+  })
+
+  it('keeps the key a dismissal is stored under in the document', () => {
+    // A key built another way would bring back every finding people have dismissed.
+    expect(run(texts('On Github.', 'On GitHub.'))[0].dismissKey).toBe('term:spelling:en::GitHub|Github')
+    const s = { ...emptyStore(), work_experiences: [work('a', 'Tech lead', 'Teknisk leder'), work('b', 'Tech lead', 'Fagleder')] }
+    expect(run(s, 'no')[0].dismissKey).toBe('term:translation:no:tech lead:Fagleder|Teknisk leder')
+  })
+
+  it('counts no text in a language slot that is null', () => {
+    const description = { en: 'Billing', no: null } as unknown as Record<string, string>
+    const s = { ...emptyStore(), projects: [makeProject({ customer: {}, description, long_description: {} })] }
+    expect(terminologyReport(s, 'en', 'no').checked).toBe(1)
   })
 
   it('counts the texts it read, once per language on screen', () => {

@@ -204,3 +204,12 @@ describe('proposalsResponseSpec: what a reply is told to be', () => {
     expect(oneLine).toMatch(/empty edits list is a valid answer/i)
   })
 })
+
+describe('proposalsResponseSpec: the contract every writing pass pastes in', () => {
+  it('shows an edit in the very shape the validator reads', () => {
+    const spec = proposalsResponseSpec()
+    const from = spec.indexOf('{"$schema"')
+    const example = JSON.parse(spec.slice(from, spec.indexOf(']}', from) + 2)) as { edits: Array<Record<string, string>> }
+    expect(Object.keys(example.edits[0])).toEqual(['section', 'item_id', 'field', 'proposed', 'why'])
+  })
+})

@@ -313,7 +313,7 @@ export function patchFormat(
 export function patchHeaderRows(current: unknown, input: unknown, ctx: ScalarCtx): Parsed<Rec[]> {
   const stored = Array.isArray(current) ? current.filter(isRec) : []
   // A view that stores no rows prints the defaults, so those are what "the rest stay" means.
-  const rows = (stored.length ? stored.slice() : DEFAULT_HEADER_ROWS.map((r, i): Rec => ({ ...r, label: {}, sort_order: i })))
+  const rows = (stored.length ? stored : DEFAULT_HEADER_ROWS.map((r, i): Rec => ({ ...r, label: {}, sort_order: i })))
     .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))
   const shape = `header.fields: a list of {key: ${HEADER_ROWS.join('|')}, show?, same_line?, label?: {locale: text}}`
   if (!Array.isArray(input) || !input.length) return { error: shape }

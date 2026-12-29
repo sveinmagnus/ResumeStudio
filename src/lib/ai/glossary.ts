@@ -102,11 +102,7 @@ function escapeRe(s: string): string {
  */
 export function mentions(text: string, term: string): boolean {
   if (!usable(term)) return false
-  try {
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term)}(?![\\p{L}\\p{N}])`, 'iu').test(text)
-  } catch {
-    return false
-  }
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term)}(?![\\p{L}\\p{N}])`, 'iu').test(text)
 }
 
 /** Add a pair if both sides are usable and they actually differ. */

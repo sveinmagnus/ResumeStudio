@@ -94,6 +94,26 @@ describe('findUnlinkedSkills', () => {
     expect(names(store('Runs in our azure-based setup, rarely with aZURE.', ['AZURE']))).toEqual([])
   })
 
+  it('takes a name with capitals inside it in any case, unlike an acronym', () => {
+    expect(names(store('Moved to graphql on vmware.', ['GraphQL', 'VMware']))).toEqual(['GraphQL', 'VMware'])
+  })
+
+  it('takes no verb or thing for a short tool, even when the registry writes it small', () => {
+    const tools = ['ant', 'gin', 'go', 'pig']
+    expect(names(store('We go live with an ant, a gin and a pig.', tools))).toEqual([])
+    expect(names(store('Services written in Go.', tools))).toEqual(['go'])
+  })
+
+  it('passes over a language slot that is null, in the registry, an employer and the text', () => {
+    const slots = (over: object) => ({ no: null, ...over }) as unknown as Record<string, string>
+    const s = {
+      ...store('x', [], { long_description: slots({ en: 'Built in TypeScript.' }) }),
+      skills: [makeSkill({ id: 'ts', name: slots({ en: 'TypeScript' }) })],
+      work_experiences: [makeWork({ employer: slots({ en: 'BigCo' }) })],
+    }
+    expect(names(s)).toEqual(['ts'])
+  })
+
   it('does not find a name inside a longer dotted one', () => {
     expect(names(store('Built on Express.js and Angular.io, for Windows.95.', ['Express', 'Angular', 'Windows']))).toEqual([])
     expect(names(store('First Angular. Then Windows.', ['Angular', 'Windows']))).toEqual(['Angular', 'Windows'])
@@ -170,7 +190,7 @@ describe('findUnlinkedSkills', () => {
   it.each([
     ['TypeScript', true], ['C#', true], ['HTML5', true], ['Node.js', true], ['AWS', true], ['Azure DevOps', true], ['  TypeScript ', true],
     ['R Studio', true], ['Azure  Functions', true],
-    ['AI', false], ['Kubernetes', false], ['Testing', false], ['Project management', false], ['cloud Architecture', false],
+    ['AI', false], ['Kubernetes', false], ['Testing', false], ['Project management', false], ['cloud Architecture', false], ['migration to Azure Cloud', false],
     ['Off-site', false], ['Lean: basics', false],
   ])('%s starts ticked: %s', (name, sure) => {
     const [item] = findUnlinkedSkills(store(`We used ${name.trim()} there.`, [name]), 'en')
@@ -256,6 +276,13 @@ describe('linkFoundSkills', () => {
     expect(next.certifications[1]).toBe(s.certifications[1])
     expect(s.courses[0].skill_ids).toEqual(['Other'])
     expect(linkFoundSkills(next, picks(s), 'en', ids())).toBeNull()
+  })
+
+  it('links a course stored without a list of skills', () => {
+    const s = taught()
+    const bare = { ...s, courses: s.courses.map((c) => ({ ...c, skill_ids: undefined as unknown as string[] })) }
+    const pick = picks(bare).filter((p) => p.section === 'courses' && p.skillId === 'AWS')
+    expect(linkFoundSkills(bare, pick, 'en', ids())!.courses[0].skill_ids).toEqual(['AWS'])
   })
 
   it('links only what was picked, once, in the section it was picked in', () => {

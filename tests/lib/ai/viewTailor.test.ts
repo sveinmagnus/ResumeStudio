@@ -493,3 +493,44 @@ describe('applyTailorResponse — the item index it builds', () => {
     expect(out.unknownItemIds).toEqual([])
   })
 })
+
+describe('what a tailoring can reach: the sections of a document, not the shared lists', () => {
+  const withRegistries = () => {
+    const s = storeWithContent()
+    s.skills = [makeSkill({ id: 's1', name: { en: 'TypeScript' }, is_highlighted: true })]
+    s.views = [makeView({ id: 'v1', name: 'Board CV' })]
+    return s
+  }
+
+  it('catalogs no registry and no view as a section of the CV', () => {
+    expect(buildTailorCatalog(withRegistries(), 'en').sections.map((s) => s.key)).toEqual(['projects', 'work_experiences'])
+  })
+
+  it('excludes items of every section, and reports a registry id as unknown', () => {
+    const out = applyTailorResponse(
+      withRegistries(), { $schema: TAILOR_SCHEMA, exclude_item_ids: ['w1', 's1', 'v1'] }, 'en')
+    expect(out.view.excluded_item_ids).toEqual(['w1'])
+    expect(out.excludedTitles).toHaveLength(1)
+    expect(out.unknownItemIds).toEqual(['s1', 'v1'])
+  })
+})
+
+describe('buildTailorPrompt: the rules the reply rests on', () => {
+  const prompt = buildTailorPrompt(storeWithContent(), 'We need a TS dev', 'no')
+
+  it('asks for the gaps, and forbids filling them', () => {
+    expect(prompt).toMatch(/requirements in the posting the catalog shows no evidence for/)
+    expect(prompt).toMatch(/Do not invent experience/)
+  })
+
+  it('lists the section keys the reply may use', () => {
+    expect(prompt).toContain(`Valid section keys: ${tailorableSectionKeys().join(', ')}`)
+  })
+})
+
+describe('validateTailorResponse: the reasons of a re-tailoring', () => {
+  it('says what was wrong with reasons that are not an object', () => {
+    expect(() => validateTailorResponse({ $schema: TAILOR_SCHEMA, reasons: ['because'] }))
+      .toThrow('reasons: expected an object of id→reason')
+  })
+})

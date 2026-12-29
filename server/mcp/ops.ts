@@ -364,7 +364,9 @@ function setText(ctx: OpContext, op: Rec): OpResult {
       return { ok: false, error: `${field.key} is a list: give "index" to change an entry, or use add_highlight to append one` }
     }
     const list = Array.isArray(item[field.key]) ? (item[field.key] as unknown[]) : []
-    if (op.index < 0 || op.index >= list.length) return { ok: false, error: `index ${op.index} is out of range (0-${list.length - 1})` }
+    if (op.index < 0 || op.index >= list.length) {
+      return { ok: false, error: list.length ? `index ${op.index} is out of range (0-${list.length - 1})` : `${field.key} has no entries yet` }
+    }
     index = op.index
     const entry = list[index]
     before = isRec(entry) ? str(entry[locale]) : ''
@@ -442,7 +444,7 @@ function removeHighlight(ctx: OpContext, op: Rec): OpResult {
   if ('error' in h) return { ok: false, error: h.error }
   const at = op.index
   if (typeof at !== 'number' || !Number.isInteger(at) || at < 0 || at >= h.list.length) {
-    return { ok: false, error: `index must be 0-${h.list.length - 1}` }
+    return { ok: false, error: h.list.length ? `index must be 0-${h.list.length - 1}` : 'this project has no highlights' }
   }
   const noWhy = needsWhy(op, 'remove_highlight')
   if (noWhy) return { ok: false, error: noWhy }

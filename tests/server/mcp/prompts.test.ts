@@ -27,6 +27,11 @@ describe('what every prompt tells the agent', () => {
     }
   })
 
+  it('has a name a client can call each prompt by', () => {
+    for (const p of PROMPTS) expect(p.name, p.title).toMatch(/^[a-z]+(_[a-z]+)+$/)
+    expect(new Set(PROMPTS.map((p) => p.name)).size).toBe(PROMPTS.length)
+  })
+
   it('asks for each argument by name, says what it is, and writes every one into the text', () => {
     for (const p of PROMPTS) {
       expect(p.arguments[0].name, p.name).toBe('resume_id')

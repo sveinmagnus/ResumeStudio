@@ -273,8 +273,9 @@ export function validateInterviewBrief(json: unknown, source: BriefSource): Inte
     const itemId = capStr(e.item_id, 80)
     const item = source.items.find((it) => it.section === section && it.itemId === itemId)
     if (!item) { dropped.push(`${n} pointed at an item that isn't in this view.`); continue }
-    const claim = capStr(e.claim, 600)
-    if (!quoteOccurs(claim, item.texts)) {
+    // Checked whole: a quote capped mid-word would not be found.
+    const quote = capStr(e.claim, Infinity)
+    if (!quoteOccurs(quote, item.texts)) {
       dropped.push(`${n} quoted words that "${item.label}" doesn't contain in this view.`)
       continue
     }
@@ -282,7 +283,7 @@ export function validateInterviewBrief(json: unknown, source: BriefSource): Inte
     if (!questions.length) { dropped.push(`${n} asked nothing.`); continue }
     const claims = byItem.get(item) ?? []
     claims.push({
-      key: `claim:${i}`, claim, questions,
+      key: `claim:${i}`, claim: capStr(quote, 600), questions,
       haveReady: lines(e.have_ready),
       unsupported: e.unsupported === true,
       why: capStr(e.why, 400),

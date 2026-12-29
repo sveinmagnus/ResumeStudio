@@ -263,3 +263,69 @@ describe('buildCoachPrompt — the source it hands the model', () => {
     expect(prompt).not.toContain('English text.')
   })
 })
+
+/** The example reply a prompt shows, read as the model is meant to send it. */
+const exampleReply = (prompt: string): unknown =>
+  JSON.parse(prompt.slice(prompt.indexOf('{"$schema"')).split('\n\n')[0])
+
+describe('buildCoachPrompt: the rules it carries', () => {
+  const prompt = buildCoachPrompt({ en: 'Ran the rebuild.' }, 'en', ['Customer: Acme', 'Dates: 2019 → 2021'])
+  const text = prompt.replace(/\s+/g, ' ')
+
+  it('never strengthens a claim', () => {
+    expect(text).toMatch(/do not upgrade "helped" into "led", or "improved" into a percentage/i)
+  })
+
+  it('leaves out what the heading already says, and does not grow the text', () => {
+    expect(text).toMatch(/drop sentences that only restate the entry's own fields/i)
+    expect(text).toMatch(/same rough length or shorter/i)
+  })
+
+  it('asks a few questions about what is missing, or none', () => {
+    expect(text).toMatch(/"asks" — 0–4 short questions about substance MISSING from the text/i)
+    expect(text).toMatch(/never ask for dates, durations, degree or certification names, issuers or organisations/i)
+    expect(text).toMatch(/empty list if the description is already complete/i)
+  })
+
+  it('sets the facts and the description apart, with nothing between when there are no facts', () => {
+    expect(prompt).toMatch(
+      /\n\n--- SHOWN BESIDE IT, FROM ITS OWN FIELDS ---\nCustomer: Acme\nDates: 2019 → 2021\n\n--- DESCRIPTION ---\nRan the rebuild\.$/)
+    expect(buildCoachPrompt({ en: 'Ran it.' }, 'en')).toMatch(/\]\}\n\n--- DESCRIPTION ---\nRan it\.$/)
+  })
+
+  it('shows a reply its own validator reads', () => {
+    expect(text).toMatch(/reply with ONLY this JSON/i)
+    expect(validateCoachResponse(exampleReply(prompt))).toEqual({ rewrite: 'the improved text', asks: ['What was the team size?'] })
+  })
+})
+
+describe('buildDraftPrompt: the rules it carries', () => {
+  const prompt = buildDraftPrompt(['Customer: Acme'], 'Projects', 'en')
+  const text = prompt.replace(/\s+/g, ' ')
+
+  it('leaves every claim about the person to the person', () => {
+    expect(text).toMatch(/what they achieved, what they were responsible for, how big the team was, or any number, date or technology that is not in the facts below/i)
+    expect(text).toMatch(/describe the context; leave their part to them/i)
+  })
+
+  it('admits what it does not recognise', () => {
+    expect(text).toMatch(/if you do not recognise what is named, say so plainly/i)
+  })
+
+  it('asks for what it left out, never for what has a field', () => {
+    expect(text).toMatch(/what you had to leave out: their role, the outcome, the scale, the technologies/i)
+    expect(text).toMatch(/never ask for dates, credential names, issuers or organisations/i)
+  })
+
+  it('sets the entry apart, and shows a reply its own validator reads', () => {
+    expect(prompt).toMatch(/\n\n--- THE ENTRY ---\nCustomer: Acme$/)
+    expect(text).toMatch(/reply with ONLY this JSON/i)
+    expect(validateCoachResponse(exampleReply(prompt))).toEqual({ rewrite: 'the draft', asks: ['What was your role?'] })
+  })
+})
+
+describe('isUnchangedRewrite: a missing space', () => {
+  it('counts putting it back as a change', () => {
+    expect(isUnchangedRewrite('Ran the platform.', 'Ran theplatform.')).toBe(false)
+  })
+})

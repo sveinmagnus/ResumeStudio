@@ -547,3 +547,15 @@ it('a profile’s title, introduction and description are all offered', () => {
   s.key_qualifications = [makeKQ({ id: 'k', tag_line: { en: 'Architect' }, summary_short: { en: '<p>Hi</p>' }, summary: { en: '<p>Long</p>' } })]
   expect(keys(s)).toEqual(['key_qualifications:k:tag_line', 'key_qualifications:k:summary_short', 'key_qualifications:k:summary'])
 })
+
+describe('fillSlots: where a slot says it is', () => {
+  it('has nothing in an empty document', () => {
+    expect(fillSlots({ ...emptyStore(), resume: null })).toEqual([])
+  })
+
+  it('names the personal details as the editor does', () => {
+    const s = emptyStore()
+    s.resume = makeResume({ title: { en: 'Consultant' } })
+    expect(fillSlots(s)[0]).toMatchObject({ group: 'Personal Details', itemLabel: 'Personal Details', fieldLabel: 'Title' })
+  })
+})

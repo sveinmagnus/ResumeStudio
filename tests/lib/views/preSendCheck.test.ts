@@ -76,6 +76,11 @@ describe('preSendCheck: text in another language', () => {
     expect(own).toContain('Section heading')
   })
 
+  it('reports a fallback when the export slot is null rather than empty', () => {
+    const description = { no: null, en: 'Billing' } as unknown as Record<string, string>
+    expect(of('language', withProject({ description })).map((f) => f.title)).toEqual(['Project name prints in English'])
+  })
+
   it('counts a slot holding only empty markup as nothing to print', () => {
     expect(of('language', withProject({ short_description: { en: '<p></p>' } }))).toEqual([])
   })
@@ -269,6 +274,13 @@ describe('preSendCheck: dates', () => {
     expect(bad).toMatchObject({ title: 'The end date has no such month', detail: 'Month 13 of 2023.', where: 'Projects · Acme' })
   })
 
+  it('names an expiry date with an impossible month, and passes over a year that is no number', () => {
+    const store = { ...emptyStore(), certifications: [makeCertification({ issued: at(2023, 1), expires: at(2024, 13) })] }
+    const view = makeView({ sections: [{ key: 'certifications', detail: 'full', sort_order: 0, style: { extras: ['expiry'] } }] })
+    expect(of('dates', store, view).map((f) => f.title)).toEqual(['The expiry date has no such month'])
+    expect(of('dates', withProject({ start: at(Number.NaN, 1), end: at(2024, 1) }))).toEqual([])
+  })
+
   it('compares years first, then months, and accepts the same month twice', () => {
     const order = (start: YearMonth, end: YearMonth) => of('dates', withProject({ start, end })).map((f) => f.detail)
     expect(order(at(2022, 11), at(2023, 2))).toEqual([])
@@ -382,6 +394,41 @@ describe('preSendCheck: agent additions', () => {
     })
   })
 
+  it('lists an industry only when the view prints a project in it', () => {
+    const store = {
+      ...withProject({ industries: [makeProjectIndustry({ industry_id: 'i1', name: both('Finance', 'Finans') })] }),
+      industries: [makeIndustry({ id: 'i1', name: both('Finance', 'Finans') })],
+    }
+    const unreviewed = new Set(['i1'])
+    expect(of('agent', store, makeView(), 'no', { unreviewed })).toMatchObject([{ section: 'industries', itemId: 'i1' }])
+    expect(of('agent', store, makeView({ excluded_item_ids: ['p1'] }), 'no', { unreviewed })).toEqual([])
+  })
+
+  it('lists a showcase skill, and never a finding that names nothing', () => {
+    const store = {
+      ...emptyStore(), skill_categories: [makeSkillCategory({ id: 'c1', name: both('Databases', 'Databaser') })],
+      skills: [makeSkill({ id: 's1', category_id: 'c1', is_highlighted: true, name: both('Oracle', 'Oracle') })],
+    }
+    const out = of('agent', store, makeView(), 'no', { unreviewed: new Set(['s1', 'c1']) })
+    expect(out.map((f) => f.title)).toContain('Oracle has an unreviewed addition')
+    expect(out.filter((f) => /^\s*has /.test(f.title))).toEqual([])
+  })
+
+  it('lists a showcase heading an agent added, and sends the reader to the Skill Registry for it', () => {
+    const store = {
+      ...emptyStore(), skill_categories: [makeSkillCategory({ id: 'c1', name: both('Databases', 'Databaser') })],
+      skills: [makeSkill({ id: 's1', category_id: 'c1', is_highlighted: true, name: both('Oracle', 'Oracle') })],
+    }
+    const on = makeView({ sections: [{ key: 'technology_categories', detail: 'full', sort_order: 0 }] })
+    expect(of('agent', store, on, 'no', { unreviewed: new Set(['c1']) })).toMatchObject([{
+      key: 'agent:c1', level: 'problem', section: 'skills', itemId: null,
+      where: 'Skills Showcase · Databaser', title: 'Databaser has an unreviewed addition',
+    }])
+    expect(of('agent', store, on, 'no', { unreviewed: new Set(['other']) })).toEqual([])
+    const off = makeView({ sections: [{ key: 'technology_categories', detail: 'off', sort_order: 0 }] })
+    expect(of('agent', store, off, 'no', { unreviewed: new Set(['c1']) })).toEqual([])
+  })
+
   it('lists a profile whose introduction prints although its section is off', () => {
     const store = { ...emptyStore(), key_qualifications: [makeKQ({ id: 'k1', tag_line: both('Architect', 'Arkitekt') })] }
     const view = makeView({ sections: [{ key: 'key_qualifications', detail: 'off', sort_order: 0 }] })
@@ -402,7 +449,9 @@ describe('preSendCheck: agent additions', () => {
 
   it('reports a change to the view itself', () => {
     const view = makeView({ id: 'v1' })
-    expect(of('agent', withProject(), view, 'no', { unreviewed: new Set(['v1']) })).toMatchObject([{ section: null, where: 'This view' }])
+    expect(of('agent', withProject(), view, 'no', { unreviewed: new Set(['v1']) })).toMatchObject([{
+      level: 'problem', section: null, where: 'This view', title: 'An AI agent changed this view',
+    }])
   })
 })
 
@@ -465,6 +514,35 @@ describe('preSendCheck: links, references and empty sections', () => {
     expect(of('sections', store)).toEqual([])
     expect(of('sections', emptyStore())).toEqual([])
     expect(of('sections', { ...emptyStore(), references: [makeReference()] })).toEqual([])
+  })
+})
+
+describe('preSendCheck: a view with everything wrong twice', () => {
+  it('gives every finding a key of its own, a title and an explanation', () => {
+    const referee = (id: string) => makeReference({ id, relationship: {}, include_in_exports: true, consent_status: 'declined' })
+    const bad = (month: number): YearMonth => ({ year: 2023, month })
+    const store: ResumeStore = {
+      ...emptyStore(), resume: makeResume({ company_name: 'Acme Beta' }),
+      projects: [
+        project({ start: bad(13), end: bad(14) }), project({ id: 'p2', customer: both('Beta', 'Beta') }),
+      ],
+      references: [referee('r1'), referee('r2')],
+      publications: [makePublication({ id: 'b1', url: 'ftp://a.no' }), makePublication({ id: 'b2', url: 'ftp://b.no' })],
+      courses: [makeCourse({ id: 'c1' })], educations: [makeEducation({ id: 'e1' })],
+    }
+    const view = makeView({
+      id: 'v1', force_anonymized: true, excluded_item_ids: ['c1', 'e1'],
+      footer: { separator: 'none', copyright: 'company', copyright_custom: {}, note: {}, note_placement: 'after' },
+      sections: [{ key: 'publications', detail: 'full', sort_order: 0, style: { extras: ['links'] } }],
+    })
+    const out = check(store, view, 'no', { unreviewed: new Set(['v1', 'p1', 'p2']) })
+    const count = (group: PreSendGroup) => out.filter((f) => f.group === group).length
+    expect(['names', 'agent', 'dates', 'consent', 'links', 'sections'].map((g) => count(g as PreSendGroup))).toEqual([2, 3, 2, 2, 2, 2])
+    expect(new Set(out.map((f) => f.key)).size).toBe(out.length)
+    for (const f of out) {
+      expect(f.title, f.key).not.toBe('')
+      expect(f.detail, f.key).not.toBe('')
+    }
   })
 })
 

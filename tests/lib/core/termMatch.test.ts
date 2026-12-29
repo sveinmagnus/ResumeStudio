@@ -65,6 +65,10 @@ describe('snippetAt', () => {
     expect(snippetAt(text, { start: 19, end: 23 }, 5)).toBe('…four five')
   })
 
+  it('leaves no space between the mark and a word when it cuts between two', () => {
+    expect(snippetAt(text, hit, 5)).toBe('…two three four…')
+  })
+
   it('marks nothing where the reach ends exactly at the text’s edge', () => {
     expect(snippetAt(text, hit, 8)).toBe('one two three four fi…')
     expect(snippetAt(text, hit, 10)).toBe(text)
@@ -87,6 +91,11 @@ describe('opensSentence', () => {
     'X', '  X', '                X', 'Done. X', 'Done! X', 'Done? X', 'Stack: X', 'Done\nX', '• X', '1. X', 'Done. “X', 'Done. (X', '– X', '- X', '«X', '"X', "'X",
   ])('opens one: %j', (text) => {
     expect(at(text)).toBe(true)
+  })
+
+  it('reads only what stands before the position, however much follows', () => {
+    expect(at('in X, and then a good deal more text after it')).toBe(false)
+    expect(at('Done. X, and then a good deal more text after it')).toBe(true)
   })
 
   it.each([

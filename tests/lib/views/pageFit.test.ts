@@ -8,7 +8,7 @@ import {
   buildPageFitPrompt, validatePageFit, applyCuts, InvalidPageFitError, PAGE_FIT_SCHEMA,
 } from '../../../src/lib/views/pageFit'
 import { buildViewSections } from '../../../src/lib/views/viewSectionPlan'
-import { emptyStore, makeProject, makeView, makeResume } from '../../fixtures'
+import { emptyStore, makeCertification, makeCourse, makeProject, makeView, makeResume } from '../../fixtures'
 import type { ResumeStore, ResumeView } from '../../../shared/types'
 
 const store = (): ResumeStore => ({
@@ -222,5 +222,17 @@ describe('buildPageFitPrompt: what the model is shown and told', () => {
     const example = JSON.parse(p.slice(from, p.indexOf('\n', from))) as { cut: Array<Record<string, string>> }
     const [cut] = validatePageFit({ cut: [{ ...example.cut[0], id: 'p1' }] }, store(), view(), 'en')
     expect(cut).toMatchObject({ itemId: 'p1', why: '…' })
+  })
+})
+
+describe('buildPageFitPrompt: the age of what is not a period', () => {
+  it('dates a certification and a course by the day they carry', () => {
+    const s = store()
+    s.projects = []
+    s.certifications = [makeCertification({ id: 'c1', issued: { year: 2011, month: 5 }, expires: { year: 2014, month: 5 } })]
+    s.courses = [makeCourse({ id: 'k1', end: { year: 2012, month: null } })]
+    const p = buildPageFitPrompt(s, view(), 'en', 2, 1)
+    expect(p).toContain('"dates":"issued 2011-05, expires 2014-05"')
+    expect(p).toContain('"dates":"2012"')
   })
 })

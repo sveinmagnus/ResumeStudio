@@ -323,3 +323,27 @@ describe('tidyIntro: quotes at both ends that are not a pair', () => {
     expect(tidyIntro('“Known as “the fixer” in two ministries.”')).toBe('Known as “the fixer” in two ministries.')
   })
 })
+
+describe('tidyIntro: an opening quote that is never closed', () => {
+  it('loses nothing off the end', () => {
+    const text = '"Known as "the fixer" in two ministries.'
+    expect(tidyIntro(text)).toBe(text)
+  })
+})
+
+describe('buildIntroPrompt: what an introduction is not', () => {
+  const s = emptyStore()
+  s.key_qualifications = [makeKQ({ id: 'kq1', tag_line: { en: 'Architect' }, summary: { en: 'Builds platforms.' } })]
+  const prompt = buildIntroPrompt(s, makeView({ sections: buildViewSections() }), 'en', DEFAULT_INTRO_FOCUS)
+  const oneLine = prompt.replace(/\s+/g, ' ')
+
+  it('promises nothing the reader cannot then find, and never opens like a letter', () => {
+    expect(oneLine).toMatch(/anything you promise that the reader then cannot find reads as padding/i)
+    expect(oneLine).toMatch(/address anyone by name or open like a letter/i)
+  })
+
+  it('sets the tag line, the profile and the contents apart', () => {
+    expect(prompt).toContain(
+      '\n\n--- PROFILE TAG LINE ---\nArchitect\n\n--- PROFILE (do not restate) ---\nBuilds platforms.\n\n--- WHAT THIS VERSION CONTAINS ---\n')
+  })
+})

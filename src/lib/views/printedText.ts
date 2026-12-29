@@ -48,8 +48,6 @@ const CLOSE = String.fromCharCode(0xe001)
 const MARK = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
 
 const FIELD_LABELS: Readonly<Record<string, string>> = {
-  tag_line: 'Title',
-  summary_short: 'Introduction',
   customer_anonymized: 'Anonymised customer',
   external_url_label: 'Link text',
   key_points: 'Key point',
@@ -76,9 +74,10 @@ const NOT_CONTENT = new Set(['views', 'cover_letters'])
 
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 
+/** One language slot holding null, as an import can leave it, does not hide the text in the others. */
 function isLocalized(v: Rec): v is LocalizedString {
   const keys = Object.keys(v)
-  return keys.length > 0 && keys.every((k) => Object.prototype.hasOwnProperty.call(LOCALE_LABELS, k) && typeof v[k] === 'string')
+  return keys.every((k) => Object.prototype.hasOwnProperty.call(LOCALE_LABELS, k)) && keys.some((k) => typeof v[k] === 'string')
 }
 
 /**
@@ -89,8 +88,8 @@ function isLocalized(v: Rec): v is LocalizedString {
  */
 function slotOf(ls: LocalizedString, locale: string, englishFirst: boolean): string | null {
   const has = (l: string) => {
-    const v = lookup(ls, l, '')
-    return (englishFirst ? v : v.trim()) !== ''
+    const v: unknown = lookup<unknown>(ls, l, '')
+    return typeof v === 'string' && (englishFirst ? v : v.trim()) !== ''
   }
   if (has(locale)) return locale
   if (englishFirst && has('en')) return 'en'

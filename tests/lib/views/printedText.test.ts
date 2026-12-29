@@ -47,6 +47,19 @@ describe('printedText: which language slot a value prints from', () => {
     expect(inSection('projects', store)).toEqual(['projects/Project name: Fakturering [no]', 'projects/Customer: Acme AS [no]'])
   })
 
+  it('still finds the text that prints when another language’s slot is null', () => {
+    const at = (description: object, locale = 'no') => from(description as Record<string, string>, locale)
+    expect(at({ no: null, en: 'Billing' })).toMatchObject({ from: 'en', text: 'Billing' })
+    expect(at({ no: null, en: null, de: 'Rechnung' })).toMatchObject({ from: 'de', text: 'Rechnung' })
+    expect(at({ no: 'Fakturering', en: null })).toMatchObject({ from: 'no', text: 'Fakturering' })
+    const heading_text = { no: null, en: 'Selected work' } as unknown as Record<string, string>
+    expect(printedText(withProject(), only('projects', { heading_text }), 'no').find((t) => t.field === 'Section heading')).toMatchObject({ from: 'en' })
+  })
+
+  it('gives plain text without the spaces around it', () => {
+    expect(from({ no: '  Fakturering ' })?.text).toBe('Fakturering')
+  })
+
   it('counts markup, spaces and non-breaking spaces alone as nothing printed', () => {
     for (const en of ['<p></p>', '<p>&nbsp;</p>', ' \n ']) {
       expect(inSection('projects', withProject({ long_description: { en } })).join()).not.toContain('Description')
@@ -85,6 +98,7 @@ describe('printedText: what the view leaves out', () => {
   it('ignores private-use characters that are part of the document’s own text', () => {
     const own = `${String.fromCharCode(0xe000)}999${String.fromCharCode(0xe001)}`
     expect(inSection('projects', withProject({ description: { no: `Kode ${own}` } }))).toHaveLength(2)
+    expect(printedText(withProject({ description: { no: `Kode ${own}` } }), makeView(), 'no').every((t) => t.section)).toBe(true)
   })
 })
 
@@ -104,6 +118,10 @@ describe('printedText: the same text in two fields', () => {
     const base = withProject()
     const store = { ...base, projects: [{ ...project, ...base.projects[0], ...project }] }
     expect(inSection('projects', store)).toContain('projects/Description: Acme Pay [no]')
+    // The same two fields, met in the other order.
+    const turned = { long_description: project.long_description, short_description: project.short_description }
+    const { short_description: _short, long_description: _long, ...rest } = base.projects[0]
+    expect(inSection('projects', { ...base, projects: [{ ...rest, ...turned }] })).toContain('projects/Description: Acme Pay [no]')
   })
 
   it('points at the field that prints when a hidden client has the same name', () => {
@@ -168,6 +186,13 @@ describe('printedText: where each text is stored', () => {
       { field: 'Title', text: 'Konsulent', itemId: null, itemLabel: 'Personal details' },
       { field: 'Place of residence', text: 'Oslo', itemId: null, itemLabel: 'Personal details' },
     ])
+  })
+
+  it('labels the nationality a header shows', () => {
+    const store = { ...emptyStore(), resume: makeResume({ nationality: { en: 'Norwegian' } }) }
+    const base = makeView()
+    const view = { ...base, header: { ...base.header, fields: base.header.fields.map((f) => ({ ...f, show: f.key === 'nationality' })) } }
+    expect(inSection('header', store, view)).toContain('header/Nationality: Norwegian [en]')
   })
 
   it('gives every field that prints a label a person can read', () => {

@@ -13,7 +13,7 @@ import { SECTION_PARTS } from '../../../../src/lib/views/itemParts'
 import { CV_FIELDS } from '../../../../shared/cvFields'
 import {
   emptyStore, makeAward, makeCertification, makeCourse, makeKQ, makeProject, makeProjectIndustry, makeProjectRole,
-  makeProjectSkill, makeRecommendation, makeRole, makeSkill, makeSpokenLanguage, makeView, makeWork, viewPackage,
+  makeProjectSkill, makePublication, makeRecommendation, makeRole, makeSkill, makeSpokenLanguage, makeView, makeWork, viewPackage,
 } from '../../../fixtures'
 import type { ResumeStore, ResumeView, SectionDetail, SectionStyle } from '../../../../shared/types'
 
@@ -81,6 +81,7 @@ describe('what the model is shown', () => {
     s.key_qualifications = []
     const source = briefSource(s, view({ profile: viewPackage({ summary_short: { en: '<p>Written for this.</p>' } }) }), 'en')
     expect(source.items.find((i) => i.itemId === VIEW_PROFILE_ID)?.texts).toContain('Written for this.')
+    expect(source.digest).toContain('view-profile')
   })
 
   it('never names a client the view hides, in a field or in prose', () => {
@@ -233,6 +234,32 @@ describe('what the model is shown', () => {
     expect(p).toContain(`--- JOB POSTING ---\n${'a'.repeat(MAX_POSTING_CHARS)}\n--- END OF POSTING ---`)
   })
 
+  it('has the profile description wherever in the document its section stands', () => {
+    const v = view()
+    const last = v.sections.length + 1
+    const moved = { ...v, sections: v.sections.map((s) => (s.key === 'key_qualifications' ? { ...s, sort_order: last } : s)) }
+    expect(textsOf(store(), moved, 'k1')).toContain('Twenty years of it.')
+  })
+
+  it('has the end of a period and a single date, and neither when the view hides them', () => {
+    const s = emptyStore()
+    s.projects = [makeProject({ id: 'p1' })]
+    s.publications = [makePublication({ id: 'b1', date: { year: 2018, month: 9 } })]
+    const p = prompt(view(), s)
+    expect(p).toContain('2022-01 → 2023-06')
+    expect(p).toContain('2018-09')
+    expect(prompt(styled('publications', { full_parts: only('publications', 'title') }), s)).not.toContain('2018-09')
+    expect(prompt(styled('projects', { full_parts: only('projects', 'name') }), s)).not.toContain('2023-06')
+  })
+
+  it('shows a reply in the shape the validator reads, and says when a claim is unsupported', () => {
+    const p = prompt(view())
+    const from = p.indexOf('{"$schema"')
+    const example = JSON.parse(p.slice(from, p.indexOf('\n]}', from) + 3)) as { claims: Array<Record<string, unknown>> }
+    expect(Object.keys(example.claims[0])).toEqual(['section', 'item_id', 'claim', 'questions', 'have_ready', 'unsupported', 'why'])
+    expect(p.replace(/\s+/g, ' ')).toMatch(/"unsupported": true when the document asserts this and nothing else in it gives the person anything to stand on/)
+  })
+
   it('states the limits the reply is held to', () => {
     const p = prompt(view())
     expect(p).toMatch(/copied EXACTLY/)
@@ -274,6 +301,16 @@ describe('validateInterviewBrief', () => {
     expect(b.entries).toEqual([])
     expect(b.dropped).toHaveLength(1)
     expect(b.dropped[0]).toMatch(note)
+  })
+
+  it('checks a long claim whole, and only then shortens it', () => {
+    const s = store()
+    const long = `${'migrated '.repeat(80)}everything.`
+    s.projects[0].long_description = { en: long }
+    const b = read([claim({ claim: long })], view(), s)
+    expect(b.dropped).toEqual([])
+    expect(b.entries[0].claims[0].claim).toBe(long.slice(0, 600))
+    expect(read([claim({ claim: `${long} And invented the rest.` })], view(), s).entries).toEqual([])
   })
 
   it('names the item in the note on a quote it does not hold', () => {

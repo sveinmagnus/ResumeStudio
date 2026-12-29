@@ -4,10 +4,11 @@ import {
   withHeaderDefaults, withFooterDefaults, defaultHeaderFields,
   buildLanguageSummary, buildHeaderLines, resolveHeaderFieldValue,
   buildCopyrightLine, footerLines, headerFieldLabel, defaultFieldLabels,
+  contactOrder, viewContactValue,
 } from '../../../src/lib/views/viewHeader'
 import { FONT_CATALOG } from '../../../src/lib/views/fonts'
 import { LOCALE_CODES } from '../../../src/lib/core/locales'
-import { emptyStore, makeResume, makeSpokenLanguage } from '../../fixtures'
+import { emptyStore, makeResume, makeSpokenLanguage, makeView } from '../../fixtures'
 import type { ViewHeaderConfig, ViewFooterConfig, HeaderField, SpokenLanguage } from '../../../shared/types'
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
@@ -490,6 +491,12 @@ describe('headerFieldLabel — a present key is an opinion', () => {
     expect(headerFieldLabel(field(), 'en')).toBe(defaultFieldLabels('phone').en)
   })
 
+  it('takes the default for a label that is null or no label at all', () => {
+    for (const bad of [null, 'Tel', 7]) {
+      expect(headerFieldLabel(field(bad as unknown as Record<string, string>), 'en'), String(bad)).toBe(defaultFieldLabels('phone').en)
+    }
+  })
+
   it('prefers another language\u2019s STORED label over the default, as resolve does', () => {
     // No 'de' anywhere in the stored labels, so the merged map answers with the
     // default for de — which exists for every offered locale.
@@ -538,6 +545,19 @@ describe('withHeaderDefaults — the untrusted-import boundary', () => {
   it('a complete stored list is returned exactly as supplied', () => {
     const fields = defaultHeaderFields().map((f) => ({ ...f, show: true }))
     expect(withHeaderDefaults({ fields }).fields).toEqual(fields)
+  })
+
+  it('drops stored entries that name no field', () => {
+    const email = { key: 'email', show: true, same_line: false, sort_order: 0, label: {} }
+    const fields = [{ show: true, sort_order: 1 }, { ...email, key: 7 }, 'phone', null, email] as unknown as HeaderField[]
+    const out = withHeaderDefaults({ fields }).fields
+    expect(out[0]).toEqual(email)
+    expect(out.map((f) => f.key).sort()).toEqual(defaultHeaderFields().map((f) => f.key).sort())
+  })
+
+  it('reads a view with no header or footer like one with an empty one', () => {
+    expect(withHeaderDefaults({})).toMatchObject(withHeaderDefaults(undefined))
+    expect(withFooterDefaults(undefined)).toEqual(withFooterDefaults({}))
   })
 
   it('takes a separator only when it is a string', () => {
@@ -801,10 +821,49 @@ describe('per-view contact overrides (email/phone)', () => {
     expect(lines.flat().map((s) => s.value)).toEqual(['+47 9'])
   })
 
+  it('an override replaces its own field and no other', () => {
+    const header = withHeaderDefaults({ email_override: 'board@x.no', phone_override: '+47 2' })
+    const resume = makeResume({ phone: '+47 1', email: 'master@x.no', place_of_residence: { en: 'Oslo' } })
+    expect(buildHeaderLines(header, resume, emptyStore(), 'en').flat().map((s) => s.value)).toEqual(['+47 2', 'board@x.no', 'Oslo'])
+  })
+
   it('the untrusted-import boundary reads a non-string override as none', () => {
     expect(withHeaderDefaults({ email_override: 42 as never }).email_override).toBeNull()
     expect(withHeaderDefaults({ phone_override: ['x'] as never }).phone_override).toBeNull()
     expect(withHeaderDefaults({ email_override: 'a@b.no' }).email_override).toBe('a@b.no')
+  })
+})
+
+describe('contactOrder', () => {
+  const row = (key: 'phone' | 'email', sort_order: number, show = true): HeaderField => ({ key, show, same_line: false, sort_order, label: {} })
+
+  it('lists phone and email as the header prints them, and says which is hidden', () => {
+    expect(contactOrder(headerWith([row('phone', 0), row('email', 3, false)]))).toEqual([{ key: 'phone', shown: true }, { key: 'email', shown: false }])
+    expect(contactOrder(headerWith([row('phone', 3), row('email', 0)]))).toEqual([{ key: 'email', shown: true }, { key: 'phone', shown: true }])
+  })
+
+  it('puts a row the header does not hold last, phone before email', () => {
+    expect(contactOrder(headerWith([row('email', 5)])).map((r) => r.key)).toEqual(['email', 'phone'])
+    expect(contactOrder(headerWith([]))).toEqual([{ key: 'phone', shown: true }, { key: 'email', shown: true }])
+  })
+})
+
+describe('viewContactValue', () => {
+  const store = () => ({
+    ...emptyStore(), resume: makeResume({ phone: '+47 1', email: 'master@x.no' }),
+    spoken_languages: [
+      makeSpokenLanguage({ id: 'l1', name: { en: 'English' }, level: {}, sort_order: 0 }),
+      makeSpokenLanguage({ id: 'l2', name: { en: 'Latin' }, level: {}, sort_order: 1 }),
+    ],
+  })
+
+  it('gives nothing for a document without a resume record', () => {
+    expect(viewContactValue({ ...store(), resume: null }, makeView(), 'email', 'en')).toBe('')
+  })
+
+  it('names no language the view leaves out', () => {
+    expect(viewContactValue(store(), makeView({ excluded_item_ids: ['l2'] }), 'languages', 'en')).toBe('English')
+    expect(viewContactValue(store(), makeView({ excluded_item_ids: undefined }), 'languages', 'en')).toBe('English, Latin')
   })
 })
 

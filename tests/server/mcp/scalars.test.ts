@@ -65,11 +65,32 @@ describe('the field table', () => {
     expect(empty('key_qualifications', 'competency_ids')).toEqual([])
     expect(empty('spoken_languages', 'cefr')).toEqual({})
     expect(empty('recommendations', 'recommender_name')).toBe('')
+    for (const [section, key] of [['resume', 'full_name'], ['resume', 'email'], ['references', 'name'], ['cover_letters', 'name'], ['cover_letters', 'posting']]) {
+      expect(empty(section, key), `${section}.${key}`).toBe('')
+    }
     for (const fields of Object.values(SCALAR_FIELDS)) {
       for (const f of fields) {
         if (f.kind === 'ids' || f.kind === 'strings' || f.kind === 'contacts') expect(f.empty, f.key).toEqual([])
       }
     }
+  })
+})
+
+describe('what a person and an agent are offered', () => {
+  it('names every field, no two of a section alike: the inbox heads the change with it', () => {
+    for (const [section, fields] of Object.entries(SCALAR_FIELDS)) {
+      for (const f of fields) expect(f.label, `${section}.${f.key}`).toMatch(/\w/)
+      expect(new Set(fields.map((f) => f.label)).size, section).toBe(fields.length)
+    }
+  })
+
+  it('can leave any kind of item out of the exports, as the editor can', () => {
+    // A reference has its own switch, and the rest of these are never items in an export.
+    const without = ['resume', 'references', 'cover_letters', 'skill_categories']
+    for (const section of Object.keys(SCALAR_FIELDS)) {
+      expect(scalarFieldOf(section, 'disabled')?.kind, section).toBe(without.includes(section) ? undefined : 'bool')
+    }
+    expect(scalarFieldOf('references', 'include_in_exports')?.kind).toBe('bool')
   })
 })
 
@@ -310,10 +331,10 @@ describe('contacts', () => {
   })
 
   it('reads blank optional parts as absent', () => {
-    const [c] = value(f, [one({ role: '', phone: '', email: '' })]) as Rec[]
-    expect(c).toMatchObject({ role: {}, phone: null, email: null })
-    const [d] = value(f, [one({ role: null, phone: null, email: null })]) as Rec[]
-    expect(d).toMatchObject({ role: {}, phone: null, email: null })
+    for (const blank of ['', null]) {
+      expect(value(f, [one({ role: blank, phone: blank, email: blank })]))
+        .toEqual([{ id: expect.any(String), name: 'Kari', role: {}, phone: null, email: null, primary: false }])
+    }
   })
 
   it.each([
@@ -326,6 +347,8 @@ describe('contacts', () => {
     ['a name over 200', [{ name: 'x'.repeat(201) }], 'f[0].name: 1-200 characters'],
     ['a phone over 60', [{ name: 'K', phone: '1'.repeat(61) }], 'f[0].phone: text (max 60) or null'],
     ['a numeric phone', [{ name: 'K', phone: 123 }], 'f[0].phone: text (max 60) or null'],
+    ['a phone as a list', [{ name: 'K', phone: [] }], 'f[0].phone: text (max 60) or null'],
+    ['an email as a list', [{ name: 'K', email: ['kari@example.com'] }], 'f[0].email: an email address or null'],
     ['a malformed email', [{ name: 'K', email: 'kari@' }], 'f[0].email: an email address or null'],
     ['an email with a space', [{ name: 'K', email: 'ka ri@example.com' }], 'f[0].email: an email address or null'],
     ['an email over 254', [{ name: 'K', email: `${'a'.repeat(250)}@x.no` }], 'f[0].email: an email address or null'],
@@ -400,6 +423,8 @@ describe('date', () => {
   it.each([
     '1980-02-31', '1981-02-29', '1980-04-31', '1980-13-01', '1980-00-10', '1980-1-1', '80-01-01', 'x1980-01-01',
     '1980-01-01T10:00', '1 May 1980', 19800101, {},
+    // Each of these reads back as written, so only the shape tells them from a day.
+    '1980', '1980-05', '1980-01-01T00:00:00.000Z', '+012026-01-01',
   ])('refuses %j', (input) => {
     expect(error(f, input)).toBe('f: a date "YYYY-MM-DD" or null')
   })

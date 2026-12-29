@@ -18,7 +18,7 @@ import {
 import { rev } from '../../../server/mcp/digest'
 import { applyEntries } from '../../../shared/agentPatches'
 import type { AgentGrant, Viewer } from '../../../server/auth/accounts'
-import { emptyStore, makeCourse, makeProject, makeResume } from '../../fixtures'
+import { emptyStore, makeCourse, makeProject, makeResume, makeSkill } from '../../fixtures'
 
 type Rec = Record<string, unknown>
 
@@ -230,6 +230,21 @@ describe('what lands and what waits', () => {
       .toEqual([{ index: 1, error: 'the resume already has de' }])
   })
 
+  it('refuses an op whose own changes do not all fit, rather than queueing half of it', () => {
+    // Two courses with one id: the second reference can never be taken off, so
+    // the change would sit in the inbox and go stale the moment it was accepted.
+    const full = stored()
+    db.saveResume(kari, resumeId, {
+      ...full.data,
+      skills: [makeSkill({ id: 's1', name: { en: 'Go' } })],
+      courses: [makeCourse({ id: 'twin', skill_ids: ['s1'] }), makeCourse({ id: 'twin', skill_ids: ['s1'] })],
+    }, undefined, full.meta.version)
+    const r = send(agent(), [highlight('A'), { op: 'remove_registry_entry', kind: 'skill', entry_id: 's1', why: 'Nobody uses it any more' }])
+    expect(r).toMatchObject({ ok: false, op_errors: [{ index: 1, error: expect.stringMatching(/^conflicts/) }] })
+    expect(db.agents.listChangesets(resumeId)).toEqual([])
+    expect((stored().data.projects as Rec[])[0].highlights).toEqual([])
+  })
+
   it('writes nothing over a save that landed while it was applying', () => {
     // The person's save arrives between the agent's read of the resume and its write.
     const racing: ResumeDb = {
@@ -263,7 +278,7 @@ describe('the audit trail of a write', () => {
 
   it('records a refused call as an error that spent none of the day\'s ops', () => {
     const v = agent()
-    expect(send(v, [highlight('A'), { op: 'nope' }])).toMatchObject({ ok: false, op_errors: [{ index: 1 }] })
+    expect(send(v, [highlight('A'), { op: 'nope' }])).toMatchObject({ ok: false, error: expect.stringMatching(/^no changes were made/), op_errors: [{ index: 1 }] })
     expect(trail(v)).toMatchObject([{ tool: 'apply_changes', outcome: 'error', ops: 0, detail: '1 invalid of 2' }])
     expect((stored().data.projects as Rec[])[0].highlights).toEqual([])
   })
@@ -290,6 +305,21 @@ describe('whether an addition is still the agent\'s own', () => {
       expect(r.queued, name).toBeUndefined()
       expect((course(id).name as Rec).en).toBe(name)
     }
+  })
+
+  it('holds for a view it created, through one edit after another, until a person edits it', () => {
+    const v = agent()
+    const view = () => (stored().data.views as Rec[]).find((x) => x.name !== 'Theirs')!
+    const rename = (name: string) => send(v, [{ op: 'update_view', view_id: view().id, expect_rev: rev(view()), name }])
+    expect(send(v, [{ op: 'create_view', name: 'Bid' }]).applied!.ops).toHaveLength(1)
+    for (const name of ['Bid 2', 'Bid 3', 'Bid 4']) {
+      expect(rename(name).queued, name).toBeUndefined()
+      expect(view().name).toBe(name)
+    }
+    const full = stored()
+    db.saveResume(kari, resumeId, { ...full.data, views: [{ ...view(), purpose: 'For the board' }] }, undefined, full.meta.version)
+    expect(rename('Bid 5').applied).toBeUndefined()
+    expect(view().name).toBe('Bid 4')
   })
 
   it('stays its own when one call edits it twice', () => {

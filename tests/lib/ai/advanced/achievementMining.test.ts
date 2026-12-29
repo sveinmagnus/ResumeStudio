@@ -42,9 +42,16 @@ describe('buildMiningPrompt: extraction, never invention', () => {
     expect(oneLine).toMatch(/empty list is a valid answer/i)
   })
 
+  it('says what each kind of proposal becomes', () => {
+    expect(oneLine).toMatch(/"highlight": a single line to add as a bullet on the item it came from/)
+    expect(oneLine).toMatch(/"competency": a headline strength for the CV's shared competency library/)
+    expect(oneLine).toMatch(/every proposal must be supported by text that is already in the description/)
+  })
+
   it('shows a reply in the very shape the validator reads', () => {
     const from = prompt.indexOf('{"$schema"')
     const example = JSON.parse(prompt.slice(from, prompt.indexOf(']}', from) + 2)) as { achievements: Array<Record<string, string>> }
+    expect(Object.keys(example.achievements[0])).toEqual(['target', 'section', 'item_id', 'text', 'detail', 'evidence'])
     expect(example.achievements[0].target.split('|')).toEqual(['highlight', 'competency'])
     const filled = Object.fromEntries(Object.keys(example.achievements[0]).map((key) => [key, `the ${key}`]))
     const { achievements } = mine({

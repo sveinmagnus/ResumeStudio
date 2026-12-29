@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest'
 import { describeOps, OP_DOCS, OPS_SUMMARY, plainFieldsDoc } from '../../../server/mcp/opDocs'
 import { AGENT_SECTIONS } from '../../../server/mcp/fields'
 import { SCALAR_FIELDS, scalarFieldOf, scalarFieldsOf } from '../../../server/mcp/scalars'
-import { PART_KEYS } from '../../../server/mcp/viewFormat'
+import { FONT_IDS, HEADER_ROWS, PART_KEYS } from '../../../server/mcp/viewFormat'
 
 /** What the reference says about one field: the text in its brackets. */
 function doc(section: string, key: string): string {
@@ -61,6 +61,21 @@ describe('describeOps', () => {
   it('gives an op without tables its signature and its text, and nothing after', () => {
     const d = OP_DOCS.set_starred
     expect(describeOps(['set_starred']).endsWith(`\n\nset_starred {${d.sig}}\n${d.doc}`)).toBe(true)
+  })
+
+  it('opens with what holds for every op: the rev, the reason, and where the header is', () => {
+    for (const ops of [['link'], ['set_view_style', 'reorder']]) {
+      const general = describeOps(ops).split('\n\n')[0]
+      for (const rule of [/expect_rev/, /removing needs "why"/, /waits for the user/, /section "resume"/]) expect(general).toMatch(rule)
+    }
+  })
+
+  it('names every header row and font as a word of its own', () => {
+    const lines = describeOps(['set_view_style']).split('\n')
+    const rows = lines.find((l) => l.trim().startsWith('fields: ['))!
+    const fonts = lines.find((l) => l.startsWith('Font ids:'))!
+    for (const key of HEADER_ROWS) expect(rows, key).toMatch(new RegExp(`\\b${key}\\b`))
+    for (const id of FONT_IDS) expect(fonts, id).toMatch(new RegExp(`\\b${id}\\b`))
   })
 
   it('lists the part keys of every section for set_view_style', () => {

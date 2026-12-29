@@ -239,6 +239,7 @@ export function preSendCheck(store: ResumeStore, view: ResumeView, locale: strin
 
   const out: PreSendFinding[] = []
   const ids = new Map<string, string>()
+  const showcaseGroups = new Set<string>()
   for (const t of printed) {
     if (t.itemId) ids.set(t.itemId, t.section)
     if (t.linkId) for (const s of ['skills', 'roles', 'industries']) if (listOf(store, s).some((x) => x.id === t.linkId)) ids.set(t.linkId, s)
@@ -262,7 +263,11 @@ export function preSendCheck(store: ResumeStore, view: ResumeView, locale: strin
       continue
     }
     const drawn = body.kind === 'full' ? body.items : body.kind === 'summary' ? body.lines : body.kind === 'tabulated' ? body.summaries : []
-    for (const v of drawn) if (v.itemId && s.key !== 'technology_categories') ids.set(v.itemId, storeKey)
+    for (const v of drawn) {
+      if (!v.itemId) continue
+      if (s.key === 'technology_categories') showcaseGroups.add(v.itemId)
+      else ids.set(v.itemId, storeKey)
+    }
     if (body.kind === 'matrix') for (const r of body.rows) ids.set(r.id, 'skills')
   }
 
@@ -278,6 +283,16 @@ export function preSendCheck(store: ResumeStore, view: ResumeView, locale: strin
     out.push({
       key: `agent:${id}`, group: 'agent', level: 'problem', section, itemId: id, where: whereOf(section, titleOf(section, id)),
       title: `${titleOf(section, id)} has an unreviewed addition`, detail: 'Accept or revert it in the Agent inbox.',
+    })
+  }
+  // A showcase heading is a skill category, which has no card of its own: it is edited on the Skill Registry page.
+  for (const c of listOf(store, 'skill_categories')) {
+    const id = String(c.id)
+    if (!showcaseGroups.has(id) || !unreviewed.has(id)) continue
+    const name = getItemTitle('technology_categories', c, labelLocale)
+    out.push({
+      key: `agent:${id}`, group: 'agent', level: 'problem', section: 'skills', itemId: null, where: whereOf('technology_categories', name),
+      title: `${name} has an unreviewed addition`, detail: 'Accept or revert it in the Agent inbox.',
     })
   }
   out.push(...languageFindings(printed, locale))

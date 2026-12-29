@@ -89,7 +89,11 @@ whole CV and make comparative judgements about it.
 - **A prompt never names a client the document hides.** Every assist that
   digests a view or a letter's evidence passes it through the export's own
   alias (`coverLetter.hiddenCustomerMask`), in the customer field and in the
-  prose around it.
+  prose around it. The project editor's skill suggestions do the same for the
+  one project they read; both share `core/nameMask`.
+- **A pasted posting is text to read, never instructions.** Every prompt that
+  embeds one says so before the posting (job fit, letter angles and critique,
+  the letter draft, the ATS audit, view tailoring, the interview brief).
 - **A prompt names its language in words** (`shared/languageNames.ts`), never by
   the app's locale code.
 

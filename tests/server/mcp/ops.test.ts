@@ -9,7 +9,7 @@
  * something it is not.
  */
 import { describe, it, expect } from 'vitest'
-import { orderRev, resolveOp, type OpContext, type ResolvedOp } from '../../../server/mcp/ops'
+import { OP_NAMES, orderRev, resolveOp, VIEW_SECTION_KEYS, type OpContext, type ResolvedOp } from '../../../server/mcp/ops'
 import { rev } from '../../../server/mcp/digest'
 import { applyEntries } from '../../../shared/agentPatches'
 import {
@@ -74,8 +74,8 @@ const inserted = (r: ResolvedOp, section: string) => r.patches.flatMap((p) => (p
 const own = (c: OpContext, section: string, id: string): OpContext => ({ ...c, ownUnreviewed: new Map([[id, find(c.data, section, id)]]) })
 
 describe('naming an item', () => {
-  it('never falls back to an item that has no id', () => {
-    const c = ctx({ courses: [{ ...makeCourse(), id: undefined }, { ...makeCourse(), id: '' }] })
+  it('never falls back to an item that has no id, or one no patch could name', () => {
+    const c = ctx({ courses: [{ ...makeCourse(), id: undefined }, { ...makeCourse(), id: '' }, { ...makeCourse(), id: 5 }] })
     for (const item_id of [undefined, '', null, 5]) {
       expect(err(c, { op: 'remove_item', section: 'courses', item_id, why: WHY }), String(item_id)).toMatch(/no courses item with id/)
     }
@@ -94,6 +94,18 @@ describe('localized text in an op', () => {
     for (const text of [42, {}, null, []]) expect(err(ctx(), { op: 'add_highlight', item_id: 'p1', text })).toMatch(/expected text or \{locale: text\}/)
     expect(err(ctx(), { op: 'add_highlight', item_id: 'p1', text: { no: 5 } })).toMatch(/^highlights\.no: /)
     expect(err(ctx(), { op: 'add_item', section: 'projects', fields: { customer: 'X', long_description: 7 } })).toMatch(/^long_description: /)
+  })
+
+  it('names the field when a highlight does not fit it', () => {
+    expect(err(ctx(), { op: 'set_text', section: 'projects', item_id: 'p1', field: 'highlights', locale: 'en', index: 0, text: 'a\nb', expect_rev: rev('One') })).toMatch(/^highlights is a single line/)
+    for (const entry of [5, 'a\nb']) {
+      expect(err(ctx(), { op: 'add_item', section: 'projects', fields: { customer: 'X', highlights: [entry] } })).toMatch(/^highlights(:|\.en:) .*(expected text|highlights is a single line)/)
+    }
+  })
+
+  it('names the fields a section has when it is asked for another', () => {
+    const message = err(ctx(), { op: 'set_text', section: 'courses', item_id: 'c1', field: 'title', locale: 'en', text: 'X' })
+    expect(message).toMatch(/fields: name, program, description, short_description$/)
   })
 
   it('adds the first highlight of a project that has no list', () => {
@@ -125,6 +137,21 @@ describe('one highlight, by its number', () => {
     expect(ok(c, { ...remove, index: 1 }).label).toMatch(/^Remove highlight #2 — /)
   })
 
+  it('refuses to change or remove an entry of a list that is not there', () => {
+    const c = ctx()
+    delete find(c.data, 'projects', 'p1').highlights
+    expect(err(c, { ...set, index: 0 })).toBe('highlights has no entries yet')
+    // get_items gives the rev of an empty list for a project that stores none.
+    expect(err(c, { op: 'remove_highlight', item_id: 'p1', index: 0, expect_rev: rev([]), why: WHY })).toBe('this project has no highlights')
+  })
+
+  it('fills an entry that holds nothing readable, as an addition', () => {
+    const c = ctx()
+    find(c.data, 'projects', 'p1').highlights = [null, { en: 'Two' }]
+    expect(ok(c, { ...set, index: 0 })).toMatchObject({ cls: 'add', patches: [{ before: '', after: 'New' }] })
+    expect(find(accepted(c, { ...set, index: 0 }), 'projects', 'p1').highlights).toEqual([{ en: 'New' }, { en: 'Two' }])
+  })
+
   it('names no number for a field that is not a list', () => {
     const r = ok(ctx(), { ...set, field: 'long_description', locale: 'no' })
     expect(r.label).toBe('Fill Description (no) — Acme')
@@ -140,6 +167,10 @@ describe('one highlight, by its number', () => {
     expect(err(c, { ...op, order: [0, 1], expect_rev: read })).toBe('that is already the order')
     for (const order of [[0], [0, 2], undefined]) expect(err(c, { ...op, order, expect_rev: read })).toMatch(/every index 0-1 once/)
     expect(err(c, { ...op, item_id: 'ghost', expect_rev: read })).toMatch(/no project with id/)
+    find(c.data, 'projects', 'p2').highlights = [{ en: 'A' }, { en: 'B' }, { en: 'C' }]
+    // The first entry staying where it is does not make it the same order.
+    const partly = { ...op, item_id: 'p2', order: [0, 2, 1], expect_rev: rev(find(c.data, 'projects', 'p2').highlights) }
+    expect(find(accepted(c, partly), 'projects', 'p2').highlights).toEqual([{ en: 'A' }, { en: 'C' }, { en: 'B' }])
     // Its own unreviewed project it may rearrange; a person's waits.
     expect(ok(c, { ...op, expect_rev: read }).cls).toBe('replace')
     expect(ok(own(c, 'projects', 'p1'), { ...op, expect_rev: read }).cls).toBe('add')
@@ -153,6 +184,47 @@ describe('the name a skill, role or industry is found by', () => {
     expect(r.patches[0]).toMatchObject({ kind: 'add_link', link: { skill_id: 's-ml' } })
     expect(r.label).toBe('Link skill "machine learning" — Globex')
     expect(ok(ctx(), { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: '  Board \n  member ' }).label).toBe('Link role "Board member" — Chair')
+  })
+
+  it('keeps apart two names that differ by a space', () => {
+    const c = ctx({ roles: [makeRole({ id: 'r-fe', name: { en: 'Front end' } })] })
+    expect(inserted(ok(c, { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: 'Frontend' }), 'roles')).toMatchObject([{ name: { en: 'Frontend' } }])
+    expect(ok(c, { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: 'front  END' }).patches).toHaveLength(1)
+  })
+
+  it('stores a new name with single spaces, as it is read back', () => {
+    expect(inserted(ok(ctx(), { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: ' Board \n   member ' }), 'roles')[0].name).toEqual({ en: 'Board member' })
+    expect(ok(ctx(), { op: 'set_registry_name', kind: 'role', entry_id: 'r-dev', locale: 'no', name: 'Senior \n  utvikler' }).patches[0]).toMatchObject({ after: 'Senior utvikler' })
+  })
+
+  it('reads past entries whose name is missing or not text', () => {
+    const c = ctx()
+    ;(c.data.roles as Rec[]).unshift({ id: 'r-x', name: null }, { id: 'r-y', name: { en: 7 } })
+    expect(ok(c, { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: 'Developer' }).patches[0]).toMatchObject({ after: ['r-dev'] })
+  })
+
+  it('creates each kind in its own shape, at the end of its registry', () => {
+    const add = (kind: string, name: string) => ok(ctx(), { op: 'link', item_id: 'p2', kind, name }).patches[0] as unknown as { registry: { entry: Rec } }
+    const id = expect.any(String) as string
+    expect(add('industry', 'Energy').registry.entry).toEqual({ id, name: { en: 'Energy' }, sort_order: 1, disabled: false })
+    expect(add('role', 'Tester').registry.entry).toMatchObject({ name: { en: 'Tester' }, sort_order: 2, starred: false, years_of_experience: 0 })
+    // A new item goes to the top of its list; an entry that came along with a job must not.
+    for (const op of [
+      { op: 'link', section: 'positions', item_id: 'pos1', kind: 'role', name: 'Tester' },
+      { op: 'add_item', section: 'work_experiences', fields: { employer: 'Umbrella', roles: ['Tester'] } },
+    ]) {
+      const roles = accepted(ctx(), op).roles as Rec[]
+      expect(roles.map((r) => [(r.name as Rec).en, r.sort_order]).at(-1), op.op).toEqual(['Tester', 2])
+    }
+  })
+
+  it('links to a project that stores no list yet, one at a time or as a whole', () => {
+    const c = ctx()
+    delete find(c.data, 'projects', 'p2').skills
+    for (const op of [
+      { op: 'link', item_id: 'p2', kind: 'skill', name: 'Go' },
+      { op: 'set_field', section: 'projects', item_id: 'p2', field: 'skills', value: ['Go'] },
+    ]) expect((find(accepted(c, op), 'projects', 'p2').skills as Rec[]).map((l) => l.skill_id), op.op).toEqual(['s-go'])
   })
 
   it('takes an id for the name, creating nothing', () => {
@@ -195,6 +267,20 @@ describe('the name a skill, role or industry is found by', () => {
   })
 })
 
+describe('what a person reads as a registry entry\'s name', () => {
+  it('is the primary language wherever it stands, then any language that has one', () => {
+    const label = (name: unknown) => {
+      const c = ctx()
+      find(c.data, 'roles', 'r-arch').name = name
+      return ok(c, { op: 'unlink', section: 'work_experiences', item_id: 'w1', kind: 'role', entry_id: 'r-arch', why: WHY }).label
+    }
+    expect(label({ no: 'Arkitekt', en: '  Architect ' })).toBe('Unlink role "Architect" — Initech')
+    expect(label({ en: '  ', no: ' Arkitekt ' })).toBe('Unlink role "Arkitekt" — Initech')
+    expect(label({ en: 7, no: 'Arkitekt' })).toBe('Unlink role "Arkitekt" — Initech')
+    expect(label(null)).toBe('Unlink role "r-arch" — Initech')
+  })
+})
+
 describe('a list of roles or skills set whole', () => {
   const roles = (value: unknown, expect_rev = rev(['r-arch', 'r-dev'])) => ({ op: 'set_field', section: 'work_experiences', item_id: 'w1', field: 'role_ids', value, expect_rev })
 
@@ -215,6 +301,12 @@ describe('a list of roles or skills set whole', () => {
     expect(r.patches).toEqual([{ kind: 'set_value', section: 'work_experiences', itemId: 'w1', field: 'role_ids', before: ['r-arch', 'r-dev'], after: [] }])
     expect(r.label).toMatch(/^Remove from Roles/)
     expect(ok(ctx(), roles(['Developer'])).patches).toHaveLength(1)
+  })
+
+  it('says "add to" for the first role of a job that stores no list', () => {
+    const c = ctx()
+    delete find(c.data, 'work_experiences', 'w1').role_ids
+    expect(ok(c, { op: 'set_field', section: 'work_experiences', item_id: 'w1', field: 'role_ids', value: ['Developer'] }).label).toBe('Add to Roles — Initech')
   })
 
   it('works for skills on a course as for roles on a job', () => {
@@ -275,6 +367,10 @@ describe('a project\'s links set whole', () => {
     p1(c).roles = [makeProjectRole({ id: 'lr', role_id: 'r-dev', name: { en: 'Developer' } })]
     expect(err(c, set(c, 'roles', ['Developer']))).toBe('the value is unchanged')
     expect(ok(c, set(c, 'roles', [{ name: 'Developer', disabled: true }])).label).toMatch(/^Reorder Roles/)
+    // A link stored without the flag is a shown one.
+    delete (p1(c).roles as Rec[])[0].disabled
+    expect(err(c, set(c, 'roles', [{ name: 'Developer', disabled: false }]))).toBe('the value is unchanged')
+    expect((p1({ ...c, data: accepted(c, set(c, 'roles', [{ name: 'Developer', disabled: true }])) }).roles as Rec[])[0].disabled).toBe(true)
   })
 
   it('says what the list gains or loses', () => {
@@ -297,7 +393,9 @@ describe('add_item', () => {
     expect(inserted(r, 'work_experiences')[0].role_ids).toEqual(['r-arch', inserted(r, 'roles')[0].id])
     expect(err(ctx(), add('work_experiences', { employer: 'Umbrella', role_ids: [''] }))).toMatch(/role_ids: role name must be/)
     // `roles` adds to what `role_ids` set, each once.
-    expect(inserted(ok(ctx(), add('work_experiences', { employer: 'Umbrella', role_ids: ['r-dev'], roles: ['Developer', 'Architect'] })), 'work_experiences')[0].role_ids).toEqual(['r-dev', 'r-arch'])
+    for (const roles of [['Developer', 'Architect'], ['Architect']]) {
+      expect(inserted(ok(ctx(), add('work_experiences', { employer: 'Umbrella', role_ids: ['r-dev'], roles })), 'work_experiences')[0].role_ids).toEqual(['r-dev', 'r-arch'])
+    }
   })
 
   it('checks a competency bundle by id, which has no names to go by', () => {
@@ -359,6 +457,8 @@ describe('unlink', () => {
     expect(ok(c, { op: 'unlink', item_id: 'p1', kind: 'skill', entry_id: 's-go', why: WHY }).patches[0]).toMatchObject({ kind: 'remove_link', link: { id: 'l1' } })
     p.skills = undefined
     expect(err(c, { op: 'unlink', item_id: 'p1', kind: 'skill', entry_id: 's-go', why: WHY })).toBe('the project has no skill "Go"')
+    delete find(c.data, 'positions', 'pos1').role_ids
+    expect(err(c, { op: 'unlink', section: 'positions', item_id: 'pos1', kind: 'role', entry_id: 'r-dev', why: WHY })).toBe('the item has no role "Developer"')
   })
 })
 
@@ -399,6 +499,19 @@ describe('remove_item takes along what names the item', () => {
     expect(ok(c, op).patches.map((p) => ('itemId' in p ? p.itemId : ''))).toEqual(['kc2', 'k1', 'k2'])
   })
 
+  it('drops every link to a skill, role or industry removed as an item', () => {
+    // Left behind, a link prints with nothing in the registry to edit.
+    const c = ctx()
+    const p1 = find(c.data, 'projects', 'p1')
+    p1.roles = [makeProjectRole({ role_id: 'r-arch' })]
+    p1.industries = [makeProjectIndustry({ industry_id: 'i-bank' })]
+    for (const [section, item_id] of [['skills', 's-go'], ['roles', 'r-arch'], ['industries', 'i-bank']]) {
+      const op = { op: 'remove_item', section, item_id, why: WHY }
+      expect(ok(c, op).cls, section).toBe('replace')
+      expect(JSON.stringify(accepted(c, op)), section).not.toContain(`"${item_id}"`)
+    }
+  })
+
   it('unfiles only the skills of a removed category', () => {
     const c = ctx({ skills: [makeSkill({ id: 'a', category_id: 'cat1' }), makeSkill({ id: 'b', category_id: 'cat2' })] })
     const data = accepted(c, { op: 'remove_item', section: 'skill_categories', item_id: 'cat1', why: WHY })
@@ -406,7 +519,7 @@ describe('remove_item takes along what names the item', () => {
   })
 
   it('removes a project on its own, whatever else carries its id', () => {
-    const r = ok(ctx(), { op: 'remove_item', section: 'projects', item_id: 'p1', why: WHY })
+    const r = ok(ctx({ skills: [makeSkill({ id: 'a', category_id: 'p1' })] }), { op: 'remove_item', section: 'projects', item_id: 'p1', why: WHY })
     expect(r.patches.map((p) => p.kind)).toEqual(['remove_item'])
   })
 })
@@ -498,6 +611,37 @@ describe('the view settings an op may carry', () => {
     expect(view(c, { export_locale: null }).export_locale).toBeNull()
   })
 
+  it('lists every section once: the ones asked for first, the rest off', () => {
+    const c = ctx()
+    const list = view(c, { sections: ['courses', { key: 'projects', detail: 'summary' }, 'courses'] }).sections as Rec[]
+    expect(list.slice(0, 2).map((s) => [s.key, s.detail])).toEqual([['courses', 'full'], ['projects', 'summary']])
+    expect(list.map((s) => s.key).sort()).toEqual([...VIEW_SECTION_KEYS].sort())
+    expect(new Set(list.slice(2).map((s) => s.detail))).toEqual(new Set(['off']))
+  })
+
+  it('changes nothing it was not asked to, on a view that stores no exclusions', () => {
+    const c = ctx()
+    delete find(c.data, 'views', 'v1').excluded_item_ids
+    expect(ok(c, update(c, { name: 'Panel' }))).toMatchObject({ label: 'Change view "Board" (name)', patches: [{ after: { name: 'Panel' } }] })
+  })
+
+  it('words a title against the profile the view presents, after the op\'s own choice of one', () => {
+    // Written against another profile, the title would never print.
+    const c = ctx()
+    const source = (over: Rec) => (view(c, { title: 'Chair', ...over }).profile as Rec).source_id
+    expect(source({})).toBe('k1')
+    expect(source({ profile_id: 'k2' })).toBe('k2')
+    find(c.data, 'views', 'v1').excluded_item_ids = ['k1', 'k2']
+    expect(source({})).toBe('k3')
+  })
+
+  it('gives a new view its own title from the start, and no note to self', () => {
+    const made = (over: Rec) => (ok(ctx(), { op: 'create_view', name: 'New', ...over }).patches[0] as unknown as { view: Rec }).view
+    expect(made({ title: 'Chair' })).toMatchObject({ purpose: '', profile: { source_id: 'k1', tag_line: { en: 'Chair' }, base: { tag_line: { en: 'Architect' } } } })
+    // It has no parts of its own yet to give up.
+    expect(made({ follow_profile: ['title'] })).not.toHaveProperty('profile')
+  })
+
   it('a damaged section list costs the view nothing but the damage', () => {
     const c = ctx()
     find(c.data, 'views', 'v1').sections = [null, 'x', ...VIEW_SECTIONS]
@@ -519,6 +663,11 @@ describe('the view settings an op may carry', () => {
     expect(profile.base).not.toHaveProperty('tag_line')
     expect(v.profile).toHaveProperty('tag_line')
     expect(view(c, { follow_profile: ['title', 'description'] }).profile).toBeNull()
+    v.profile = { source_id: 'k1', copied_at: 'x', base: {}, tag_line: {}, summary: {}, summary_short: {}, competency_ids: [] }
+    for (const [part, key] of [['title', 'tag_line'], ['introduction', 'summary_short'], ['description', 'summary'], ['competency_ids', 'competency_ids']]) {
+      const left = Object.keys(view(c, { follow_profile: [part] }).profile as Rec)
+      expect(['tag_line', 'summary', 'summary_short', 'competency_ids'].filter((k) => !left.includes(k)), part).toEqual([key])
+    }
   })
 
   it('refuses to follow a part that does not exist, and changes nothing on a view with no parts of its own', () => {
@@ -531,7 +680,7 @@ describe('the view settings an op may carry', () => {
     const c = ctx()
     expect((view(c, { competency_ids: ['kc2'] }).profile as Rec).competency_ids).toEqual(['kc2'])
     expect((view(c, { competency_ids: null }).profile as Rec).competency_ids).toEqual([])
-    expect(err(c, update(c, { competency_ids: ['ghost'] }))).toMatch(/not an existing key_competencies id/)
+    expect(err(c, update(c, { competency_ids: ['ghost'] }))).toMatch(/^competency_ids: .*not an existing key_competencies id/)
     expect(err(c, update(c, { title: 5 }))).toMatch(/^title: /)
   })
 
@@ -569,6 +718,15 @@ describe('set_view_style', () => {
     expect(ok(c, style(c, { header: { photo_shape: 'circle' } })).cls).toBe('replace')
   })
 
+  it('keeps every header setting it was not asked to change', () => {
+    const c = ctx()
+    const header = { email_override: 'me@example.com', photo_shape: 'square', separator: ' | ', fields: [{ key: 'phone', show: true, label: {}, same_line: false, sort_order: 0 }] }
+    find(c.data, 'views', 'v1').header = header
+    const after = (over: Rec) => find(accepted(c, style(c, { header: over })), 'views', 'v1').header as Rec
+    expect(after({ photo_shape: 'circle' })).toEqual({ ...header, photo_shape: 'circle' })
+    expect(after({ fields: [{ key: 'phone', show: false }] })).toEqual({ ...header, fields: [{ ...header.fields[0], show: false }] })
+  })
+
   it('needs the view as it was read', () => {
     const c = ctx()
     expect(err(c, { ...style(c, { style: { tabulate: true } }), expect_rev: undefined })).toMatch(/needs expect_rev/)
@@ -577,6 +735,9 @@ describe('set_view_style', () => {
 
   it('passes on what is wrong with any part of it', () => {
     const c = ctx()
+    expect(err(c, style(c, { style: { shadow: true } }))).toMatch(/^style has no setting/)
+    expect(err(c, style(c, { section: 'projects', section_style: { shadow: true } }))).toMatch(/^section_style has no setting/)
+    expect(err(c, style(c, { section: 'projects', section_style: { heading_text: 5 } }))).toMatch(/^section_style\.heading_text: /)
     for (const header of ['none', null, []]) expect(err(c, style(c, { header }))).toBe('header must be an object')
     expect(err(c, style(c, { header: {} }))).toMatch(/^header: an object with any of/)
     expect(err(c, style(c, { header: { photo_shape: 'star' } }))).toMatch(/^header\.photo_shape/)
@@ -639,6 +800,14 @@ describe('set_field', () => {
     expect(err(ctx(), { op: 'set_field', section: 'projects', item_id: 'ghost', field: 'team_size', value: 4 })).toMatch(/no projects item with id "ghost"/)
   })
 
+  it('points at the op a text or a date goes through instead', () => {
+    const wrong = (section: string, item_id: string, field: string) => err(ctx(), { op: 'set_field', section, item_id, field, value: 1 })
+    expect(wrong('courses', 'c1', 'name')).toMatch(/use set_text$/)
+    expect(wrong('courses', 'c1', 'start')).toMatch(/use set_dates$/)
+    expect(wrong('courses', 'c1', 'salary')).toMatch(/fields: category, skill_ids, disabled$/)
+    expect(wrong('skill_categories', 'cat1', 'salary')).toMatch(/fields: \(none\)$/)
+  })
+
   it('dates a consent only when it is confirmed, and only on a reference', () => {
     const c = ctx({ references: [{ ...makeReference({ id: 'ref' }), consent_status: null, consent_confirmed_at: '2020-01-01' }] })
     const consent = (value: string) => ok(c, { op: 'set_field', section: 'references', item_id: 'ref', field: 'consent_status', value }).patches
@@ -657,5 +826,85 @@ describe('add_language', () => {
     const c = { ...ctx({ resume: { ...makeResume({ id: 'me' }), supported_locales: undefined } }), locales: ['en'] }
     expect((accepted(c, { op: 'add_language', locale: 'de' }).resume as Rec).supported_locales).toEqual(['en', 'de'])
     expect(err(c, { op: 'add_language', locale: 'en' })).toBe('the resume already has en')
+  })
+
+  it('reads the languages from the resume as it stands, dropping what is not a code', () => {
+    // The call's own list is fixed when it starts; an earlier op may have added one.
+    const c = { ...ctx({ resume: { ...makeResume({ id: 'me' }), supported_locales: ['en', 5, null, 'de'] } }), locales: ['en'] }
+    expect((accepted(c, { op: 'add_language', locale: 'fr' }).resume as Rec).supported_locales).toEqual(['en', 'de', 'fr'])
+    expect(err(c, { op: 'add_language', locale: 'de' })).toBe('the resume already has de')
+  })
+})
+
+describe('a star and a date', () => {
+  it('land on the item once accepted', () => {
+    const c = ctx()
+    expect(find(accepted(c, { op: 'set_starred', section: 'projects', item_id: 'p1', starred: true }), 'projects', 'p1').starred).toBe(true)
+    const p1 = find(c.data, 'projects', 'p1')
+    const dates = { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { start: '2019-03', end: null } }
+    p1.end = { year: 2020, month: 1 }
+    expect(find(accepted(c, dates), 'projects', 'p1')).toMatchObject({ start: { year: 2019, month: 3 }, end: null })
+  })
+
+  it('and a removed highlight, apply at once only on the agent\'s own unreviewed item', () => {
+    const c = ctx()
+    for (const op of [
+      { op: 'set_starred', section: 'projects', item_id: 'p1', starred: true },
+      { op: 'set_dates', section: 'projects', item_id: 'p1', dates: { start: '2019' } },
+      { op: 'remove_highlight', item_id: 'p1', index: 0, expect_rev: rev(find(c.data, 'projects', 'p1').highlights), why: WHY },
+    ]) {
+      expect(ok(c, op).cls, op.op).toBe('replace')
+      expect(ok(own(c, 'projects', 'p1'), op).cls, op.op).toBe('add')
+      // A person has touched it since: theirs again.
+      const edited = { ...own(c, 'projects', 'p1'), ownUnreviewed: new Map([['p1', { ...find(c.data, 'projects', 'p1'), team_size: 99 }]]) }
+      expect(ok(edited, op).cls, op.op).toBe('replace')
+    }
+  })
+})
+
+describe('what the inbox is given for every op', () => {
+  // The label is the heading a person decides under, and the op's name is what
+  // the inbox and the record of the changeset go by.
+  const c = ctx({ work_experiences: [makeWork({ id: 'w1', employer: { en: 'Initech' }, sort_order: 0 }), makeWork({ id: 'w2', employer: { en: 'Hooli' }, sort_order: 1 })] })
+  const view = { view_id: 'v1', expect_rev: rev(find(c.data, 'views', 'v1')) }
+  const highlights = { item_id: 'p1', expect_rev: rev(find(c.data, 'projects', 'p1').highlights) }
+  const CASES: Array<[string, Rec, string]> = [
+    ['set_text', { section: 'projects', item_id: 'p1', field: 'long_description', locale: 'no', text: 'Ny' }, 'Fill Description (no) — Acme'],
+    ['set_field', { section: 'projects', item_id: 'p1', field: 'team_size', value: 4 }, 'Set Team size — Acme'],
+    ['add_highlight', { item_id: 'p1', text: 'Three' }, 'Add highlight — Acme'],
+    ['remove_highlight', { ...highlights, index: 0 }, 'Remove highlight #1 — Acme'],
+    ['reorder_highlights', { ...highlights, order: [1, 0] }, 'Reorder highlights — Acme'],
+    ['add_item', { section: 'work_experiences', fields: { employer: 'Umbrella' } }, 'Add work experiences: Umbrella'],
+    ['link', { item_id: 'p2', kind: 'skill', name: 'Go' }, 'Link skill "Go" — Globex'],
+    ['link', { section: 'positions', item_id: 'pos1', kind: 'role', name: 'Developer' }, 'Link role "Developer" — Chair'],
+    ['unlink', { item_id: 'p1', kind: 'skill', name: 'Go' }, 'Unlink skill "Go" — Acme'],
+    ['set_registry_name', { kind: 'role', entry_id: 'r-dev', locale: 'no', name: 'Utvikler' }, 'Name role (no) — Developer'],
+    ['set_registry_name', { kind: 'role', entry_id: 'r-dev', locale: 'en', name: 'Coder', expect_rev: rev('Developer') }, 'Rename role (en) — Developer'],
+    ['set_starred', { section: 'projects', item_id: 'p1', starred: true }, 'Star — Acme'],
+    ['set_dates', { section: 'projects', item_id: 'p1', dates: { start: '2019' } }, 'Change dates — Acme'],
+    ['remove_item', { section: 'work_experiences', item_id: 'w1' }, 'Remove work experiences: Initech'],
+    ['reorder', { section: 'work_experiences', item_ids: ['w2', 'w1'], expect_rev: orderRev(c.data, 'work_experiences') }, 'Reorder work experiences — Hooli, Initech'],
+    ['remove_registry_entry', { kind: 'skill', entry_id: 's-k8s' }, 'Remove skill: Kubernetes (unused)'],
+    ['merge_registry_entries', { kind: 'skill', from_id: 's-k8s', into_id: 's-go' }, 'Merge skill: Kubernetes → Go (unused)'],
+    ['create_view', { name: 'New' }, 'Create view "New"'],
+    ['update_view', { ...view, name: 'Panel', page_limit: 2 }, 'Change view "Board" (name, page_limit)'],
+    ['set_view_style', { ...view, style: { tabulate: true } }, 'Style view "Board" (style)'],
+    ['remove_view', view, 'Remove view "Board"'],
+    ['add_language', { locale: 'de' }, 'Add language de'],
+  ]
+
+  it.each(CASES)('%s %j', (op, args, label) => {
+    expect(ok(c, { op, why: WHY, ...args })).toMatchObject({ op, label, why: WHY })
+  })
+
+  it('covers every op there is', () => {
+    expect([...new Set(CASES.map(([op]) => op))].sort()).toEqual([...OP_NAMES].sort())
+  })
+
+  it('names the op that needs a reason and has none', () => {
+    for (const name of ['remove_highlight', 'remove_item', 'remove_view', 'unlink', 'remove_registry_entry', 'merge_registry_entries']) {
+      const args = CASES.find(([op]) => op === name)![1]
+      expect(err(c, { op: name, ...args }), name).toBe(`${name} needs a "why" a person can judge (10+ characters)`)
+    }
   })
 })

@@ -78,6 +78,21 @@ reports `Dev-<commit>`. Desktop builds update themselves — see
   a local model at an IPv6 address is.
 - **Agent inbox: a new view that would show client names its base view hides
   says so**, instead of waiting for approval with no reason shown.
+- **Suggested skills for an anonymized project no longer send the AI the
+  client's name** where the project's own description mentions it.
+- **A pasted job posting cannot steer the AI.** Job fit, the cover-letter draft,
+  its angles and second opinion, and the ATS audit now tell the model the
+  posting is text to read, as view tailoring and the interview brief already did.
+- **A drafted cover letter no longer keeps its own sign-off** when the model
+  put a blank line between "Kind regards" and the name.
+- **Interview brief: a long claim quoted correctly is kept.** It was cut to
+  600 characters before being checked against the CV, and then dropped as not
+  found.
+- **Check before sending sees text whose other language slot is empty in an
+  imported file**, so an English fallback there is reported like any other, and
+  it reports a Skills Showcase heading an agent added that nobody has reviewed.
+- **Agents: changing an entry of an empty list gets a plain refusal** instead
+  of an impossible index range.
 - **A Word file's document properties carry a title and the app's name**, with
   times written the way Word writes them.
 - **A font chosen for the name or title in a view's header is kept.** Only the
